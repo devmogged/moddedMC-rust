@@ -1,0 +1,124 @@
+# Ordinary staged main-hand Deployer front swap: actual selected slot, complete physical mark and cold no-copy.
+# -Seed 20261215
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival tester
+cmd tp tester 10.5 149 8.5 90 25
+await 8 \[bot\] teleported to .*
+await-cmd 25 DeployerSwapArena$ && execute if entity @a[name=tester,gamemode=survival] if loaded 8 149 8 run say DeployerSwapArena
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+cmd fill 0 148 0 15 148 15 minecraft:smooth_stone
+cmd fill 0 149 0 15 155 15 minecraft:air
+cmd setblock 8 149 8 create:deployer[axis_along_first=true,facing=east]
+await-cmd 25 DeployerSwapEmptySetup$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapEmptySetup
+cmd item replace entity tester hotbar.4 with minecraft:iron_pickaxe[minecraft:custom_data={DeployerSwap:996},minecraft:damage=7] 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.5 with minecraft:golden_axe[minecraft:custom_data={DeployerSwap:997},minecraft:damage=2] 1
+await 10 Replaced a slot on tester
+cmd item replace entity tester hotbar.6 with minecraft:stick[minecraft:custom_data={DeployerSwap:998}] 1
+await 10 Replaced a slot on tester
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+cmd tp tester 10.5 149 8.5 90 25
+await 8 \[bot\] teleported to .*
+bot look-at 9 149.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 DeployerSwapFirstOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapFirstOffer
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot use 8 149 8 east main 1 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 25 DeployerSwapFirstImmediate$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}} unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:5b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapFirstImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+cmd tp tester 6.5 149 8.5 -90 25
+await 8 \[bot\] teleported to .*
+bot look-at 8 149.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 DeployerSwapBackOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}} if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester {SelectedItemSlot:6} unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapBackOffer
+bot use 8 149 8 west main 0 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 25 DeployerSwapBackRefused$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}} if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapBackRefused
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+cmd tp tester 10.5 149 8.5 90 25
+await 8 \[bot\] teleported to .*
+bot look-at 9 149.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 DeployerSwapSecondOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}} if data entity tester Inventory[{Slot:5b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester {SelectedItemSlot:5} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapSecondOffer
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot use 8 149 8 east main 1 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 25 DeployerSwapSecondImmediate$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}} if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapSecondImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot quit
+stop
+start
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 20 ^Test passed$ && execute if loaded 8 149 8 if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE",Timer:0}
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+cmd tp tester 10.5 149 8.5 90 25
+await 8 \[bot\] teleported to .*
+bot look-at 9 149.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 DeployerSwapColdPre$ && execute if entity @a[name=tester,gamemode=survival] if loaded 8 149 8 if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} if data block 8 149 8 Deployer.HeldItem{id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}} if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester {SelectedItemSlot:7} unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapColdPre
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot use 8 149 8 east main 1 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 25 DeployerSwapColdImmediate$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapColdImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+cmd tp tester 10.5 149 8.5 90 25
+await 8 \[bot\] teleported to .*
+bot look-at 9 149.5 8.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 DeployerSwapRepeatOffer$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapRepeatOffer
+bot use 8 149 8 east main 1 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 25 DeployerSwapRepeatNoCopy$ && execute if entity @a[name=tester,gamemode=survival] if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapRepeatNoCopy
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 25 DeployerSwapFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 8 149 8 if block 8 149 8 create:deployer[axis_along_first=true,facing=east] if data block 8 149 8 Deployer{State:"WAITING",Mode:"USE"} unless data block 8 149 8 Deployer.HeldItem if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{DeployerSwap:996},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{DeployerSwap:998}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:golden_axe",count:1,components:{"minecraft:custom_data":{DeployerSwap:997},"minecraft:damage":2}}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=7,dz=15] run say DeployerSwapFinalCold
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 149 8
+bot quit
+stop

@@ -1026,6 +1026,134 @@ pub fn process(
     }
 }
 
+struct ManualSwapImage {
+    previous: Option<Value>,
+    replacement: Vec<u8>,
+}
+
+fn saved_deployer_image(deployer: &Deployer) -> Option<Value> {
+    let bytes = fastnbt::to_bytes(deployer).ok()?;
+    fastnbt::from_bytes(&bytes).ok()
+}
+
+fn manual_swap_image(
+    bytes: &[u8],
+    incoming: Option<&Value>,
+    live: &Deployer,
+) -> Option<ManualSwapImage> {
+    let mut saved = fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(bytes).ok()?;
+    let raw = saved.get("Deployer")?;
+    let decoded = fastnbt::from_bytes::<Deployer>(&fastnbt::to_bytes(raw).ok()?).ok()?;
+    if decoded.phase != Phase::Waiting
+        || live.busy
+        || saved_deployer_image(&decoded).as_ref() != Some(raw)
+        || saved_deployer_image(live).as_ref() != Some(raw)
+    {
+        return None;
+    }
+    let Value::Compound(mut fields) = raw.clone() else {
+        return None;
+    };
+    if let Some(incoming) = incoming {
+        fields.insert("HeldItem".into(), incoming.clone());
+    } else {
+        fields.remove("HeldItem");
+    }
+    saved.insert("Deployer".into(), Value::Compound(fields));
+    Some(ManualSwapImage {
+        previous: decoded.held_item,
+        replacement: fastnbt::to_bytes(&saved).ok()?,
+    })
+}
+
+fn canonical_swap_stack(item: &Value) -> Option<Vec<u8>> {
+    use crate::manual_machine_pickup::{same_saved_stack, stack_shape};
+    if !stack_shape(item) {
+        return None;
+    }
+    let bytes = fastnbt::to_bytes(item).ok()?;
+    let stacks = STACKS.get()?;
+    let info = stacks.info(&bytes)?;
+    if u32::try_from(count(item)).ok() != Some(info.count)
+        || info.count == 0
+        || info.count > info.max_count
+    {
+        return None;
+    }
+    let native = stacks.damage(&bytes, 0)?;
+    same_saved_stack(item, &native).then_some(native)
+}
+
+/// The real staged default hand is available even when empty. Swap that exact
+/// physical slot and the owned saved Deployer in the existing host journal.
+fn swap_ordinary_hand(
+    kinetics: &mut Kinetics,
+    context: &UseBlock<'_>,
+    facing: u8,
+) -> BlockUseResult {
+    let hand = context.stack.read().unwrap_or_default();
+    let physical_count = context.stack.count();
+    let incoming = if physical_count == 0 && hand.is_empty() {
+        None
+    } else {
+        let Ok(item) = fastnbt::from_bytes::<Value>(&hand) else {
+            return BlockUseResult::Consume;
+        };
+        if item_id(&item).is_some_and(|id| id == WRENCH || id == ID) {
+            return BlockUseResult::Pass;
+        }
+        if u32::try_from(count(&item)).ok() != Some(physical_count)
+            || physical_count == 0
+            || canonical_swap_stack(&item).is_none()
+        {
+            return BlockUseResult::Consume;
+        }
+        Some(item)
+    };
+    let world = context.world;
+    let pos = context.position;
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state {
+        return BlockUseResult::Consume;
+    }
+    // Do not synthesize an absent cache: an externally executing native
+    // Deployer action may still own the earlier hand across an unload.
+    let Some(be) = kinetics.get_mut(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if be.dirty
+        || be.get_speed() != 0.0
+        || !matches!(be.kind, Kind::Deployer { facing: active, .. } if active == facing)
+    {
+        return BlockUseResult::Consume;
+    }
+    let Some(live) = be.deployer.as_deref_mut() else {
+        return BlockUseResult::Consume;
+    };
+    let Some(image) = manual_swap_image(&expected.nbt, incoming.as_ref(), live) else {
+        return BlockUseResult::Consume;
+    };
+    let previous = match image.previous.as_ref() {
+        Some(item) => {
+            let Some(bytes) = canonical_swap_stack(item) else {
+                return BlockUseResult::Consume;
+            };
+            bytes
+        }
+        None => Vec::new(),
+    };
+    if previous == hand {
+        return BlockUseResult::Success;
+    }
+    if !context.compare_hand_block(&hand, &previous, &expected, &image.replacement) {
+        return BlockUseResult::Consume;
+    }
+    live.held_item = incoming;
+    BlockUseResult::Success
+}
+
 pub fn use_block(
     kinetics: &mut Kinetics,
     context: &mut UseBlock<'_>,
@@ -1039,6 +1167,21 @@ pub fn use_block(
     };
     if end < 0.75 || context.player.is_none_or(|player| !player.may_build()) {
         return BlockUseResult::Pass;
+    }
+    if context.with_item
+        && context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && context.player.is_some_and(|player| !player.is_simulated_player())
+        && kinetics.get(context.position).is_some_and(|be| {
+            be.get_speed() == 0.0
+                && be
+                    .deployer
+                    .as_ref()
+                    .is_some_and(|deployer| deployer.phase == Phase::Waiting)
+        })
+    {
+        return swap_ordinary_hand(kinetics, context, facing);
     }
     let held = context.stack.read();
     if context.with_item && held.is_none() {
@@ -1147,4 +1290,51 @@ pub fn extract(kinetics: &mut Kinetics, pos: Pos, limit: i32, simulate: bool) ->
         be.dirty = true;
     }
     Some(stack)
+}
+
+#[cfg(test)]
+mod manual_swap_tests {
+    use super::*;
+
+    #[test]
+    fn exact_manual_swap_changes_only_saved_held_item_and_refuses_stale_cache() {
+        let old = fastnbt::nbt!({"id": "minecraft:iron_pickaxe", "count": 1_i32,
+            "components":{"minecraft:custom_data":{"SwapPayer": 996_i32}}});
+        let offered = fastnbt::nbt!({"id": "minecraft:golden_axe", "count": 1_i32,
+            "components":{"minecraft:custom_data":{"SwapPayer": 997_i32}}});
+        let mut live = Deployer {
+            held_item: Some(old.clone()),
+            ..Deployer::default()
+        };
+        let saved = std::collections::HashMap::from([
+            ("Speed".to_owned(), Value::Float(0.0)),
+            ("Deployer".to_owned(), saved_deployer_image(&live).unwrap()),
+            ("Unrelated".to_owned(), Value::Int(23)),
+        ]);
+        let bytes = fastnbt::to_bytes(&saved).unwrap();
+        let image = manual_swap_image(&bytes, Some(&offered), &live).unwrap();
+        assert_eq!(image.previous, Some(old));
+        let Value::Compound(mut expected) = saved["Deployer"].clone() else {
+            panic!("test Deployer is a compound");
+        };
+        expected.insert("HeldItem".into(), offered.clone());
+        let next = fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(&image.replacement).unwrap();
+        assert_eq!(next.get("Speed"), saved.get("Speed"));
+        assert_eq!(next.get("Unrelated"), saved.get("Unrelated"));
+        assert_eq!(next.get("Deployer"), Some(&Value::Compound(expected)));
+        live.busy = true;
+        assert!(manual_swap_image(&bytes, Some(&offered), &live).is_none());
+        live.busy = false;
+        assert!(manual_swap_image(&image.replacement, None, &live).is_none());
+        let reloaded = fastnbt::from_bytes::<Deployer>(
+            &fastnbt::to_bytes(&next["Deployer"]).unwrap()
+        )
+        .unwrap();
+        let cold = manual_swap_image(&image.replacement, None, &reloaded).unwrap();
+        assert_eq!(cold.previous, Some(offered));
+        assert!(fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(&cold.replacement)
+            .unwrap().get("Deployer").is_some_and(|data| {
+                matches!(data, Value::Compound(fields) if !fields.contains_key("HeldItem"))
+            }));
+    }
 }

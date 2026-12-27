@@ -64,7 +64,7 @@ pub(crate) fn handler_rows<const N: usize>(
 /// encoder without changing durability. The native encoder always writes an
 /// empty top-level component compound, even when a plain recipe omitted it.
 /// Treat only these two empty-patch encodings as equivalent.
-fn same_saved_stack(item: &Value, native_bytes: &[u8]) -> bool {
+pub(crate) fn same_saved_stack(item: &Value, native_bytes: &[u8]) -> bool {
     let (Value::Compound(expected), Ok(Value::Compound(actual))) =
         (item, fastnbt::from_bytes::<Value>(native_bytes))
     else {
