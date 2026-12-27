@@ -16,7 +16,11 @@ const FED: &str = "alexscaves:gammaroach_fed";
 const CARGO: &str = "alexscaves:gammaroach_cargo";
 const RAM: &str = "alexscaves:gammaroach_ram";
 const SPRAY: &str = "alexscaves:gammaroach_spray";
-const SPRAY_READY: &str = "alexscaves:gammaroach_spray_ready";
+// Keep the existing opaque key: old saves used an eight-byte absolute deadline,
+// while four bytes now hold the released remaining loaded-tick budget.
+const SPRAY_COOLDOWN: &str = "alexscaves:gammaroach_spray_ready";
+const SPRAY_COOLDOWN_MIN: i32 = 10_000;
+const SPRAY_COOLDOWN_RANGE: i32 = 24_000;
 const RAM_TICKS: i64 = 25;
 const SPRAY_TICKS: i64 = 40;
 const SPRAY_DELAY: i64 = 10;
@@ -34,6 +38,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::CombatEffects,
         EntitiesExtension::DamageAccepted,
         EntitiesExtension::WorldRandom,
+        EntitiesExtension::CombatRandom,
     ] {
         entities.require_extension(extension)?;
     }
@@ -149,6 +154,65 @@ fn read_time(mob: Entity<'_>, key: &str) -> Option<i64> {
 
 fn write_time(mob: Entity<'_>, key: &str, time: i64) -> bool {
     mob.set_opaque_data(key, &time.to_le_bytes())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SprayCooldown {
+    Loaded(i32),
+    Legacy(i32),
+}
+
+impl SprayCooldown {
+    fn decode(bytes: &[u8], now: i64) -> Option<Self> {
+        let value = match bytes.len() {
+            4 => Self::Loaded(i32::from_le_bytes(bytes.try_into().ok()?)),
+            8 => {
+                let deadline = i64::from_le_bytes(bytes.try_into().ok()?);
+                let remaining = i32::try_from(deadline.saturating_sub(now).max(0)).ok()?;
+                Self::Legacy(remaining)
+            }
+            _ => return None,
+        };
+        (0..SPRAY_COOLDOWN_MIN + SPRAY_COOLDOWN_RANGE)
+            .contains(&value.remaining())
+            .then_some(value)
+    }
+
+    fn remaining(self) -> i32 {
+        match self {
+            Self::Loaded(remaining) | Self::Legacy(remaining) => remaining,
+        }
+    }
+
+    fn after_tick(self) -> i32 {
+        match self {
+            Self::Loaded(remaining) => remaining.saturating_sub(1).max(0),
+            // The old absolute deadline has already elapsed through this
+            // game's current tick. Convert at that boundary, not twice.
+            Self::Legacy(remaining) => remaining,
+        }
+    }
+}
+
+fn spray_available(mob: Entity<'_>, now: i64) -> bool {
+    mob.opaque_data(SPRAY_COOLDOWN).is_none_or(|bytes| {
+        SprayCooldown::decode(&bytes, now).is_some_and(|value| value.remaining() == 0)
+    })
+}
+
+fn tick_spray_cooldown(mob: Entity<'_>, now: i64) {
+    let Some(bytes) = mob.opaque_data(SPRAY_COOLDOWN) else {
+        return;
+    };
+    let Some(value) = SprayCooldown::decode(&bytes, now) else {
+        return;
+    };
+    let remaining = value.after_tick();
+    if remaining == 0 {
+        let _ = mob.set_opaque_data(SPRAY_COOLDOWN, &[]);
+    } else {
+        let _ = mob.set_opaque_data(SPRAY_COOLDOWN, &remaining.to_le_bytes());
+    }
 }
 
 fn phase(mob: Entity<'_>, key: &str, now: i64, length: i64) -> Option<i64> {
@@ -470,20 +534,22 @@ pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
         let _ = ai.set_target(world, mob, Some(id));
         if phase(mob, RAM, now, RAM_TICKS).is_some()
             || phase(mob, SPRAY, now, SPRAY_TICKS).is_some()
-            || read_time(mob, SPRAY_READY).is_some_and(|ready| now < ready)
+            || !spray_available(mob, now)
             || fx.effect_instance(attacker, IRRADIATED).is_some()
         {
             return;
         }
-        let Some(variable) = world.random_int(24000) else {
+        let Some(variable) = mob.combat_random_int(SPRAY_COOLDOWN_RANGE) else {
             return;
         };
         if write_time(mob, SPRAY, now) {
-            let _ = write_time(
-                mob,
-                SPRAY_READY,
-                now.saturating_add(10000 + i64::from(variable)),
-            );
+            if !mob.set_opaque_data(
+                SPRAY_COOLDOWN,
+                &(SPRAY_COOLDOWN_MIN + variable).to_le_bytes(),
+            ) {
+                let _ = mob.set_opaque_data(SPRAY, &[]);
+                return;
+            }
             play(world, mob, "alexscaves:gammaroach_spray");
         }
     });
@@ -492,7 +558,11 @@ pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
 const SPRAY_SENT: &str = "alexscaves:gammaroach_spray_sent";
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Some(now), Some(started)) = (world.game_time(), read_time(mob, SPRAY)) else {
+    let Some(now) = world.game_time() else {
+        return;
+    };
+    tick_spray_cooldown(mob, now);
+    let Some(started) = read_time(mob, SPRAY) else {
         return;
     };
     let Some(elapsed) = now.checked_sub(started) else {
@@ -565,4 +635,50 @@ pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
     ai.stop(mob);
     let _ = mobs.make_persistent(mob);
     UseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SPRAY_COOLDOWN_MIN, SPRAY_COOLDOWN_RANGE, SprayCooldown};
+
+    #[test]
+    fn cooldown_is_a_loaded_countdown_not_a_world_deadline() {
+        for initial in [
+            SPRAY_COOLDOWN_MIN,
+            SPRAY_COOLDOWN_MIN + SPRAY_COOLDOWN_RANGE - 1,
+        ] {
+            let bytes = initial.to_le_bytes();
+            let same = SprayCooldown::decode(&bytes, 1_000_000).unwrap();
+            assert_eq!(same, SprayCooldown::Loaded(initial));
+            let next = same.after_tick().to_le_bytes();
+            assert_eq!(
+                SprayCooldown::decode(&next, 2_000_000),
+                Some(SprayCooldown::Loaded(initial - 1))
+            );
+        }
+        assert_eq!(SprayCooldown::Loaded(1).after_tick(), 0);
+        assert_eq!(SprayCooldown::Loaded(0).after_tick(), 0);
+    }
+
+    #[test]
+    fn legacy_deadline_migrates_once_without_double_counting_the_current_tick() {
+        let old_deadline = 12_000_i64.to_le_bytes();
+        let legacy = SprayCooldown::decode(&old_deadline, 2_001).unwrap();
+        assert_eq!(legacy, SprayCooldown::Legacy(9_999));
+        let current = legacy.after_tick().to_le_bytes();
+        assert_eq!(
+            SprayCooldown::decode(&current, 50_000)
+                .unwrap()
+                .after_tick(),
+            9_998
+        );
+        assert_eq!(
+            SprayCooldown::decode(&old_deadline, 12_001),
+            Some(SprayCooldown::Legacy(0))
+        );
+        assert!(SprayCooldown::decode(&[0, 1, 2], 0).is_none());
+        assert!(SprayCooldown::decode(&(-1_i32).to_le_bytes(), 0).is_none());
+        assert!(SprayCooldown::decode(&34_000_i32.to_le_bytes(), 0).is_none());
+        assert!(SprayCooldown::decode(&i64::MAX.to_le_bytes(), 0).is_none());
+    }
 }

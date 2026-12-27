@@ -1,0 +1,332 @@
+# Ordinary released Gammaroach spray recovery is a per-actor saved remaining loaded-tick countdown, not a world deadline. Real marked egg and sword payments, independently timed live actor control, warm accepted repeated non-spraying wound, actual cold-unloaded interval then physical reload and resumed countdown. NoAI isolates ordinary living bodies, ordinary backing walls bound physical knockback; no cold re-hit, movement/visual/sound/old-save migration claim. Qualification requires exact direct UUID and payer credit, all unfurled four signed byte arrays interpreted little-endian i32, completed/raw game ages and exact loaded/absent observations; regex shape alone proves nothing. No authored health, damage, cooldown, direction or motion.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1424 1024 1439 1039
+botstart roach_keeper
+await 30 \[bot\] joined as roach_keeper
+bot physics manual
+await-cmd 25 \bROACH_COOLDOWN_BOTH_LOADED$ && execute if loaded 1032 150 1032 if loaded 1432 150 1032 unless entity @e[type=alexscaves:gammaroach] unless entity @e[type=minecraft:area_effect_cloud] run say ROACH_COOLDOWN_BOTH_LOADED
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 158 1039 minecraft:air
+cmd fill 1031 150 1034 1033 152 1034 minecraft:smooth_stone
+cmd fill 1424 149 1024 1439 149 1039 minecraft:smooth_stone
+cmd fill 1424 150 1024 1439 158 1039 minecraft:air
+cmd fill 1431 150 1034 1433 152 1034 minecraft:smooth_stone
+cmd gamemode spectator roach_keeper
+cmd tp roach_keeper 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1032.5 150 1029.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+cmd gamemode survival roach_keeper
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity roach_keeper UUID
+await-cmd 25 entity data: 20(?:\.0)?f$ && data get entity roach_keeper Health
+cmd item replace entity roach_keeper hotbar.0 with alexscaves:spawn_egg_gammaroach[minecraft:custom_data={RoachCooldown:7311}]
+cmd item replace entity roach_keeper hotbar.1 with alexscaves:spawn_egg_gammaroach[minecraft:custom_data={RoachCooldown:7312}]
+cmd item replace entity roach_keeper hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RoachCooldown:7313}]
+cmd item replace entity roach_keeper hotbar.6 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RoachCooldown:7314}]
+await-cmd 45 ^Completed overworld game time 7315001: [0-9]+ tick\(s\)$ && tick query completed 7315001
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 25 \bROACH_COOLDOWN_EGG_A_PREIMAGE$ && execute if entity @a[name=roach_keeper,gamemode=survival] if data entity roach_keeper Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{RoachCooldown:7311}}}] if data entity roach_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{RoachCooldown:7312}}}] unless entity @e[type=alexscaves:gammaroach] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_EGG_A_PREIMAGE
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1032 149 1032 up
+await 10 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=!roach_known]
+cmd tag @e[type=alexscaves:gammaroach,tag=!roach_known,limit=1] add roach_A
+cmd tag @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] add roach_known
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 entity data: 14(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Health
+await-cmd 25 \bROACH_COOLDOWN_EGG_A_PAID$ && execute unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] if data entity roach_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_EGG_A_PAID
+cmd data merge entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 45 ^Completed overworld game time 7315002: [0-9]+ tick\(s\)$ && tick query completed 7315002
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp roach_keeper 1432.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1432.5 150 1029.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1029 smooth_stone$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 25 \bROACH_COOLDOWN_EGG_B_PREIMAGE$ && execute if entity @a[name=roach_keeper,gamemode=survival] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] if data entity roach_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gammaroach",count:1,components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] unless entity @e[type=alexscaves:gammaroach,tag=!roach_known] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_EGG_B_PREIMAGE
+bot look-at 1432.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1432 149 1032 up
+await 10 ^\[bot\] did: use 1432 149 1032 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=!roach_known]
+cmd tag @e[type=alexscaves:gammaroach,tag=!roach_known,limit=1] add roach_B
+cmd tag @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] add roach_known
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 entity data: 14(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Health
+cmd data merge entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:gammaroach]
+await-cmd 25 \bROACH_COOLDOWN_BOTH_PAID_INITIAL$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":7}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:area_effect_cloud] run say ROACH_COOLDOWN_BOTH_PAID_INITIAL
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315003: [0-9]+ tick\(s\)$ && tick query completed 7315003
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315004: [0-9]+ tick\(s\)$ && tick query completed 7315004
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp roach_keeper 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1032.5 150 1030.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 25 following entity data: 1b$ && data get entity roach_keeper OnGround
+await-cmd 25 following entity data: 0d$ && data get entity roach_keeper fall_distance
+await-cmd 25 \bROACH_COOLDOWN_A_WOUND_PREIMAGE$ && execute if entity @a[name=roach_keeper,gamemode=survival,limit=1] if data entity roach_keeper {Health:20f,OnGround:1b,fall_distance:0d} unless data entity roach_keeper active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":7}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_WOUND_PREIMAGE
+bot expect entity-within 15 minecraft:silverfish near 1032.5 150 1032.5 within 1.25 count 1
+await 20 ^\[bot\] expect entity ok minecraft:silverfish near 1032\.5 150 1032\.5 within 1\.25 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1032\.5 150 1032\.5 within 1\.25 count 1$
+bot look-at 1032.5 150.18 1032.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:silverfish 1032.5 150 1032.5
+await 8 ^\[bot\] did: attack minecraft:silverfish 1032\.5 150 1032\.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Health
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] last_hurt_by_mob
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_A_FIRST_REAL_DRAW$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_FIRST_REAL_DRAW
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315005: [0-9]+ tick\(s\)$ && tick query completed 7315005
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp roach_keeper 1432.5 150 1036.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1432.5 150 1036.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1036 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1036 smooth_stone$
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315006: [0-9]+ tick\(s\)$ && tick query completed 7315006
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,x=1032.5,y=150,z=1032.5,distance=..4]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:area_effect_cloud,x=1032.5,y=150,z=1032.5,distance=..4,limit=1] UUID
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_A_TEN_LOADED_CLOUD$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" if entity @e[type=minecraft:area_effect_cloud,x=1032.5,y=150,z=1032.5,distance=..4] unless entity @e[type=minecraft:area_effect_cloud,x=1432.5,y=150,z=1032.5,distance=..4] run say ROACH_COOLDOWN_A_TEN_LOADED_CLOUD
+cmd tick sprint 15t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315007: [0-9]+ tick\(s\)$ && tick query completed 7315007
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_A_25_B_UNSPENT$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_25_B_UNSPENT
+cmd tp roach_keeper 1432.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1432.5 150 1030.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1030 smooth_stone$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 25 following entity data: 1b$ && data get entity roach_keeper OnGround
+await-cmd 25 following entity data: 0d$ && data get entity roach_keeper fall_distance
+await-cmd 25 \bROACH_COOLDOWN_B_WOUND_PREIMAGE$ && execute if entity @a[name=roach_keeper,gamemode=survival,limit=1] if data entity roach_keeper {Health:20f,OnGround:1b,fall_distance:0d} unless data entity roach_keeper active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_B_WOUND_PREIMAGE
+bot expect entity-within 15 minecraft:silverfish near 1432.5 150 1032.5 within 1.25 count 1
+await 20 ^\[bot\] expect entity ok minecraft:silverfish near 1432\.5 150 1032\.5 within 1\.25 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1432\.5 150 1032\.5 within 1\.25 count 1$
+bot look-at 1432.5 150.18 1032.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:silverfish 1432.5 150 1032.5
+await 8 ^\[bot\] did: attack minecraft:silverfish 1432\.5 150 1032\.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Health
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] last_hurt_by_mob
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_B_INDEPENDENT_DRAW$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_B_INDEPENDENT_DRAW
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315008: [0-9]+ tick\(s\)$ && tick query completed 7315008
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp roach_keeper 1432.5 150 1036.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1432.5 150 1036.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1036 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1036 smooth_stone$
+cmd tick sprint 45t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315009: [0-9]+ tick\(s\)$ && tick query completed 7315009
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,x=1032.5,y=150,z=1032.5,distance=..4]
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,x=1432.5,y=150,z=1032.5,distance=..4]
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 \bROACH_COOLDOWN_BOTH_ANIMATION_ENDED$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_BOTH_ANIMATION_ENDED
+cmd tp roach_keeper 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1032.5 150 1030.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 25 following entity data: 1b$ && data get entity roach_keeper OnGround
+await-cmd 25 following entity data: 0d$ && data get entity roach_keeper fall_distance
+await-cmd 25 \bROACH_COOLDOWN_A_REPEAT_PREIMAGE$ && execute if entity @a[name=roach_keeper,gamemode=survival,limit=1] if data entity roach_keeper {Health:20f,OnGround:1b,fall_distance:0d} unless data entity roach_keeper active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_REPEAT_PREIMAGE
+bot expect entity-within 15 minecraft:silverfish near 1032.5 150 1032.5 within 1.25 count 1
+await 20 ^\[bot\] expect entity ok minecraft:silverfish near 1032\.5 150 1032\.5 within 1\.25 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:silverfish near 1032\.5 150 1032\.5 within 1\.25 count 1$
+bot look-at 1032.5 150.18 1032.5
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:silverfish 1032.5 150 1032.5
+await 8 ^\[bot\] did: attack minecraft:silverfish 1032\.5 150 1032\.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 entity data: 6(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Health
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] last_hurt_by_mob
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_A_REPEAT_PAID_WITHOUT_REFRESH$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:6f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_REPEAT_PAID_WITHOUT_REFRESH
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315010: [0-9]+ tick\(s\)$ && tick query completed 7315010
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp roach_keeper 1432.5 150 1036.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1432.5 150 1036.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1036 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1036 smooth_stone$
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315011: [0-9]+ tick\(s\)$ && tick query completed 7315011
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,x=1032.5,y=150,z=1032.5,distance=..4]
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:area_effect_cloud,x=1432.5,y=150,z=1032.5,distance=..4]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_BOTH_PRE_COLD$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:6f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_BOTH_PRE_COLD
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity roach_keeper UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity roach_keeper Pos
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315012: [0-9]+ tick\(s\)$ && tick query completed 7315012
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd forceload remove 1024 1024 1039 1039
+bot quit
+stop
+start frozen
+await-cmd 25 ^Test passed$ && execute unless loaded 1032 150 1032
+await-cmd 25 ^Test passed$ && execute unless entity @e[type=alexscaves:gammaroach,tag=roach_A]
+botstart roach_keeper
+await 30 \[bot\] joined as roach_keeper
+bot physics manual
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity roach_keeper UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity roach_keeper Pos
+bot expect pos 1432.5 150 1036.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1432 149 1036 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1432 149 1036 smooth_stone$
+await-cmd 25 ^Test passed$ && execute if loaded 1432 150 1032
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=roach_B]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 45 ^Completed overworld game time 7315013: [0-9]+ tick\(s\)$ && tick query completed 7315013
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bROACH_COOLDOWN_COLD_A_UNLOADED_B_LIVE$ && execute unless loaded 1032 150 1032 if loaded 1432 150 1032 unless entity @e[type=alexscaves:gammaroach,tag=roach_A] if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_COLD_A_UNLOADED_B_LIVE
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+await-cmd 45 ^Completed overworld game time 7315014: [0-9]+ tick\(s\)$ && tick query completed 7315014
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 37t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315015: [0-9]+ tick\(s\)$ && tick query completed 7315015
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed$ && execute unless loaded 1032 150 1032
+await-cmd 25 ^Test passed$ && execute unless entity @e[type=alexscaves:gammaroach,tag=roach_A]
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=roach_B]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_B_37_LOADED_A_ABSENT$ && execute unless loaded 1032 150 1032 unless entity @e[type=alexscaves:gammaroach,tag=roach_A] if loaded 1432 150 1032 if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_B_37_LOADED_A_ABSENT
+cmd forceload add 1024 1024 1039 1039
+cmd tp roach_keeper 1032.5 150 1036.5 0 0
+await 15 \[bot\] teleported to .*
+bot expect pos 1032.5 150 1036.5 within 0.01
+await 10 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1036 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1036 smooth_stone$
+await-cmd 25 ^Test passed$ && execute if loaded 1032 150 1032
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=roach_A]
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gammaroach,tag=roach_B]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 entity data: 6(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Health
+await-cmd 25 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Health
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_A_RELOADED_SAME_B_AGED$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:6f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_RELOADED_SAME_B_AGED
+await-cmd 45 ^Completed overworld game time 7315016: [0-9]+ tick\(s\)$ && tick query completed 7315016
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 7t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 7315017: [0-9]+ tick\(s\)$ && tick query completed 7315017
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 \bROACH_COOLDOWN_BOTH_7_LOADED$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:6f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_BOTH_7_LOADED
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity roach_keeper UUID
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Pos
+await-cmd 25 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Pos
+await-cmd 25 entity data: 6(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] Health
+await-cmd 25 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] Health
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 following entity data: \[B;\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b,\s*(?:-128|-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7]))b\]$ && data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready"
+await-cmd 25 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:gammaroach]
+await-cmd 25 \bROACH_COOLDOWN_FINAL_SAME_PAID_NO_COPY$ && execute if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:6f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray" unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity roach_keeper Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity roach_keeper Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":9}}] if data entity roach_keeper Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_FINAL_SAME_PAID_NO_COPY
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity roach_keeper Inventory
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
