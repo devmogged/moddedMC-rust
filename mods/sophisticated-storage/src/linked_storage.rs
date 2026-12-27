@@ -861,6 +861,21 @@ fn empty_list(data: &Compound, key: &str) -> bool {
     }
 }
 
+fn ordinary_intrinsic_members(
+    endpoints: &BTreeMap<u64, Endpoint>,
+    primary: u64,
+    dimension: &str,
+) -> bool {
+    endpoints.len() == 2
+        && endpoints.contains_key(&primary)
+        && endpoints.values().all(|endpoint| {
+            !endpoint.carried
+                && endpoint.dimension == dimension
+                && endpoint.partner.is_none()
+                && endpoint.height == 1
+        })
+}
+
 impl SharedBank {
     pub(crate) fn read(
         world: World<'_>,
@@ -900,6 +915,19 @@ impl SharedBank {
                 && ep.height == 1
                 && ep.position == [main.x, main.y, main.z]
                 && ep.partner == Some([side.x, side.y, side.z])
+        })
+    }
+
+    /// The Controller's new intrinsic rank is limited to a canonical ordinary
+    /// Barrel bank with two paid placed single-cell archive members in this dimension.
+    /// The caller still validates the actual live shell and pays its existing
+    /// archive/member journal; the remote address is not a loaded-cell witness.
+    pub(crate) fn ordinary_intrinsic_group(&self, world: World<'_>) -> bool {
+        world.dimension_id().is_some_and(|dimension| {
+            let bank = self.bank();
+            bank.profile.family == Family::Barrel
+                && !crate::inventory::bank_payload(&bank.data).1
+                && ordinary_intrinsic_members(&bank.endpoints, self.id, dimension)
         })
     }
 
@@ -2661,6 +2689,38 @@ fn relocate(world: World<'_>, position: Pos, placement: CarriedPlacement) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn intrinsic_controller_group_needs_ordinary_placed_single_members() {
+        let home = Endpoint {
+            carried: false,
+            dimension: "minecraft:overworld".into(),
+            position: [2, 80, 7],
+            partner: None,
+            height: 1,
+        };
+        let mut alias = home.clone();
+        alias.position = [5, 80, 7];
+        let ordinary = BTreeMap::from([(11, home.clone()), (14, alias.clone())]);
+        let admitted = |members: &BTreeMap<u64, Endpoint>| {
+            ordinary_intrinsic_members(members, 11, "minecraft:overworld")
+        };
+        assert!(admitted(&ordinary));
+        assert!(!ordinary_intrinsic_members(&ordinary, 12, "minecraft:overworld"));
+        let mut carried = alias.clone();
+        carried.carried = true;
+        let mut paired = alias.clone();
+        paired.partner = Some([6, 80, 7]);
+        let mut column = alias.clone();
+        column.height = 2;
+        let mut remote = alias.clone();
+        remote.dimension = "minecraft:the_nether".into();
+        for rejected in [carried, paired, column, remote] {
+            assert!(!admitted(&BTreeMap::from([(11, home.clone()), (14, rejected)])));
+        }
+        assert!(!admitted(&BTreeMap::from([(11, home.clone())])));
+        assert!(!admitted(&BTreeMap::from([(11, home), (14, alias.clone()), (19, alias)])));
+    }
 
     #[test]
     fn endpoint_occupancy_includes_dimension_and_preserves_future_wire_fences() {
