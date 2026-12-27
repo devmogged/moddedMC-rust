@@ -438,7 +438,12 @@ mod tests {
                 assert!(parse_ingredients(&row).is_none(), "{row}");
             }
         }
-        for id in ["bad:tag:extra", "demo:bad tag", "minecraft:#water", "#water"] {
+        for id in [
+            "bad:tag:extra",
+            "demo:bad tag",
+            "minecraft:#water",
+            "#water",
+        ] {
             for kind in ["neoforge:tag", "fluid_stack", "fluid_tag"] {
                 let row = json!([item, {"type":kind,"tag":id,"amount":500}]);
                 assert!(parse_ingredients(&row).is_none(), "{row}");
