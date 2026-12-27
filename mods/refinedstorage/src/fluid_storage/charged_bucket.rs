@@ -60,6 +60,28 @@ pub(super) fn action(
     gesture: FluidClick,
 ) {
     if !cursor.is_empty() {
+        if !gesture.deposit_only()
+            && let Some(shown) = shown.filter(|record| record.resource.plain_bucket_fluid())
+            && Stack::parse(cursor).is_some_and(|stack| {
+                stack.count == 1
+                    && Stack::of("minecraft:bucket").is_some_and(|empty| stack.same_item(&empty))
+            })
+        {
+            let _ = settle(
+                grid,
+                api,
+                ctx,
+                &shown.resource,
+                cursor,
+                if ctx.quick_move {
+                    CatalogueEnd::ToInventory
+                } else {
+                    CatalogueEnd::ToCursor
+                },
+                (gesture == FluidClick::Right).then_some(shown),
+            );
+            return;
+        }
         if !ctx.quick_move && shown.is_some() {
             deposit(grid, api, ctx, ContainerSource::cursor_container(cursor));
         }
@@ -126,6 +148,11 @@ fn settle(
         None
     };
     let insert = matches!(end, CatalogueEnd::FromSlot(..) | CatalogueEnd::FromCursor);
+    // The direct charged Host path admits the exact physical singleton cursor.
+    // The existing two-bank cohort intentionally keeps its prior admission.
+    if !insert && !cursor.is_empty() && split.is_some() {
+        return None;
+    }
     let access = if insert {
         Permission::Insert
     } else {

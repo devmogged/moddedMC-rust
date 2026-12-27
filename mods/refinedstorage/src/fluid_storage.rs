@@ -2676,6 +2676,11 @@ impl Grid {
             } else if !ctx.quick_move {
                 let source = ContainerSource::cursor_container(&cursor);
                 self.linked_carried(api, ctx, link, source, record, gesture);
+            } else if !gesture.deposit_only() && record.is_some() {
+                // A real result-side Shift still uses its registered cursor.
+                // No fallback to a carried or network bucket is permitted.
+                let source = ContainerSource::cursor_container(&cursor);
+                let _ = self.exchange_linked_container(api, ctx, link, source, record, gesture);
             }
             return;
         }
@@ -3271,6 +3276,19 @@ impl Grid {
             return None;
         }
         let movement = source.movement(shown, gesture)?;
+        let quick_cursor = ctx.quick_move && source.physical.is_none();
+        if quick_cursor
+            && (source.cursor.is_empty()
+                || movement.into_grid
+                || movement.provider.is_none()
+                || movement.resource.id != "railways:paint"
+                || !movement.item.id.starts_with("railways:")
+                || !movement.item.id.ends_with("_paint_pitcher")
+                || blocks::node(api.content, ctx.world.entity_snapshot(self.site)?.state)?.role
+                    != Role::Grid)
+        {
+            return None;
+        }
         let (plain, transfer) = if movement.plain_bucket() {
             (
                 Some(containers::require_linked_catalogue_bucket_provider().ok()?),
@@ -3289,7 +3307,7 @@ impl Grid {
             {
                 LinkedFluidContainer::MainSlot(u8::try_from(slot).ok()?, item)
             }
-            None if !ctx.quick_move => LinkedFluidContainer::Cursor,
+            None if !ctx.quick_move || quick_cursor => LinkedFluidContainer::Cursor,
             _ => return None,
         };
         let live = containers::require_linked_catalogue_fluid_provider().ok();
@@ -3329,6 +3347,18 @@ impl Grid {
                 }
                 let targets =
                     BucketTargets::linked_catalogue(api, remote, net, movement.into_grid, live)?;
+                if quick_cursor
+                    && (remote.dimension_id()? == ctx.world.dimension_id()?
+                        || net.nodes.len() != 3
+                        || !net.bridges.is_empty()
+                        || !net.external.is_empty()
+                        || !net.drives.is_empty()
+                        || net.storage_blocks.len() != 1
+                        || targets.digital.len() != 1
+                        || !targets.external.is_empty())
+                {
+                    return None;
+                }
                 if plain.is_some() && targets.external.is_empty() {
                     return Some(None);
                 }
@@ -3344,6 +3374,9 @@ impl Grid {
                 })?;
                 if plain.is_some() && grouped.is_none() {
                     return Some(None);
+                }
+                if quick_cursor && (grouped.is_some() || cells.len() != 1) {
+                    return None;
                 }
                 let group = grouped.map(|group| {
                     cells.push(group.station);

@@ -141,6 +141,7 @@ struct CatalogueDispatch {
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
     bucket_quick: Option<bool>,
+    cursor_bucket: bool,
     bucket_deposit: Option<CataloguePayment>,
     fluid_container: Option<CataloguePayment>,
     device_gesture: Option<CatalogueDeviceGesture>,
@@ -191,6 +192,7 @@ impl BucketResultGuard {
                     screen: Arc::as_ptr(&current),
                     used: false,
                     bucket_quick: None,
+                    cursor_bucket: false,
                     bucket_deposit: None,
                     fluid_container: None,
                     device_gesture: None,
@@ -1388,6 +1390,7 @@ pub fn linked_bucket_result_view(
     menu: (u64, u64),
     quick: bool,
     charged: bool,
+    cursor_paid: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     let mode = if quick {
@@ -1399,7 +1402,9 @@ pub fn linked_bucket_result_view(
         player,
         menu,
         |scope| {
-            scope.bucket_quick == Some(quick) && (!charged || scope.device_gesture == Some(mode))
+            scope.bucket_quick == Some(quick)
+                && (!charged || scope.device_gesture == Some(mode))
+                && (!cursor_paid || charged && scope.cursor_bucket)
         },
         owns,
     )
@@ -1433,19 +1438,35 @@ pub fn linked_bucket_deposit_view(
 }
 
 /// Capture only the real singleton cursor or physically Shift-clicked main slot.
+// A result-side Shift with a real cursor pays that cursor only for an
+// owned registered-fluid fill. The old Pickup and physical-slot paths keep
+// their original admission, including explicit cursor deposits.
+fn linked_fluid_gesture(
+    quick: Option<bool>,
+    payer: Option<usize>,
+    fill: bool,
+    owned_registered: bool,
+) -> bool {
+    if payer.is_none() && quick == Some(true) {
+        return owned_registered && fill;
+    }
+    !fill || payer.is_none() && quick == Some(false)
+}
+
 pub fn linked_fluid_container_view(
     player: &Player,
     menu: (u64, u64),
     payer: Option<usize>,
     item: &'static pumpkin_data::item::Item,
     fill: bool,
+    owned_registered: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     consume_catalogue_result(
         player,
         menu,
         |scope| {
-            (!fill || payer.is_none() && scope.bucket_quick == Some(false))
+            linked_fluid_gesture(scope.bucket_quick, payer, fill, owned_registered)
                 && scope
                     .fluid_container
                     .is_some_and(|(slot, observed)| slot == payer && observed.id == item.id)
@@ -1686,6 +1707,11 @@ unsafe extern "C" fn allow_managed_catalogue(
                 })
                 .flatten();
         let payment = linked_catalogue_payment(click);
+        let cursor_bucket = bucket_quick.is_some()
+            && crate::player_transactions::same(
+                &click.cursor,
+                &ItemStack::new(1, &pumpkin_data::item::Item::BUCKET),
+            );
         let Some(_scope) = CatalogueDispatchGuard::enter(CatalogueDispatch {
             id,
             registered_owner,
@@ -1693,8 +1719,14 @@ unsafe extern "C" fn allow_managed_catalogue(
             screen: Arc::as_ptr(&screen),
             used: false,
             bucket_quick,
+            cursor_bucket,
             bucket_deposit: linked_bucket_deposit_click(payment),
-            fluid_container: payment.map(|(slot, stack)| (slot, stack.item)),
+            fluid_container: payment.map(|(slot, stack)| (slot, stack.item)).or_else(|| {
+                // Do not lend this new result cursor to the old bucket or
+                // physical-slot scopes. It is still a real singleton click.
+                (bucket_quick == Some(true) && !click.cursor.is_empty() && click.cursor.item_count == 1)
+                    .then_some((None, click.cursor.item))
+            }),
             device_gesture: catalogue_device_gesture(click),
         }) else {
             return;
@@ -1928,8 +1960,20 @@ fn persist_player_only(
 
 #[cfg(test)]
 mod physical_result_tests {
-    use super::{ItemStack, PRIMARY_RESULT_CURSOR, primary_result_cursor_matches};
+    use super::{ItemStack, PRIMARY_RESULT_CURSOR, linked_fluid_gesture, primary_result_cursor_matches};
     use pumpkin_data::item::Item;
+
+    #[test]
+    fn registered_shift_result_pays_only_the_owned_actual_cursor() {
+        assert!(linked_fluid_gesture(Some(true), None, true, true));
+        assert!(!linked_fluid_gesture(Some(true), None, true, false));
+        assert!(!linked_fluid_gesture(Some(true), None, false, true));
+        assert!(!linked_fluid_gesture(Some(true), Some(0), true, true));
+        assert!(linked_fluid_gesture(Some(false), None, true, false));
+        assert!(linked_fluid_gesture(Some(false), None, false, false));
+        assert!(linked_fluid_gesture(None, Some(0), false, false));
+        assert!(!linked_fluid_gesture(None, None, true, true));
+    }
 
     #[test]
     fn an_actual_empty_cursor_is_not_an_absent_primary_result_scope() {

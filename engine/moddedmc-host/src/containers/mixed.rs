@@ -339,6 +339,7 @@ pub enum PlayerEnd {
     LinkedBucketResult {
         quick: bool,
         carried: bool,
+        cursor_paid: bool,
     },
     LinkedCarriedDeposit {
         slot: Option<usize>,
@@ -1252,6 +1253,7 @@ unsafe fn linked_bucket_result<const CARRIED: bool>(
         &PlayerEnd::LinkedBucketResult {
             quick,
             carried: CARRIED,
+            cursor_paid: false,
         },
         MenuTarget::Cells(&cells),
         None,

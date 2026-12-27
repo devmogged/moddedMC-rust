@@ -206,6 +206,7 @@ pub(super) unsafe extern "C" fn fill(
         &PlayerEnd::LinkedBucketResult {
             quick: offer.quick_move,
             carried: false,
+            cursor_paid: false,
         },
         MenuTarget::LinkedRegisteredBucket {
             local: &local,

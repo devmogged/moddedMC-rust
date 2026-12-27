@@ -61,6 +61,7 @@ pub(super) unsafe extern "C" fn transfer(
             &cursor,
             filled,
             Some(request.device.slot),
+            true,
         ),
     ) else {
         return false;
@@ -121,6 +122,7 @@ pub(super) fn bucket_end(
     cursor: &ItemStack,
     filled: &'static Item,
     blocked_slot: Option<u32>,
+    allow_cursor_fill: bool,
 ) -> Option<PlayerEnd> {
     let native = ItemStack::new(1, filled);
     match end {
@@ -130,6 +132,19 @@ pub(super) fn bucket_end(
             Some(PlayerEnd::LinkedBucketResult {
                 quick: end == abi::CATALOGUE_TO_INVENTORY,
                 carried: true,
+                cursor_paid: false,
+            })
+        }
+        abi::CATALOGUE_TO_CURSOR | abi::CATALOGUE_TO_INVENTORY
+            if allow_cursor_fill
+                && blocked_slot.is_some()
+                && expected_slot.len == 0
+                && player_transactions::same(cursor, &ItemStack::new(1, &Item::BUCKET)) =>
+        {
+            Some(PlayerEnd::LinkedBucketResult {
+                quick: end == abi::CATALOGUE_TO_INVENTORY,
+                carried: true,
+                cursor_paid: true,
             })
         }
         abi::CATALOGUE_FROM_CURSOR
@@ -148,5 +163,51 @@ pub(super) fn bucket_end(
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod cursor_bucket_tests {
+    use super::{Item, ItemStack, PlayerEnd, Str, abi, bucket_end};
+    use pumpkin_data::data_component_impl::CustomDataImpl;
+    use pumpkin_nbt::compound::NbtCompound;
+
+    #[test]
+    fn only_direct_charged_plain_singleton_cursor_admits_both_result_gestures() {
+        let plain = ItemStack::new(1, &Item::BUCKET);
+        let mut marked = plain.clone();
+        let mut custom = NbtCompound::new();
+        custom.put_int("CursorBucketMark", 71);
+        marked.set_data_component(CustomDataImpl::new(custom));
+        for (end, quick) in [
+            (abi::CATALOGUE_TO_CURSOR, false),
+            (abi::CATALOGUE_TO_INVENTORY, true),
+        ] {
+            let plan = |cursor: &ItemStack, allow| {
+                bucket_end(end, Str::EMPTY, cursor, &Item::WATER_BUCKET, Some(1), allow)
+            };
+            assert!(matches!(
+                plan(&plain, true),
+                Some(PlayerEnd::LinkedBucketResult {
+                    quick: actual,
+                    carried: true,
+                    cursor_paid: true,
+                }) if actual == quick
+            ));
+            assert!(bucket_end(end, Str::EMPTY, &plain, &Item::WATER_BUCKET, None, true).is_none());
+            assert!(bucket_end(end, Str::from("other payer"), &plain, &Item::WATER_BUCKET, Some(1), true).is_none());
+            assert!(plan(&plain, false).is_none());
+            assert!(plan(&marked, true).is_none());
+            assert!(plan(&ItemStack::new(2, &Item::BUCKET), true).is_none());
+            assert!(plan(&ItemStack::new(1, &Item::LAVA_BUCKET), true).is_none());
+            assert!(matches!(
+                plan(ItemStack::EMPTY, true),
+                Some(PlayerEnd::LinkedBucketResult {
+                    cursor_paid: false,
+                    carried: true,
+                    ..
+                })
+            ));
+        }
     }
 }
