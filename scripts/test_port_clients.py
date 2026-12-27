@@ -101,9 +101,9 @@ class ClientTrials(unittest.TestCase):
         for query, expect, field in ((command, three, "UUID"), (command, blaze, "UUID"),
                                      (item, three, "Thrower")):
             with self.subTest(field=field, expect=expect), self.assertRaisesRegex(
-                    ValueError, rf"uuid\.txt:3->4: entity {field} is a four-integer UUID IntArray"):
+                    ValueError, rf"uuid\.txt:3->4: entity {field} needs 4 signed integer UUID IntArray entries"):
                 check(query, expect)
-        with self.assertRaisesRegex(ValueError, r"uuid\.txt:3->6: entity UUID is a four-integer UUID IntArray"):
+        with self.assertRaisesRegex(ValueError, r"uuid\.txt:3->6: entity UUID needs 4 signed integer UUID IntArray entries"):
             check(command, "# logical adjacency", "", three)
 
         for steps in (

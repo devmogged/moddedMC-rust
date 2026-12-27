@@ -112,7 +112,7 @@ class TestFastScenario(unittest.TestCase):
         for name, command, field in (("belt", item, "Thrower"), ("blaze", player, "UUID"),
                                      ("selected-uuid", item.removesuffix("Thrower") + "UUID", "UUID")):
             with self.subTest(name=name), self.assertRaisesRegex(
-                    ValueError, rf"{name}\.txt:3: entity {field} is a four-integer UUID IntArray"):
+                    ValueError, rf"{name}\.txt:3: entity {field} needs 4 signed integer UUID IntArray entries"):
                 check(name, command)
         for i, (command, pattern) in enumerate((
                 (item, four), (player, four), (player, r"\[I;.*\]"),

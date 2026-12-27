@@ -463,7 +463,7 @@ def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | 
     # optional; recognize only a direct item selector, not arbitrary NBT.
     if ((field == "UUID" and re.fullmatch(r"(?:[A-Za-z0-9_]{1,16}|@e\[.+\])", target))
             or (field == "Thrower" and re.fullmatch(r"@e\[type=minecraft:item(?:,.+)?\]", target))):
-        return f"entity {field} is a four-integer UUID IntArray; matcher requires three"
+        return f"entity {field} needs 4 signed integer UUID IntArray entries; matcher requires three"
     return None
 
 
