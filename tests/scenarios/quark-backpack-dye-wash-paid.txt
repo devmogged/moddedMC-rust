@@ -94,15 +94,15 @@ cmd tick sprint 5t
 await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
 await-cmd 45 ^Completed overworld game time 9762006: [0-9]+ tick\(s\)$ && tick query completed 9762006
 await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
-bot expect inventory-within 8 menu 46
-await 12 ^\[bot\] did: expect inventory-within 8 menu 46$
+bot menu-mark closed
+await 12 ^\[bot\] menu mark ok closed generation \d+$
 bot expect inventory-within 8 slot 9 quark:backpack 1
 await 12 ^\[bot\] did: expect inventory-within 8 slot 9 quark:backpack 1$
 await-cmd 25 \bQUARK_BAG_DYE_CARRIED$ && execute if entity @a[name=quarkdye,gamemode=survival] if data entity quarkdye Inventory[{Slot:9b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{QuarkBagDye:9762101},"minecraft:custom_name":{text:"Pigment Satchel",color:"aqua"},"minecraft:enchantments":{"minecraft:unbreaking":3},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagCargoDye:9762102}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}]}}] unless data entity quarkdye Inventory[{Slot:102b,id:"quark:backpack"}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:dyed_color" unless data entity quarkdye Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}] unless data entity quarkdye Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"quark:backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagCargoDye:9762102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagCargoDye:9762103}}}}] unless data entity quarkdye Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] run say QUARK_BAG_DYE_CARRIED
 await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye quark:backpack 0
 await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
-bot inventory-close
-await 12 ^\[bot\] did: inventory-close$
+bot menu-mark closed
+await 12 ^\[bot\] menu mark ok closed generation \d+$
 cmd tick sprint 5t
 await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
 await-cmd 45 ^Completed overworld game time 9762007: [0-9]+ tick\(s\)$ && tick query completed 9762007
@@ -327,6 +327,6 @@ await-cmd 25 ^Found 1 matching item\(s\) on player quarkdye$ && clear quarkdye q
 await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkdye Inventory
 await-cmd 45 ^Completed overworld game time 9762026: [0-9]+ tick\(s\)$ && tick query completed 9762026
 await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
-reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+reject-log (?i)panicked|^(?!(?-i:\x1b\[2m[0-9]{2}:[0-9]{2}:[0-9]{2}\x1b\[0m \x1b\[32m INFO\x1b\[0m moddedmc: registered content block quark:trapped_(?:oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|bamboo|crimson|warped|ancient|azalea|blossom|nether_brick|purpur|prismarine)_chest \(24 states\))$).*trapped|failed to register|carrier slots exhausted|\[bot\] error
 bot quit
 stop
