@@ -121,6 +121,11 @@ await-cmd 20 TypedFluidProductsSelectedTransportHand$ && execute if data entity 
 await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
 await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 wait 0.3
+# The prior actual drop missed the Drain; use the real Bot rotation packet, then verify the native payer is centered and looking vertically down.
+bot look 0 90
+await 8 ^\[bot\] did: look 0 90$
+await-cmd 8 following entity data: \[0f, 90f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[8\.5d, 15[3-6](?:\.\d+)?d, 10\.5d\]$ && data get entity tester Pos
 bot drop-item
 await 8 ^\[bot\] did: drop-item
 wait 0.3
