@@ -1,0 +1,841 @@
+# packages: storagenetwork.mmc
+# One root-side Processing Cable returns a whole actual marked output to one direct Receiver's ordinary plain native Link.
+seed 47
+area 1020 149 1020 1038 158 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+cmd forceload add 1020 1020 1038 1038
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1038 1038
+tick 40
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1037 155 1037 in minecraft:the_nether if loaded 1021 149 1021 if loaded 1037 155 1037 run say SSN_FAR_RETURN_LOADED_1
+expect \bSSN_FAR_RETURN_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1038 149 1038 minecraft:stone
+cmd fill 1020 150 1020 1038 155 1038 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 149 1020 1038 157 1038 minecraft:stone hollow
+cmd setblock 1025 150 1025 storagenetwork:master
+cmd setblock 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1026 150 1026 minecraft:barrel[facing=south]
+cmd setblock 1033 150 1025 minecraft:barrel[facing=north]
+cmd execute in minecraft:the_nether run setblock 1032 150 1025 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1033 150 1025 minecraft:barrel[facing=north]
+cmd setworldspawn 1035 150 1035
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1026 150 1026 Items[0] unless data block 1033 150 1025 Items[0] in minecraft:the_nether if block 1031 150 1025 minecraft:air if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[0] unless data entity TestClient Inventory[0] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_EMPTY
+expect \bSSN_FAR_RETURN_EMPTY$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver 1
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={RemoteInput:9701}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald 1
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={RemoteInput:9701}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={FarReturn:9703}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_data={FarReturn:9703}] 63
+cmd item replace entity TestClient hotbar.6 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={RemoteActor:9700}] 1
+cmd item replace entity TestClient inventory.0 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.1 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.2 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.3 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.4 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.5 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.6 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.7 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.8 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.9 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.10 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.11 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.12 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.13 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.14 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.15 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.16 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.17 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.18 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.19 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.20 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.21 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.22 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.23 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.24 with minecraft:cobblestone[minecraft:custom_data={FarBallast:9704}] 64
+cmd item replace entity TestClient inventory.25 with minecraft:diamond[minecraft:custom_data={CoordinateDecoy:9702}] 11
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:receiver",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:35b}] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_FUNDS
+expect \bSSN_FAR_RETURN_FUNDS$
+cmd execute in minecraft:overworld run tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:overworld if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1025 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_1
+expect \bSSN_FAR_RETURN_READY_1$
+client look_at {"pos":[1033.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/52/count","equals":11}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":11}
+client close_screen
+cmd execute in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] unless data entity TestClient Inventory[{Slot:34b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_DECOY_PAID
+expect \bSSN_FAR_RETURN_DECOY_PAID$
+cmd execute in minecraft:overworld run tp TestClient 1025.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1025.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":0}
+completed-clock
+cmd execute in minecraft:overworld if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:receiver",count:1}] if block 1025 150 1025 storagenetwork:master if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_RECEIVER_OFFER
+expect \bSSN_FAR_RETURN_RECEIVER_OFFER$
+client look_at {"pos":[1025.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd execute in minecraft:the_nether run tp TestClient 1031.5 150 1022.5 0 35
+expect Teleported TestClient
+client wait_position {"pos":[1031.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":0}
+completed-clock
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,gamemode=survival,x=1031.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:receiver",count:1}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if block 1031 149 1025 minecraft:stone if block 1031 150 1025 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_RECEIVER_BOUND_OFFER
+expect \bSSN_FAR_RETURN_RECEIVER_BOUND_OFFER$
+client look_at {"pos":[1031.5,149.95,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,149,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_RECEIVER_REAL_PAID
+expect \bSSN_FAR_RETURN_RECEIVER_REAL_PAID$
+completed-clock
+tick 40
+completed-clock
+cmd execute in minecraft:the_nether run tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1025 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_2
+expect \bSSN_FAR_RETURN_READY_2$
+client look_at {"pos":[1033.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/59/count","equals":63}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":63}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/27/count","equals":64}
+client-step 12 slot_click {"slot":27,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/28/count","equals":64}
+client-step 12 slot_click {"slot":28,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/2/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/29/count","equals":64}
+client-step 12 slot_click {"slot":29,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/29/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/3/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/30/count","equals":64}
+client-step 12 slot_click {"slot":30,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/30/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/4/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/31/count","equals":64}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/31/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/5/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/32/count","equals":64}
+client-step 12 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/32/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/6/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/33/count","equals":64}
+client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/33/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/7/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/34/count","equals":64}
+client-step 12 slot_click {"slot":34,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/8/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/35/count","equals":64}
+client-step 12 slot_click {"slot":35,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/35/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/9/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/36/count","equals":64}
+client-step 12 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/10/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/37/count","equals":64}
+client-step 12 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/11/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/38/count","equals":64}
+client-step 12 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/12/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/12/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/39/count","equals":64}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/13/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/40/count","equals":64}
+client-step 12 slot_click {"slot":40,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/14/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/41/count","equals":64}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/15/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/15/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/42/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/42/count","equals":64}
+client-step 12 slot_click {"slot":42,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/42/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/16/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/43/count","equals":64}
+client-step 12 slot_click {"slot":43,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/17/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/44/count","equals":64}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/44/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/18/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/45/count","equals":64}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/19/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/46/count","equals":64}
+client-step 12 slot_click {"slot":46,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/20/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/47/count","equals":64}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/21/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/21/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/48/count","equals":64}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/48/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/22/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/22/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/49/count","equals":64}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/23/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/23/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/50/count","equals":64}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/24/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/24/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/51/count","equals":64}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/51/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/25/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/25/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client close_screen
+cmd execute in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1033 150 1025 Items[27] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] unless data entity TestClient Inventory[{Slot:15b}] unless data entity TestClient Inventory[{Slot:16b}] unless data entity TestClient Inventory[{Slot:17b}] unless data entity TestClient Inventory[{Slot:18b}] unless data entity TestClient Inventory[{Slot:19b}] unless data entity TestClient Inventory[{Slot:20b}] unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}] unless data entity TestClient Inventory[{Slot:24b}] unless data entity TestClient Inventory[{Slot:25b}] unless data entity TestClient Inventory[{Slot:26b}] unless data entity TestClient Inventory[{Slot:27b}] unless data entity TestClient Inventory[{Slot:28b}] unless data entity TestClient Inventory[{Slot:29b}] unless data entity TestClient Inventory[{Slot:30b}] unless data entity TestClient Inventory[{Slot:31b}] unless data entity TestClient Inventory[{Slot:32b}] unless data entity TestClient Inventory[{Slot:33b}] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REMOTE_REAL_FUNDS
+expect \bSSN_FAR_RETURN_REMOTE_REAL_FUNDS$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:overworld if entity @a[name=TestClient,gamemode=survival,x=1026.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1026 150 1025 storagenetwork:process_kabel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_3
+expect \bSSN_FAR_RETURN_READY_3$
+client look_at {"pos":[1026.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client close_screen
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow unless data block 1026 150 1026 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1033 150 1025 Items[27] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REAL_PATTERN
+expect \bSSN_FAR_RETURN_REAL_PATTERN$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[{Slot:26b}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_EXACT_FAR_INPUT_PAID
+expect \bSSN_FAR_RETURN_EXACT_FAR_INPUT_PAID$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:overworld if entity @a[name=TestClient,gamemode=survival,x=1026.5,y=150,z=1029.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1026 150 1026 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_4
+expect \bSSN_FAR_RETURN_READY_4$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client close_screen
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[{Slot:26b}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_SHORT_REAL_OFFER
+expect \bSSN_FAR_RETURN_SHORT_REAL_OFFER$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[{Slot:26b}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_SHORT_WITH_ROOM_REFUSED
+expect \bSSN_FAR_RETURN_SHORT_WITH_ROOM_REFUSED$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:overworld if entity @a[name=TestClient,gamemode=survival,x=1026.5,y=150,z=1029.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1026 150 1026 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_5
+expect \bSSN_FAR_RETURN_READY_5$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client close_screen
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[{Slot:26b}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_WHOLE_REAL_OFFER_MIXED_ROOM
+expect \bSSN_FAR_RETURN_WHOLE_REAL_OFFER_MIXED_ROOM$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[{Slot:26b}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_EXCLUDED_MIXED_PREFIX_AND_WHOLE
+expect \bSSN_FAR_RETURN_EXCLUDED_MIXED_PREFIX_AND_WHOLE$
+cmd execute in minecraft:the_nether run tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1025 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_6
+expect \bSSN_FAR_RETURN_READY_6$
+client look_at {"pos":[1033.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/60/count","equals":64}
+client-step 12 slot_click {"slot":60,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/60/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/26/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/26/count","equals":64}
+client close_screen
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[27] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REAL_PREFIX_ONLY_BANK
+expect \bSSN_FAR_RETURN_REAL_PREFIX_ONLY_BANK$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[27] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_PREFIX_ROOM_NO_DEBIT
+expect \bSSN_FAR_RETURN_PREFIX_ROOM_NO_DEBIT$
+cmd execute in minecraft:the_nether run setblock 1032 150 1025 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1025 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_7
+expect \bSSN_FAR_RETURN_READY_7$
+client look_at {"pos":[1033.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":63}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":63}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/27/count","equals":0}
+client-step 12 slot_click {"slot":27,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/27/count","equals":63}
+client close_screen
+cmd execute in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 minecraft:air if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_CUT_PHYSICAL_ROOM
+expect \bSSN_FAR_RETURN_CUT_PHYSICAL_ROOM$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 minecraft:air if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_CUT_WITH_ROOM_NO_DEBIT
+expect \bSSN_FAR_RETURN_CUT_WITH_ROOM_NO_DEBIT$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+cmd forceload add 1020 1020 1038 1038
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1038 1038
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+tick 40
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1037 155 1037 in minecraft:the_nether if loaded 1021 149 1021 if loaded 1037 155 1037 run say SSN_FAR_RETURN_LOADED_2
+expect \bSSN_FAR_RETURN_LOADED_2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 minecraft:air if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_COLD_CUT_EXACT_CUSTODY
+expect \bSSN_FAR_RETURN_COLD_CUT_EXACT_CUSTODY$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 minecraft:air if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_COLD_CUT_STILL_REFUSED
+expect \bSSN_FAR_RETURN_COLD_CUT_STILL_REFUSED$
+cmd execute in minecraft:the_nether run setblock 1032 150 1025 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REPAIRED_REAL_ROUTE
+expect \bSSN_FAR_RETURN_REPAIRED_REAL_ROUTE$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[27] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REMOTE_WHOLE_CREDIT_ONCE
+expect \bSSN_FAR_RETURN_REMOTE_WHOLE_CREDIT_ONCE$
+cmd execute in minecraft:the_nether run tp TestClient 1033.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1033.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client-step 4 hotbar_select {"slot":8}
+completed-clock
+cmd execute in minecraft:the_nether if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1022.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1025 minecraft:barrel if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] run say SSN_FAR_RETURN_READY_8
+expect \bSSN_FAR_RETURN_READY_8$
+client look_at {"pos":[1033.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/27/count","equals":63}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client-step 12 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/28/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/27/count","equals":63}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client close_screen
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_REAL_REMOTE_PICKUP
+expect \bSSN_FAR_RETURN_REAL_REMOTE_PICKUP$
+cmd clear TestClient minecraft:emerald[minecraft:custom_data={FarReturn:9703}] 0
+expect ^Found 65 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+cmd forceload add 1020 1020 1038 1038
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1038 1038
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+tick 40
+completed-clock
+cmd execute if loaded 1021 149 1021 if loaded 1037 155 1037 in minecraft:the_nether if loaded 1021 149 1021 if loaded 1037 155 1037 run say SSN_FAR_RETURN_LOADED_3
+expect \bSSN_FAR_RETURN_LOADED_3$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_FINAL_COLD_EXACT_CUSTODY
+expect \bSSN_FAR_RETURN_FINAL_COLD_EXACT_CUSTODY$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute in minecraft:overworld if block 1025 150 1025 storagenetwork:master if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{RemoteActor:9700}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RemoteInput:9701}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarReturn:9703}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FarBallast:9704}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarReturn:9703}}}] in minecraft:the_nether if block 1031 150 1025 storagenetwork:receiver if data block 1031 150 1025 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1025,Y:150,Z:1025} unless data block 1031 150 1025 upgrades if block 1032 150 1025 storagenetwork:storage_kabel if block 1033 150 1025 minecraft:barrel unless data block 1033 150 1025 Items[{Slot:0b}] if data block 1033 150 1025 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:8b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:9b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:10b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:11b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:12b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:13b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:14b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:15b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:16b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:17b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:18b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:19b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:20b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:21b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:22b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:23b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:24b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:25b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] if data block 1033 150 1025 Items[{Slot:26b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarBallast:9704}}}] unless data block 1033 150 1025 Items[26] in minecraft:overworld if data block 1033 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{CoordinateDecoy:9702}}}] unless data block 1033 150 1025 Items[1] in minecraft:overworld unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] in minecraft:the_nether unless entity @e[type=minecraft:item,x=1020,y=149,z=1020,dx=19,dy=9,dz=19] run say SSN_FAR_RETURN_FINAL_COLD_NO_REPAY
+expect \bSSN_FAR_RETURN_FINAL_COLD_NO_REPAY$
+cmd clear TestClient minecraft:emerald[minecraft:custom_data={FarReturn:9703}] 0
+expect ^Found 65 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop

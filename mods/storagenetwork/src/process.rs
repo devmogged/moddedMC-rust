@@ -546,6 +546,138 @@ fn ordinary_alternate_link(
     Some(link.endpoint)
 }
 
+/// Native-only inspection before opening either ordinary barrel. A deferred
+/// loot table or registered image must not become an alternate output route.
+fn guarded_native_barrel(store: &Live<'_>, endpoint: Endpoint) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    !endpoint.is_cradle()
+        && store.world.read(&[endpoint.target], &mut state)
+        && state_is(state[0], "minecraft:barrel")
+        && store.registered_snapshot(endpoint).is_none()
+        && moddedmc_api::containers::require_catalogue_bucket().is_ok_and(|preflight| {
+            preflight.can_inspect_native(store.world, endpoint.target, state[0])
+        })
+        && store.slots(endpoint) == Some(27)
+}
+
+fn plain_remote_output_policy(filter: &Filter) -> bool {
+    filtered_output_policy(ProcessPhase::Importing, filter)
+        && !filter.allowlist
+        && !filter.nbt
+        && filter.patterns.is_empty()
+}
+
+/// The remote alternate is intentionally a single direct root-side Processing
+/// Cable and a single bound far-side Receiver/ordinary Link. Do not admit a
+/// partial graph, a second route, or a machine on the far side.
+fn remote_output_shape<'a>(net: &'a Network, cable: Endpoint) -> Option<(moddedmc_api::Pos, Link<'a>)> {
+    if net.local.missing_link
+        || cable.role != Role::Process
+        || net.root.dimension != net.origin
+        || net.local.nodes.len() != 2
+        || !net.local.nodes.get(&net.root.pos).is_some_and(|node| node.role == Role::Root)
+        || !net.local.nodes.get(&cable.cable).is_some_and(|node| node.role == Role::Process)
+        || !net.local.endpoints.contains(&cable)
+        || net.local.links(None).next().is_some()
+        || net.remote.len() != 1
+    {
+        return None;
+    }
+    let (dimension, segment) = net.remote.iter().next()?;
+    if dimension == &net.origin || segment.missing_link || segment.nodes.len() != 2 {
+        return None;
+    }
+    let receiver = segment.nodes.iter().find_map(|(pos, node)| {
+        (node.role == Role::Receiver).then_some(*pos)
+    })?;
+    let mut links = segment.links(Some(dimension.as_str()));
+    let link = links.next()?;
+    if links.next().is_some()
+        || !segment.nodes.get(&link.endpoint.cable).is_some_and(|node| node.role == Role::Link)
+        || !plain_remote_output_policy(link.filter?)
+    {
+        return None;
+    }
+    Some((receiver, link))
+}
+
+fn ordinary_remote_output_link<'a>(
+    store: &Live<'_>,
+    net: &'a Network,
+    cable: Endpoint,
+    machine: Endpoint,
+) -> Option<Link<'a>> {
+    let (receiver, link) = remote_output_shape(net, cable)?;
+    let policy = link.filter?;
+    if store.world.dimension_id() != Some(net.origin.as_str())
+        || !block_is(store.world, net.root.pos, "storagenetwork:master")
+        || !block_is(store.world, cable.cable, "storagenetwork:process_kabel")
+        || !guarded_native_barrel(store, machine)
+    {
+        return None;
+    }
+    let admitted = with_storage(store.world, link.dimension, |world| {
+        world.dimension_id() == link.dimension
+            && world.entity_snapshot(receiver).is_some_and(|snapshot| {
+                state_is(snapshot.state, crate::receiver::ID)
+                    && crate::receiver::master(&snapshot.nbt).as_ref() == Some(&net.root)
+                    && crate::receiver::upgrade(&snapshot.nbt) == Some(None)
+            })
+            && world.entity_snapshot(link.endpoint.cable).is_some_and(|snapshot| {
+                state_is(snapshot.state, "storagenetwork:storage_kabel")
+                    && crate::filter::transaction_replacement(
+                        &snapshot, "storagenetwork:storage_kabel", policy, policy,
+                    ).is_some()
+            })
+            && guarded_native_barrel(&store.in_world(world), link.endpoint)
+    })?;
+    admitted.then_some(link)
+}
+
+/// This narrow alternate must not change the release's native merge ordering.
+/// One slot can take the whole variant; every other slot must reject it, not
+/// accept a prefix or offer another choice.
+fn unique_full_slot(
+    count: u32,
+    quotes: impl IntoIterator<Item = (u32, Option<u32>)>,
+) -> Option<u32> {
+    if count == 0 {
+        return None;
+    }
+    let mut selected = None;
+    for (slot, accepted) in quotes {
+        match accepted? {
+            0 => {}
+            paid if paid == count && selected.is_none() => selected = Some(slot),
+            _ => return None,
+        }
+    }
+    selected
+}
+
+fn remote_output_slot(store: &Live<'_>, target: Endpoint, escrow: &Stack) -> Option<u32> {
+    if !guarded_native_barrel(store, target) {
+        return None;
+    }
+    unique_full_slot(escrow.count, (0..27).map(|slot| {
+        let accepted = store.insert_slot(target, slot, &escrow.raw, true).and_then(|raw| {
+            if raw.is_empty() {
+                return Some(escrow.count);
+            }
+            let rest = Stack::parse(&raw)?;
+            rest.same_item(escrow).then_some(escrow.count.checked_sub(rest.count)?)
+        });
+        (slot, accepted)
+    }))
+}
+
+fn remote_output_has_room(store: &Live<'_>, link: Link<'_>, escrow: &Stack) -> bool {
+    link.filter.is_some_and(|policy| policy.allows(escrow))
+        && with_storage(store.world, link.dimension, |world| {
+            remote_output_slot(&store.in_world(world), link.endpoint, escrow)
+        }).flatten().is_some()
+}
+
 /// Select one whole physical alternate stack. Even two stacks of the same
 /// item ID are held by this narrow route rather than merging unlike components
 /// or distributing a single sample across independent physical variants.
@@ -620,7 +752,10 @@ fn escrow_alternate_output(
         face: policy.process.output_face,
         ..cable
     };
-    ordinary_alternate_link(store, net, cable, machine, ProcessPhase::Importing)?;
+    let remote = ordinary_remote_output_link(store, net, cable, machine);
+    if remote.is_none() {
+        ordinary_alternate_link(store, net, cable, machine, ProcessPhase::Importing)?;
+    }
     let mut candidates = Vec::new();
     for slot in 0..27 {
         if let Some(raw) = store.stack(machine, slot) {
@@ -634,9 +769,14 @@ fn escrow_alternate_output(
         candidates.iter().map(|(slot, item)| (*slot, item)),
     )?;
     let escrow = Stack::parse(&actual.with_count(sample.count)?)?;
-    if store.quote_take(machine, slot, actual, sample.count) != sample.count
-        || !whole_return_fits(store, net, machine, &escrow, sample.count)
-    {
+    if store.quote_take(machine, slot, actual, sample.count) != sample.count {
+        return Some(0);
+    }
+    let fits = remote.map_or_else(
+        || whole_return_fits(store, net, machine, &escrow, sample.count),
+        |link| remote_output_has_room(store, link, &escrow),
+    );
+    if !fits {
         return Some(0);
     }
     let mut replacement = policy.clone();
@@ -914,29 +1054,41 @@ fn deliver_escrow(
     }) else {
         return 0;
     };
+    let mut linked_alternate = None;
     if !required.same_item(escrow) {
-        // A paid alternate can resume after cold, but never leak into a
-        // changed foreign, registered or multi-Link graph. Keep its exact
-        // escrow until the original ordinary native route is available.
+        // A paid alternate must re-admit an ordinary native route; no
+        // registered, mixed or ambiguous route can consume its exact escrow.
         let face = match policy.process.phase {
             ProcessPhase::Exporting => policy.process.input_face,
             ProcessPhase::Importing => policy.process.output_face,
         };
         let machine = Endpoint { face, ..cable };
-        let Some(link) = ordinary_alternate_link(store, net, cable, machine, policy.process.phase)
-        else {
+        let paid_from = if let Some(link) =
+            ordinary_alternate_link(store, net, cable, machine, policy.process.phase)
+        {
+            match policy.process.phase {
+                ProcessPhase::Exporting => link,
+                ProcessPhase::Importing => machine,
+            }
+        } else if policy.process.phase == ProcessPhase::Importing {
+            let Some(link) = ordinary_remote_output_link(store, net, cable, machine) else {
+                return 0;
+            };
+            linked_alternate = Some(link);
+            machine
+        } else {
             return 0;
-        };
-        let paid_from = match policy.process.phase {
-            ProcessPhase::Exporting => link,
-            ProcessPhase::Importing => machine,
         };
         if !source.is_at(paid_from.target, None) || source.face != paid_from.face {
             return 0;
         }
     }
     for link in targets {
-        if source.is_at(link.endpoint.target, link.dimension)
+        let linked = linked_alternate.is_some_and(|chosen| {
+            chosen.dimension == link.dimension && chosen.endpoint == link.endpoint
+        });
+        if (linked_alternate.is_some() && !linked)
+            || source.is_at(link.endpoint.target, link.dimension)
             || link.filter.is_some_and(|filter| !filter.allows(escrow))
         {
             continue;
@@ -947,6 +1099,7 @@ fn deliver_escrow(
             policy,
             escrow,
             required: required.count,
+            linked_alternate: linked,
         };
         let moved = with_storage(store.world, link.dimension, |world| {
             deliver_to(&store.in_world(world), store.world, &delivery)
@@ -965,17 +1118,28 @@ struct Delivery<'a> {
     policy: &'a Filter,
     escrow: &'a Stack,
     required: u32,
+    linked_alternate: bool,
 }
 
 fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>) -> u32 {
     let Delivery { target, escrow, .. } = *delivery;
     let provider = store.registered_snapshot(target);
     let foreign = cable_world.dimension_id() != store.world.dimension_id();
-    if differing_escrow(delivery.policy, escrow)
-        && (foreign || provider.is_some() || !native_barrel(store, target))
-    {
-        return 0;
-    }
+    let differing = differing_escrow(delivery.policy, escrow);
+    let linked_slot = if delivery.linked_alternate {
+        if !foreign || !differing || provider.is_some() {
+            return 0;
+        }
+        let Some(slot) = remote_output_slot(store, target, escrow) else {
+            return 0;
+        };
+        Some(slot)
+    } else {
+        if differing && (foreign || provider.is_some() || !native_barrel(store, target)) {
+            return 0;
+        }
+        None
+    };
     if let Some(before) = provider {
         let planned = if foreign {
             registered::put_snapshot(store.world, target, before, escrow, escrow.count)
@@ -1002,6 +1166,9 @@ fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>)
         slots.min(inventory::MAX_SLOTS as u32)
     };
     for slot in 0..slots {
+        if linked_slot.is_some_and(|selected| selected != slot) {
+            continue;
+        }
         let expected = store.stack(target, slot).unwrap_or_default();
         let Some(remainder) = store.insert_slot(target, slot, &escrow.raw, true) else {
             continue;
@@ -1017,6 +1184,9 @@ fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>)
             }
             escrow.count - rest.count
         };
+        if delivery.linked_alternate && accepted != escrow.count {
+            continue;
+        }
         let slot = CheckpointSlot::Exact {
             index: slot,
             expected: &expected,
@@ -1079,6 +1249,60 @@ impl Delivery<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_alternate_refuses_prefixes_and_multiple_destinations() {
+        assert_eq!(unique_full_slot(2, [(0, Some(0)), (1, Some(2))]), Some(1));
+        assert_eq!(unique_full_slot(2, [(0, Some(1)), (1, Some(2))]), None);
+        assert_eq!(unique_full_slot(2, [(0, Some(2)), (1, Some(1))]), None);
+        assert_eq!(unique_full_slot(2, [(0, Some(2)), (1, Some(2))]), None);
+        assert_eq!(unique_full_slot(2, [(0, Some(2)), (1, None)]), None);
+        assert_eq!(unique_full_slot(2, [(0, Some(0)), (1, Some(0))]), None);
+    }
+
+    #[test]
+    fn remote_alternate_requires_one_direct_shape_and_plain_policy()
+    -> Result<(), &'static str> {
+        use crate::{receiver::Address, topology::{Node, Segment}};
+        let p = |x| moddedmc_api::Pos { x, y: 150, z: 1025 };
+        let cable = Endpoint { cable: p(1), target: p(2), face: 4, role: Role::Process };
+        let far_link = Endpoint { cable: p(11), target: p(12), face: 4, role: Role::Link };
+        let origin = "minecraft:overworld";
+        let far_name = "minecraft:the_nether";
+        let mut local = Segment::default();
+        local.nodes.insert(p(0), Node { role: Role::Root, face: 0 });
+        local.nodes.insert(cable.cable, Node { role: Role::Process, face: 5 });
+        local.endpoints.push(cable);
+        let mut far = Segment::default();
+        far.nodes.insert(p(10), Node { role: Role::Receiver, face: 0 });
+        far.nodes.insert(far_link.cable, Node { role: Role::Link, face: 5 });
+        far.endpoints.push(far_link);
+        far.filters.insert(far_link.cable, Filter::defaults("storagenetwork:storage_kabel"));
+        let mut net = Network {
+            origin: origin.into(), root: Address::new(origin, p(0)), local,
+            remote: [(far_name.into(), far)].into_iter().collect(),
+        };
+        let (receiver, link) = remote_output_shape(&net, cable).ok_or("one direct route")?;
+        assert_eq!((receiver, link.dimension, link.endpoint), (p(10), Some(far_name), far_link));
+        net.remote.get_mut(far_name).ok_or("far")?.missing_link = true;
+        assert!(remote_output_shape(&net, cable).is_none());
+        net.remote.get_mut(far_name).ok_or("far")?.missing_link = false;
+        net.remote.get_mut(far_name).ok_or("far")?.filters
+            .get_mut(&far_link.cable).ok_or("filter")?.nbt = true;
+        assert!(remote_output_shape(&net, cable).is_none());
+        net.remote.get_mut(far_name).ok_or("far")?.filters
+            .get_mut(&far_link.cable).ok_or("filter")?.nbt = false;
+        net.remote.get_mut(far_name).ok_or("far")?.nodes
+            .insert(p(13), Node { role: Role::Cable, face: 0 });
+        assert!(remote_output_shape(&net, cable).is_none());
+        assert!(net.remote.get_mut(far_name).ok_or("far")?.nodes.remove(&p(13)).is_some());
+        net.local.nodes.insert(p(3), Node { role: Role::Link, face: 0 });
+        assert!(remote_output_shape(&net, cable).is_none());
+        assert!(net.local.nodes.remove(&p(3)).is_some());
+        net.root.dimension = far_name.into();
+        assert!(remote_output_shape(&net, cable).is_none());
+        Ok(())
+    }
 
     #[test]
     fn filtered_alternate_is_output_only_with_an_ordinary_current_policy() {
