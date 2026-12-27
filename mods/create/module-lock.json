@@ -96,9 +96,9 @@
         "resources/data/create/recipe/mixing/tea.json": "85cee4ae31c28ee6ee3660726786e3f63b77e9fbca80155f39c1f2d8294dca79"
       },
       "rules": {
-        "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
+        "machine-rules.json": "6185a91b690a8dd78ce13789b516cb6ac966415b830a58f33a549e854a4e78b7"
       },
-      "sha256": "1f69aad6c97b86cfd9bd7dd250d3c60804656b51275f3f714c6c6336e4a56b08"
+      "sha256": "c1a74a2ca7c46ca89ddadabf505df817b04fc5eb8e99c599d7977585b918f3f3"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",

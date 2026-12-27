@@ -15,10 +15,12 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "verify-client",
-         "verify-art", "render-locked-json-settings", "initial-modules", "modules", "plan", "hooks", "verify-installed", "verify",
+         "verify-art", "render-locked-json-settings", "render-locked-machine-results", "initial-modules",
+         "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
-PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview")
+PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview",
+            "render-locked-machine-results-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
@@ -91,7 +93,8 @@ def run(main, tool):
         mode = "intake-plan"
     if mode.startswith("prepare-") and "--run" in args:
         mode += "-run"
-    if mode in ("modules", "initial-modules", "render-locked-json-settings") and "--write" not in args:
+    if mode in ("modules", "initial-modules", "render-locked-json-settings",
+                "render-locked-machine-results") and "--write" not in args:
         mode += "-preview"
     try:
         resources = port_capacity.snapshot(ROOT)

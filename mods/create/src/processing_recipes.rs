@@ -1356,15 +1356,6 @@ impl ResultStack {
         let stack = self.into_nbt_with_components()?;
         (!patched || is_registered_output(&stack)).then_some(stack)
     }
-
-    fn into_nbt_with_components(self) -> Option<Value> {
-        if !(1..=99).contains(&self.count) || self.amount.is_some() {
-            return None;
-        }
-        let stack =
-            crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
-        moddedmc_processing_results::counted_stack(stack, self.count).map(Value::Compound)
-    }
 }
 
 impl Recipe {
@@ -1706,5 +1697,49 @@ mod ingredient_tests {
                 "demo:explicit".to_owned(),
             ])
         );
+    }
+}
+
+#[cfg(test)]
+mod generated_native_result_binding_tests {
+    use super::*;
+
+    fn previous(result: ResultStack) -> Option<Value> {
+        if !(1..=99).contains(&result.count) || result.amount.is_some() {
+            return None;
+        }
+        let stack = crate::release_machine_recipes::result_template(
+            &result.id,
+            result.components.as_ref(),
+        )?;
+        moddedmc_processing_results::counted_stack(stack, result.count).map(Value::Compound)
+    }
+
+    #[test]
+    fn generated_item_result_preserves_wrapped_and_flat_native_admission() {
+        for (raw, accepted) in [
+            (r#"{"id":"demo:item"}"#, true),
+            (r#"{"id":"demo:item","count":99,"chance":-1.0}"#, true),
+            (
+                r#"{"item":{"id":"demo:item","count":2,"components":{"minecraft:custom_data":{"Marker":7}}},"chance":0.0}"#,
+                true,
+            ),
+            (
+                r#"{"id":"demo:item","components":null,"amount":null,"unknown":3}"#,
+                true,
+            ),
+            (r#"{"id":"demo:item","count":100}"#, false),
+            (r#"{"id":"demo:item","count":0}"#, false),
+            (r#"{"id":"demo:item","count":1.5}"#, false),
+            (r#"{"id":"demo:item","amount":100}"#, false),
+            (r#"{"id":"demo:item","components":[]}"#, false),
+            (r#"{"id":"minecraft:air"}"#, false),
+        ] {
+            let parsed = serde_json::from_str::<ResultStack>(raw).ok();
+            let expected = parsed.clone().and_then(previous);
+            let actual = parsed.and_then(ResultStack::into_nbt_with_components);
+            assert_eq!(actual, expected, "{raw}");
+            assert_eq!(actual.is_some(), accepted, "{raw}");
+        }
     }
 }

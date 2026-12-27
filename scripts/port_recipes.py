@@ -215,7 +215,7 @@ def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
     keys = {"codec", "ingredient", "result", "rust_module", "book", "loader", "return_generation",
             "types", "file_policy", "registration"}
     if allow_profiles:
-        keys |= {"fluid_recipes", "profiles"}
+        keys |= {"fluid_recipes", "profiles", "native_result_binding"}
     if (not isinstance(rules, dict) or set(rules) - keys
             or not {"rust_module", "book", "loader", "return_generation", "types"} <= rules.keys()
             or "ingredient" in rules and rules["ingredient"] not in ("item_tag_union", "legacy_create_union")
@@ -233,6 +233,8 @@ def _machine_family_policy(release, rules, *, allow_profiles=False, evidence):
             or len(set(kinds)) != len(kinds)):
         raise ValueError("expected distinct exact Java recipe families")
     codec = selected_machine_codec(rules)
+    if "native_result_binding" in rules and (rules["native_result_binding"] is not True or not codec):
+        raise ValueError("native result binding requires one reviewed machine codec")
     if "file_policy" in rules and (not codec or rules["file_policy"] != (
             "exclude_manual_only" if codec[0] == "create_processing" else "all")):
         raise ValueError("resource policy does not match the reviewed machine codec")
@@ -707,6 +709,94 @@ pub(crate) fn current(resources: Resources) -> Option<{ready}> {{
 {machine_codec_module(rules)}"""
 
 
+def machine_native_result_binding(rules):
+    """Render the native result admission already owned by the selected codec.
+
+    This does not infer Java output limits or validate the host inventory. It
+    binds the existing native parser's exact distinctions; callers still own
+    chance handling, registry validation, rolling and all payment.
+    """
+    selected = selected_machine_codec(rules)
+    if rules.get("native_result_binding") is not True or not selected:
+        raise ValueError("native result binding requires one reviewed machine codec")
+    codec = selected[0]
+    if codec == "create_processing":
+        # The original serde envelope still chooses a flat/wrapped identity.
+        # Amount is a fluid field, and chance is the caller's responsibility.
+        return """
+impl ResultStack {
+    pub(crate) fn into_nbt_with_components(self) -> Option<fastnbt::Value> {
+        if !(1..=99).contains(&self.count) || self.amount.is_some() {
+            return None;
+        }
+        let stack = result_template(&self.id, self.components.as_ref())?;
+        moddedmc_processing_results::counted_stack(stack, self.count).map(fastnbt::Value::Compound)
+    }
+}
+"""
+    # The two flat codecs use the already generated structural result_fields
+    # wrapper. Keep the original width, admitted extra fields, and chance domain.
+    if codec == "charging":
+        signature = "pub(crate) fn decode_item_result(raw: &serde_json::Value) -> Option<(Vec<u8>, f64)>"
+        invalid = """!(1..=64).contains(&count)
+        || !(0.0..=1.0).contains(&chance)
+        || raw
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count" | "chance" | "components"))
+    """
+        result = """(
+        moddedmc_processing_results::stack_bytes(stack, count)?,
+        chance,
+    )"""
+    elif codec == "energising":
+        signature = """pub(crate) fn decode_item_result(
+    raw: &serde_json::Value,
+) -> Option<(moddedmc_processing_results::ItemTemplate, i32, f32)>"""
+        invalid = "!(1..=99).contains(&count) || !chance.is_finite() || chance <= 0."
+        result = "(stack, count, chance)"
+    else:
+        raise ValueError("unsupported native result binding codec")
+    brace_gap = "" if invalid.endswith("\n    ") else " "
+    return f"""
+{signature} {{
+    let (id, count, chance) = result_fields(raw)?;
+    if {invalid}{brace_gap}{{
+        return None;
+    }}
+    let stack = result_template(id, raw.get("components"))?;
+    Some({result})
+}}
+"""
+
+
+def render_locked_machine_result_binding(old, before, after):
+    """Render one binding from the exact prior verified machine code, not an archive."""
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "native_result_binding" in before or after.get("native_result_binding") is not True
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {k: v for k, v in after.items() if k != "native_result_binding"}, sort_keys=True)
+            or not selected_machine_codec(before)):
+        raise ValueError("native result binding must only add the reviewed binding to a prior codec")
+    profiles = before.get("profiles", {})
+    if not isinstance(profiles, dict):
+        raise ValueError("unsupported retained machine profile")
+    # A raw policy is sufficient for these three previously compiled codecs.
+    # A registered serializer or extracted evidence would need the original
+    # archive again; do not infer a registered constructor or its default.
+    if ({"registration", "evidence"} & before.keys()
+            or any(not isinstance(rule, dict)
+                   or {"registration", "evidence", "native_result_binding", "profiles"} & rule.keys()
+                   for rule in profiles.values())):
+        raise ValueError("retained machine binding requires a policy-only prior module")
+    if machine_recipe_module(before) != old:
+        raise ValueError("cannot reproduce exact protected prior machine code")
+    result = machine_recipe_module(after)
+    if result == old or not result.startswith(old):
+        raise ValueError("retained machine result binding must preserve the old output prefix")
+    return result
+
+
 def machine_recipe_module(rules):
     from textwrap import indent
 
@@ -749,6 +839,8 @@ fn legacy_json_book<T: Default>(
     Some(book)
 }
 """
+    if "native_result_binding" in rules:
+        output += machine_native_result_binding(rules)
     return output.encode()
 
 
