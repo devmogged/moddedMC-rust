@@ -15,6 +15,21 @@ import mmc_port
 import port_stock_inputs as stock
 
 
+class StockInputVersionPins(unittest.TestCase):
+    def test_stock_pins_match_current_companion_release(self):
+        properties = (Path(__file__).resolve().parents[1] / "companion/gradle.properties").read_text()
+        version, = [line.split("=", 1)[1] for line in properties.splitlines()
+                    if line.startswith("minecraft_version=")]
+        self.assertEqual(version, "26.4.1")
+        # Exact client and asset-index metadata from the release's pinned Mojang
+        # version JSON, not an ambient cache or an asset download.
+        self.assertEqual(stock.CLIENT, ("26.4.1/minecraft-client.jar", 42629497,
+                                       "c51ee711a01fe08367403248f57ab6be85b372ac"))
+        self.assertEqual(stock.INDEX, ("assets/indexes/26.4.1-36.json", 626816,
+                                      "0ce67b61b37acccf33b9851b92095c2b8343f9a9"))
+        self.assertEqual(stock._part_name("ab"), "0ce67b61b37acccf33b9851b92095c2b8343f9a9-ab.part")
+
+
 class StockInputs(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -61,6 +76,21 @@ class StockInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             stock.stage(self.home, self.output)
         self.assertFalse(self.output.exists())
+
+    def test_legacy_stock_paths_cannot_satisfy_current_release(self):
+        # Move only disposable fixture bytes into the old release's names.
+        for current, legacy in ((stock.CLIENT[0], "26.3/minecraft-client.jar"),
+                                (stock.INDEX[0], "assets/indexes/26.3-34.json")):
+            target = self.loom / legacy
+            target.parent.mkdir(parents=True, exist_ok=True)
+            (self.loom / current).rename(target)
+        report = stock.inspect(self.home)
+        self.assertFalse(report["client_verified"])
+        self.assertFalse(report["index_verified"])
+        self.assertEqual(report["missing"], 2)
+        self.assertEqual(set(report["missing_sample"]), {stock.CLIENT[0], stock.INDEX[0]})
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            stock.verify(self.home)
 
     def test_staging_inside_a_checkout_requires_ignored_storage(self):
         self._isolated_git(lambda _root: self._exercise_staging_inside_a_checkout_requires_ignored_storage())
