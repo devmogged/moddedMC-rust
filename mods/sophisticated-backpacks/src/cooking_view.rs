@@ -98,9 +98,9 @@ fn direct_auto_upgrade_timer_view(
 ) -> bool {
     direct_main
         && context.page == UPGRADES
-        && processing::ordinary_zinc_context(context)
+        && processing::ordinary_registered_cooking_context(context)
         && [before, after].into_iter().all(|bag| {
-            processing::ordinary_zinc_bag(bag)
+            processing::ordinary_registered_cooking_bag(bag)
                 && bag
                     .upgrades
                     .iter()
@@ -223,7 +223,7 @@ pub(super) fn tick_cooking(
             xp = xp.saturating_add(earned);
         }
         let registered = member == id
-            && processing::ordinary_zinc_context(context)
+            && processing::ordinary_registered_cooking_context(context)
             && carried.is_some_and(|snapshot| direct_main_image(&snapshot.slots, id, tier));
         changed |=
             processing::smelting_tick_ordered(world, &mut store, member, &members, 20, registered);

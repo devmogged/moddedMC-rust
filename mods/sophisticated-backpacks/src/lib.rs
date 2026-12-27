@@ -31,6 +31,7 @@ mod processing;
 mod pump;
 mod recipe_output;
 mod recovery;
+mod registered_cooking;
 mod registration;
 mod release_admission;
 mod release_crafting_materials;

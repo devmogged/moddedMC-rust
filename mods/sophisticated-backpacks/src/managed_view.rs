@@ -17,7 +17,7 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
         return false;
     }
     let ordinary_cooking = processing::cooking_page_kind(context.page).is_some()
-        && processing::ordinary_zinc_context(context);
+        && processing::ordinary_registered_cooking_context(context);
     let (authorized, direct_main) = HOST
         .get()
         .and_then(|h| {
@@ -316,9 +316,9 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
             && bag.infinity() == 0
             && !bag.has_inception()
             && !bag.has_children();
-        let registered = processing::ordinary_zinc_context(ctx)
+        let registered = processing::ordinary_registered_cooking_context(ctx)
             && registered_cooking_main(ctx)
-            && processing::ordinary_zinc_bag(bag);
+            && processing::ordinary_registered_cooking_bag(bag);
         let Some(take) = state.replace_slots(world, kind, &before, &slots, registered) else {
             return;
         };

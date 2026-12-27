@@ -347,6 +347,55 @@ mod crafting_component_tests {
     }
 
     #[test]
+    fn selected_crushed_materials_keep_only_inert_marks_and_exact_recipe_results() -> Result<(), String> {
+        for (id, output) in [
+            ("create:crushed_raw_copper", "minecraft:copper_ingot"),
+            ("create:crushed_raw_gold", "minecraft:gold_ingot"),
+            ("create:crushed_raw_iron", "minecraft:iron_ingot"),
+            ("create:crushed_raw_zinc", "create:zinc_ingot"),
+        ] {
+            let labelled = |key: &str, value| {
+                input(
+                    id,
+                    "minecraft:custom_data",
+                    Value::Compound(HashMap::from([(key.into(), value)])),
+                )
+            };
+            let raw = labelled("PaidCrushed", Value::Int(19));
+            assert_eq!(plain_registered_input(&raw), Some(id));
+            assert_eq!(registered_cargo_id(&raw), Some(id));
+            assert!(plain_registered_input(&labelled("create:private", Value::Int(19))).is_none());
+            assert!(plain_registered_input(&labelled("Cargo", Value::List(vec![Value::Int(19)]))).is_none());
+            assert!(plain_registered_input(&with_amount(&raw, 65).ok_or("count")?).is_none());
+            for kind in [crafting::CookingKind::Smelting, crafting::CookingKind::Blasting] {
+                let profile = registered_cooking::for_kind(id, kind).ok_or("released profile")?;
+                let mut recipe = crafting::CookingRecipe {
+                    id: profile.id.into(),
+                    ticks: profile.ticks,
+                    experience: profile.experience,
+                    result: marker(output).ok_or("plain result")?,
+                };
+                assert!(exact_registered_profile(profile, &recipe, true));
+                assert_eq!(profile.experience.to_bits(), 0.1_f32.to_bits());
+                recipe.result = input(output, "minecraft:custom_data", Value::Compound(HashMap::from([
+                    ("Unexpected".into(), Value::Int(9)),
+                ])));
+                assert!(!exact_registered_profile(profile, &recipe, true));
+                recipe.result = marker("minecraft:diamond").ok_or("wrong result")?;
+                assert!(!exact_registered_profile(profile, &recipe, true));
+                recipe.result = marker(output).ok_or("plain result")?;
+                recipe.ticks += 1;
+                assert!(!exact_registered_profile(profile, &recipe, true));
+                // The paid fit seam receives already-scaled time, but still
+                // checks the exact original identity and complete result.
+                assert!(exact_registered_profile(profile, &recipe, false));
+            }
+        }
+        assert!(plain_registered_input(&marker("create:crushed_raw_tin").ok_or("unsupported")?).is_none());
+        Ok(())
+    }
+
+    #[test]
     fn only_the_anvil_inputs_accept_ordinary_metadata() {
         let raw = |key: &str| {
             input(
@@ -2039,7 +2088,7 @@ impl Smelting {
     ) -> Option<CookingTake> {
         let craft = crafting::require().ok()?;
         let native = stacks::require().ok()?;
-        let profiles = std::cell::OnceCell::new();
+        let profiles = ProfileChecks::default();
         let recipe =
             |raw: &[u8]| admitted_cooking_recipe(craft, world, kind, raw, registered, &profiles);
         // The original existing-stack filter exception is not an entitlement
@@ -2160,20 +2209,27 @@ impl Smelting {
                 self.progress = 0;
             }
             let mut output = self.slots[2].clone();
-            // The live recipe closure already proved the exact released
-            // registered recipe before scaling its duration. Only this
-            // ordinary direct cooking result can bypass the legacy vanilla
-            // output gate, never the capacity or exact-component insertion.
-            let zinc = mode.registered
-                && self.slots[0].as_deref().is_some_and(plain_raw_zinc)
-                && matches!(
-                    recipe.id.as_str(),
-                    "create:smelting/zinc_ingot_from_raw_ore"
-                        | "create:blasting/zinc_ingot_from_raw_ore"
+            // The live recipe closure proved the exact selected provider data
+            // before scaling its duration. Never let a registered input take
+            // the legacy vanilla-output path merely because its result is vanilla.
+            // An exact admitted result must fit its entire copied destination.
+            let input = self.slots[0].as_deref();
+            let fits = if input
+                .and_then(item_id)
+                .is_some_and(|id| id.starts_with("minecraft:"))
+            {
+                insert_matching(
+                    std::slice::from_mut(&mut output),
+                    &recipe.result,
+                    &matches,
+                    &max,
                 )
-                && recipe.experience.to_bits() == 0.7_f32.to_bits()
-                && exact_zinc_result(&recipe.result);
-            let fits = if zinc {
+            } else if mode.registered
+                && input
+                    .and_then(plain_registered_input)
+                    .and_then(|id| registered_cooking::for_recipe(id, &recipe.id))
+                    .is_some_and(|profile| exact_registered_profile(profile, &recipe, false))
+            {
                 insert_result(
                     std::slice::from_mut(&mut output),
                     &recipe.result,
@@ -2181,12 +2237,7 @@ impl Smelting {
                     &max,
                 )
             } else {
-                insert_matching(
-                    std::slice::from_mut(&mut output),
-                    &recipe.result,
-                    &matches,
-                    &max,
-                )
+                None
             }
             .is_some();
             if self.burn == 0
@@ -2373,6 +2424,86 @@ mod manual_cooking_award_tests {
         assert_eq!(automatic.slots[2].as_deref().and_then(amount), Some(2));
         assert_eq!(automatic.experience.to_bits(), 1.4_f32.to_bits());
         assert!(automatic.manual_recipes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn selected_registered_inputs_cannot_pay_a_vanilla_result_without_the_exact_profile() -> Result<(), String> {
+        for (id, expected) in [
+            ("create:crushed_raw_copper", "minecraft:copper_ingot"),
+            ("create:crushed_raw_gold", "minecraft:gold_ingot"),
+            ("create:crushed_raw_iron", "minecraft:iron_ingot"),
+            ("create:crushed_raw_zinc", "create:zinc_ingot"),
+        ] {
+            let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": id, "count": 2i32,
+                "components": {"minecraft:custom_data": {"PaidCrushed": 19i32}}
+            })).map_err(|_| "two marked ingredients")?;
+            let output = marker(expected).ok_or("ordinary output")?;
+            let profile = registered_cooking::for_kind(id, crafting::CookingKind::Blasting)
+                .ok_or("release profile")?;
+            let make_recipe = || crafting::CookingRecipe {
+                id: profile.id.into(),
+                ticks: profile.ticks,
+                experience: profile.experience,
+                result: output.clone(),
+            };
+            let recipe = |_: &[u8]| Some(make_recipe());
+            let fuel = |_: &[u8]| Some((1600, Vec::new()));
+            let max = |_: &[u8]| Some(64);
+            let root = Smelting {
+                slots: [Some(raw), Some(marker("minecraft:coal").ok_or("fuel")?), None],
+                ..Default::default()
+            };
+            let mut denied = root.clone();
+            denied.advance(200, CookingAdvance { record_manual: true, registered: false },
+                recipe, fuel, max, same_item);
+            assert_eq!(denied.slots, root.slots);
+            assert_eq!(denied.burn, 0);
+            assert!(denied.manual_recipes.is_empty());
+
+            let mode = CookingAdvance { record_manual: true, registered: true };
+            let mut wrong = root.clone();
+            wrong.advance(200, mode, |_| {
+                let mut recipe = make_recipe();
+                recipe.id = "create:unreviewed".into();
+                Some(recipe)
+            }, fuel, max, same_item);
+            assert_eq!(wrong.slots, root.slots);
+            assert_eq!(wrong.burn, 0);
+            assert!(wrong.manual_recipes.is_empty());
+
+            let mut full = root.clone();
+            full.slots[2] = with_amount(&output, 64);
+            let before = full.slots.clone();
+            full.advance(200, mode, recipe, fuel, max, same_item);
+            assert_eq!(full.slots, before);
+            assert_eq!(full.burn, 0);
+            assert!(full.manual_recipes.is_empty());
+
+            let mut near = root.clone();
+            near.slots[2] = with_amount(&output, 63);
+            near.advance(200, mode, recipe, fuel, max, same_item);
+            assert_eq!(near.slots[0].as_deref().and_then(amount), Some(1));
+            assert_eq!(near.slots[2].as_deref().and_then(amount), Some(64));
+            assert_eq!(near.experience.to_bits(), profile.experience.to_bits());
+            assert_eq!(near.manual_recipes.get(profile.id), Some(&1));
+
+            let mut paid = root.clone();
+            paid.advance(200, mode, recipe, fuel, max, same_item);
+            assert!(paid.slots[0].is_none() && paid.slots[1].is_none());
+            assert_eq!(paid.slots[2].as_deref().and_then(item_id).as_deref(), Some(expected));
+            assert_eq!(paid.slots[2].as_deref().and_then(amount), Some(2));
+            assert_eq!(paid.experience.to_bits(), (profile.experience * 2.).to_bits());
+            assert_eq!(paid.manual_recipes.get(profile.id), Some(&2));
+
+            let mut automatic = root;
+            automatic.advance(200, CookingAdvance {record_manual:false, registered:true},
+                recipe, fuel, max, same_item);
+            assert_eq!(automatic.slots[2].as_deref().and_then(amount), Some(2));
+            assert_eq!(automatic.experience.to_bits(), (profile.experience * 2.).to_bits());
+            assert!(automatic.manual_recipes.is_empty());
+        }
         Ok(())
     }
 
@@ -2682,7 +2813,7 @@ impl Smelting {
                     &mut self.slots[i],
                     |raw| {
                         (workstation_vanilla_stack(raw)
-                            || (i == 0 && registered && plain_raw_zinc(raw)))
+                            || (i == 0 && registered && plain_registered_input(raw).is_some()))
                             && cooking_filter(filter, raw, i == 1, native)
                             && if i == 1 {
                                 fuel(kind, raw).is_some()
@@ -2757,7 +2888,7 @@ pub(super) fn smelting_tick_ordered(
     // recipe in that unlinked, non-nested ordinary single bank only.
     let registered = direct_registered_context
         && allowed == [owner]
-        && store.bags.get(&owner).is_some_and(ordinary_zinc_bag);
+        && store.bags.get(&owner).is_some_and(ordinary_registered_cooking_bag);
     let use_items = inception::inventories_enabled();
     let use_tanks = inception::upgrades_enabled();
     let order = inception::ordered(store, owner, allowed, use_items || use_tanks);
@@ -2839,7 +2970,7 @@ fn smelting_tick_inventory(
         return false;
     };
     let config = cooking_config(kind, state.automatic.is_some());
-    let profiles = std::cell::OnceCell::new();
+    let profiles = ProfileChecks::default();
     let recipe =
         |kind, raw: &[u8]| admitted_cooking_recipe(craft, world, kind, raw, registered, &profiles);
     let fuel = |kind, raw: &[u8]| admitted_cooking_fuel(craft, kind, raw);
@@ -3374,19 +3505,16 @@ pub(super) fn station_recipe_stack(raw: &[u8]) -> bool {
     processing_stack(raw, StackPolicy::RegisteredWorkshop)
 }
 
-const COOKING_RAW_ZINC: &str = "create:raw_zinc";
-const COOKING_ZINC_INGOT: &str = "create:zinc_ingot";
+#[cfg(test)]
+const COOKING_RAW_ZINC: &str = registered_cooking::RAW_ZINC;
+#[cfg(test)]
+const COOKING_ZINC_INGOT: &str = registered_cooking::ZINC_INGOT;
 
-// Both released Create items use the base Item factory and have native simple
-// item registrations. A marked raw payer may carry only inert scalar labels,
-// never a carrier archive, arbitrary component patch or another mod's data.
-fn plain_zinc_stack(raw: &[u8]) -> bool {
-    let Some(fields) = stack_fields(raw) else {
-        return false;
-    };
-    if !matches!(fields.get("id"), Some(Value::String(id))
-        if matches!(id.as_str(), COOKING_RAW_ZINC | COOKING_ZINC_INGOT))
-        || !matches!(fields.get("count"), Some(Value::Int(count)) if (1..=64).contains(count))
+// The selected Create inputs are released base Item factories and native
+// ordinary item registrations. Retain only inert scalar payer labels, never
+// a carrier archive, arbitrary component patch, or another mod's data.
+fn ordinary_material_fields(fields: &HashMap<String, Value>) -> bool {
+    if !matches!(fields.get("count"), Some(Value::Int(count)) if (1..=64).contains(count))
         || !fields
             .keys()
             .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
@@ -3396,16 +3524,30 @@ fn plain_zinc_stack(raw: &[u8]) -> bool {
     match fields.get("components") {
         None => true,
         Some(Value::Compound(patch)) if patch.is_empty() => true,
-        Some(Value::Compound(patch)) if patch.len() == 1 => simple_material_annotations(&fields),
+        Some(Value::Compound(patch)) if patch.len() == 1 => simple_material_annotations(fields),
         _ => false,
     }
 }
 
-fn plain_raw_zinc(raw: &[u8]) -> bool {
-    item_id(raw).as_deref() == Some(COOKING_RAW_ZINC) && plain_zinc_stack(raw)
+fn plain_registered_input(raw: &[u8]) -> Option<&'static str> {
+    let fields = stack_fields(raw)?;
+    let Value::String(id) = fields.get("id")? else { return None };
+    let input = registered_cooking::input_id(id)?;
+    ordinary_material_fields(&fields).then_some(input)
 }
 
-fn zinc_native_profile(id: &str) -> bool {
+fn registered_cargo_id(raw: &[u8]) -> Option<&'static str> {
+    let fields = stack_fields(raw)?;
+    let Value::String(id) = fields.get("id")? else { return None };
+    let selected = if id == registered_cooking::ZINC_INGOT {
+        registered_cooking::ZINC_INGOT
+    } else {
+        registered_cooking::input_id(id)?
+    };
+    ordinary_material_fields(&fields).then_some(selected)
+}
+
+fn ordinary_material_native_profile(id: &str) -> bool {
     let Some(host) = HOST.get() else {
         return false;
     };
@@ -3435,9 +3577,13 @@ fn zinc_native_profile(id: &str) -> bool {
         ]
         .iter()
         .all(|component| host.stacks.component(&plain, component).is_none())
+        // The new four inputs have exact ordinary base Item registration;
+        // don't widen that authority to a default private component.
+        && (matches!(id, registered_cooking::RAW_ZINC | registered_cooking::ZINC_INGOT)
+            || host.stacks.component(&plain, "minecraft:custom_data").is_none())
 }
 
-pub(super) fn ordinary_zinc_context(ctx: Context) -> bool {
+pub(super) fn ordinary_registered_cooking_context(ctx: Context) -> bool {
     ctx.parent.is_none()
         && ctx.placed.is_none()
         && ctx.link.is_none()
@@ -3447,7 +3593,7 @@ pub(super) fn ordinary_zinc_context(ctx: Context) -> bool {
         && !ctx.inception
 }
 
-pub(super) fn ordinary_zinc_bag(bag: &Bag) -> bool {
+pub(super) fn ordinary_registered_cooking_bag(bag: &Bag) -> bool {
     bag.valid()
         && bag.infinity() == 0
         && !bag.has_inception()
@@ -3455,42 +3601,28 @@ pub(super) fn ordinary_zinc_bag(bag: &Bag) -> bool {
         && bag.upgrades.iter().flatten().count() == 1
 }
 
+pub(super) fn registered_cooking_input(raw: &[u8]) -> bool {
+    plain_registered_input(raw).is_some_and(ordinary_material_native_profile)
+}
+
 pub(super) fn cooking_menu_stack(ctx: Context, slot: u8, raw: &[u8]) -> bool {
     workstation_vanilla_stack(raw)
         || (slot == 0
-            && ordinary_zinc_context(ctx)
+            && ordinary_registered_cooking_context(ctx)
             && registered_cooking_main(ctx)
-            && plain_raw_zinc(raw)
-            && zinc_native_profile(COOKING_RAW_ZINC))
+            && registered_cooking_input(raw))
 }
 
-/// Saved paid zinc stays accessible even if the player later changes the
-/// carrier context. Its next processing step still needs direct authority.
+/// Saved paid registered material stays accessible after the carrier context
+/// changes. Its next processing step still needs the direct live authority.
 pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
     workstation_vanilla_stack(raw)
-        || (plain_zinc_stack(raw) && item_id(raw).is_some_and(|id| zinc_native_profile(&id)))
+        || registered_cargo_id(raw).is_some_and(ordinary_material_native_profile)
 }
 
-fn exact_zinc_recipe_profile(
-    kind: crafting::CookingKind,
-    input: &[u8],
-    recipe: &crafting::CookingRecipe,
-) -> bool {
-    let (id, ticks) = match kind {
-        crafting::CookingKind::Smelting => ("create:smelting/zinc_ingot_from_raw_ore", 200),
-        crafting::CookingKind::Blasting => ("create:blasting/zinc_ingot_from_raw_ore", 100),
-        crafting::CookingKind::Smoking => return false,
-    };
-    plain_raw_zinc(input)
-        && recipe.id == id
-        && recipe.ticks == ticks
-        && recipe.experience.to_bits() == 0.7_f32.to_bits()
-        && exact_zinc_result(&recipe.result)
-}
-
-fn exact_zinc_result(raw: &[u8]) -> bool {
+fn exact_plain_registered_result(raw: &[u8], output: &str) -> bool {
     stack_fields(raw).is_some_and(|fields| {
-        matches!(fields.get("id"), Some(Value::String(id)) if id == COOKING_ZINC_INGOT)
+        matches!(fields.get("id"), Some(Value::String(id)) if id == output)
             && fields.get("count") == Some(&Value::Int(1))
             && fields
                 .keys()
@@ -3501,32 +3633,71 @@ fn exact_zinc_result(raw: &[u8]) -> bool {
     })
 }
 
+fn exact_registered_profile(
+    profile: &registered_cooking::Profile,
+    recipe: &crafting::CookingRecipe,
+    check_ticks: bool,
+) -> bool {
+    recipe.id == profile.id
+        && (!check_ticks || recipe.ticks == profile.ticks)
+        && recipe.experience.to_bits() == profile.experience.to_bits()
+        && exact_plain_registered_result(&recipe.result, profile.output)
+}
+
+#[cfg(test)]
+fn plain_zinc_stack(raw: &[u8]) -> bool {
+    matches!(registered_cargo_id(raw), Some(COOKING_RAW_ZINC | COOKING_ZINC_INGOT))
+}
+
+#[cfg(test)]
+fn plain_raw_zinc(raw: &[u8]) -> bool {
+    plain_registered_input(raw) == Some(COOKING_RAW_ZINC)
+}
+
+#[cfg(test)]
+fn exact_zinc_recipe_profile(
+    kind: crafting::CookingKind,
+    input: &[u8],
+    recipe: &crafting::CookingRecipe,
+) -> bool {
+    plain_raw_zinc(input)
+        && registered_cooking::for_kind(COOKING_RAW_ZINC, kind)
+            .is_some_and(|profile| exact_registered_profile(profile, recipe, true))
+}
+
+// Reuse the per-cooking-pass proof, keyed by the real input identity. One
+// successful profile can never authorize a different registered ingredient.
+type ProfileChecks = std::cell::RefCell<BTreeMap<&'static str, bool>>;
+
 fn admitted_cooking_recipe(
     craft: crafting::Crafting,
     world: World<'_>,
     kind: crafting::CookingKind,
     raw: &[u8],
     registered: bool,
-    profiles: &std::cell::OnceCell<bool>,
+    profiles: &ProfileChecks,
 ) -> Option<crafting::CookingRecipe> {
-    let vanilla = workstation_vanilla_stack(raw);
-    if !vanilla
-        && (!registered
-            || !plain_raw_zinc(raw)
-            || !*profiles.get_or_init(|| {
-                zinc_native_profile(COOKING_RAW_ZINC) && zinc_native_profile(COOKING_ZINC_INGOT)
-            }))
-    {
+    if workstation_vanilla_stack(raw) {
+        let recipe = craft.cooking_recipe(world, kind, raw)?;
+        return workstation_vanilla_stack(&recipe.result).then_some(recipe);
+    }
+    if !registered {
+        return None;
+    }
+    let input = plain_registered_input(raw)?;
+    let profile = registered_cooking::for_kind(input, kind)?;
+    let supported = *profiles.borrow_mut().entry(input).or_insert_with(|| {
+        ordinary_material_native_profile(input)
+            && (profile.output.starts_with("minecraft:")
+                || ordinary_material_native_profile(profile.output))
+    });
+    if !supported {
         return None;
     }
     let recipe = craft.cooking_recipe(world, kind, raw)?;
-    // A native result unsupported by the saved cooker must never spend
-    // the donor or fuel and then make the paid state unreadable.
-    if vanilla {
-        workstation_vanilla_stack(&recipe.result).then_some(recipe)
-    } else {
-        exact_zinc_recipe_profile(kind, raw, &recipe).then_some(recipe)
-    }
+    // Verify the live registry's exact selected recipe before any debit or
+    // duration scaling; the checked-in provider data never installs a recipe.
+    exact_registered_profile(profile, &recipe, true).then_some(recipe)
 }
 
 fn admitted_cooking_fuel(

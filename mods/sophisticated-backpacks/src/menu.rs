@@ -97,7 +97,7 @@ pub(super) fn open(
     } = request
         && context.page == page
         && processing::cooking_page_kind(page) == Some(crafting::CookingKind::Smelting)
-        && processing::ordinary_zinc_context(context)
+        && processing::ordinary_registered_cooking_context(context)
         && direct_main_carrier(entity, root_id, root_tier)
     {
         host.cursor
@@ -2207,21 +2207,20 @@ pub(super) fn open(
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a
                 // placed child's automatic station refreshes its ghost slots.
-                // The selected ordinary direct Zinc auto-smelter uses the
-                // very same fixed layout and must not settle that real sample
-                // on a same-page ghost refresh. Empty-cursor navigation/rules
-                // and all other ordinary stations retain the existing path.
+                // The selected ordinary direct registered auto cooker uses
+                // the same fixed layout and keeps its real filter sample on
+                // that cursor. Empty-cursor navigation/rules and all other
+                // ordinary stations retain the existing path.
                 let (index, station) = smelting_state.as_ref()?;
                 let auto = station.automatic.as_ref()?;
-                let direct_zinc = direct_paid_auto_refresh
-                    && processing::ordinary_zinc_bag(&bag)
+                let direct_registered = direct_paid_auto_refresh
+                    && processing::ordinary_registered_cooking_bag(&bag)
                     && auto.input.templates.iter().flatten().any(|raw| {
-                        item_id(raw).as_deref() == Some("create:raw_zinc")
-                            && processing::cooking_cargo_stack(raw)
+                        processing::registered_cooking_input(raw)
                     });
                 if previous.guest_holder.is_none()
                     && !(previous.placed.is_some() && previous.parent.is_some())
-                    && !direct_zinc
+                    && !direct_registered
                 {
                     return None;
                 }

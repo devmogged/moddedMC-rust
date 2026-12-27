@@ -1,0 +1,614 @@
+# -Seed 26077
+# Ordinary paid Create crushed gold-zinc; direct one-upgrade manual blasting and automatic smelting, exact real registered input, private and mismatched refusal, cold output.
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+start
+await 30 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 \bBP_CRUSH_B_ARENA_LOADED$ && execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say BP_CRUSH_B_ARENA_LOADED
+cmd fill 1024 299 1024 1039 299 1039 minecraft:smooth_stone
+cmd fill 1025 300 1025 1038 307 1038 minecraft:air
+cmd setworldspawn 1028 300 1028
+botstart CrushKeeperB
+await 30 \[bot\] joined as CrushKeeperB
+cmd gamemode survival CrushKeeperB
+bot physics on
+await 15 ^\[bot\] did: physics on$
+cmd tp CrushKeeperB 1028.5 300.25 1028.5 0 -45
+await 16 \[bot\] teleported to .*1028\.5.*1028\.5
+await-cmd 20 \bBP_CRUSH_B_REAL_GROUND$ && execute if entity @a[name=CrushKeeperB,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_CRUSH_B_REAL_GROUND
+await-cmd 15 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CrushKeeperB UUID
+cmd experience set CrushKeeperB 0 levels
+cmd experience set CrushKeeperB 0 points
+cmd item replace entity CrushKeeperB hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackCrushBShell:3800}] 1
+cmd item replace entity CrushKeeperB hotbar.1 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={PackCrushBUpgrade:3801}] 1
+cmd item replace entity CrushKeeperB hotbar.2 with create:crushed_raw_gold[minecraft:custom_data={PackCrushBInput:3802}] 2
+cmd item replace entity CrushKeeperB hotbar.3 with create:crushed_raw_gold[minecraft:custom_data={PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}] 1
+cmd item replace entity CrushKeeperB hotbar.4 with minecraft:coal[minecraft:custom_data={PackCrushBFuel:3804}] 1
+cmd item replace entity CrushKeeperB hotbar.5 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackCrushBShell:3810}] 1
+cmd item replace entity CrushKeeperB hotbar.6 with sophisticatedbackpacks:auto_smelting_upgrade[minecraft:custom_data={PackCrushBUpgrade:3811}] 1
+cmd item replace entity CrushKeeperB hotbar.7 with create:crushed_raw_zinc[minecraft:custom_data={PackCrushBInput:3812}] 3
+cmd item replace entity CrushKeeperB hotbar.8 with create:crushed_raw_zinc[minecraft:custom_data={PackCrushBInput:3813}] 2
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bBP_CRUSH_B_REAL_FUNDING$ && execute if entity @a[name=CrushKeeperB,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] if data entity CrushKeeperB {XpTotal:0} if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3801}}}] if data entity CrushKeeperB Inventory[{Slot:2b,id:"create:crushed_raw_gold",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3802}}}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3804}}}] if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3811}}}] if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:crushed_raw_zinc",count:3,components:{"minecraft:custom_data":{PackCrushBInput:3812}}}] if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_REAL_FUNDING
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot look 0 -45
+await 15 ^\[bot\] did: look 0 -45$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_WRAPPER_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:1b}] if data entity CrushKeeperB Inventory[{Slot:2b,id:"create:crushed_raw_gold",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3802}}}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3804}}}] if data entity CrushKeeperB {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_CRUSH_B_MANUAL_WRAPPER_PAID
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+# Refuse the same logical ore carrying an unqualified namespace-owned compound, with the real payer and cursor unchanged.
+bot expect inventory-within 12 slot 84 create:crushed_raw_gold 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 create:crushed_raw_gold 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor create:crushed_raw_gold 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_gold 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor create:crushed_raw_gold 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_gold 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 84 create:crushed_raw_gold 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 create:crushed_raw_gold 1$
+await-cmd 20 \bBP_CRUSH_B_PRIVATE_ORE_REFUSED$ && execute if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB Inventory[{Slot:2b,id:"create:crushed_raw_gold",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3802}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3804}}}] if data entity CrushKeeperB {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_CRUSH_B_PRIVATE_ORE_REFUSED
+bot expect inventory-within 12 slot 83 create:crushed_raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 create:crushed_raw_gold 2$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor create:crushed_raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_gold 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot expect inventory-within 12 slot 0 create:crushed_raw_gold 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:crushed_raw_gold 2$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_REAL_ORE_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:2b}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3804}}}] if data entity CrushKeeperB {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_CRUSH_B_MANUAL_REAL_ORE_PAID
+bot expect inventory-within 12 slot 85 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:coal 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot expect inventory-within 35 slot 2 minecraft:gold_ingot 2
+await 38 ^\[bot\] did: expect inventory-within 35 slot 2 minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_WARM_UNTAKEN$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:1b}] unless data entity CrushKeeperB Inventory[{Slot:2b}] unless data entity CrushKeeperB Inventory[{Slot:4b}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB {XpTotal:0} unless data entity CrushKeeperB Inventory[{id:"minecraft:gold_ingot"}] unless data entity CrushKeeperB Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_MANUAL_WARM_UNTAKEN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+# The second separately marked physical shell runs the existing automatic smelting filter and cargo route.
+cmd item replace entity CrushKeeperB hotbar.4 with minecraft:coal[minecraft:custom_data={PackCrushBFuel:3814}] 1
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot look 0 -45
+await 15 ^\[bot\] did: look 0 -45$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:paper 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 87 shift-left
+await 15 ^\[bot\] did: inventory-click 87 shift-left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:furnace 1$
+await-cmd 20 \bBP_CRUSH_B_AUTO_WRAPPER_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:6b}] if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:crushed_raw_zinc",count:3,components:{"minecraft:custom_data":{PackCrushBInput:3812}}}] if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3814}}}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_WRAPPER_PAID
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 9 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 27 minecraft:orange_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:orange_stained_glass_pane 1$
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:enchanted_book 1$
+bot expect inventory-within 12 slot 88 create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 create:crushed_raw_zinc 3$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_zinc 3$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 9 left
+await 15 ^\[bot\] did: inventory-click 9 left$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 9 create:crushed_raw_zinc 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 create:crushed_raw_zinc 1$
+bot expect inventory-within 12 cursor create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_zinc 3$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 create:crushed_raw_zinc 3$
+await-cmd 20 \bBP_CRUSH_B_AUTO_GHOST_NOT_PAYMENT$ && execute if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:crushed_raw_zinc",count:3,components:{"minecraft:custom_data":{PackCrushBInput:3812}}}] if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_GHOST_NOT_PAYMENT
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:enchanted_book 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 9 create:crushed_raw_zinc 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 create:crushed_raw_zinc 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:coal 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 27 left
+await 15 ^\[bot\] did: inventory-click 27 left$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:coal 1$
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:coal 1$
+await-cmd 20 \bBP_CRUSH_B_AUTO_FUEL_GHOST_NOT_PAYMENT$ && execute if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3814}}}] if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:crushed_raw_zinc",count:3,components:{"minecraft:custom_data":{PackCrushBInput:3812}}}] if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_FUEL_GHOST_NOT_PAYMENT
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 89 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 create:crushed_raw_zinc 2$
+bot inventory-click 89 left
+await 15 ^\[bot\] did: inventory-click 89 left$
+bot expect inventory-within 12 cursor create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_zinc 2$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 89 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
+bot expect inventory-within 12 slot 1 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 create:crushed_raw_zinc 2$
+await-cmd 20 \bBP_CRUSH_B_AUTO_UNMATCHED_REAL_CARGO_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:8b}] if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:crushed_raw_zinc",count:3,components:{"minecraft:custom_data":{PackCrushBInput:3812}}}] if data entity CrushKeeperB Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackCrushBFuel:3814}}}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_UNMATCHED_REAL_CARGO_PAID
+bot expect inventory-within 12 slot 88 create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 create:crushed_raw_zinc 3$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor create:crushed_raw_zinc 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_zinc 3$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:coal 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_AUTO_REAL_CARGO_AND_FUEL_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:4b}] unless data entity CrushKeeperB Inventory[{Slot:7b}] unless data entity CrushKeeperB Inventory[{Slot:8b}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB {XpTotal:0} unless data entity CrushKeeperB Inventory[{id:"minecraft:gold_ingot"}] unless data entity CrushKeeperB Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_REAL_CARGO_AND_FUEL_PAID
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 720t
+await 45 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick unfreeze
+await 12 The game is running normally
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:zinc_ingot 3$
+bot expect inventory-within 12 slot 1 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 create:crushed_raw_zinc 2$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_AUTO_WARM_UNTAKEN$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless data entity CrushKeeperB Inventory[{Slot:4b}] unless data entity CrushKeeperB Inventory[{Slot:6b}] unless data entity CrushKeeperB Inventory[{Slot:7b}] unless data entity CrushKeeperB Inventory[{Slot:8b}] if data entity CrushKeeperB {XpTotal:0} unless data entity CrushKeeperB Inventory[{id:"minecraft:gold_ingot"}] unless data entity CrushKeeperB Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_AUTO_WARM_UNTAKEN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 12 has the following entity data: \[B; && data get entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 has the following entity data: \[B; && data get entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+start
+await 30 sophisticated_backpacks ready
+cmd forceload add 1024 1024 1039 1039
+botstart CrushKeeperB
+await 30 \[bot\] joined as CrushKeeperB
+await-cmd 20 \bBP_CRUSH_B_COLD_ARENA$ && execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say BP_CRUSH_B_COLD_ARENA
+bot physics on
+await 15 ^\[bot\] did: physics on$
+await-cmd 20 \bBP_CRUSH_B_COLD_REAL_GROUND$ && execute if entity @a[name=CrushKeeperB,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_CRUSH_B_COLD_REAL_GROUND
+await-cmd 15 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CrushKeeperB UUID
+await-cmd 20 \bBP_CRUSH_B_COLD_UNPAID$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless data entity CrushKeeperB Inventory[{Slot:1b}] unless data entity CrushKeeperB Inventory[{Slot:2b}] unless data entity CrushKeeperB Inventory[{Slot:4b}] unless data entity CrushKeeperB Inventory[{Slot:6b}] unless data entity CrushKeeperB Inventory[{Slot:7b}] unless data entity CrushKeeperB Inventory[{Slot:8b}] if data entity CrushKeeperB {XpTotal:0} unless data entity CrushKeeperB Inventory[{id:"minecraft:gold_ingot"}] unless data entity CrushKeeperB Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_COLD_UNPAID
+await-cmd 12 has the following entity data: \[B; && data get entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 has the following entity data: \[B; && data get entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot look 0 -45
+await 15 ^\[bot\] did: look 0 -45$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:blast_furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:blast_furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_COLD_OUTPUT_STILL_UNPAID$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity CrushKeeperB Inventory[{Slot:2b}] if data entity CrushKeeperB {XpTotal:0} if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_MANUAL_COLD_OUTPUT_STILL_UNPAID
+bot expect inventory-within 12 slot 2 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:gold_ingot 2$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 2$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 83 minecraft:gold_ingot 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:gold_ingot 2$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_REAL_OUTPUT_PAID$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:2}] unless data entity CrushKeeperB Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_MANUAL_REAL_OUTPUT_PAID
+await-cmd 12 has the following entity data: (?:0|1)$ && data get entity CrushKeeperB XpTotal
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 12 has the following entity data: (?:0|1)$ && data get entity CrushKeeperB XpTotal
+await-cmd 20 \bBP_CRUSH_B_MANUAL_EMPTY_NO_ITEM_COPY$ && execute if data entity CrushKeeperB Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:2}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_MANUAL_EMPTY_NO_ITEM_COPY
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot inventory-click 0 swap-1
+await 15 ^\[bot\] did: inventory-click 0 swap-1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+await-cmd 20 \bBP_CRUSH_B_MANUAL_WRAPPER_RETURNED$ && execute if data entity CrushKeeperB Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3801}}}] if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_CRUSH_B_MANUAL_WRAPPER_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot look 0 -45
+await 15 ^\[bot\] did: look 0 -45$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 10 minecraft:furnace 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:furnace 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 9 create:crushed_raw_zinc 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 9 create:crushed_raw_zinc 1$
+bot expect inventory-within 12 slot 27 minecraft:coal 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:coal 1$
+bot expect inventory-within 12 slot 49 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:enchanted_book 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:zinc_ingot 3$
+bot expect inventory-within 12 slot 1 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 create:crushed_raw_zinc 2$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 0 create:zinc_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:zinc_ingot 3$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor create:zinc_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:zinc_ingot 3$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 88 create:zinc_ingot 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 create:zinc_ingot 3$
+bot expect inventory-within 12 slot 1 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 create:crushed_raw_zinc 2$
+bot expect inventory-within 12 slot 89 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:crushed_raw_zinc 2$
+bot inventory-click 89 left
+await 15 ^\[bot\] did: inventory-click 89 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 89 create:crushed_raw_zinc 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 89 create:crushed_raw_zinc 2$
+await-cmd 20 \bBP_CRUSH_B_AUTO_COLD_OUTPUT_AND_REFUSAL_RETURNED$ && execute if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] unless data entity CrushKeeperB Inventory[{Slot:7b}].components."minecraft:custom_data" if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_AUTO_COLD_OUTPUT_AND_REFUSAL_RETURNED
+bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+# The exact idle automatic wrapper still updates its private 60-tick retry timers. Hold the actual current upgrades view through a measured full timer interval.
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_AUTO_UPGRADE_TIMER_CUSTODY$ && execute if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] unless data entity CrushKeeperB Inventory[{Slot:7b}].components."minecraft:custom_data" if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_AUTO_UPGRADE_TIMER_CUSTODY
+cmd tick unfreeze
+await 12 The game is running normally
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 0 swap-6
+await 15 ^\[bot\] did: inventory-click 0 swap-6$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:paper 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_CRUSH_B_AUTO_WRAPPER_RETURNED$ && execute if data entity CrushKeeperB Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3811}}}] if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_CRUSH_B_AUTO_WRAPPER_RETURNED
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bBP_CRUSH_B_FINAL_EXACT_PHYSICAL_CUSTODY$ && execute if data entity CrushKeeperB Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3800}}}] if data entity CrushKeeperB Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCrushBShell:3810}}}] if data entity CrushKeeperB Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity CrushKeeperB Inventory[{Slot:3b,id:"create:crushed_raw_gold",count:1,components:{"minecraft:custom_data":{PackCrushBPrivate:3803,"create:opaque":{Cargo:1}}}}] if data entity CrushKeeperB Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3801}}}] if data entity CrushKeeperB Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackCrushBUpgrade:3811}}}] if data entity CrushKeeperB Inventory[{Slot:2b,id:"minecraft:gold_ingot",count:2}] if data entity CrushKeeperB Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] if data entity CrushKeeperB Inventory[{Slot:8b,id:"create:crushed_raw_zinc",count:2,components:{"minecraft:custom_data":{PackCrushBInput:3813}}}] unless data entity CrushKeeperB Inventory[{Slot:4b}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_CRUSH_B_FINAL_EXACT_PHYSICAL_CUSTODY
+await-cmd 15 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CrushKeeperB UUID
+await-cmd 12 has the following entity data: (?:0|1)$ && data get entity CrushKeeperB XpTotal
+await-cmd 12 ^Found 2 matching item && clear CrushKeeperB minecraft:gold_ingot 0
+await-cmd 12 ^Found 3 matching item && clear CrushKeeperB create:zinc_ingot 0
+await-cmd 12 ^Found 1 matching item && clear CrushKeeperB create:crushed_raw_gold 0
+await-cmd 12 ^Found 2 matching item && clear CrushKeeperB create:crushed_raw_zinc 0
+await-cmd 12 ^Found 2 matching item && clear CrushKeeperB sophisticatedbackpacks:netherite_backpack 0
+await-cmd 12 ^Found 1 matching item && clear CrushKeeperB sophisticatedbackpacks:blasting_upgrade 0
+await-cmd 12 ^Found 1 matching item && clear CrushKeeperB sophisticatedbackpacks:auto_smelting_upgrade 0
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop
