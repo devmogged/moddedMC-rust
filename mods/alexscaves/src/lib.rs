@@ -53,6 +53,7 @@ mod deep_one_social;
 mod desolate_dagger;
 mod dinosaur_breeding;
 mod dinosaur_chops;
+mod dinosaur_dance;
 mod discovery;
 mod discs;
 mod diving_helmet;

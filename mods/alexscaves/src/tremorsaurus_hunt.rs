@@ -386,15 +386,19 @@ impl Hunt {
     }
 }
 
+fn may_hunt(mob: Entity<'_>) -> bool {
+    wild(mob) && !stunned(mob) && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_some())
+}
+
 impl StatefulGoal for Hunt {
-    fn can_start(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
-        wild(mob) && !stunned(mob) && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_some())
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        may_hunt(mob) && !crate::dinosaur_dance::dancing(world, mob)
     }
 
-    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+    fn should_continue(&mut self, _: World<'_>, mob: Entity<'_>) -> bool {
         wild(mob)
             && !stunned(mob)
-            && (self.can_start(world, mob) || !matches!(self.animation, Animation::Idle))
+            && (may_hunt(mob) || !matches!(self.animation, Animation::Idle))
     }
 
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {

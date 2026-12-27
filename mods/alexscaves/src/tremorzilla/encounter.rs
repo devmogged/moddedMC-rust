@@ -14,10 +14,20 @@ pub(crate) struct Attack {
     last_path_target: Option<[f64; 3]>,
 }
 
+fn eligible(world: World<'_>, mob: Entity<'_>) -> bool {
+    mobs::require().is_ok_and(|api| api.passengers(mob).is_empty())
+        && beam::target(world, mob).is_some()
+}
+
 impl StatefulGoal for Attack {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        mobs::require().is_ok_and(|api| api.passengers(mob).is_empty())
-            && beam::target(world, mob).is_some()
+        eligible(world, mob) && !crate::dinosaur_dance::dancing(world, mob)
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        // This gate governs new autonomous admission only. Preserve the
+        // current active attack, beam and animation transition semantics.
+        eligible(world, mob)
     }
 
     fn start(&mut self, _: World<'_>, _: Entity<'_>) {

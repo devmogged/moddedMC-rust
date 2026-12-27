@@ -156,6 +156,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::atlatitan::require(content)?;
     crate::dinosaur_breeding::require(content)?;
     crate::tremorsaurus_hunt::require()?;
+    crate::dinosaur_dance::require(content)?;
     crate::tremorsaurus_taming::require()?;
     crate::grottoceratops::require(content)?;
     crate::release_spawns::require(content)?;
@@ -203,6 +204,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::brainiac::register(registry)?;
     crate::primitive_club::register_death_observer(registry)?;
     crate::tremorzilla::register(registry)?;
+    crate::dinosaur_dance::register(registry)?;
     crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
