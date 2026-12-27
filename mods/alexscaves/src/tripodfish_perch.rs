@@ -9,10 +9,11 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity, EntityChange, SET_MOTION},
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
+    mobs::{self, MobsExtension},
     tags,
 };
 
-const ID: &str = "alexscaves:tripodfish";
+pub(crate) const ID: &str = "alexscaves:tripodfish";
 const SWIMMING: [f32; 3] = [0.95, 0.5, 0.425];
 const STANDING: [f32; 3] = [0.95, 1.5, 1.275];
 
@@ -29,6 +30,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     entities::require()?.require_extension(EntitiesExtension::WaterContact)?;
     entities::require()?.require_extension(EntitiesExtension::DamageAccepted)?;
+    entities::require()?.require_extension(EntitiesExtension::CombatRandom)?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
+    mobs::require_lifecycle()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     mob_ai::require_stateful_goals()?;
     tags::require()?;
@@ -45,17 +49,32 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         crate::mob_catalog::accepted_hurt,
     )?;
     ai.configure_navigator(registry, ID, abi::MobNavigator::Swimming)?;
-    mob_ai::require_stateful_goals()
-        .map_err(missing)?
-        .add::<Perch>(
-            registry,
-            &Goal {
-                kind: ID,
-                key: 0xe54a_89d5_ab4d_0950,
-                priority: 2,
-                controls: goal_control::MOVE,
-            },
-        )
+    mobs::require_lifecycle().map_err(missing)?.configure(
+        registry,
+        ID,
+        0,
+        Some(crate::mob_catalog::tick),
+        None,
+    )?;
+    let goals = mob_ai::require_stateful_goals().map_err(missing)?;
+    goals.add::<AvoidHurt>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0x2de9_7cff_6e39_4ab1,
+            priority: 1,
+            controls: goal_control::MOVE,
+        },
+    )?;
+    goals.add::<Perch>(
+        registry,
+        &Goal {
+            kind: ID,
+            key: 0xe54a_89d5_ab4d_0950,
+            priority: 2,
+            controls: goal_control::MOVE,
+        },
+    )
 }
 
 fn tagged_water(world: World<'_>, pos: Pos) -> Option<bool> {
@@ -137,41 +156,101 @@ fn near_bottom(world: World<'_>, at: [f64; 3]) -> bool {
 #[derive(Clone, Copy)]
 pub(crate) struct SwimAlarm {
     pub(crate) origin: [f64; 3],
-    until: i64,
+    remaining: i32,
 }
-type Threats = HashMap<(&'static str, i32), SwimAlarm>;
+
+// Released hurtPos/fleeFor belong to this live actor and are not saved.
+// A fresh loading of the same UUID receives a distinct native runtime id.
+type AlarmKey = (&'static str, i32, [u8; 16]);
+type Threats = HashMap<AlarmKey, SwimAlarm>;
 static FLEE: LazyLock<Mutex<Threats>> = LazyLock::new(Mutex::default);
 
+fn alarm_key(world: World<'_>, mob: Entity<'_>) -> Option<AlarmKey> {
+    Some((
+        world.dimension_id()?,
+        mob.id(),
+        mobs::require().ok()?.uuid(mob)?,
+    ))
+}
+
+impl SwimAlarm {
+    fn advance(&mut self) -> bool {
+        self.remaining -= 1;
+        self.remaining > 0
+    }
+}
+
 pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
-    let (Some(dim), Some(now), Some(view)) = (world.dimension_id(), world.game_time(), mob.view())
-    else {
+    let Some(key) = alarm_key(world, mob) else {
+        return;
+    };
+    if mob.flags() & ENTITY_ALIVE == 0 {
+        FLEE.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
+        return;
+    }
+    let (Some(view), Some(roll)) = (mob.view(), mob.combat_random_int(40)) else {
+        return;
+    };
+    FLEE.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(
+            key,
+            SwimAlarm {
+                origin: Pos::from_coords(view.position).center(),
+                remaining: 40 + roll,
+            },
+        );
+}
+
+pub(crate) fn tick_alarm(world: World<'_>, mob: Entity<'_>) {
+    let Some(key) = alarm_key(world, mob) else {
         return;
     };
     let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
-    alarms.retain(|(alarm_dim, _), alarm| *alarm_dim != dim || alarm.until > now);
-    if mob.flags() & ENTITY_ALIVE != 0 {
-        alarms.insert(
-            (dim, mob.id()),
-            SwimAlarm {
-                origin: Pos::from_coords(view.position).center(),
-                until: now.saturating_add(40 + i64::from(world.random_int(40).unwrap_or(0))),
-            },
-        );
-    } else {
-        alarms.remove(&(dim, mob.id()));
+    if alarms
+        .get_mut(&key)
+        .is_some_and(|alarm| !alarm.advance())
+    {
+        alarms.remove(&key);
     }
 }
 
 pub(crate) fn swim_alarm(world: World<'_>, mob: Entity<'_>) -> Option<SwimAlarm> {
-    let key = (world.dimension_id()?, mob.id());
-    let now = world.game_time()?;
-    let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
-    let alarm = alarms.get(&key).copied()?;
-    if alarm.until > now {
-        Some(alarm)
-    } else {
-        alarms.remove(&key);
-        None
+    let key = alarm_key(world, mob)?;
+    FLEE.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .copied()
+}
+
+// Expiration is the actor's post-Living tick above. This housekeeping only
+// retires entries whose original live identity is no longer in this world.
+pub(crate) fn prune_alarms(world: World<'_>) {
+    let (Some(dimension), Ok(entities), Ok(mobs)) =
+        (world.dimension_id(), entities::require(), mobs::require())
+    else {
+        return;
+    };
+    let keys: Vec<_> = FLEE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keys()
+        .filter(|key| key.0 == dimension)
+        .copied()
+        .collect();
+    for key in keys {
+        let current = entities.with_entity(world, key.1, |actor| {
+            actor.flags() & ENTITY_ALIVE != 0
+                && mobs.uuid(actor) == Some(key.2)
+                && matches!(mobs.kind(actor), Some(ID | crate::gossamer_worm::ID))
+        }) == Some(true);
+        if !current {
+            FLEE.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&key);
+        }
     }
 }
 
@@ -207,11 +286,40 @@ fn preserve_perch(elapsed: i64, length: i64, early_exit: bool) -> bool {
 }
 
 #[derive(Default)]
+struct AvoidHurt {
+    target: Option<[f64; 3]>,
+}
+
+impl StatefulGoal for AvoidHurt {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        swim_alarm(world, mob).is_some()
+    }
+
+    fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        mob.set_mob_dimensions(SWIMMING);
+        self.target = None;
+    }
+
+    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let (Some(alarm), Some(view), Ok(ai)) =
+            (swim_alarm(world, mob), mob.view(), mob_ai::require())
+        else {
+            return;
+        };
+        if self.target.is_none_or(|goal| dist_sq(goal, view.position) < 6.0) {
+            self.target = flee_target(world, view.position, alarm.origin);
+        }
+        if let Some(at) = self.target {
+            ai.walk_to(mob, at, f64::from(1.6_f32));
+        }
+    }
+}
+
+#[derive(Default)]
 struct Perch {
     stand_since: Option<i64>,
     swim_since: Option<i64>,
     stand_for: i64,
-    flee_to: Option<[f64; 3]>,
     path: Option<([f64; 3], bool)>,
 }
 
@@ -271,24 +379,6 @@ impl StatefulGoal for Perch {
             ai.stop(mob);
             return;
         }
-        if let Some(alarm) = swim_alarm(world, mob) {
-            if self.stand_since.take().is_some() {
-                mob.set_mob_dimensions(SWIMMING);
-                ai.stop(mob);
-            }
-            self.path = None;
-            self.swim_since = Some(now);
-            if self.flee_to.is_none_or(|p| dist_sq(view.position, p) < 6.0) || !ai.navigating(mob) {
-                self.flee_to = flee_target(world, view.position, alarm.origin);
-                if let Some(at) = self.flee_to {
-                    ai.walk_to(mob, at, f64::from(1.6_f32));
-                }
-            }
-            return;
-        }
-        if self.flee_to.take().is_some() {
-            ai.stop(mob);
-        }
         if let Some(standing) = self.stand_since {
             if preserve_perch(
                 now.saturating_sub(standing),
@@ -323,7 +413,12 @@ impl StatefulGoal for Perch {
         let wants_perch = now.saturating_sub(swim) > 300 || world.random_int(5) == Some(0);
         self.try_wander(world, mob, ai, view.position, wants_perch);
     }
-    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if swim_alarm(world, mob).is_some() {
+            // The displaced wander route must not outlive the distinct escape.
+            self.path = None;
+            self.swim_since = None;
+        }
         if self.stand_since.take().is_some() {
             mob.set_mob_dimensions(SWIMMING);
         }
@@ -336,6 +431,22 @@ impl StatefulGoal for Perch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn alarm_counts_actual_calls_and_clears_at_the_released_end() {
+        for duration in [40, 79] {
+            let mut alarm = SwimAlarm {
+                origin: [1.5, 2.5, 3.5],
+                remaining: duration,
+            };
+            for _ in 1..duration {
+                assert!(alarm.advance());
+            }
+            assert_eq!(alarm.remaining, 1);
+            assert!(!alarm.advance());
+            assert_eq!(alarm.remaining, 0);
+        }
+    }
+
     #[test]
     fn native_pose_and_perch_release_boundaries() {
         assert_eq!((SWIMMING[1], STANDING[1]), (0.5, 1.5));

@@ -1,0 +1,789 @@
+# Ordinary paid deep-water Tripodfish/Gossamer live injury alarm, released 40..79 own RNG, actor-tick lifecycle and genuine repeated hit/cold reset. Current path scorer/client art remain separate.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1039
+cmd fill 1025 199 1025 1039 205 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 204 1038 minecraft:water
+cmd fill 1042 199 1025 1056 205 1039 minecraft:glass hollow
+cmd fill 1043 200 1026 1055 204 1038 minecraft:water
+botstart swimalarm
+await 30 \[bot\] joined as swimalarm
+bot physics manual
+cmd gamemode survival swimalarm
+cmd effect give swimalarm minecraft:water_breathing 120 0 true
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity swimalarm UUID
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+cmd tp swimalarm 1032.5 201 1030.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1030 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1030 minecraft:glass$
+cmd item replace entity swimalarm hotbar.2 with minecraft:diamond_hoe[minecraft:damage=7,minecraft:custom_data={SwimAlarmTool:8710}] 1
+await 20 Replaced a slot on swimalarm
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+await-cmd 45 ^Completed overworld game time 8710001: [0-9]+ tick\(s\)$ && tick query completed 8710001
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710002: [0-9]+ tick\(s\)$ && tick query completed 8710002
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bSWIM_ALARM_PAID_ARENAS_READY$ && execute if entity @a[name=swimalarm,gamemode=survival] if loaded 1032 201 1032 if loaded 1049 201 1032 if block 1032 199 1032 minecraft:glass if block 1049 199 1032 minecraft:glass if block 1032 204 1032 minecraft:water if block 1049 204 1032 minecraft:water if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say SWIM_ALARM_PAID_ARENAS_READY
+cmd tp swimalarm 1032.5 201 1030.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1030 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1030 minecraft:glass$
+cmd item replace entity swimalarm hotbar.0 with alexscaves:spawn_egg_tripodfish[minecraft:custom_data={SwimAlarmEgg:8701}] 1
+await 20 Replaced a slot on swimalarm
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot expect block-within 25 1032 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1032 minecraft:glass$
+bot look-at 1032.5 200 1032.5
+await 10 ^\[bot\] did: look-at
+await-cmd 25 \bTRIPOD_ALARM_EGG_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:0} if data entity swimalarm Inventory[{Slot:0b,id:"alexscaves:spawn_egg_tripodfish",count:1,components:{"minecraft:custom_data":{SwimAlarmEgg:8701}}}] unless entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_EGG_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710003: [0-9]+ tick\(s\)$ && tick query completed 8710003
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1032 199 1032 up
+await 10 ^\[bot\] did: use 1032 199 1032 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12]
+cmd tag @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12,limit=1] add alarm_t
+await 20 [Aa]dded tag
+cmd data merge entity @e[tag=alarm_t,limit=1] {PersistenceRequired:1b}
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_t,limit=1]
+await-cmd 25 \bTRIPOD_ALARM_EGG_PAID_FROZEN$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:8f,PersistenceRequired:1b,Pos:[1032.5d,200d,1032.5d]} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} unless data entity swimalarm Inventory[{components:{"minecraft:custom_data":{SwimAlarmEgg:8701}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity swimalarm Inventory[0] unless data entity swimalarm Inventory[1] run say TRIPOD_ALARM_EGG_PAID_FROZEN
+await-cmd 45 ^Completed overworld game time 8710004: [0-9]+ tick\(s\)$ && tick query completed 8710004
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+bot expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1$
+await-cmd 25 \bTRIPOD_ALARM_HIT_1_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_1_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710005: [0-9]+ tick\(s\)$ && tick query completed 8710005
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:tropical_fish 1032.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:tropical_fish 1032.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+await-cmd 25 \bTRIPOD_ALARM_HIT_1_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_1_PAID
+await-cmd 25 following entity data: 7f$ && data get entity @e[tag=alarm_t,limit=1] Health
+await-cmd 25 following entity data: 9$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710006: [0-9]+ tick\(s\)$ && tick query completed 8710006
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710007: [0-9]+ tick\(s\)$ && tick query completed 8710007
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 16t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710008: [0-9]+ tick\(s\)$ && tick query completed 8710008
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 18t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710009: [0-9]+ tick\(s\)$ && tick query completed 8710009
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 \bTRIPOD_ALARM_MINIMUM_WINDOW$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_MINIMUM_WINDOW
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710010: [0-9]+ tick\(s\)$ && tick query completed 8710010
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710011: [0-9]+ tick\(s\)$ && tick query completed 8710011
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710012: [0-9]+ tick\(s\)$ && tick query completed 8710012
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710013: [0-9]+ tick\(s\)$ && tick query completed 8710013
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710014: [0-9]+ tick\(s\)$ && tick query completed 8710014
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710015: [0-9]+ tick\(s\)$ && tick query completed 8710015
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710016: [0-9]+ tick\(s\)$ && tick query completed 8710016
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710017: [0-9]+ tick\(s\)$ && tick query completed 8710017
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710018: [0-9]+ tick\(s\)$ && tick query completed 8710018
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710019: [0-9]+ tick\(s\)$ && tick query completed 8710019
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710020: [0-9]+ tick\(s\)$ && tick query completed 8710020
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710021: [0-9]+ tick\(s\)$ && tick query completed 8710021
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710022: [0-9]+ tick\(s\)$ && tick query completed 8710022
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710023: [0-9]+ tick\(s\)$ && tick query completed 8710023
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710024: [0-9]+ tick\(s\)$ && tick query completed 8710024
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710025: [0-9]+ tick\(s\)$ && tick query completed 8710025
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710026: [0-9]+ tick\(s\)$ && tick query completed 8710026
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710027: [0-9]+ tick\(s\)$ && tick query completed 8710027
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710028: [0-9]+ tick\(s\)$ && tick query completed 8710028
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710029: [0-9]+ tick\(s\)$ && tick query completed 8710029
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710030: [0-9]+ tick\(s\)$ && tick query completed 8710030
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710031: [0-9]+ tick\(s\)$ && tick query completed 8710031
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_t,limit=1]
+await-cmd 25 \bTRIPOD_ALARM_MAXIMUM_WINDOW_ENDED$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_MAXIMUM_WINDOW_ENDED
+cmd tp swimalarm 1049.5 201 1030.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1049 199 1030 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1030 minecraft:glass$
+cmd item replace entity swimalarm hotbar.1 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={SwimAlarmEgg:8702}] 1
+await 20 Replaced a slot on swimalarm
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+bot look-at 1049.5 200 1032.5
+await 10 ^\[bot\] did: look-at
+await-cmd 25 \bWORM_ALARM_EGG_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:1} if data entity swimalarm Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{SwimAlarmEgg:8702}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_EGG_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710032: [0-9]+ tick\(s\)$ && tick query completed 8710032
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1049 199 1032 up
+await 10 ^\[bot\] did: use 1049 199 1032 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12]
+cmd tag @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12,limit=1] add alarm_w
+await 20 [Aa]dded tag
+cmd data merge entity @e[tag=alarm_w,limit=1] {PersistenceRequired:1b}
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_w,limit=1]
+await-cmd 25 \bWORM_ALARM_EGG_PAID_FROZEN$ && execute if data entity @e[tag=alarm_w,limit=1] {Health:10f,PersistenceRequired:1b,Pos:[1049.5d,200d,1032.5d]} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} unless data entity swimalarm Inventory[{components:{"minecraft:custom_data":{SwimAlarmEgg:8702}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity swimalarm Inventory[0] unless data entity swimalarm Inventory[1] run say WORM_ALARM_EGG_PAID_FROZEN
+await-cmd 45 ^Completed overworld game time 8710033: [0-9]+ tick\(s\)$ && tick query completed 8710033
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+bot expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1$
+await-cmd 25 \bWORM_ALARM_HIT_1_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:10f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_1_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710034: [0-9]+ tick\(s\)$ && tick query completed 8710034
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:cod 1049.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:cod 1049.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+await-cmd 25 \bWORM_ALARM_HIT_1_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_1_PAID
+await-cmd 25 following entity data: 9f$ && data get entity @e[tag=alarm_w,limit=1] Health
+await-cmd 25 following entity data: 11$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710035: [0-9]+ tick\(s\)$ && tick query completed 8710035
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710036: [0-9]+ tick\(s\)$ && tick query completed 8710036
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 16t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710037: [0-9]+ tick\(s\)$ && tick query completed 8710037
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 18t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710038: [0-9]+ tick\(s\)$ && tick query completed 8710038
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 \bWORM_ALARM_MINIMUM_WINDOW$ && execute if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_MINIMUM_WINDOW
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710039: [0-9]+ tick\(s\)$ && tick query completed 8710039
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710040: [0-9]+ tick\(s\)$ && tick query completed 8710040
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710041: [0-9]+ tick\(s\)$ && tick query completed 8710041
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710042: [0-9]+ tick\(s\)$ && tick query completed 8710042
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710043: [0-9]+ tick\(s\)$ && tick query completed 8710043
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710044: [0-9]+ tick\(s\)$ && tick query completed 8710044
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710045: [0-9]+ tick\(s\)$ && tick query completed 8710045
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710046: [0-9]+ tick\(s\)$ && tick query completed 8710046
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710047: [0-9]+ tick\(s\)$ && tick query completed 8710047
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710048: [0-9]+ tick\(s\)$ && tick query completed 8710048
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710049: [0-9]+ tick\(s\)$ && tick query completed 8710049
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710050: [0-9]+ tick\(s\)$ && tick query completed 8710050
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710051: [0-9]+ tick\(s\)$ && tick query completed 8710051
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710052: [0-9]+ tick\(s\)$ && tick query completed 8710052
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710053: [0-9]+ tick\(s\)$ && tick query completed 8710053
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710054: [0-9]+ tick\(s\)$ && tick query completed 8710054
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710055: [0-9]+ tick\(s\)$ && tick query completed 8710055
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710056: [0-9]+ tick\(s\)$ && tick query completed 8710056
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710057: [0-9]+ tick\(s\)$ && tick query completed 8710057
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710058: [0-9]+ tick\(s\)$ && tick query completed 8710058
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710059: [0-9]+ tick\(s\)$ && tick query completed 8710059
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710060: [0-9]+ tick\(s\)$ && tick query completed 8710060
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_w,limit=1]
+await-cmd 25 \bWORM_ALARM_MAXIMUM_WINDOW_ENDED$ && execute if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_MAXIMUM_WINDOW_ENDED
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+bot expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1$
+await-cmd 25 \bTRIPOD_ALARM_HIT_2_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_2_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710061: [0-9]+ tick\(s\)$ && tick query completed 8710061
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:tropical_fish 1032.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:tropical_fish 1032.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+await-cmd 25 \bTRIPOD_ALARM_HIT_2_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":13,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_2_PAID
+await-cmd 25 following entity data: 6f$ && data get entity @e[tag=alarm_t,limit=1] Health
+await-cmd 25 following entity data: 13$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710062: [0-9]+ tick\(s\)$ && tick query completed 8710062
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710063: [0-9]+ tick\(s\)$ && tick query completed 8710063
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+bot expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1$
+await-cmd 25 \bWORM_ALARM_HIT_2_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":13,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_2_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710064: [0-9]+ tick\(s\)$ && tick query completed 8710064
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:cod 1049.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:cod 1049.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+await-cmd 25 \bWORM_ALARM_HIT_2_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":15,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_2_PAID
+await-cmd 25 following entity data: 8f$ && data get entity @e[tag=alarm_w,limit=1] Health
+await-cmd 25 following entity data: 15$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710065: [0-9]+ tick\(s\)$ && tick query completed 8710065
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710066: [0-9]+ tick\(s\)$ && tick query completed 8710066
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+bot expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1$
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 \bTRIPOD_ALARM_HIT_3_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":15,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_3_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710067: [0-9]+ tick\(s\)$ && tick query completed 8710067
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:tropical_fish 1032.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:tropical_fish 1032.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+await-cmd 25 \bTRIPOD_ALARM_HIT_3_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:5f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_3_PAID
+await-cmd 25 following entity data: 5f$ && data get entity @e[tag=alarm_t,limit=1] Health
+await-cmd 25 following entity data: 17$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710068: [0-9]+ tick\(s\)$ && tick query completed 8710068
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710069: [0-9]+ tick\(s\)$ && tick query completed 8710069
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+bot expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1$
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 \bWORM_ALARM_HIT_3_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_3_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710070: [0-9]+ tick\(s\)$ && tick query completed 8710070
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:cod 1049.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:cod 1049.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+await-cmd 25 \bWORM_ALARM_HIT_3_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_3_PAID
+await-cmd 25 following entity data: 7f$ && data get entity @e[tag=alarm_w,limit=1] Health
+await-cmd 25 following entity data: 19$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710071: [0-9]+ tick\(s\)$ && tick query completed 8710071
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 29t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710072: [0-9]+ tick\(s\)$ && tick query completed 8710072
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1032 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1032 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+bot expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:tropical_fish near 1032.5 202 1032.5 within 12 count 1$
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 \bTRIPOD_ALARM_HIT_4_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:5f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_4_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710073: [0-9]+ tick\(s\)$ && tick query completed 8710073
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:tropical_fish 1032.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:tropical_fish 1032.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+await-cmd 25 \bTRIPOD_ALARM_HIT_4_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":21,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_4_PAID
+await-cmd 25 following entity data: 4f$ && data get entity @e[tag=alarm_t,limit=1] Health
+await-cmd 25 following entity data: 21$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710074: [0-9]+ tick\(s\)$ && tick query completed 8710074
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710075: [0-9]+ tick\(s\)$ && tick query completed 8710075
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+bot hotbar 2
+await 10 ^\[bot\] did: hotbar 2$
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp swimalarm ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+await 25 \[bot\] teleported to .*
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$ && data get entity swimalarm Rotation
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+bot expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1
+await 12 ^\[bot\] did: expect entity minecraft:cod near 1049.5 202 1032.5 within 12 count 1$
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 \bWORM_ALARM_HIT_4_PREIMAGE$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":21,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_4_PREIMAGE
+await-cmd 45 ^Completed overworld game time 8710076: [0-9]+ tick\(s\)$ && tick query completed 8710076
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot attack minecraft:cod 1049.5 200 1032.5
+await 12 ^\[bot\] did: attack minecraft:cod 1049.5 200 1032.5$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+await-cmd 25 \bWORM_ALARM_HIT_4_PAID$ && execute if entity @a[name=swimalarm,gamemode=survival] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_4_PAID
+await-cmd 25 following entity data: 6f$ && data get entity @e[tag=alarm_w,limit=1] Health
+await-cmd 25 following entity data: 23$ && data get entity swimalarm Inventory[{Slot:2b}].components."minecraft:damage"
+await-cmd 45 ^Completed overworld game time 8710077: [0-9]+ tick\(s\)$ && tick query completed 8710077
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 12t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710078: [0-9]+ tick\(s\)$ && tick query completed 8710078
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_t,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_w,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity swimalarm UUID
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity swimalarm Inventory
+await-cmd 25 \bSWIM_ALARM_REFRESH_BEYOND_ORIGINAL_MAX$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=swimalarm,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity swimalarm Inventory[0] unless data entity swimalarm Inventory[1] run say SWIM_ALARM_REFRESH_BEYOND_ORIGINAL_MAX
+await-cmd 45 ^Completed overworld game time 8710079: [0-9]+ tick\(s\)$ && tick query completed 8710079
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+stop
+start frozen
+botstart swimalarm
+await 30 \[bot\] joined as swimalarm
+bot physics manual
+bot expect block-within 25 1049 199 1032 minecraft:glass
+await 30 ^\[bot\] did: expect block-within 25 1049 199 1032 minecraft:glass$
+await-cmd 45 ^Completed overworld game time 8710080: [0-9]+ tick\(s\)$ && tick query completed 8710080
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_t,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_w,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity swimalarm UUID
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity swimalarm Pos
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12]
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12]
+await-cmd 25 \bSWIM_ALARM_COLD_SAME_ACTORS_PAID$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=swimalarm,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say SWIM_ALARM_COLD_SAME_ACTORS_PAID
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 8710081: [0-9]+ tick\(s\)$ && tick query completed 8710081
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_t,limit=1] Pos
+await-cmd 25 goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:tripodfish
+await-cmd 25 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[tag=alarm_w,limit=1] Pos
+await-cmd 25 goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:gossamer_worm
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_t,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_t,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=alarm_w,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[tag=alarm_w,limit=1]
+await-cmd 25 \bSWIM_ALARM_COLD_TRANSIENT_CLEARED$ && execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity swimalarm {SelectedItemSlot:2} if data entity swimalarm Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=swimalarm,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity swimalarm Inventory[0] unless data entity swimalarm Inventory[1] run say SWIM_ALARM_COLD_TRANSIENT_CLEARED
+reject (?i)panicked
+stop

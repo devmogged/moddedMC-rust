@@ -1,0 +1,881 @@
+# Ordinary paid deep-water Tripodfish/Gossamer live injury alarm, released 40..79 own RNG, actor-tick lifecycle and genuine repeated hit/cold reset. Current path scorer/client art remain separate.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 198 1024 1071 208 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1039
+cmd fill 1025 199 1025 1039 205 1039 minecraft:glass hollow
+cmd fill 1026 200 1026 1038 204 1038 minecraft:water
+cmd fill 1042 199 1025 1056 205 1039 minecraft:glass hollow
+cmd fill 1043 200 1026 1055 204 1038 minecraft:water
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd tp TestClient 1032.5 201 1030.5 0 0
+client wait_position {"pos":[1032.5,201,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_hoe[minecraft:damage=7,minecraft:custom_data={SwimAlarmTool:8710}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":2}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 1032 201 1032 if loaded 1049 201 1032 if block 1032 199 1032 minecraft:glass if block 1049 199 1032 minecraft:glass if block 1032 204 1032 minecraft:water if block 1049 204 1032 minecraft:water if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say SWIM_ALARM_PAID_ARENAS_READY
+expect \bSWIM_ALARM_PAID_ARENAS_READY$
+cmd tp TestClient 1032.5 201 1030.5 0 0
+client wait_position {"pos":[1032.5,201,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_tripodfish[minecraft:custom_data={SwimAlarmEgg:8701}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,200,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,199,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_tripodfish",count:1,components:{"minecraft:custom_data":{SwimAlarmEgg:8701}}}] unless entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_EGG_PREIMAGE
+expect \bTRIPOD_ALARM_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12,limit=1] add alarm_t
+expect [Aa]dded tag
+cmd data merge entity @e[tag=alarm_t,limit=1] {PersistenceRequired:1b}
+cmd data get entity @e[tag=alarm_t,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_t,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:8f,PersistenceRequired:1b,Pos:[1032.5d,200d,1032.5d]} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SwimAlarmEgg:8701}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] run say TRIPOD_ALARM_EGG_PAID_FROZEN
+expect \bTRIPOD_ALARM_EGG_PAID_FROZEN$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_1_PREIMAGE
+expect \bTRIPOD_ALARM_HIT_1_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_1_PAID
+expect \bTRIPOD_ALARM_HIT_1_PAID$
+cmd data get entity @e[tag=alarm_t,limit=1] Health
+expect following entity data: 7f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 9$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 16
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 18
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_MINIMUM_WINDOW
+expect \bTRIPOD_ALARM_MINIMUM_WINDOW$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3308312837788093105|custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_t,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_t,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_MAXIMUM_WINDOW_ENDED
+expect \bTRIPOD_ALARM_MAXIMUM_WINDOW_ENDED$
+cmd tp TestClient 1049.5 201 1030.5 0 0
+client wait_position {"pos":[1049.5,201,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gossamer_worm[minecraft:custom_data={SwimAlarmEgg:8702}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":1}
+client look_at {"pos":[1049.5,200,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1049,199,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gossamer_worm",count:1,components:{"minecraft:custom_data":{SwimAlarmEgg:8702}}}] unless entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_EGG_PREIMAGE
+expect \bWORM_ALARM_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12,limit=1] add alarm_w
+expect [Aa]dded tag
+cmd data merge entity @e[tag=alarm_w,limit=1] {PersistenceRequired:1b}
+cmd data get entity @e[tag=alarm_w,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_w,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if data entity @e[tag=alarm_w,limit=1] {Health:10f,PersistenceRequired:1b,Pos:[1049.5d,200d,1032.5d]} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SwimAlarmEgg:8702}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] run say WORM_ALARM_EGG_PAID_FROZEN
+expect \bWORM_ALARM_EGG_PAID_FROZEN$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:10f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_1_PREIMAGE
+expect \bWORM_ALARM_HIT_1_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_1_PAID
+expect \bWORM_ALARM_HIT_1_PAID$
+cmd data get entity @e[tag=alarm_w,limit=1] Health
+expect following entity data: 9f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 11$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 16
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 18
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_MINIMUM_WINDOW
+expect \bWORM_ALARM_MINIMUM_WINDOW$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:9053215742321069713|custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_w,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_MAXIMUM_WINDOW_ENDED
+expect \bWORM_ALARM_MAXIMUM_WINDOW_ENDED$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":11,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_2_PREIMAGE
+expect \bTRIPOD_ALARM_HIT_2_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":13,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_2_PAID
+expect \bTRIPOD_ALARM_HIT_2_PAID$
+cmd data get entity @e[tag=alarm_t,limit=1] Health
+expect following entity data: 6f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 13$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":13,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:9f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_2_PREIMAGE
+expect \bWORM_ALARM_HIT_2_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":15,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_2_PAID
+expect \bWORM_ALARM_HIT_2_PAID$
+cmd data get entity @e[tag=alarm_w,limit=1] Health
+expect following entity data: 8f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 15$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 29
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":15,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_3_PREIMAGE
+expect \bTRIPOD_ALARM_HIT_3_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:5f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_3_PAID
+expect \bTRIPOD_ALARM_HIT_3_PAID$
+cmd data get entity @e[tag=alarm_t,limit=1] Health
+expect following entity data: 5f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 17$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":17,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:8f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_3_PREIMAGE
+expect \bWORM_ALARM_HIT_3_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_3_PAID
+expect \bWORM_ALARM_HIT_3_PAID$
+cmd data get entity @e[tag=alarm_w,limit=1] Health
+expect following entity data: 7f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 19$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 29
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes if entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+cmd execute at @e[tag=alarm_t,limit=1] anchored eyes unless entity @e[type=alexscaves:tripodfish,tag=alarm_t,x=1026,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_t,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:5f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_4_PREIMAGE
+expect \bTRIPOD_ALARM_HIT_4_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_t,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":21,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say TRIPOD_ALARM_HIT_4_PAID
+expect \bTRIPOD_ALARM_HIT_4_PAID$
+cmd data get entity @e[tag=alarm_t,limit=1] Health
+expect following entity data: 4f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 21$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+client hotbar_select {"slot":2}
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes if entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~-1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+cmd execute at @e[tag=alarm_w,limit=1] anchored eyes unless entity @e[type=alexscaves:gossamer_worm,tag=alarm_w,x=1043,y=200,z=1032,dx=12,dy=5,dz=6] run tp TestClient ~ 201 ~1.4 facing entity @e[tag=alarm_w,limit=1] eyes
+client wait_chunks
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0,3]}}
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[-?[0-9.]+f, -?[0-9.]+f\]$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":21,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:7f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_4_PREIMAGE
+expect \bWORM_ALARM_HIT_4_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"phase":"tap","ticks":1}
+cmd data get entity @e[tag=alarm_w,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say WORM_ALARM_HIT_4_PAID
+expect \bWORM_ALARM_HIT_4_PAID$
+cmd data get entity @e[tag=alarm_w,limit=1] Health
+expect following entity data: 6f$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 23$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:3308312837788093105\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[custom:9053215742321069713\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_t,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_t,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=alarm_w,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_w,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] run say SWIM_ALARM_REFRESH_BEYOND_ORIGINAL_MAX
+expect \bSWIM_ALARM_REFRESH_BEYOND_ORIGINAL_MAX$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_t,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=alarm_w,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_w,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd execute if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] run say SWIM_ALARM_COLD_SAME_ACTORS_PAID
+expect \bSWIM_ALARM_COLD_SAME_ACTORS_PAID$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=alarm_t,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:tripodfish
+expect goals alexscaves:tripodfish id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:16522169733757077840)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_w,limit=1] Pos
+expect following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$
+cmd moddedmc goals alexscaves:gossamer_worm
+expect goals alexscaves:gossamer_worm id=[0-9]+ at=-?[0-9]+,-?[0-9]+,-?[0-9]+ .* running=\[(?:custom:3508173179014557642)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd data get entity @e[tag=alarm_t,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_t,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=alarm_w,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alarm_w,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if data entity @e[tag=alarm_t,limit=1] {Health:4f,PersistenceRequired:1b} unless data entity @e[tag=alarm_t,limit=1] {NoAI:1b} if entity @e[type=alexscaves:tripodfish,x=1026,y=200,z=1026,dx=12,dy=5,dz=12] if data entity @e[tag=alarm_w,limit=1] {Health:6f,PersistenceRequired:1b} unless data entity @e[tag=alarm_w,limit=1] {NoAI:1b} if entity @e[type=alexscaves:gossamer_worm,x=1043,y=200,z=1026,dx=12,dy=5,dz=12] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_hoe",count:1,components:{"minecraft:damage":23,"minecraft:custom_data":{SwimAlarmTool:8710}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=198,z=1024,dx=47,dy=9,dz=15] if data entity TestClient Inventory[0] unless data entity TestClient Inventory[1] run say SWIM_ALARM_COLD_TRANSIENT_CLEARED
+expect \bSWIM_ALARM_COLD_TRANSIENT_CLEARED$
+client assert_no_render_errors
+client disconnect
+stop

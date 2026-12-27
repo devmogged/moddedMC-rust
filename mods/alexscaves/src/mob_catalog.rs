@@ -57,7 +57,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
         Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
-        Some(crate::gossamer_worm::ID) => crate::gossamer_worm::body_tick(world, mob),
+        Some(crate::gossamer_worm::ID) => {
+            crate::gossamer_worm::body_tick(world, mob);
+            crate::tripodfish_perch::tick_alarm(world, mob);
+        }
+        Some(crate::tripodfish_perch::ID) => crate::tripodfish_perch::tick_alarm(world, mob),
         Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(world, mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(world, mob),

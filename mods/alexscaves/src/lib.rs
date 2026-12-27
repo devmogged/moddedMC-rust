@@ -523,6 +523,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
     licowitch::prune_bodies(world);
+    tripodfish_perch::prune_alarms(world);
     quarry::track_sites(world, events);
 }
 
