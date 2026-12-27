@@ -1,0 +1,448 @@
+# Ordinary no-Curios Collector: physical Ender precedence, real whole marked throws and durable native Barrel custody.
+# -Seed 12345
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1055
+await-cmd 18 \bSSN_ENDER_WARM_LOADED$ && execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_WARM_LOADED
+cmd fill 1024 149 1024 1054 149 1054 minecraft:stone
+cmd fill 1024 150 1024 1054 156 1054 minecraft:air
+cmd setblock 1027 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1029 150 1027 minecraft:barrel[facing=north]
+cmd setblock 1037 150 1027 storagenetwork:master
+cmd setblock 1038 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1039 150 1027 minecraft:barrel[facing=north]
+cmd setblock 1032 150 1027 minecraft:ender_chest[facing=north]
+cmd setworldspawn 1032 150 1024
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 18 \bSSN_ENDER_EMPTY$ && execute if entity @a[name=tester,gamemode=survival] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] unless data entity tester Inventory[0] unless data entity tester EnderItems[0] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_EMPTY
+cmd item replace entity tester hotbar.0 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9101}] 1
+cmd tp tester 1027.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 18 \bSSN_ENDER_A_BOUND_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] run say SSN_ENDER_A_BOUND_OFFER
+bot use 1027 150 1027 north
+await 14 Storage remote bound to network root
+await-cmd 18 \bSSN_ENDER_A_BOUND$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_A_BOUND
+cmd item replace entity tester hotbar.1 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9102}] 1
+cmd tp tester 1037.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 18 \bSSN_ENDER_B_BOUND_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] run say SSN_ENDER_B_BOUND_OFFER
+bot use 1037 150 1027 north
+await 14 Storage remote bound to network root
+await-cmd 18 \bSSN_ENDER_B_BOUND$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_B_BOUND
+cmd item replace entity tester hotbar.2 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9103}] 1
+cmd tp tester 1037.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 18 \bSSN_ENDER_C_BOUND_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] run say SSN_ENDER_C_BOUND_OFFER
+bot use 1037 150 1027 north
+await 14 Storage remote bound to network root
+await-cmd 18 \bSSN_ENDER_C_BOUND$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_C_BOUND
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot use 1032 150 1027 north
+bot expect inventory-within 12 menu-after 63
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 54 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 54 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 54 left
+await 14 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 12 cursor storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor storagenetwork:collector_remote 1$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot expect inventory-within 12 slot 55 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 55 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 55 left
+await 14 ^\[bot\] did: inventory-click 55 left$
+bot expect inventory-within 12 cursor storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor storagenetwork:collector_remote 1$
+bot inventory-click 1 left
+await 14 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 1 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 18 \bSSN_ENDER_PHYSICAL_ENDER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[1] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] run say SSN_ENDER_PHYSICAL_ENDER
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+# SELECTED_C: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:diamond[minecraft:custom_data={EnderCargo:9201}] 3
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 18 \bSSN_ENDER_SELECTED_C_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] run say SSN_ENDER_SELECTED_C_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:diamond 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_SELECTED_C_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] run say SSN_ENDER_SELECTED_C_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_SELECTED_C_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_SELECTED_C_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 18 \bSSN_ENDER_AFTER_SELECTED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[1] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] run say SSN_ENDER_AFTER_SELECTED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+# FIRST_ENDER_A: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:emerald[minecraft:custom_data={EnderCargo:9202}] 5
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 18 \bSSN_ENDER_FIRST_ENDER_A_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] run say SSN_ENDER_FIRST_ENDER_A_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:emerald 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:emerald 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_FIRST_ENDER_A_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_FIRST_ENDER_A_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_FIRST_ENDER_A_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_FIRST_ENDER_A_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 18 \bSSN_ENDER_WARM_EXACT$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[1] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_WARM_EXACT
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024 1055 1055
+await-cmd 18 \bSSN_ENDER_FIRST_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_FIRST_COLD_LOADED
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 18 \bSSN_ENDER_COLD_BANKS$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[1] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_COLD_BANKS
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+# COLD_FIRST_ENDER_A: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:lapis_lazuli[minecraft:custom_data={EnderCargo:9203}] 4
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 18 \bSSN_ENDER_COLD_FIRST_ENDER_A_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] run say SSN_ENDER_COLD_FIRST_ENDER_A_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:lapis_lazuli 4
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:lapis_lazuli 4$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_COLD_FIRST_ENDER_A_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_COLD_FIRST_ENDER_A_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_COLD_FIRST_ENDER_A_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_COLD_FIRST_ENDER_A_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd setblock 1027 150 1027 minecraft:air
+await-cmd 18 \bSSN_ENDER_MISSING_FIRST$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[1] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] if block 1027 150 1027 minecraft:air if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_FIRST
+# MISSING_POCKET: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={EnderCargo:9204}] 2
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 18 \bSSN_ENDER_MISSING_POCKET_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] run say SSN_ENDER_MISSING_POCKET_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:gold_ingot 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:gold_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_MISSING_POCKET_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_POCKET_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_MISSING_POCKET_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_MISSING_POCKET_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 18 \bSSN_ENDER_MISSING_PREIMAGE$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[2] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_PREIMAGE
+cmd setblock 1027 150 1027 storagenetwork:master
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot use 1032 150 1027 north
+bot expect inventory-within 12 menu-after 63
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor storagenetwork:collector_remote 1$
+bot inventory-click 57 left
+await 14 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 57 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 18 \bSSN_ENDER_DISABLE_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[{Slot:0b}] run say SSN_ENDER_DISABLE_OFFER
+await-cmd 15 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+bot action storagenetwork:collector_toggle pressed
+await 14 Collector Remote disabled
+await-cmd 15 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot use 1032 150 1027 north
+bot expect inventory-within 12 menu-after 63
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 57 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 57 left
+await 14 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 12 cursor storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor storagenetwork:collector_remote 1$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 18 \bSSN_ENDER_DISABLED_STORED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[2] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] unless data entity tester Inventory[{Slot:3b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_DISABLED_STORED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+# DISABLED_POCKET: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={EnderCargo:9205}] 6
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 18 \bSSN_ENDER_DISABLED_POCKET_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] run say SSN_ENDER_DISABLED_POCKET_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:iron_ingot 6
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:iron_ingot 6$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_DISABLED_POCKET_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_DISABLED_POCKET_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_DISABLED_POCKET_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_DISABLED_POCKET_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 18 \bSSN_ENDER_BOTH_POCKET_RETURNS$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[2] unless data entity tester Inventory[3] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_BOTH_POCKET_RETURNS
+cmd tp tester 1027.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 18 \bSSN_ENDER_C_REBOUND_A_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] run say SSN_ENDER_C_REBOUND_A_OFFER
+bot use 1027 150 1027 north
+await 14 Storage remote bound to network root
+await-cmd 18 \bSSN_ENDER_C_REBOUND_A$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_C_REBOUND_A
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot use 1032 150 1027 north
+bot expect inventory-within 12 menu-after 63
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 63$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 57 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 minecraft:air 0$
+bot inventory-click 0 left
+await 14 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 cursor storagenetwork:collector_remote 1$
+bot inventory-click 57 left
+await 14 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 57 storagenetwork:collector_remote 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 57 storagenetwork:collector_remote 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 18 \bSSN_ENDER_ONLY_B_ENDER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[1] unless data entity tester Inventory[4] unless data entity tester EnderItems[{Slot:0b}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_ONLY_B_ENDER
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+# SECOND_ENDER_B: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity tester hotbar.4 with minecraft:coal[minecraft:custom_data={EnderCargo:9206}] 7
+cmd tp tester 1034.5 150 1037.5 0 20
+await 16 \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 18 \bSSN_ENDER_SECOND_ENDER_B_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:4b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_SECOND_ENDER_B_OFFER
+cmd tick freeze
+await 12 The game is frozen
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 40 minecraft:coal 7
+await 14 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:coal 7$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 40 drop-stack
+await 14 ^\[bot\] did: inventory-click 40 drop-stack$
+await-cmd 18 \bSSN_ENDER_SECOND_ENDER_B_THROWN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_SECOND_ENDER_B_THROWN
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}},limit=1] UUID
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}},limit=1] Thrower
+cmd tp tester 1048.5 150 1047.5 0 10
+await 16 \[bot\] teleported to
+cmd tick unfreeze
+await 12 The game is running normally
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s}]
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s},limit=1]
+await 14 Teleported tester to Item
+await-cmd 18 \bSSN_ENDER_SECOND_ENDER_B_SETTLED$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_SECOND_ENDER_B_SETTLED
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 18 \bSSN_ENDER_FINAL_WARM$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[1] unless data entity tester Inventory[4] unless data entity tester EnderItems[{Slot:0b}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_FINAL_WARM
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 15 following block data: \[\{.*\}\]$ && data get block 1029 150 1027 Items
+await-cmd 15 following block data: \[\{.*\}\]$ && data get block 1039 150 1027 Items
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024 1055 1055
+await-cmd 18 \bSSN_ENDER_FINAL_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_FINAL_COLD_LOADED
+cmd tp tester 1032.5 150 1024.5 0 10
+await 16 \[bot\] teleported to
+await-cmd 15 following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$ && data get entity tester UUID
+await-cmd 18 \bSSN_ENDER_FINAL_COLD$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity tester EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester EnderItems[1] unless data entity tester Inventory[4] unless data entity tester EnderItems[{Slot:0b}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_FINAL_COLD
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester EnderItems
+await-cmd 15 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 15 following block data: \[\{.*\}\]$ && data get block 1029 150 1027 Items
+await-cmd 15 following block data: \[\{.*\}\]$ && data get block 1039 150 1027 Items
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

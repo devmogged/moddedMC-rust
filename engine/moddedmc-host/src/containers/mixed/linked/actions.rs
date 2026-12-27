@@ -11,15 +11,27 @@ use moddedmc_api::abi::{self, EntityRef, PlayerRef, Pos, Str, WorldRef};
 use pumpkin_core::entity::EntityBase;
 use pumpkin_data::BlockStateId;
 
+mod ender_pickup;
 mod pickup;
 
 pub static LINKED_ITEM_ACTIONS: abi::LinkedItemActionsV1 =
     prefix(size_of::<abi::LinkedItemActionsV1>());
 
-pub static LINKED_ITEM_ACTIONS_V2: abi::LinkedItemActionsV2 = abi::LinkedItemActionsV2 {
-    base: prefix(size_of::<abi::LinkedItemActionsV2>()),
-    collect_provider: pickup::collect_provider,
+pub static LINKED_ITEM_ACTIONS_V2: abi::LinkedItemActionsV2 =
+    prefix_v2(size_of::<abi::LinkedItemActionsV2>());
+
+pub static LINKED_ITEM_ACTIONS_V3: abi::LinkedItemActionsV3 = abi::LinkedItemActionsV3 {
+    base: prefix_v2(size_of::<abi::LinkedItemActionsV3>()),
+    snapshot_pickup_ender: ender_pickup::snapshot,
+    collect_with_ender: ender_pickup::collect,
 };
+
+const fn prefix_v2(size: usize) -> abi::LinkedItemActionsV2 {
+    abi::LinkedItemActionsV2 {
+        base: prefix(size),
+        collect_provider: pickup::collect_provider,
+    }
+}
 
 const fn prefix(size: usize) -> abi::LinkedItemActionsV1 {
     abi::LinkedItemActionsV1 {

@@ -62,6 +62,7 @@ struct ActivePickup {
     owner: &'static str,
     world: WorldRef,
     entity: EntityRef,
+    player: EntityRef,
 }
 
 thread_local! {
@@ -73,6 +74,14 @@ pub fn pickup_owner(world: WorldRef, entity: EntityRef) -> Option<&'static str> 
         .get()
         .filter(|active| active.world == world && active.entity == entity)
         .map(|active| active.owner)
+}
+
+/// An opt-in pickup guard can only observe the actual actor already lent to
+/// this synchronous callback, never another player or another ground entity.
+pub fn pickup_actor_matches(world: WorldRef, entity: EntityRef, player: EntityRef) -> bool {
+    ACTIVE_PICKUP.get().is_some_and(|active| {
+        active.world == world && active.entity == entity && active.player == player
+    })
 }
 static BLOCK_PICK: crate::native::HookList<BlockPickHook> = crate::native::HookList::new();
 
@@ -2041,6 +2050,7 @@ fn dispatch_pickup(
                     owner,
                     world: Arc::as_ptr(&world).cast(),
                     entity: (&raw const entity).cast(),
+                    player: (&raw const player).cast(),
                 };
                 let previous = ACTIVE_PICKUP.replace(Some(active));
                 // SAFETY: all borrowed handles and stack bytes remain live during dispatch.

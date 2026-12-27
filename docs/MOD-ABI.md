@@ -4119,6 +4119,23 @@ same server and save.
   account for the accepted count. Refresh the entity image after a partial
   credit. A false result leaves the ground stack and destination unchanged.
 
+The optional v3 suffix, `containers::require_pickup_ender()`, reads only
+the current actual pickup actor's selected hand and all 27 private Ender
+slots. It requires the exact active world, ground entity and actor; all
+empty slots are explicit and unavailable/contended is not empty.
+Its `collect` operation accepts one complete ground stack to one native
+slot in that same world. It nonblockingly checkpoints the actual actor's
+respawn, realm-transfer and entity mutation authority under the world
+lifecycle gate, and rechecks exact live membership before decision.
+The host then pins the exact selected hand and complete Ender image with
+nonblocking inventory locks and uses the existing ground-and-native slot
+journal. No caller sink is invoked under these guards. It neither changes
+nor opens the player's Ender chest.
+A stale witness, partial ground offer, unsupported destination or busy
+participant spends nothing. The mod selects its own released remote
+precedence and actual storage route. Other pickup and cross-world
+operations retain the prior v1/v2 contracts.
+
 ## Paid linked managed controls (`moddedmc:linked_managed_slot_edit` v1)
 
 A managed inventory can opt its actual read-only controls into `allow`.

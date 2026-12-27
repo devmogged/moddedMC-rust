@@ -7164,6 +7164,42 @@ pub struct LinkedItemActionsV2 {
     ) -> u32,
 }
 
+pub const PICKUP_ENDER_SLOTS: usize = 27;
+
+/// The exact current selected hand and complete private Ender inventory.
+/// Every stack is a canonical saved item or empty bytes. This is a guard,
+/// not an inventory edit; the actor must own the genuine pickup callback.
+#[repr(C)]
+pub struct PickupEnderWitness {
+    pub selected: u8,
+    pub selected_stack: Str,
+    pub ender: [Str; PICKUP_ENDER_SLOTS],
+}
+
+/// Read and guard the active pickup actor's own Ender inventory.
+/// The added credit is same-world, one whole ground stack to one native slot.
+/// No player or Ender inventory write is authorized by this suffix.
+#[repr(C)]
+pub struct LinkedItemActionsV3 {
+    pub base: LinkedItemActionsV2,
+    /// Keys 0..27 are exact Ender slots, 27 is selected byte, 28 is its stack.
+    pub snapshot_pickup_ender: unsafe extern "C" fn(
+        source: WorldRef,
+        entity: EntityRef,
+        player: EntityRef,
+        out: Sink,
+    ) -> bool,
+    pub collect_with_ender: unsafe extern "C" fn(
+        source: WorldRef,
+        entity: EntityRef,
+        player: EntityRef,
+        expected: Str,
+        amount: u32,
+        credit: *const LinkedItemSlot,
+        witness: *const PickupEnderWitness,
+    ) -> bool,
+}
+
 const _: () = {
     let word = size_of::<usize>();
     assert!(std::mem::offset_of!(LinkedItemActionsV1, size) == 0);
@@ -7176,6 +7212,20 @@ const _: () = {
             == size_of::<LinkedItemActionsV1>()
     );
     assert!(size_of::<LinkedItemActionsV2>() == size_of::<LinkedItemActionsV1>() + word);
+    assert!(std::mem::offset_of!(PickupEnderWitness, selected) == 0);
+    assert!(std::mem::offset_of!(PickupEnderWitness, selected_stack) == word);
+    assert!(std::mem::offset_of!(PickupEnderWitness, ender) == 3 * word);
+    assert!(size_of::<PickupEnderWitness>() == (3 + 2 * PICKUP_ENDER_SLOTS) * word);
+    assert!(std::mem::offset_of!(LinkedItemActionsV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedItemActionsV3, snapshot_pickup_ender)
+            == size_of::<LinkedItemActionsV2>()
+    );
+    assert!(
+        std::mem::offset_of!(LinkedItemActionsV3, collect_with_ender)
+            == size_of::<LinkedItemActionsV2>() + word
+    );
+    assert!(size_of::<LinkedItemActionsV3>() == size_of::<LinkedItemActionsV2>() + 2 * word);
 };
 
 pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";

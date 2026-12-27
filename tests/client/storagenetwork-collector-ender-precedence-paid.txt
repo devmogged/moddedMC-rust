@@ -1,0 +1,609 @@
+# Ordinary no-Curios Collector: physical Ender precedence, real whole marked throws and durable native Barrel custody.
+seed 12345
+area 1024 145 1024 1055 158 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1055
+tick 60
+cmd execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_WARM_LOADED
+expect \bSSN_ENDER_WARM_LOADED$
+cmd fill 1024 149 1024 1054 149 1054 minecraft:stone
+cmd fill 1024 150 1024 1054 156 1054 minecraft:air
+cmd setblock 1027 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1029 150 1027 minecraft:barrel[facing=north]
+cmd setblock 1037 150 1027 storagenetwork:master
+cmd setblock 1038 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1039 150 1027 minecraft:barrel[facing=north]
+cmd setblock 1032 150 1027 minecraft:ender_chest[facing=north]
+cmd setworldspawn 1032 150 1024
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] unless data entity TestClient Inventory[0] unless data entity TestClient EnderItems[0] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_EMPTY
+expect \bSSN_ENDER_EMPTY$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9101}] 1
+cmd tp TestClient 1027.5 150 1024.5 0 10
+client wait_position {"pos":[1027.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] run say SSN_ENDER_A_BOUND_OFFER
+expect \bSSN_ENDER_A_BOUND_OFFER$
+client look_at {"pos":[1027.5,150.9,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage remote bound to network root"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_A_BOUND
+expect \bSSN_ENDER_A_BOUND$
+cmd item replace entity TestClient hotbar.1 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9102}] 1
+cmd tp TestClient 1037.5 150 1024.5 0 10
+client wait_position {"pos":[1037.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] run say SSN_ENDER_B_BOUND_OFFER
+expect \bSSN_ENDER_B_BOUND_OFFER$
+client look_at {"pos":[1037.5,150.9,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,150,1027]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage remote bound to network root"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_B_BOUND
+expect \bSSN_ENDER_B_BOUND$
+cmd item replace entity TestClient hotbar.2 with storagenetwork:collector_remote[minecraft:custom_data={EnderRemote:9103}] 1
+cmd tp TestClient 1037.5 150 1024.5 0 10
+client wait_position {"pos":[1037.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] run say SSN_ENDER_C_BOUND_OFFER
+expect \bSSN_ENDER_C_BOUND_OFFER$
+client look_at {"pos":[1037.5,150.9,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,150,1027]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage remote bound to network root"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_C_BOUND
+expect \bSSN_ENDER_C_BOUND$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1032.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] run say SSN_ENDER_PHYSICAL_ENDER
+expect \bSSN_ENDER_PHYSICAL_ENDER$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+# SELECTED_C: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={EnderCargo:9201}] 3
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] run say SSN_ENDER_SELECTED_C_OFFER
+expect \bSSN_ENDER_SELECTED_C_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/40/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless data block 1029 150 1027 Items[0] unless data block 1039 150 1027 Items[0] run say SSN_ENDER_SELECTED_C_THROWN
+expect \bSSN_ENDER_SELECTED_C_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_SELECTED_C_SETTLED
+expect \bSSN_ENDER_SELECTED_C_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] run say SSN_ENDER_AFTER_SELECTED
+expect \bSSN_ENDER_AFTER_SELECTED$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+# FIRST_ENDER_A: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={EnderCargo:9202}] 5
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] run say SSN_ENDER_FIRST_ENDER_A_OFFER
+expect \bSSN_ENDER_FIRST_ENDER_A_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/40/count","equals":5}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless data block 1029 150 1027 Items[0] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_FIRST_ENDER_A_THROWN
+expect \bSSN_ENDER_FIRST_ENDER_A_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_FIRST_ENDER_A_SETTLED
+expect \bSSN_ENDER_FIRST_ENDER_A_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_WARM_EXACT
+expect \bSSN_ENDER_WARM_EXACT$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1024 1024 1055 1055
+tick 60
+cmd execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_FIRST_COLD_LOADED
+expect \bSSN_ENDER_FIRST_COLD_LOADED$
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_COLD_BANKS
+expect \bSSN_ENDER_COLD_BANKS$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+# COLD_FIRST_ENDER_A: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:lapis_lazuli[minecraft:custom_data={EnderCargo:9203}] 4
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] run say SSN_ENDER_COLD_FIRST_ENDER_A_OFFER
+expect \bSSN_ENDER_COLD_FIRST_ENDER_A_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/40/count","equals":4}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] unless data block 1029 150 1027 Items[1] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_COLD_FIRST_ENDER_A_THROWN
+expect \bSSN_ENDER_COLD_FIRST_ENDER_A_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_COLD_FIRST_ENDER_A_SETTLED
+expect \bSSN_ENDER_COLD_FIRST_ENDER_A_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd setblock 1027 150 1027 minecraft:air
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if block 1027 150 1027 minecraft:air if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_FIRST
+expect \bSSN_ENDER_MISSING_FIRST$
+# MISSING_POCKET: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={EnderCargo:9204}] 2
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] run say SSN_ENDER_MISSING_POCKET_OFFER
+expect \bSSN_ENDER_MISSING_POCKET_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/40/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_POCKET_THROWN
+expect \bSSN_ENDER_MISSING_POCKET_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_MISSING_POCKET_SETTLED
+expect \bSSN_ENDER_MISSING_POCKET_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_MISSING_PREIMAGE
+expect \bSSN_ENDER_MISSING_PREIMAGE$
+cmd setblock 1027 150 1027 storagenetwork:master
+client hotbar_select {"slot":8}
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1032.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[{Slot:0b}] run say SSN_ENDER_DISABLE_OFFER
+expect \bSSN_ENDER_DISABLE_OFFER$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+client-step 10 key_press {"mapping":"key.storagenetwork.collector_toggle","ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Collector Remote disabled"}
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1032.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] unless data entity TestClient Inventory[{Slot:3b}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_DISABLED_STORED
+expect \bSSN_ENDER_DISABLED_STORED$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+# DISABLED_POCKET: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={EnderCargo:9205}] 6
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] run say SSN_ENDER_DISABLED_POCKET_OFFER
+expect \bSSN_ENDER_DISABLED_POCKET_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/40/count","equals":6}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_DISABLED_POCKET_THROWN
+expect \bSSN_ENDER_DISABLED_POCKET_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_DISABLED_POCKET_SETTLED
+expect \bSSN_ENDER_DISABLED_POCKET_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient EnderItems[{Slot:0b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[2] unless data entity TestClient Inventory[3] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_BOTH_POCKET_RETURNS
+expect \bSSN_ENDER_BOTH_POCKET_RETURNS$
+cmd tp TestClient 1027.5 150 1024.5 0 10
+client wait_position {"pos":[1027.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] run say SSN_ENDER_C_REBOUND_A_OFFER
+expect \bSSN_ENDER_C_REBOUND_A_OFFER$
+client look_at {"pos":[1027.5,150.9,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client-step 12 use {"ticks":1}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Storage remote bound to network root"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_ENDER_C_REBOUND_A
+expect \bSSN_ENDER_C_REBOUND_A$
+client hotbar_select {"slot":8}
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1032.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"storagenetwork:collector_remote"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[1] unless data entity TestClient Inventory[4] unless data entity TestClient EnderItems[{Slot:0b}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_ONLY_B_ENDER
+expect \bSSN_ENDER_ONLY_B_ENDER$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+# SECOND_ENDER_B: one finite marked offer, actual native throw, same UUID grounded and ready, then ordinary pickup.
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={EnderCargo:9206}] 7
+cmd tp TestClient 1034.5 150 1037.5 0 20
+client wait_position {"pos":[1034.5,150,1037.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_SECOND_ENDER_B_OFFER
+expect \bSSN_ENDER_SECOND_ENDER_B_OFFER$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/40/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/40/count","equals":7}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 5 slot_click {"slot":40,"button":1,"mode":"throw"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] unless data block 1039 150 1027 Items[1] run say SSN_ENDER_SECOND_ENDER_B_THROWN
+expect \bSSN_ENDER_SECOND_ENDER_B_THROWN$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}},limit=1] Thrower
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+client close_screen
+cmd tp TestClient 1048.5 150 1047.5 0 10
+client wait_position {"pos":[1048.5,150,1047.5],"tolerance":0.3}
+client wait_chunks
+live 30000
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s},limit=1] UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}},OnGround:1b,PickupDelay:0s},limit=1]
+live 20000
+client wait_ticks {"ticks":25}
+freeze
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] run say SSN_ENDER_SECOND_ENDER_B_SETTLED
+expect \bSSN_ENDER_SECOND_ENDER_B_SETTLED$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[1] unless data entity TestClient Inventory[4] unless data entity TestClient EnderItems[{Slot:0b}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_FINAL_WARM
+expect \bSSN_ENDER_FINAL_WARM$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 1029 150 1027 Items
+expect following block data: \[\{.*\}\]$
+cmd data get block 1039 150 1027 Items
+expect following block data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1024 1024 1055 1055
+tick 60
+cmd execute if loaded 1024 150 1024 if loaded 1054 150 1024 if loaded 1024 150 1054 if loaded 1054 150 1054 run say SSN_ENDER_FINAL_COLD_LOADED
+expect \bSSN_ENDER_FINAL_COLD_LOADED$
+cmd tp TestClient 1032.5 150 1024.5 0 10
+client wait_position {"pos":[1032.5,150,1024.5],"tolerance":0.3}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -?\d+, -?\d+, -?\d+, -?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}] if data entity TestClient EnderItems[{Slot:1b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9102}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient EnderItems[1] unless data entity TestClient Inventory[4] unless data entity TestClient EnderItems[{Slot:0b}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9101}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{EnderRemote:9103}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{EnderCargo:9204}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{EnderCargo:9205}}}] if data block 1029 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{EnderCargo:9202}}}] if data block 1029 150 1027 Items[{Slot:1b,id:"minecraft:lapis_lazuli",count:4,components:{"minecraft:custom_data":{EnderCargo:9203}}}] unless data block 1029 150 1027 Items[2] if data block 1039 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EnderCargo:9201}}}] if data block 1039 150 1027 Items[{Slot:1b,id:"minecraft:coal",count:7,components:{"minecraft:custom_data":{EnderCargo:9206}}}] unless data block 1039 150 1027 Items[2] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=30,dy=8,dz=30] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{EnderCargo:9201}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{EnderCargo:9202}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli",components:{"minecraft:custom_data":{EnderCargo:9203}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{EnderCargo:9204}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{EnderCargo:9205}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",components:{"minecraft:custom_data":{EnderCargo:9206}}}}] run say SSN_ENDER_FINAL_COLD
+expect \bSSN_ENDER_FINAL_COLD$
+cmd data get entity TestClient EnderItems
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 1029 150 1027 Items
+expect following block data: \[\{.*\}\]$
+cmd data get block 1039 150 1027 Items
+expect following block data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+stop

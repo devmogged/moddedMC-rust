@@ -559,6 +559,140 @@ impl LinkedPickupProvider {
     }
 }
 
+/// Opt-in Ender inventory witness for the actual pickup actor, not a general
+/// player storage writer.
+#[derive(Clone, Copy)]
+pub struct PickupEnder(&'static abi::LinkedItemActionsV3);
+
+pub fn require_pickup_ender() -> Result<PickupEnder, InterfaceUnavailable> {
+    // SAFETY: the complete version 3 suffix includes both witness operations.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_ACTIONS, 3) }.map(PickupEnder)
+}
+
+#[derive(Clone, Copy)]
+pub struct PickupActors<'a> {
+    pub world: World<'a>,
+    pub item: crate::entities::Entity<'a>,
+    pub player: crate::entities::Entity<'a>,
+}
+
+pub struct PickupEnderSnapshot {
+    pub selected: u8,
+    pub selected_stack: Vec<u8>,
+    pub ender: [Vec<u8>; abi::PICKUP_ENDER_SLOTS],
+}
+
+struct EnderSnapshotFields {
+    fields: [Option<Vec<u8>>; abi::PICKUP_ENDER_SLOTS + 2],
+    valid: bool,
+}
+
+unsafe extern "C" fn pickup_ender_field(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
+    // SAFETY: the synchronous caller lends this bounded output structure.
+    let output = unsafe { &mut *ctx.cast::<EnderSnapshotFields>() };
+    if raw.len > abi::MAX_STACK_BYTES || (raw.len != 0 && raw.ptr.is_null()) {
+        output.valid = false;
+        return;
+    }
+    let Some(field) = usize::try_from(key)
+        .ok()
+        .and_then(|key| output.fields.get_mut(key))
+    else {
+        output.valid = false;
+        return;
+    };
+    if field.is_some() {
+        output.valid = false;
+        return;
+    }
+    // SAFETY: the host lends the bounded field bytes synchronously.
+    *field = Some(unsafe { raw.bytes() }.to_vec());
+}
+
+impl PickupEnder {
+    /// Only the same actor and ground entity from the genuine pickup callback.
+    /// An unavailable, incomplete or busy image is not an empty Ender inventory.
+    pub fn snapshot(self, actors: PickupActors<'_>) -> Option<PickupEnderSnapshot> {
+        let mut output = EnderSnapshotFields {
+            fields: std::array::from_fn(|_| None),
+            valid: true,
+        };
+        let sink = abi::Sink {
+            ctx: (&raw mut output).cast(),
+            put: pickup_ender_field,
+        };
+        // SAFETY: the active callback lends both live entities, world and sink.
+        if !unsafe {
+            (self.0.snapshot_pickup_ender)(
+                actors.world.raw(),
+                actors.item.raw(),
+                actors.player.raw(),
+                sink,
+            )
+        } || !output.valid
+        {
+            return None;
+        }
+        let selected = output.fields[abi::PICKUP_ENDER_SLOTS].take()?;
+        let [selected] = selected.as_slice() else {
+            return None;
+        };
+        if *selected > 8 {
+            return None;
+        }
+        let selected_stack = output.fields[abi::PICKUP_ENDER_SLOTS + 1].take()?;
+        let ender: [Vec<u8>; abi::PICKUP_ENDER_SLOTS] = output
+            .fields
+            .into_iter()
+            .take(abi::PICKUP_ENDER_SLOTS)
+            .collect::<Option<Vec<_>>>()?
+            .try_into()
+            .ok()?;
+        Some(PickupEnderSnapshot {
+            selected: *selected,
+            selected_stack,
+            ender,
+        })
+    }
+
+    /// Pay a whole ground stack to one ordinary native slot in its current
+    /// world while the previously read selected hand and all Ender slots
+    /// remain exact. Older and foreign/registered routes are separate.
+    pub fn collect(
+        self,
+        actors: PickupActors<'_>,
+        expected: &[u8],
+        amount: u32,
+        credit: LinkedItemEnd<'_>,
+        snapshot: &PickupEnderSnapshot,
+    ) -> bool {
+        if expected.is_empty() || expected.len() > abi::MAX_STACK_BYTES || amount == 0 {
+            return false;
+        }
+        let (Some(slot), None) = credit.raw() else {
+            return false;
+        };
+        let witness = abi::PickupEnderWitness {
+            selected: snapshot.selected,
+            selected_stack: abi::Str::new(&snapshot.selected_stack),
+            ender: std::array::from_fn(|i| abi::Str::new(&snapshot.ender[i])),
+        };
+        // SAFETY: the real actor, ground entity and all witness images are lent
+        // to the host until this one exact journal decision returns.
+        unsafe {
+            (self.0.collect_with_ender)(
+                actors.world.raw(),
+                actors.item.raw(),
+                actors.player.raw(),
+                abi::Str::new(expected),
+                amount,
+                &slot,
+                &witness,
+            )
+        }
+    }
+}
+
 /// Journal a menu or crafting archive against an inventory in another loaded
 /// dimension of this save. Pass the storage world to each operation.
 #[derive(Clone, Copy)]

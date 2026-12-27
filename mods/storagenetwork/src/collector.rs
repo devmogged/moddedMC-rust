@@ -157,8 +157,9 @@ fn check(raw: &[u8], id: &str) -> Check {
 }
 
 /// UtilInventory.getCurioRemote: the selected hand, then worn Curios charms, then the other
-/// inventory slots and offhand. A disabled first match must not silently select a second
-/// remote. The ender chest step is not ported because the host has no ender chest interface.
+/// inventory slots and offhand used by the existing writable keybind paths.
+/// A disabled first match must not silently select a second remote. The pickup-only
+/// Ender step is negotiated separately; this writable path never edits Ender storage.
 fn find(snapshot: &InventorySnapshot, worn: &[(u32, Vec<u8>)], id: &str) -> Option<Found> {
     let selected = usize::from(snapshot.selected);
     let slot = |slot: usize| {
@@ -204,6 +205,130 @@ fn binding(snapshot: &InventorySnapshot, worn: &[(u32, Vec<u8>)]) -> Option<(Str
         return None;
     }
     crate::decode_binding(&found.data)
+}
+
+struct EnderChoice {
+    access: containers::PickupEnder,
+    snapshot: containers::PickupEnderSnapshot,
+}
+
+struct PickupBinding {
+    dimension: String,
+    root: Pos,
+    ender: Option<EnderChoice>,
+}
+
+/// The released no-Curios pickup order is selected hand, private Ender inventory,
+/// then the carried inventory. Existing Curios and keybind routes are unchanged.
+fn pickup_binding(hooks: &Hooks, actors: containers::PickupActors<'_>) -> Option<PickupBinding> {
+    let snapshot = hooks.inventory.snapshot(actors.player)?;
+    let selected = snapshot.slots.get(usize::from(snapshot.selected))?;
+    if curios::lookup().is_none()
+        && matches!(check(selected, ID), Check::Skip)
+        && let Ok(access) = containers::require_pickup_ender()
+    {
+        // Busy, unavailable or inconsistent is not evidence of an empty Ender chest.
+        let ender = access.snapshot(actors)?;
+        if ender.selected != snapshot.selected || ender.selected_stack.as_slice() != selected.as_slice() {
+            return None;
+        }
+        for raw in &ender.ender {
+            match check(raw, ID) {
+                Check::Skip => {}
+                Check::Malformed => return None,
+                Check::Bound(_, data) => {
+                    let fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
+                    if !enabled(&fields)? {
+                        return None;
+                    }
+                    let (dimension, root) = crate::decode_binding(&data)?;
+                    return Some(PickupBinding {
+                        dimension,
+                        root,
+                        ender: Some(EnderChoice {
+                            access,
+                            snapshot: ender,
+                        }),
+                    });
+                }
+            }
+        }
+    }
+    let (dimension, root) = binding(
+        &snapshot,
+        &worn(hooks, actors.world, actors.player),
+    )?;
+    Some(PickupBinding {
+        dimension,
+        root,
+        ender: None,
+    })
+}
+
+/// A private Ender witness currently pays just one ordinary local Barrel Link.
+/// Refuse incomplete/remote graphs or a partial first slot; native pickup then
+/// keeps the original whole stack. Existing carried/worn/provider routes remain.
+fn ender_deposit(
+    actors: containers::PickupActors<'_>,
+    api: crate::Runtime,
+    master: World<'_>,
+    net: &crate::topology::Network,
+    item: &Stack,
+    raw: &[u8],
+    choice: &EnderChoice,
+) -> u32 {
+    if master.dimension_id() != actors.world.dimension_id()
+        || net.local.missing_link
+        || net.local.nodes.len() != 2
+        || !net.remote.is_empty()
+    {
+        return 0;
+    }
+    let links = net.links(master);
+    let [link] = links.as_slice() else {
+        return 0;
+    };
+    if link.dimension.is_some()
+        || link.endpoint.is_cradle()
+        || !link.filter.is_some_and(|filter| {
+            !filter.needs_redstone && !filter.allowlist && filter.patterns.is_empty()
+        })
+    {
+        return 0;
+    }
+    let mut state = [crate::content::UNLOADED_STATE; 2];
+    if !master.read(&[link.endpoint.cable, link.endpoint.target], &mut state)
+        || !api.content.describe_state(state[0]).is_some_and(|selector| {
+            selector == "storagenetwork:storage_kabel"
+                || selector.starts_with("storagenetwork:storage_kabel[")
+        })
+        || !api.content.describe_state(state[1]).is_some_and(|selector| {
+            selector == "minecraft:barrel" || selector.starts_with("minecraft:barrel[")
+        })
+        || master.entity_snapshot(link.endpoint.target).is_some()
+    {
+        return 0;
+    }
+    let first = Cell::new(true);
+    inventory::deposit(
+        &crate::live(api, master),
+        net,
+        item,
+        item.count,
+        |storage, credit, _, remaining| {
+            first.replace(false)
+                && remaining == item.count
+                && credit.count() == item.count
+                && storage.dimension_id() == actors.world.dimension_id()
+                && choice.access.collect(
+                    actors,
+                    raw,
+                    item.count,
+                    credit.destination(),
+                    &choice.snapshot,
+                )
+        },
+    )
 }
 
 fn enabled(fields: &HashMap<String, Value>) -> Option<bool> {
@@ -282,10 +407,16 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
         return false;
     };
     let hooks = early.collector;
-    let Some((dimension, root)) = hooks
-        .inventory
-        .snapshot(player)
-        .and_then(|snapshot| binding(&snapshot, &worn(&hooks, world, player)))
+    let actors = containers::PickupActors {
+        world,
+        item: entity,
+        player,
+    };
+    let Some(PickupBinding {
+        dimension,
+        root,
+        ender,
+    }) = pickup_binding(&hooks, actors)
     else {
         return false;
     };
@@ -296,8 +427,20 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
     // the bound Root's world. Other loaded roots keep existing V1 behavior.
     let linked = containers::require_linked_pickup_provider()
         .ok()
-        .filter(|_| world.dimension_id() == Some(dimension.as_str()));
+        .filter(|_| ender.is_none() && world.dimension_id() == Some(dimension.as_str()));
+    // An opted-in private Ender choice must not fall through to another remote
+    // or the older unguarded collection route, including when its Root is absent.
+    if ender.is_some() && world.dimension_id() != Some(dimension.as_str()) {
+        return false;
+    }
     let moved = crate::with_remote_graph(api, &dimension, root, linked.is_some(), |master, net| {
+        if let Some(choice) = &ender {
+            let moved = ender_deposit(actors, api, master, net, &item, raw, choice);
+            if moved != 0 {
+                crate::comparator::mark_root(&net.root);
+            }
+            return Some(moved);
+        }
         let expected = Cell::new(Some(raw.to_vec()));
         let settle = |remaining: u32, pay: &mut dyn FnMut(&[u8]) -> u32| {
             let Some(current) = expected.take() else {
