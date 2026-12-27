@@ -147,11 +147,47 @@ await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
 await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 420110: [0-9]+ tick\(s\)$ && tick query completed 420110
 cmd tick sprint 40t
 await 90 commands\.tick\.sprint\.report
 cmd tick freeze
 await 12 The game is frozen
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 420111: [0-9]+ tick\(s\)$ && tick query completed 420111
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Motion
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] OnGround
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?d$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] fall_distance
+await-cmd 20 following entity data: \[B;.*\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Motion
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] OnGround
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?d$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] fall_distance
+await-cmd 20 following entity data: \[B;.*\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=caramel_plain_shallow]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Motion
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] OnGround
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?d$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] fall_distance
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=caramel_plain_deep]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Motion
+await-cmd 20 following entity data: [01]b$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] OnGround
+await-cmd 20 following entity data: -?(?:\d+(?:\.\d+)?)(?:[eE][+-]?\d+)?d$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] fall_distance
+await-cmd 20 following entity data: \[.*\]$ && data get entity caramel_payer Inventory
+await-cmd 20 ^(?:Test failed|Test passed\. Count: [1-9]\d*)$ && execute if entity @e[type=minecraft:item]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 420112: [0-9]+ tick\(s\)$ && tick query completed 420112
 cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_shallow_reduced
 cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_shallow_reduced
 cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_shallow_reduced
