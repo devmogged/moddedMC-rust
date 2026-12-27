@@ -1854,6 +1854,134 @@ pub fn fan_process(
     inventory.to_insert.extend(added);
 }
 
+/// The durable manual path is limited to a stopped horizontal controller
+/// clicked at its own loaded source cell. Other segments and running belts
+/// retain their existing interaction path.
+pub(crate) fn stopped_manual_controller(kinetics: &Kinetics, pos: Pos) -> bool {
+    insertion_segment(kinetics, pos).is_some_and(|(chain, index)| {
+        chain.pos == pos
+            && index == 0
+            && chain.length > 0
+            && chain.belt.slope == Slope::Horizontal
+            && chain.speed == 0.0
+    })
+}
+
+type ManualBeltRow = (usize, Value, Vec<u8>);
+
+fn manual_belt_image(
+    raw: &[u8],
+    length: i32,
+    live: &BeltInventory,
+) -> Option<Option<ManualBeltRow>> {
+    let Value::Compound(mut data) = fastnbt::from_bytes::<Value>(raw).ok()? else {
+        return None;
+    };
+    if data.get("IsController") != Some(&Value::Byte(1))
+        || data.get("Length") != Some(&Value::Int(length))
+        || !live.to_insert.is_empty()
+        || data.get("Inventory") != Some(&fastnbt::to_value(live).ok()?)
+    {
+        return None;
+    }
+    let Some((slot, stack)) = live
+        .items
+        .iter()
+        .enumerate()
+        .find(|(_, stack)| (0.5 - stack.pos).abs() < 0.55)
+    else {
+        return Some(None);
+    };
+    let Some(Value::Compound(inventory)) = data.get_mut("Inventory") else {
+        return None;
+    };
+    let Some(Value::List(items)) = inventory.get_mut("Items") else {
+        return None;
+    };
+    if items.get(slot)? != &fastnbt::to_value(stack).ok()? {
+        return None;
+    }
+    items.remove(slot);
+    Some(Some((slot, stack.item.clone(), fastnbt::to_bytes(&data).ok()?)))
+}
+
+pub(crate) fn pickup_stopped_controller(
+    kinetics: &mut Kinetics,
+    context: &UseBlock<'_>,
+    player: Entity<'_>,
+) -> BlockUseResult {
+    use crate::manual_machine_pickup::{give, next_snapshot};
+    let (world, pos) = (context.world, context.position);
+    if !stopped_manual_controller(kinetics, pos) {
+        return BlockUseResult::Pass;
+    }
+    let Some(chain) = Chain::of(kinetics, pos) else {
+        return BlockUseResult::Consume;
+    };
+    let Some(mut expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state
+        || crate::states().and_then(|states| states.kind(expected.state))
+            != Some(Kind::Belt(chain.belt))
+    {
+        return BlockUseResult::Consume;
+    }
+    let Some(be) = kinetics.get_mut(pos).filter(|be| !be.dirty) else {
+        return BlockUseResult::Consume;
+    };
+    let Some(live) = be.inventory.as_mut() else {
+        return BlockUseResult::Consume;
+    };
+    let mut given = false;
+    let mut refused = false;
+    for _ in 0..live.items.len() {
+        let Some(next) = manual_belt_image(&expected.nbt, chain.length, live) else {
+            refused = true;
+            break;
+        };
+        let Some((slot, item, replacement)) = next else {
+            break;
+        };
+        if !give(world, pos, player, &expected, &replacement, &item) {
+            refused = true;
+            break;
+        }
+        given = true;
+        let removed = live.items.remove(slot);
+        remove_display(world, &removed);
+        let Some(current) = next_snapshot(world, pos, &expected, &replacement) else {
+            break;
+        };
+        expected = current;
+    }
+    if given {
+        pickup_sound(world, pos);
+    }
+    // The original item callback falls through to default block interaction
+    // after its paid pickup. The journal is already committed here.
+    if refused && !given {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Pass
+    }
+}
+
+fn pickup_sound(world: World<'_>, pos: Pos) {
+    if let Some(&effects) = EFFECTS.get() {
+        let Pos { x, y, z } = pos;
+        let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
+        effects.play_sound(
+            world,
+            [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5],
+            "minecraft:entity.item.pickup",
+            SOUND_PLAYERS,
+            0.2,
+            pitch,
+        );
+    }
+}
+
 /// `BeltBlock.useItemOn`: an empty main hand takes every stack within reach of the clicked
 /// segment (`applyToEachWithin(index + .5, .55)`). Dyes, water, the wrench, packages, shafts and
 /// casings aren't ported. `player.mayBuild()` isn't checked.
@@ -1893,20 +2021,61 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
         if let Some(be) = kinetics.get_mut(controller) {
             be.dirty = true;
         }
-        if let Some(&effects) = EFFECTS.get() {
-            let Pos { x, y, z } = context.position;
-            let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
-            effects.play_sound(
-                context.world,
-                [f64::from(x) + 0.5, f64::from(y) + 0.5, f64::from(z) + 0.5],
-                "minecraft:entity.item.pickup",
-                SOUND_PLAYERS,
-                0.2,
-                pitch,
-            );
-        }
+        pickup_sound(context.world, context.position);
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod manual_belt_pickup_tests {
+    use super::*;
+
+    #[test]
+    fn controller_pickup_preserves_complete_other_rows_and_raw_fields() {
+        let mut live = BeltInventory::default();
+        let mut close = TransportedItemStack::new(fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard", "count": 1_i32,
+            "components": {"minecraft:custom_data": {"BeltManual": 981_i32}}
+        }));
+        close.pos = 0.5625;
+        close.prev_pos = close.pos;
+        let mut far = TransportedItemStack::new(fastnbt::nbt!({
+            "id": "minecraft:copper_ingot", "count": 1_i32
+        }));
+        far.pos = 2.5;
+        far.prev_pos = far.pos;
+        far.in_segment = 2;
+        live.items = vec![close, far.clone()];
+        let mut data = std::collections::HashMap::from([
+            ("IsController".into(), Value::Byte(1)),
+            ("Length".into(), Value::Int(5)),
+            ("Inventory".into(), fastnbt::to_value(&live).unwrap()),
+            ("Unrelated".into(), Value::Long(29)),
+        ]);
+        let raw = fastnbt::to_bytes(&data).unwrap();
+        let (slot, item, after) = manual_belt_image(&raw, 5, &live).unwrap().unwrap();
+        assert_eq!(slot, 0);
+        assert_eq!(item, live.items[0].item);
+        let actual: std::collections::HashMap<String, Value> = fastnbt::from_bytes(&after).unwrap();
+        let mut retained = live.clone();
+        retained.items = vec![far];
+        data.insert("Inventory".into(), fastnbt::to_value(&retained).unwrap());
+        assert_eq!(actual, data);
+        assert!(manual_belt_image(&after, 5, &retained).unwrap().is_none());
+        let Value::Compound(mut malformed) = fastnbt::from_bytes::<Value>(&raw).unwrap() else {
+            panic!("expected controller bank");
+        };
+        let Some(Value::Compound(inventory)) = malformed.get_mut("Inventory") else {
+            panic!("expected inventory");
+        };
+        inventory.insert("UnknownSavedField".into(), Value::Int(7));
+        assert!(manual_belt_image(&fastnbt::to_bytes(&malformed).unwrap(), 5, &live).is_none());
+        let mut queued = live.clone();
+        queued.to_insert.push(live.items[0].clone());
+        assert!(manual_belt_image(&raw, 5, &queued).is_none());
+        live.items[0].pos = 0.5;
+        assert!(manual_belt_image(&raw, 5, &live).is_none());
+    }
 }
 
 #[cfg(test)]

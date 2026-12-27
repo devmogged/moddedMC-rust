@@ -3790,6 +3790,37 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             _ => {}
         }
     }
+    // The normal callback has no staged borrowed hand. Only a real stopped
+    // horizontal controller owns the same cell that the player clicked.
+    if context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && context.face == 1
+        && (!context.with_item || context.stack.count() == 0)
+        && let Some(player) = context.player
+        && !player.is_simulated_player()
+        && player.may_build()
+        && matches!(
+            states().and_then(|states| states.kind(context.state)),
+            Some(Kind::Belt(_))
+        )
+    {
+        let eligible = with_world(context.world, |kinetics| {
+            belt_inventory::stopped_manual_controller(kinetics, context.position)
+        });
+        if eligible && context.with_item && context.stack.count() == 0 {
+            return BlockUseResult::TryEmptyHand;
+        }
+        if eligible && !context.with_item {
+            return match manual_machine_pickup::selected_empty(player) {
+                Some(true) => with_world(context.world, |kinetics| {
+                    belt_inventory::pickup_stopped_controller(kinetics, context, player)
+                }),
+                Some(false) => BlockUseResult::Pass,
+                None => BlockUseResult::Consume,
+            };
+        }
+    }
     // The real empty-main normal callback has no borrowed stack. Admit only
     // the two newly durable ordinary machine retrieval paths, never their
     // legacy nonempty or filter-setting routes.
