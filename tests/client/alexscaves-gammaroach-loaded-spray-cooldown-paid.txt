@@ -102,14 +102,14 @@ cmd tp TestClient 1032.5 150 1030.5 0 0
 client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,150.18,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
 cmd data get entity TestClient OnGround
 expect following entity data: 1b$
 cmd data get entity TestClient fall_distance
 expect following entity data: 0d$
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,OnGround:1b,fall_distance:0d} unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_WOUND_PREIMAGE
 expect \bROACH_COOLDOWN_A_WOUND_PREIMAGE$
-client look_at {"pos":[1032.5,150.18,1032.5]}
-client assert_pick {"expected":{"type":"entity"}}
 client attack {"phase":"tap"}
 client wait_ticks {"ticks":3}
 cmd data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
@@ -156,14 +156,14 @@ cmd tp TestClient 1432.5 150 1030.5 0 0
 client wait_position {"pos":[1432.5,150,1030.5],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":6}
+client look_at {"pos":[1432.5,150.18,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
 cmd data get entity TestClient OnGround
 expect following entity data: 1b$
 cmd data get entity TestClient fall_distance
 expect following entity data: 0d$
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,OnGround:1b,fall_distance:0d} unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_B_WOUND_PREIMAGE
 expect \bROACH_COOLDOWN_B_WOUND_PREIMAGE$
-client look_at {"pos":[1432.5,150.18,1032.5]}
-client assert_pick {"expected":{"type":"entity"}}
 client attack {"phase":"tap"}
 client wait_ticks {"ticks":3}
 cmd data get entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] UUID
@@ -214,14 +214,14 @@ cmd tp TestClient 1032.5 150 1030.5 0 0
 client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
 client wait_chunks
 client hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,150.18,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
 cmd data get entity TestClient OnGround
 expect following entity data: 1b$
 cmd data get entity TestClient fall_distance
 expect following entity data: 0d$
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,OnGround:1b,fall_distance:0d} unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_B,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray_ready" unless data entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] data."alexscaves:gammaroach_spray" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7311}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RoachCooldown:7312}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7313},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{RoachCooldown:7314},"minecraft:damage":8}}] unless entity @e[type=minecraft:item] run say ROACH_COOLDOWN_A_REPEAT_PREIMAGE
 expect \bROACH_COOLDOWN_A_REPEAT_PREIMAGE$
-client look_at {"pos":[1032.5,150.18,1032.5]}
-client assert_pick {"expected":{"type":"entity"}}
 client attack {"phase":"tap"}
 client wait_ticks {"ticks":3}
 cmd data get entity @e[type=alexscaves:gammaroach,tag=roach_A,limit=1] UUID
