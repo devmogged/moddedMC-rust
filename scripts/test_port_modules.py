@@ -3805,7 +3805,9 @@ class ReleasedFuels(unittest.TestCase):
                 self.assertTrue(new_rust.startswith(old_rust))
                 suffix = new_rust[len(old_rust):]
                 self.assertIn(b'item_fuel(id).map(|burn_time|', suffix)
-                self.assertIn(b'"minecraft:cooking_fuel", fastnbt::nbt!({"burn_time": burn_time})', suffix)
+                self.assertIn(
+                    b'        (\n            "minecraft:cooking_fuel",\n'
+                    b'            fastnbt::nbt!({"burn_time": burn_time}),\n        )\n', suffix)
                 self.assertIn(b'return Ok(None);', suffix)
                 self.assertNotIn(b'"count"', suffix)
                 self.assertIn(b'"id", fastnbt::Value::String(carrier.into())', suffix)
