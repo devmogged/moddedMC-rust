@@ -2,11 +2,16 @@
 
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
-use moddedmc_api::{Pos, content::World};
+use fastnbt::Value;
+use moddedmc_api::{
+    Pos,
+    content::{EntitySnapshot, World},
+};
 
 use crate::{
+    bearing::BearingData,
     contraption::Blocks,
-    kinetics::Be,
+    kinetics::{Be, Kinetics},
     portable_interface::{Connection, Controller, FluidPort, actuator_bodies},
     trains::TrainRuntime,
 };
@@ -104,6 +109,24 @@ impl<'a> DockedFluids<'a> {
         self.ports.get(&pos).copied()
     }
 
+    /// The same authoritative collected dock map as the pipe flow, but no
+    /// aliases, train body, extra family, or second port for this hand path.
+    fn ordinary_hatch_owner(&self, port: Pos) -> Option<Pos> {
+        let owner = self.owner(port)?;
+        let &(body, family) = self.owners.get(&owner)?;
+        if owner != port
+            || family != FluidPort::Standard
+            || self.ports.values().filter(|&&p| p == owner).count() != 1
+            || self.owners.values().filter(|&&(i, _)| i == body).count() != 1
+        {
+            return None;
+        }
+        let Controller::Actuator(controller) = self.bodies.get(body)?.controller else {
+            return None;
+        };
+        Some(controller)
+    }
+
     pub(super) fn preview(&self, owner: Pos) -> Option<TankInventory> {
         self.owners.get(&owner)?;
         TankInventory::new(1, 1).ok()
@@ -147,6 +170,110 @@ impl<'a> DockedFluids<'a> {
             },
             tank,
         ))
+    }
+}
+
+/// Completely detached image of one ordinary standard tank on a dock-stalled
+/// native Mechanical Bearing. The outer hand transaction also guards the
+/// unchanged Hatch and stationary port.
+pub(super) struct HatchPlan {
+    pub(super) controller: Pos,
+    pub(super) expected: EntitySnapshot,
+    pub(super) data: BearingData,
+    pub(super) tank: TankInventory,
+    tank_index: usize,
+    saved: HashMap<String, Value>,
+}
+
+pub(super) fn prepare_hatch(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    port: Pos,
+    port_state: u32,
+) -> Option<HatchPlan> {
+    if !crate::portable_interface::connected_standard_fluid(port_state)
+        || kinetics.train_runtime.pending_native_dock_at(world, port)
+    {
+        return None;
+    }
+    let controller = {
+        let docks = DockedFluids::collect(world, &mut kinetics.bes, &mut kinetics.train_runtime);
+        docks.ordinary_hatch_owner(port)?
+    };
+    if kinetics.portable_interfaces.controller(port) != Some(Controller::Actuator(controller)) {
+        return None;
+    }
+    let crate::bearing::HatchBody {
+        expected,
+        mut data,
+        saved,
+    } = crate::bearing::prepare_hatch_body(
+        world,
+        kinetics,
+        controller,
+        port,
+        crate::bearing::HatchDock::Fluid,
+    )?;
+    let (tank_index, tank) = ordinary_hatch_tank(data.mounted_blocks()?)?;
+    Some(HatchPlan {
+        controller,
+        expected,
+        data,
+        tank,
+        tank_index,
+        saved,
+    })
+}
+
+fn ordinary_hatch_tank(blocks: &Blocks) -> Option<(usize, TankInventory)> {
+    // This ordinary body is one native tank and its one standard collar.
+    // Other carried providers or actor blocks retain their existing pipe route.
+    if blocks.block_list.len() != 2 {
+        return None;
+    }
+    let (index, block) = blocks.block_list.iter().enumerate().find(|(_, block)| {
+        blocks
+            .palette
+            .get(block.palette_index())
+            .is_some_and(|entry| entry.name == super::tank_runtime::ID)
+    })?;
+    let other = blocks.block_list.get(1 - index)?;
+    if blocks.palette.get(other.palette_index())?.name != crate::portable_interface::FLUID {
+        return None;
+    }
+    let tag = block.nbt.as_ref()?;
+    let tank = mounted_tank::mounted_inventory(blocks, block, FluidPort::Standard)?;
+    canonical_hatch_tank(tag, &tank).then_some((index, tank))
+}
+
+fn canonical_hatch_tank(tag: &HashMap<String, Value>, tank: &TankInventory) -> bool {
+    tank.family() == super::tank_runtime::ID
+        && !tank.is_creative()
+        && tank.width() == 1
+        && tank.height() == 1
+        && tank.amount() <= tank.capacity()
+        && !tag.contains_key("Controller")
+        && matches!(tag.get("id"), Some(Value::String(id)) if id == super::tank_runtime::ID)
+        && tank.fluid().is_none_or(|fluid| {
+            matches!(fluid.id.as_str(), "minecraft:water" | "minecraft:lava")
+                && fluid.components.is_none()
+        })
+        && tank
+            .write_controller_nbt()
+            .iter()
+            .all(|(key, value)| tag.get(key) == Some(value))
+}
+
+impl HatchPlan {
+    pub(super) fn complete(&mut self, port: Pos, next: &TankInventory) -> Option<Vec<u8>> {
+        let body = self.data.mounted_blocks()?;
+        let tag = body.block_list.get_mut(self.tank_index)?.nbt.as_mut()?;
+        // The detached old shape and all unrelated stored tank fields stay.
+        mounted_tank::store_inventory(tag, next);
+        for dock in body.docks.values_mut() {
+            dock.keep_native_alive(port);
+        }
+        crate::bearing::complete_hatch_image(&self.data, &mut self.saved)
     }
 }
 
@@ -240,4 +367,73 @@ fn inventories(blocks: &Blocks, port: FluidPort) -> Vec<(usize, TankInventory)> 
             mounted_tank::mounted_inventory(blocks, block, port).map(|tank| (index, tank))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod hatch_tests {
+    use super::*;
+
+    #[test]
+    fn complete_bearing_preimage_keeps_exact_owner_and_other_saved_fields() {
+        let pos = Pos { x: 4, y: 5, z: 6 };
+        let current = HashMap::from([
+            ("Speed".into(), Value::Float(1.)),
+            (
+                "Bearing".into(),
+                fastnbt::nbt!({"Running": 1_i8, "Angle": 0_f32}),
+            ),
+        ]);
+        let mut saved = current.clone();
+        saved.insert(
+            "id".into(),
+            Value::String("create:mechanical_bearing".into()),
+        );
+        saved.insert("x".into(), Value::Int(pos.x));
+        saved.insert("y".into(), Value::Int(pos.y));
+        saved.insert("z".into(), Value::Int(pos.z));
+        assert!(crate::bearing::complete_hatch_preimage(
+            &saved, &current, pos
+        ));
+        saved.insert("Other".into(), Value::Byte(1));
+        assert!(!crate::bearing::complete_hatch_preimage(
+            &saved, &current, pos
+        ));
+        saved.remove("Other");
+        saved.insert("Speed".into(), Value::Float(0.));
+        assert!(!crate::bearing::complete_hatch_preimage(
+            &saved, &current, pos
+        ));
+    }
+
+    #[test]
+    fn ordinary_mounted_tank_refuses_noncanonical_or_unrelated_images() {
+        let mut tank = TankInventory::new(8_000, 32).unwrap();
+        let mut tag = tank.write_controller_nbt();
+        tag.insert(
+            "id".into(),
+            Value::String(super::super::tank_runtime::ID.into()),
+        );
+        assert!(canonical_hatch_tank(&tag, &tank));
+        let water = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 7_500,
+            components: None,
+        };
+        assert_eq!(tank.fill(&water, false), 7_500);
+        tag.extend(tank.write_controller_nbt());
+        assert!(canonical_hatch_tank(&tag, &tank));
+        tag.insert(
+            "TankContent".into(),
+            fastnbt::nbt!({
+                "Fluid": {"id": "minecraft:water", "amount": 7500_i32, "extra": 1_i32}
+            }),
+        );
+        assert!(!canonical_hatch_tank(&tag, &tank));
+        tag.extend(tank.write_controller_nbt());
+        tag.insert(
+            "Controller".into(),
+            Value::IntArray(fastnbt::IntArray::new(vec![0, 0, 0])),
+        );
+        assert!(!canonical_hatch_tank(&tag, &tank));
+    }
 }
