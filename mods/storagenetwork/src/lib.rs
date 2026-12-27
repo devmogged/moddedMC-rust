@@ -107,7 +107,11 @@ const CRAFTER_PREVIEW: usize = 13;
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
 const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
-const PROCESS_GHOSTS: usize = 9;
+const PROCESS_GHOSTS: usize = release_layouts::PROCESS_INPUT_FILTER_SLOTS;
+// The native processing panel's two banks have a fixed three-by-three shape.
+const _: () = assert!(
+    PROCESS_GHOSTS == 9 && release_layouts::PROCESS_OUTPUT_FILTER_SLOTS == PROCESS_GHOSTS
+);
 const PROCESS_OUTPUT_SLOT: usize = 31;
 const SESSION_TTL: u64 = 20 * 60 * 5;
 

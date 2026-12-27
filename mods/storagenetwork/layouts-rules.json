@@ -114,7 +114,8 @@
     "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote",
     "com/lothrazar/storagenetwork/block/cradle/TileCradle",
     "com/lothrazar/storagenetwork/block/cradle/TileCradle$1",
-    "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1"
+    "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1",
+    "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault"
   ],
   "constructor_widths": {
     "CRADLE_HOLDERS": {
@@ -152,6 +153,68 @@
       ],
       "kind": "anonymous_item_handler",
       "delegate": "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1"
+    },
+    "PROCESS_INPUT_FILTER_SLOTS": {
+      "methods": [
+        [
+          "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+          "<init>",
+          "()V",
+          "6a2aee9192d01d18556f77215d2ca6e62a6aba4b924243a067216660baef13db"
+        ],
+        [
+          "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+          "<init>",
+          "(Lcom/lothrazar/storagenetwork/block/cable/processing/TileCableProcess;)V",
+          "83f37fcfd83606c10615c684a6aae188c7b17ec555b0e1198968946ea5816487"
+        ],
+        [
+          "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+          "<init>",
+          "(I)V",
+          "284b28c14d3f73ac2e6d2b78c808b3b48ccab9bb98050f8ee4ba713472a0211b"
+        ]
+      ],
+      "constructor": [
+        "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+        "(I)V"
+      ],
+      "store": [
+        "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+        "filters",
+        "Lcom/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler;"
+      ]
+    },
+    "PROCESS_OUTPUT_FILTER_SLOTS": {
+      "methods": [
+        [
+          "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+          "<init>",
+          "()V",
+          "6a2aee9192d01d18556f77215d2ca6e62a6aba4b924243a067216660baef13db"
+        ],
+        [
+          "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+          "<init>",
+          "(Lcom/lothrazar/storagenetwork/block/cable/processing/TileCableProcess;)V",
+          "83f37fcfd83606c10615c684a6aae188c7b17ec555b0e1198968946ea5816487"
+        ],
+        [
+          "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+          "<init>",
+          "(I)V",
+          "284b28c14d3f73ac2e6d2b78c808b3b48ccab9bb98050f8ee4ba713472a0211b"
+        ]
+      ],
+      "constructor": [
+        "com/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler",
+        "(I)V"
+      ],
+      "store": [
+        "com/lothrazar/storagenetwork/block/cable/processing/CapabilityProcessingDefault",
+        "filtersOut",
+        "Lcom/lothrazar/storagenetwork/api/capabilities/FilterItemStackHandler;"
+      ]
     }
   },
   "inventory_limits": {
