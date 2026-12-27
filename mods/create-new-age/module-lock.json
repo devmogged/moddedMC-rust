@@ -17,9 +17,9 @@
         "resources/data/create_new_age/recipe/mixing/thorium.json": "ab6c61e970779b5f941c6dd2e82c2ee6b47fe9a571ae8c7ca4fa13b852f0a9e0"
       },
       "rules": {
-        "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
+        "machine-rules.json": "2e0740cf5fce4f6c9e77b35b14e8f2a3e6a0cf734ac89c3b15392ee7c2be6b32"
       },
-      "sha256": "38b2860ff220eb96bb39c0683a249bf294bb38153ba7947625385ac868c6af3d"
+      "sha256": "d171023d46a694d2c71bbb4aec4672b15e4c0d71e4cb2dc21df858490e1f1086"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
