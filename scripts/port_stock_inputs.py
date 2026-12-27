@@ -88,11 +88,51 @@ def _part_name(prefix):
     return f"{INDEX[2]}-{prefix}.part"
 
 
+_GIT_REPOSITORY_OVERRIDES = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH",
+}
+
+
 def _private_directory(path):
-    if any((parent / ".git").exists() for parent in (path, *path.parents)):
-        ignored = subprocess.run(["git", "-C", str(path.parent), "check-ignore", "-q", "--", path.name + "/"])
-        if ignored.returncode:
-            raise ValueError("choose a parent under ignored storage or outside a checkout")
+    """Require an actual checkout-local ignore rule, not transient/global exclusions."""
+    # A worktree can be selected without an on-disk .git marker. Do not
+    # classify such an ambient repository/index context as private storage.
+    if any(key.upper() in _GIT_REPOSITORY_OVERRIDES and value for key, value in os.environ.items()):
+        raise ValueError("ambient Git repository override; use the normal checkout context for private storage")
+    for root in (path, *path.parents):
+        marker = root / ".git"
+        try:
+            marker.lstat()
+        except FileNotFoundError:
+            continue
+        # A normal linked worktree has a .git file. Reject a redirected
+        # symlink or unusual marker instead of treating it as no checkout.
+        if marker.is_symlink() or not (marker.is_dir() or marker.is_file()):
+            raise ValueError("cannot verify private storage checkout marker")
+        break
+    else:
+        return
+    relative = path.relative_to(root)
+    if relative == Path("."):
+        raise ValueError("choose a parent under ignored storage or outside a checkout")
+    # -C changes the working directory, not Git's inherited repository
+    # or config. Bind both read-only commands to the discovered checkout.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="0")
+    # Require the checkout's .gitignore or info/exclude, not a global or
+    # command-specific excludes file that may disappear before git add.
+    git = ["git", "-C", str(root), "-c", f"core.excludesFile={os.devnull}"]
+    top = subprocess.run([*git, "rev-parse", "--show-toplevel"], env=env,
+                         text=True, encoding="utf-8", capture_output=True)
+    if top.returncode:
+        raise ValueError("cannot verify actual checkout for private storage")
+    actual = Path(top.stdout.rstrip("\r\n"))
+    if not actual.is_absolute() or actual.resolve(strict=True) != root.resolve(strict=True):
+        raise ValueError("cannot verify actual checkout for private storage")
+    ignored = subprocess.run([*git, "check-ignore", "-q", "--", relative.as_posix() + "/"], env=env)
+    if ignored.returncode:
+        raise ValueError("choose a parent under ignored storage or outside a checkout")
 
 
 def _publish(path, data):
@@ -111,11 +151,30 @@ def _publish(path, data):
         Path(tmp.name).unlink()
 
 
+def _private_restore_targets(home, source, needed):
+    _private_directory(home)
+    # The home may be ignored by an outer checkout while a nested checkout
+    # inside a needed object prefix ignores nothing. Check every actual
+    # target ancestor below home before publishing any part. At most 256
+    # prefixes plus the shared directories need metadata probes.
+    directories = set()
+    for prefix in needed:
+        target = source / "assets/objects" / prefix
+        directories.update(parent for parent in (target, *target.parents)
+                           if parent != home and parent.is_relative_to(home))
+    for directory in sorted(directories):
+        try:
+            (directory / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("nested Git checkout in private stock restore destination")
+
+
 def _restore(home, source, folder, parts, needed):
     folder = safe_path(folder.absolute(), directory=True)
     if not folder.is_dir():
         raise ValueError("missing private asset parts directory")
-    _private_directory(home.absolute())
+    _private_restore_targets(home.absolute(), source, needed)
     restored, invalid = 0, []
     for prefix in sorted(needed):
         part = safe_path(folder / _part_name(prefix))

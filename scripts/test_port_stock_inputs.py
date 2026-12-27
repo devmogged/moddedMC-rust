@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -33,6 +34,14 @@ class StockInputs(unittest.TestCase):
         self.enterContext(patch.object(stock, "CLIENT", write(stock.CLIENT[0], b"client")))
         self.obj = self.loom / write(f"assets/objects/{digest[:2]}/{digest}", b"sound")[0]
 
+    @staticmethod
+    def _isolated_git(exercise):
+        # Reuse the two-disposable-repository sentinel. No ambient caller
+        # index, object store, template or config reaches a mutating test.
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
     def test_stage_only_verified_files_and_refuse_replacement(self):
         (self.home / "gradle.properties").write_text("private")
         (self.loom / "unrelated").write_text("unrelated")
@@ -54,6 +63,9 @@ class StockInputs(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_staging_inside_a_checkout_requires_ignored_storage(self):
+        self._isolated_git(lambda _root: self._exercise_staging_inside_a_checkout_requires_ignored_storage())
+
+    def _exercise_staging_inside_a_checkout_requires_ignored_storage(self):
         subprocess.run(["git", "init", "-q", str(self.output.parent)], check=True)
         with self.assertRaisesRegex(ValueError, "ignored storage"):
             stock.stage(self.home, self.output)
@@ -107,6 +119,9 @@ class StockInputs(unittest.TestCase):
         self.assertEqual(self.obj.read_bytes(), b"wrong")
 
     def test_parts_require_both_pins_and_private_paths(self):
+        self._isolated_git(lambda _root: self._exercise_parts_require_both_pins_and_private_paths())
+
+    def _exercise_parts_require_both_pins_and_private_paths(self):
         stock.stage(self.home, self.output, assets_only=True)
         part, = self.output.iterdir()
         self.obj.unlink()
@@ -133,6 +148,121 @@ class StockInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "linked"):
             stock.inspect(self.home, restore=self.output)
         self.assertFalse(self.obj.exists())
+
+    def test_restore_privacy_uses_actual_checkout_and_local_ignore_rules(self):
+        self._isolated_git(self._exercise_restore_privacy)
+
+    def _exercise_restore_privacy(self, root):
+        # The only payload is the tiny synthetic fixture created by setUp.
+        stock.stage(self.home, self.output, assets_only=True)
+        self.obj.unlink()
+        checkout = self.home.parent
+        other = root / "other"
+        other.mkdir()
+        for repo in (checkout, other):
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        other_exclude = other / ".git/info/exclude"
+        other_exclude.parent.mkdir(parents=True, exist_ok=True)
+        other_exclude.write_text("/source/\n")
+
+        def ignored(env):
+            return subprocess.run(["git", "-C", str(checkout), "check-ignore", "-q", "--", "source/"],
+                                  env=env, capture_output=True).returncode
+
+        self.assertEqual(ignored(dict(os.environ)), 1)
+        redirected = {"GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(checkout)}
+        # An unrelated git directory can supply its ignore rules for this
+        # real working tree. Never authorize a local write from that result.
+        self.assertEqual(ignored(dict(os.environ, **redirected)), 0)
+        with patch.dict(os.environ, redirected):
+            with self.assertRaisesRegex(ValueError, "ambient Git"):
+                stock.inspect(self.home, restore=self.output)
+            with self.assertRaisesRegex(ValueError, "ambient Git"):
+                stock._private_directory(root / "outside")
+        self.assertFalse(self.obj.exists())
+
+        with patch.dict(os.environ, {"git_work_tree": str(checkout)}):
+            with self.assertRaisesRegex(ValueError, "ambient Git"):
+                stock.inspect(self.home, restore=self.output)
+        self.assertFalse(self.obj.exists())
+
+        transient = root / "transient-excludes"
+        transient.write_text("/source/\n")
+        config = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile",
+                  "GIT_CONFIG_VALUE_0": str(transient)}
+        self.assertEqual(ignored(dict(os.environ, **config)), 0)
+        with patch.dict(os.environ, config):
+            with self.assertRaisesRegex(ValueError, "ignored storage"):
+                stock.inspect(self.home, restore=self.output)
+        self.assertFalse(self.obj.exists())
+
+        # Persistent checkout-local excludes remain valid.
+        local_exclude = checkout / ".git/info/exclude"
+        local_exclude.parent.mkdir(parents=True, exist_ok=True)
+        local_exclude.write_text("/source/\n")
+        restored = stock.inspect(self.home, restore=self.output)
+        self.assertEqual(restored["objects_restored"], 1)
+        self.assertEqual(self.obj.read_bytes(), b"sound")
+
+    def test_private_storage_proof_accepts_an_owned_linked_worktree(self):
+        self._isolated_git(self._exercise_linked_worktree)
+
+    def _exercise_linked_worktree(self, root):
+        checkout, linked = root / "checkout", root / "linked"
+        checkout.mkdir()
+
+        def git(*args):
+            subprocess.run(["git", "-C", str(checkout), *args], check=True, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        (checkout / ".gitignore").write_text("/cache/\n")
+        git("add", ".gitignore")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "ignore")
+        git("worktree", "add", "-b", "linked", str(linked), "main")
+        self.assertTrue((linked / ".git").is_file())
+        cache = linked / "cache"
+        cache.mkdir()
+        output = cache / "parts"
+        self.assertEqual(stock.stage(self.home, output, assets_only=True)["parts_exported"], 1)
+        self.assertEqual(next(output.iterdir()).read_bytes(), b"sound")
+
+    def test_restore_preflights_all_needed_targets_before_any_publication(self):
+        self._isolated_git(self._exercise_nested_restore)
+
+    def _exercise_nested_restore(self, _root):
+        extra_data = b"new"
+        digest = hashlib.sha1(extra_data).hexdigest()
+        self.assertNotEqual(digest[:2], self.obj.name[:2])
+        extra = self.loom / stock._object_name(digest)
+        extra.parent.mkdir(parents=True)
+        extra.write_bytes(extra_data)
+        index_path = self.loom / stock.INDEX[0]
+        index = json.loads(index_path.read_bytes())
+        index["objects"]["more"] = dict(hash=digest, size=len(extra_data))
+        raw = json.dumps(index).encode()
+        index_path.write_bytes(raw)
+        objects = {self.obj: self.obj.read_bytes(), extra: extra_data}
+        with patch.object(stock, "INDEX", (stock.INDEX[0], len(raw), hashlib.sha1(raw).hexdigest())):
+            stock.stage(self.home, self.output, assets_only=True)
+            for path in objects:
+                path.unlink()
+            checkout = self.home.parent
+            subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+            (checkout / ".gitignore").write_text("/source/\n")
+            # The ignored outer home is valid, but the last needed prefix
+            # belongs to a new nested checkout. No earlier prefix may publish.
+            nested = max(objects, key=lambda path: path.parent.name)
+            subprocess.run(["git", "init", "-q", str(nested.parent)], check=True)
+            with self.assertRaisesRegex(ValueError, "nested Git checkout"):
+                stock.inspect(self.home, restore=self.output)
+            self.assertTrue(all(not path.exists() for path in objects))
+
+            # A complete prefix is never a write target: its nested marker
+            # need not prevent recovery of the independent missing prefix.
+            nested.write_bytes(objects[nested])
+            report = stock.inspect(self.home, restore=self.output)
+            self.assertEqual((report["objects_restored"], report["objects_verified"]), (1, 2))
+            self.assertEqual({path: path.read_bytes() for path in objects}, objects)
 
     def test_partial_transfer_publishes_only_verified_bytes_and_resumes(self):
         digest = hashlib.sha1(b"new").hexdigest()
