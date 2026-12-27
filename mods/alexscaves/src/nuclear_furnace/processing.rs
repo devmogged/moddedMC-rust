@@ -169,17 +169,14 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         && let Ok(screens) = moddedmc_api::native_screen::require()
         && screens.available(&player)
     {
-        use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS};
-        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
-        let slots = FURNACE_SLOTS.map(|(index, x, y)| Slot {
-            index,
-            role: if ACCESS[usize::from(index)].insert {
+        use crate::release_layouts::{FURNACE_PLAYER, furnace_native_slots};
+        use moddedmc_api::native_screen::{Layout, Role, State, Texture, TextureRegion};
+        let slots = furnace_native_slots(|index| {
+            if ACCESS[usize::from(index)].insert {
                 Role::Input
             } else {
                 Role::Result
-            },
-            x,
-            y,
+            }
         });
         screens.show_textured(
             &player,
@@ -652,5 +649,44 @@ mod fixed_saved_bank_tests {
             assert_eq!(fastnbt::from_bytes::<Stack>(&saved)?, expected);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod native_screen_tests {
+    use super::ACCESS;
+    use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS, furnace_native_slots};
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    fn fields(slot: Slot) -> (u8, u16, u16, u8) {
+        (slot.index, slot.x, slot.y, slot.role as u8)
+    }
+
+    #[test]
+    fn generated_native_furnace_screen_preserves_caller_roles_and_visible_slots() {
+        let previous = FURNACE_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            },
+            x,
+            y,
+        });
+        let generated = furnace_native_slots(|index| {
+            if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            }
+        });
+        assert_eq!(generated.map(fields), previous.map(fields));
+        assert_eq!(generated.map(|slot| slot.index), [0, 1, 2, 3, 4]);
+        assert_eq!(generated.map(|slot| slot.role as u8), [
+            Role::Input as u8, Role::Input as u8, Role::Input as u8,
+            Role::Result as u8, Role::Result as u8,
+        ]);
+        assert_eq!(FURNACE_PLAYER, [8, 84, 142]);
     }
 }

@@ -482,6 +482,7 @@ LOCKED_BINDINGS = {
     "machine_envelopes": "native machine envelopes",
     "models": "native pose rows",
     "layouts": "fixed saved banks",
+    "native_screen_slots": "native screen slots",
     "block_defaults": "native boolean variants",
     "item_stack_limits": "native stack limits",
     "machine_owners": "native machine owner unions",
@@ -493,7 +494,7 @@ def prepare_locked_binding(port, revision, head, target_family):
     binding_family = target_family
     if binding_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
-    target_family = "machine" if binding_family == "machine_envelopes" else binding_family
+    target_family = {"machine_envelopes": "machine", "native_screen_slots": "layouts"}.get(binding_family, binding_family)
     settings = target_family == "settings"
     machine = target_family == "machine"
     poses = target_family == "models"
@@ -593,7 +594,8 @@ def prepare_locked_binding(port, revision, head, target_family):
                     "block_defaults": "render-only native boolean variants require the prior primary block-default policy",
                     "item_stack_limits": "render-only native stack limits require the prior item stack profile",
                     "machine_owners": "render-only native machine unions require the prior primary owner policy",
-                }[target_family])
+                    "native_screen_slots": "render-only native screen slots require the prior layout policy",
+                }[binding_family])
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
             raise ValueError(f"retained sibling overlaps the mutable {label} paths")
@@ -645,6 +647,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "machine_envelopes": port_recipes.render_locked_native_machine_envelope_binding,
         "models": port_state_models.render_locked_native_pose_rows,
         "layouts": port_layouts.render_locked_fixed_saved_banks,
+        "native_screen_slots": port_layouts.render_locked_native_screen_slots,
         "block_defaults": port_blocks.render_locked_boolean_variants,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
         "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
@@ -670,6 +673,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "machine_envelopes": "retained protected machine family and compiled defaults; native envelope render only",
         "models": "retained protected model pose selectors; native registration rows render only",
         "layouts": "retained protected physical width and saved bank wire; binding render only",
+        "native_screen_slots": "retained protected physical device and player geometry; native screen binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
         "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
@@ -826,6 +830,10 @@ def render_locked_native_pose_rows(entries, revision, *, write=False):
 
 def render_locked_saved_banks(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "layouts", write=write)
+
+
+def render_locked_native_screen_slots(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "native_screen_slots", write=write)
 
 
 def render_locked_boolean_variants(entries, revision, *, write=False):

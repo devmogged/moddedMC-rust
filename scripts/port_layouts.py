@@ -1490,8 +1490,191 @@ def render_locked_fixed_saved_banks(raw, before, after):
     return raw + ("\n".join(fixed_saved_bank_lines(fixed)) + "\n").encode()
 
 
+def native_screen_slot_rules(policy, devices):
+    """Bind only existing physical device geometry to explicit native role adapters."""
+    if "native_screen_slots" not in policy:
+        return {}
+    bindings = policy["native_screen_slots"]
+    if (not isinstance(bindings, dict) or not 1 <= len(bindings) <= 32
+            or any(not isinstance(name, str) or name not in devices
+                   or not isinstance(mode, str)
+                   or mode not in {"fixed_storage", "fixed_caller_role", "paged_storage"}
+                   or (mode == "paged_storage") != ("page_data" in devices[name])
+                   for name, mode in bindings.items())):
+        raise ValueError("expected native screen bindings of proved fixed or paged device slots")
+    return dict(sorted(bindings.items()))
+
+
+def native_screen_device(rule, device):
+    """Recheck the visible physical subset and the unchanged player inventory grid."""
+    if not isinstance(device, dict):
+        raise ValueError("expected retained native screen geometry")
+
+    def coord(value):
+        return type(value) is int and 0 <= value < 512
+
+    def player_cells(origin):
+        if (not isinstance(origin, list) or len(origin) != 3
+                or not all(coord(v) for v in origin)):
+            raise ValueError("invalid retained player inventory origin")
+        x, y, hotbar = origin
+        return [(x + 18 * (i % 9), y + 18 * (i // 9)) for i in range(27)] + [
+            (x + 18 * i, hotbar) for i in range(9)]
+
+    def geometry(cells):
+        if any(not coord(x) or not coord(y) or any(
+                abs(x - a) < 16 and abs(y - b) < 16 for a, b in cells[:i])
+                for i, (x, y) in enumerate(cells)):
+            raise ValueError("overlapping or out-of-bounds native screen geometry")
+
+    if "page_data" in rule:
+        if (device.keys() != {"grid", "inventory"} or not isinstance(device["grid"], list)
+                or len(device["grid"]) != 4 or not all(coord(v) for v in device["grid"])
+                or not isinstance(device["inventory"], list) or len(device["inventory"]) != 6):
+            raise ValueError("invalid retained six-row native screen grid")
+        x, y, dx, dy = device["grid"]
+        if dx < 16 or dy < 16:
+            raise ValueError("invalid retained native screen grid stride")
+        for rows, origin in enumerate(device["inventory"], 1):
+            geometry([(x + dx * (i % 9), y + dy * (i // 9)) for i in range(rows * 9)]
+                     + player_cells(origin))
+    else:
+        cells = device.get("slots")
+        allowed = {i for _, offset, count in rule["banks"] if offset is not None
+                   for i in range(offset, offset + count)}
+        if (device.keys() != {"slots", "inventory"} or not isinstance(cells, list)
+                or not 1 <= len(cells) <= len(allowed)
+                or any(not isinstance(row, list) or len(row) != 3 or type(row[0]) is not int
+                       or row[0] not in allowed or not all(coord(v) for v in row[1:])
+                       for row in cells)
+                or [row[0] for row in cells] != sorted({row[0] for row in cells})):
+            raise ValueError("invalid retained visible native screen bank indices")
+        geometry([(x, y) for _, x, y in cells] + player_cells(device["inventory"]))
+
+
+def device_slot_lines(name, device):
+    """Keep the original compiled layout declarations byte-identical."""
+    if "grid" in device:
+        x, y, dx, dy = device["grid"]
+        lines = [f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = ["]
+        lines.extend(f"    {v}," for v in device["inventory"])
+        lines.append("];")
+        lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
+                      f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
+        return lines
+    rows = device["slots"]
+    lines = [f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};",
+             f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = ["]
+    lines.extend(f"    ({i}, {x}, {y})," for i, x, y in rows)
+    lines.append("];")
+    return lines
+
+
+def retained_screen_device(text, name, rule):
+    """Recover the exact old canonical device declaration, not a new layout."""
+    lines = text.splitlines()
+    prefix = f"pub(crate) const {name}_PLAYER: "
+    starts = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+    try:
+        if len(starts) != 1:
+            raise ValueError("ambiguous player declaration")
+        start = starts[0]
+        if "page_data" in rule:
+            if (lines[start] != prefix + "[[u16; 3]; 6] = ["
+                    or text.count(f"fn {name.lower()}_slot(") != 1):
+                raise ValueError("ambiguous page declaration")
+            player = [json.loads(line.strip()[:-1]) for line in lines[start + 1:start + 7]]
+            match = re.fullmatch(
+                r"    \(([0-9]{1,3}) \+ u16::from\(i % 9\) \* ([0-9]{1,3}), "
+                r"([0-9]{1,3}) \+ u16::from\(i / 9\) \* ([0-9]{1,3})\)",
+                lines[start + 9])
+            if match is None:
+                raise ValueError("missing prior grid")
+            x, dx, y, dy = map(int, match.groups())
+            device = {"grid": [x, y, dx, dy], "inventory": player}
+        else:
+            head = prefix + "[u16; 3] = "
+            if (not lines[start].startswith(head) or not lines[start].endswith(";")
+                    or text.count(f"const {name}_SLOTS: ") != 1):
+                raise ValueError("ambiguous fixed declaration")
+            player = json.loads(lines[start][len(head):-1])
+            count = re.fullmatch(rf"pub\(crate\) const {name}_SLOTS: \[\(u8, u16, u16\); ([1-9][0-9]?)\] = \[",
+                                 lines[start + 1])
+            if count is None or not 1 <= int(count[1]) <= 54:
+                raise ValueError("missing prior visible rows")
+            slots = []
+            for line in lines[start + 2:start + 2 + int(count[1])]:
+                row = re.fullmatch(r"    \(([0-9]{1,3}), ([0-9]{1,3}), ([0-9]{1,3})\),", line)
+                if row is None:
+                    raise ValueError("malformed prior visible row")
+                slots.append(list(map(int, row.groups())))
+            device = {"slots": slots, "inventory": player}
+        native_screen_device(rule, device)
+        expected = device_slot_lines(name, device)
+        if lines[start:start + len(expected)] != expected:
+            raise ValueError("device declaration is not the prior canonical emitter output")
+    except (ValueError, IndexError, TypeError) as error:
+        raise ValueError(f"{name}: invalid retained native screen declaration: {error}") from error
+    return device
+
+
+def native_screen_slot_lines(bindings, devices):
+    if not bindings:
+        return []
+    lines = ["", "use moddedmc_api::native_screen::{Role, Slot};"]
+    if "fixed_storage" in bindings.values():
+        lines.extend(("", "const fn native_screen_storage_row(row: (u8, u16, u16)) -> Slot {",
+                      "    Slot {", "        index: row.0,", "        role: Role::Storage,",
+                      "        x: row.1,", "        y: row.2,", "    }", "}"))
+    for name, mode in sorted(bindings.items()):
+        lines.append("")
+        if mode == "fixed_storage":
+            lines.append(f"pub(crate) const {name}_NATIVE_SLOTS: [Slot; {name}_SLOTS.len()] = [")
+            lines.extend(f"    native_screen_storage_row({name}_SLOTS[{i}]),"
+                         for i in range(len(devices[name]["slots"])))
+            lines.append("];")
+        elif mode == "fixed_caller_role":
+            lines.extend((
+                f"pub(crate) fn {name.lower()}_native_slots(role: impl Fn(u8) -> Role) -> [Slot; {name}_SLOTS.len()] {{",
+                f"    {name}_SLOTS.map(|(index, x, y)| Slot {{",
+                "        index,", "        role: role(index),", "        x,", "        y,", "    })", "}",
+            ))
+        else:
+            lines.extend((
+                f"pub(crate) fn {name.lower()}_native_slots(count: usize) -> Option<([u16; 3], Vec<Slot>)> {{",
+                "    let rows = count.div_ceil(9);",
+                f"    let &inventory = {name}_PLAYER.get(rows.checked_sub(1)?)?;",
+                "    let slots = (0..count as u8)", "        .map(|index| {",
+                f"            let (x, y) = {name.lower()}_slot(index);",
+                "            Slot {", "                index,", "                role: Role::Storage,",
+                "                x,", "                y,", "            }", "        })", "        .collect();",
+                "    Some((inventory, slots))", "}",
+            ))
+    return lines
+
+
+def render_locked_native_screen_slots(raw, before, after):
+    """Append reviewed native adapters from the exact prior retained layout output."""
+    key = "native_screen_slots"
+    if (not isinstance(before, dict) or not isinstance(after, dict) or key in before or key not in after
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {k: v for k, v in after.items() if k != key}, sort_keys=True)):
+        raise ValueError("retained native screen slots may only add adapter selection")
+    rules = port_menu_slots.physical_rules(before.get("device_slots", {}))
+    bindings = native_screen_slot_rules(after, rules)
+    text = raw.decode("utf-8")
+    if (not text.startswith("// Generated by scripts/port_layouts.py from reviewed release screens.\n")
+            or not text.endswith("\n") or "\r" in text or "native_screen::{Role, Slot}" in text
+            or "native_screen_storage_row" in text
+            or any(name + "_NATIVE_SLOTS" in text or name.lower() + "_native_slots(" in text
+                   for name in bindings)):
+        raise ValueError("retained native screen output must be the prior unbound Rust declaration")
+    devices = {name: retained_screen_device(text, name, rules[name]) for name in bindings}
+    return raw + ("\n".join(native_screen_slot_lines(bindings, devices)) + "\n").encode()
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "inventory_limits", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "fixed_saved_banks", "value_box_targets", "value_box_library"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "inventory_limits", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "fixed_saved_banks", "native_screen_slots", "value_box_targets", "value_box_library"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
@@ -1499,6 +1682,7 @@ def select(jar, policy, expected=None):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
     devices = port_menu_slots.physical_rules(policy.get("device_slots", {}))
+    native_screens = native_screen_slot_rules(policy, devices)
     for rule in devices.values():
         owners.extend([rule["entry"][0], *rule["classes"]])
     menus = port_menu_slots.rules(policy.get("menus", {}))
@@ -1539,6 +1723,7 @@ def select(jar, policy, expected=None):
         if row["transform"] != CENTER_BOX:
             owners.append(row["transform"])
     names = list(fixed) + list(boards) + [name + suffix for name in devices for suffix in ("_SLOTS", "_PLAYER")]
+    names.extend(name + "_NATIVE_SLOTS" for name, mode in native_screens.items() if mode == "fixed_storage")
     names.extend(hit_boxes)
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
@@ -1722,6 +1907,10 @@ def select(jar, policy, expected=None):
     if devices:
         result["device_slots"] = {name: port_menu_slots.physical_layout(typed, rule)
                                   for name,rule in sorted(devices.items())}
+    if native_screens:
+        for name in native_screens:
+            native_screen_device(devices[name], result["device_slots"][name])
+        result["native_screen_slots"] = native_screens
     if boards:
         result["scroll_boards"] = {name: scroll_spec(methods, rule) for name,rule in sorted(boards.items())}
     if hit_boxes:
@@ -1768,6 +1957,8 @@ def check_update(old, new):
         raise ValueError("review changed fixed physical inventory limits")
     if old.get("device_slots") != new.get("device_slots"):
         raise ValueError("review changed physical device slots and player inventory")
+    if old.get("native_screen_slots") != new.get("native_screen_slots"):
+        raise ValueError("review changed native screen slot bindings")
     if old.get("menus") != new.get("menus"):
         raise ValueError("review changed release menu slots")
     for field in ("sizes", "watched"):
@@ -1806,19 +1997,7 @@ def module(chosen):
     for name, dims in sorted(chosen["sizes"].items()):
         lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
     for name, device in sorted(chosen.get("device_slots", {}).items()):
-        if "grid" in device:
-            x,y,dx,dy = device["grid"]
-            lines.append(f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = [")
-            lines.extend(f"    {v}," for v in device["inventory"])
-            lines.append("];")
-            lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
-                          f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
-            continue
-        rows = device["slots"]
-        lines.append(f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};")
-        lines.append(f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = [")
-        lines.extend(f"    ({i}, {x}, {y})," for i,x,y in rows)
-        lines.append("];")
+        lines.extend(device_slot_lines(name, device))
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")
@@ -1842,6 +2021,7 @@ def module(chosen):
     for name, limit in sorted(chosen.get("inventory_limits", {}).items()):
         lines.append(f"pub(crate) const {name}: u8 = {limit};")
     lines.extend(fixed_saved_bank_lines(chosen.get("fixed_saved_banks", {})))
+    lines.extend(native_screen_slot_lines(chosen.get("native_screen_slots", {}), chosen.get("device_slots", {})))
     return ("\n".join(lines) + "\n").encode()
 
 

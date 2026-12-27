@@ -114,5 +114,6 @@
       ]
     }
   },
-  "fixed_saved_banks": ["MILLSTONE_SAVED_INPUT", "MILLSTONE_SAVED_OUTPUT"]
+  "fixed_saved_banks": ["MILLSTONE_SAVED_INPUT", "MILLSTONE_SAVED_OUTPUT"],
+  "native_screen_slots": {"TOOLBOX": "fixed_storage"}
 }

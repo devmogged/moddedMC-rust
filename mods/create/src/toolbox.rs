@@ -946,16 +946,10 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         && let Ok(screens) = moddedmc_api::native_screen::require()
         && screens.available(&player)
     {
-        use crate::release_layouts::{TOOLBOX_PLAYER, TOOLBOX_SLOTS};
-        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+        use crate::release_layouts::{TOOLBOX_NATIVE_SLOTS, TOOLBOX_PLAYER};
+        use moddedmc_api::native_screen::{Layout, State, Texture, TextureRegion};
         // The other 24 physical compartment stacks remain real inventory. Only
         // their eight release-visible fronts belong on the floor Toolbox screen.
-        let slots = TOOLBOX_SLOTS.map(|(index, x, y)| Slot {
-            index,
-            role: Role::Storage,
-            x,
-            y,
-        });
         screens.show_textured(
             &player,
             kind,
@@ -964,7 +958,7 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                 width: 218,
                 height: 255,
                 inventory: TOOLBOX_PLAYER,
-                slots: &slots,
+                slots: &TOOLBOX_NATIVE_SLOTS,
             },
             State::default(),
             Texture {
@@ -2030,4 +2024,27 @@ pub(crate) fn place(args: &Placement<'_>) -> Option<u32> {
         "{block}[facing={},waterlogged={wet}]",
         DIRECTIONS[usize::from(face)]
     ))
+}
+
+#[cfg(test)]
+mod native_screen_tests {
+    use crate::release_layouts::{TOOLBOX_NATIVE_SLOTS, TOOLBOX_PLAYER, TOOLBOX_SLOTS};
+    use moddedmc_api::native_screen::{Role, Slot};
+
+    fn fields(slot: Slot) -> (u8, u16, u16, u8) {
+        (slot.index, slot.x, slot.y, slot.role as u8)
+    }
+
+    #[test]
+    fn generated_native_toolbox_screen_preserves_visible_compartment_fronts() {
+        let previous = TOOLBOX_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: Role::Storage,
+            x,
+            y,
+        });
+        assert_eq!(TOOLBOX_NATIVE_SLOTS.map(fields), previous.map(fields));
+        assert_eq!(TOOLBOX_NATIVE_SLOTS.map(|slot| slot.index), [0, 4, 8, 12, 16, 20, 24, 28]);
+        assert_eq!(TOOLBOX_PLAYER, [8, 165, 223]);
+    }
 }
