@@ -1,0 +1,6 @@
+[kinetics.contraptions]
+maxChassisRange = 5
+
+[schematics.schematicannon]
+schematicannonDelay = 3
+schematicannonShotsPerGunpowder = 2

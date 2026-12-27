@@ -378,7 +378,7 @@ struct ChassisData {
     range: i32,
 }
 
-fn default_range() -> i32 {
+pub(crate) fn default_range() -> i32 {
     (crate::server_settings::contraption_limits().chassis_range / 2).max(1)
 }
 

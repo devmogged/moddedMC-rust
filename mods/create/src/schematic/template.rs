@@ -52,14 +52,23 @@ pub(super) struct Template {
     pub cells: Vec<Cell>,
 }
 
-/// Four released SAFE_NBT blocks with typed ScrollValueBehaviour settings.
+/// Released SAFE_NBT blocks with typed ScrollValueBehaviour settings.
 /// Admit only that scalar, not their broader saved block-entity payload.
 pub(super) fn scalar_default(id: &str) -> Option<i32> {
     match id {
         "create:pulse_repeater" | "create:pulse_extender" => Some(2),
         "create:pulse_timer" => Some(20),
         crate::speed_controller::ID => Some(crate::speed_controller::DEFAULT_SPEED),
+        _ if crate::chassis::is_chassis(id) => Some(crate::chassis::default_range()),
         _ => None,
+    }
+}
+
+fn scalar_entity_id(id: &str) -> Option<&str> {
+    if crate::chassis::is_chassis(id) {
+        Some("create:chassis")
+    } else {
+        scalar_default(id).map(|_| id)
     }
 }
 
@@ -69,8 +78,31 @@ pub(super) fn valid_scalar(id: &str, value: i32) -> bool {
             (2..=72_000).contains(&value)
         }
         crate::speed_controller::ID => (-crate::MAX_SPEED..=crate::MAX_SPEED).contains(&value),
+        _ if crate::chassis::is_chassis(id) => {
+            (1..=crate::server_settings::contraption_limits().chassis_range).contains(&value)
+        }
         _ => false,
     }
+}
+
+/// Bind a saved flight to its exact existing registered scalar type. This
+/// scope never publishes pre-glued Chassis states from a stored scalar blueprint.
+pub(super) fn valid_scalar_selector(selector: &str, value: i32) -> bool {
+    let (id, props) = if let Some((id, props)) = selector.split_once('[') {
+        let Some(props) = props.strip_suffix(']') else {
+            return false;
+        };
+        (id, props)
+    } else {
+        (selector, "")
+    };
+    valid_scalar(id, value)
+        && (!crate::chassis::is_chassis(id) || props.is_empty()
+            || props.split(',').all(|property| {
+                property.split_once('=').is_some_and(|(name, value)| {
+                    !name.starts_with("sticky_") || value == "false"
+                })
+            }))
 }
 
 fn captured_scalar(
@@ -78,7 +110,8 @@ fn captured_scalar(
     pos: Pos,
     fields: &BTreeMap<String, Value>,
 ) -> Option<Value> {
-    if fields.get("id") != Some(&Value::String(id.into()))
+    let entity_id = scalar_entity_id(id)?;
+    if fields.get("id") != Some(&Value::String(entity_id.into()))
         || [("x", pos.x), ("y", pos.y), ("z", pos.z)]
             .into_iter()
             .any(|(key, value)| fields.get(key) != Some(&Value::Int(value)))
@@ -90,7 +123,7 @@ fn captured_scalar(
         Some(Value::Int(value)) if valid_scalar(id, *value) => *value,
         _ => return None,
     };
-    Some(fastnbt::nbt!({"id": id, "ScrollValue": value}))
+    Some(fastnbt::nbt!({"id": entity_id, "ScrollValue": value}))
 }
 
 fn word(s: &str, extras: &[u8]) -> bool {
@@ -101,6 +134,14 @@ fn word(s: &str, extras: &[u8]) -> bool {
 }
 
 impl PaletteBlock {
+    fn scalar_allowed(&self) -> bool {
+        scalar_entity_id(&self.id).is_some()
+            && (!crate::chassis::is_chassis(&self.id)
+                || self.properties.iter().all(|(name, value)| {
+                    !name.starts_with("sticky_") || value == "false"
+                }))
+    }
+
     fn exact_state(&self, content: moddedmc_api::content::Content) -> Option<u32> {
         if self.properties.is_empty() {
             return content.state(&self.id);
@@ -205,6 +246,9 @@ impl Template {
             let pos = crate::offset(min, cell.at);
             let block = template.palette.get(cell.state)?;
             if scalar_default(&block.id).is_some() {
+                if !block.scalar_allowed() {
+                    return None;
+                }
                 let snapshot = world.entity_snapshot(pos)?;
                 let content = *crate::CONTENT.get()?;
                 if block.exact_state(content) != Some(snapshot.state)
@@ -307,11 +351,19 @@ impl Template {
             let mut assembler_mode = None;
             let mut scroll_value = None;
             if let Some(nbt) = cell.nbt {
-                let id = src.palette[state].id.as_str();
+                let block = &src.palette[state];
+                let id = block.id.as_str();
+                let entity_id = if id == crate::cart_assembler_rail::ID {
+                    id
+                } else if block.scalar_allowed() {
+                    scalar_entity_id(id)?
+                } else {
+                    return None;
+                };
                 let Value::Compound(mut fields) = nbt else {
                     return None;
                 };
-                if !matches!(fields.remove("id"), Some(Value::String(actual)) if actual == id) {
+                if !matches!(fields.remove("id"), Some(Value::String(actual)) if actual == entity_id) {
                     return None;
                 }
                 if id == crate::cart_assembler_rail::ID {
@@ -492,6 +544,58 @@ mod tests {
         assert_eq!(scalar_default("create:pulse_repeater"), Some(2));
         assert_eq!(scalar_default("create:pulse_timer"), Some(20));
         assert_eq!(scalar_default("create:rotation_speed_controller"), Some(16));
+    }
+
+    #[test]
+    fn captures_the_shared_chassis_entity_range_without_preapplied_glue_or_local_upload() {
+        let pos = Pos { x: 7, y: 100, z: -3 };
+        let max = crate::server_settings::contraption_limits().chassis_range;
+        for (id, sticky, value) in [
+            ("create:linear_chassis", "sticky_top", 1),
+            ("create:secondary_linear_chassis", "sticky_top", crate::chassis::default_range()),
+            ("create:radial_chassis", "sticky_east", max),
+        ] {
+            let mut native = BTreeMap::from([
+                ("id".into(), Value::String("create:chassis".into())),
+                ("x".into(), Value::Int(pos.x)),
+                ("y".into(), Value::Int(pos.y)),
+                ("z".into(), Value::Int(pos.z)),
+                ("ScrollValue".into(), Value::Int(value)),
+                ("Unrelated".into(), Value::Int(99)),
+            ]);
+            let setting = captured_scalar(id, pos, &native).unwrap();
+            assert_eq!(setting, nbt!({"id":"create:chassis","ScrollValue":value}));
+            native.insert("id".into(), Value::String(id.into()));
+            assert!(captured_scalar(id, pos, &native).is_none());
+            let palette = nbt!([{"Name": id}]);
+            let cells = nbt!([{"pos":[0_i32,0_i32,0_i32],"state":0,"nbt":setting}]);
+            let bytes = pack(palette.clone(), cells, nbt!([]));
+            assert_eq!(Template::read(&bytes).unwrap().cells[0].scroll_value, Some(value));
+            assert!(Template::read_local(&bytes).is_none());
+            let wrong = nbt!([{"pos":[0_i32,0_i32,0_i32],"state":0,
+                "nbt":{"id":id,"ScrollValue":value}}]);
+            assert!(Template::read(&pack(palette, wrong, nbt!([]))).is_none());
+            let mut glued = PaletteBlock {
+                id: id.into(),
+                properties: BTreeMap::from([(sticky.into(), "true".into())]),
+            };
+            assert!(!glued.scalar_allowed());
+            let props = Value::Compound(std::collections::HashMap::from([
+                (sticky.into(), Value::String("true".into())),
+            ]));
+            let glued_palette = nbt!([{"Name":id,"Properties":props}]);
+            let glued_cells = nbt!([{"pos":[0_i32,0_i32,0_i32],"state":0,
+                "nbt":{"id":"create:chassis","ScrollValue":value}}]);
+            assert!(Template::read(&pack(glued_palette, glued_cells, nbt!([]))).is_none());
+            glued.properties.insert(sticky.into(), "false".into());
+            assert!(glued.scalar_allowed());
+            assert!(!valid_scalar_selector(&format!("{id}[{sticky}=true]"), value));
+            assert!(valid_scalar_selector(&format!("{id}[{sticky}=false]"), value));
+            assert!(!valid_scalar(id, 0));
+            if let Some(too_big) = max.checked_add(1) {
+                assert!(!valid_scalar(id, too_big));
+            }
+        }
     }
 
     #[test]

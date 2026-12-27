@@ -1,0 +1,163 @@
+# -Seed 20261210
+# Three actual released Chassis range settings, no captured adhesive or local-file payload; paid authoritative Cannon, true cold, then real ordinary slime and movement.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon-chassis/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 368 371 387 433
+await-cmd 30 ^Test passed$ && execute if loaded 371 100 376 if loaded 374 100 430
+cmd fill 368 99 371 387 99 433 minecraft:smooth_stone
+cmd fill 368 100 371 387 106 433 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 371 100 377 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=false]
+cmd data merge block 371 100 377 {ScrollValue:1}
+cmd setblock 371 100 387 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=false]
+cmd data merge block 371 100 387 {ScrollValue:3}
+cmd setblock 371 100 397 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=false]
+cmd data merge block 371 100 397 {ScrollValue:5}
+cmd setblock 371 100 398 minecraft:stone_bricks
+cmd setblock 374 100 408 minecraft:oak_planks
+cmd setblock 374 100 430 minecraft:stone_bricks
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder[minecraft:custom_data={ChassisPrintPaid:30}] 3
+cmd item replace block 379 100 383 container.1 with create:linear_chassis[minecraft:custom_data={ChassisPrintPaid:31}] 2
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill[minecraft:custom_data={ChassisPrintQuill:1}]
+await-cmd 12 ThreeOriginalUngluedRanges$ && execute if block 371 100 377 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 371 100 377 {ScrollValue:1} if block 371 100 387 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 371 100 387 {ScrollValue:3} if block 371 100 397 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=false] if data block 371 100 397 {ScrollValue:5} if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{ChassisPrintQuill:1}}}] run say ThreeOriginalUngluedRanges
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 371.5 100 395.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*395\.5
+bot use 371 100 398 north
+await 8 Second position set\.
+bot use 371 100 398 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 OneChassisBlueprint$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Deployed:0b,Bounds:[1,1,23]}}}}] unless data entity tester Inventory[{id:"create:schematic_and_quill"}] run say OneChassisBlueprint
+cmd fill 371 100 376 371 100 398 minecraft:air
+cmd tp tester 374.5 100 416.5 0 25
+await 8 \[bot\] teleported to .*374\.5.*416\.5
+bot look-at 374.5 99.99 419.5
+wait 0.3
+bot use 374 99 419 up
+await-cmd 8 ChassisBlueprintDeployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,408]}}}}] run say ChassisBlueprintDeployed
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+await-cmd 8 ChassisPlanOwned$ && execute unless data entity tester Inventory[{id:"create:schematic"}] if data block 378 100 383 Schematicannon.Schematic run say ChassisPlanOwned
+cmd tick freeze
+bot click-label Play
+await-cmd 8 ChassisCannonStarted$ && execute if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say ChassisCannonStarted
+cmd time query gametime
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 8 FirstChassisActuallyAirborne$ && execute if block 374 100 409 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{ChassisPrintPaid:30}}}] unless data block 379 100 383 Items[{Slot:2b}] unless data block 379 100 383 Items[{Slot:3b}] run say FirstChassisActuallyAirborne
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=370,y=100,z=384,dx=12,dy=24,dz=25]
+bot quit
+stop
+
+start frozen
+cmd forceload add 368 371 387 433
+await-cmd 30 ^Test passed$ && execute if loaded 378 100 383 if loaded 374 100 409 if loaded 374 100 429
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ChassisColdAirbornePreimage$ && execute if block 374 100 409 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:2,components:{"minecraft:custom_data":{ChassisPrintPaid:30}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say ChassisColdAirbornePreimage
+cmd time query gametime
+cmd tick sprint 45t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 12 PaidLinearAfterCold$ && execute if block 374 100 409 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 374 100 409 {ScrollValue:1} if block 374 100 419 minecraft:air if block 374 100 429 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b} run say PaidLinearAfterCold
+cmd item replace block 379 100 383 container.2 with create:secondary_linear_chassis[minecraft:custom_data={ChassisPrintPaid:32}] 2
+cmd item replace block 379 100 383 container.3 with create:radial_chassis[minecraft:custom_data={ChassisPrintPaid:33}] 2
+cmd time query gametime
+cmd tick sprint 160t
+await 60 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 15 ThreePaidUngluedRanges$ && execute if block 374 100 409 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 374 100 409 {ScrollValue:1} if block 374 100 419 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 374 100 419 {ScrollValue:3} if block 374 100 429 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=false] if data block 374 100 429 {ScrollValue:5} if block 374 100 408 minecraft:oak_planks if block 374 100 430 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 379 100 383 Items[{Slot:2b,id:"create:secondary_linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:32}}}] if data block 379 100 383 Items[{Slot:3b,id:"create:radial_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:33}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:30}}}] if data block 378 100 383 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic unless entity @e[type=minecraft:item,x=368,y=99,z=371,dx=19,dy=8,dz=62] run say ThreePaidUngluedRanges
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Take Empty Schematic
+bot click-label Take Empty Schematic
+await-cmd 8 ChassisOneReturnedBlank$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run say ChassisOneReturnedBlank
+bot quit
+stop
+
+start frozen
+cmd forceload add 368 371 387 433
+await-cmd 30 ^Test passed$ && execute if loaded 378 100 383 if loaded 374 100 409 if loaded 374 100 429
+botstart tester
+await 20 \[bot\] joined as tester
+cmd time query gametime
+cmd tick sprint 30t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 15 ThreeExactRangesCold$ && execute if block 374 100 409 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 374 100 409 {ScrollValue:1} if block 374 100 419 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=false] if data block 374 100 419 {ScrollValue:3} if block 374 100 429 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=false] if data block 374 100 429 {ScrollValue:5} if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 379 100 383 Items[{Slot:2b,id:"create:secondary_linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:32}}}] if data block 379 100 383 Items[{Slot:3b,id:"create:radial_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:33}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:30}}}] if data block 378 100 383 Schematicannon{Finished:1b,Running:0b,EmptySchematics:0} if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] unless entity @e[type=minecraft:item,x=368,y=99,z=371,dx=19,dy=8,dz=62] run say ThreeExactRangesCold
+# Real reusable ordinary slimeball sets the east face only after printing/cold. No glued state or Super Glue was copied.
+cmd item replace entity tester hotbar.5 with minecraft:slime_ball[minecraft:custom_data={ChassisGlueControl:36}]
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 8 ChassisActualSlimeTool$ && execute if data entity tester {SelectedItemSlot:5} if data entity tester Inventory[{Slot:5b,id:"minecraft:slime_ball",count:1,components:{"minecraft:custom_data":{ChassisGlueControl:36}}}] run say ChassisActualSlimeTool
+cmd tp tester 376.5 100 409.5 90 20
+await 8 \[bot\] teleported to .*376\.5.*409\.5
+bot look-at 374.98 100.5 409.5
+wait 0.3
+bot use 374 100 409 east
+await-cmd 8 Glued1WithCopiedRange$ && execute if block 374 100 409 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=true] if data block 374 100 409 {ScrollValue:1} if data entity tester Inventory[{Slot:5b,id:"minecraft:slime_ball",count:1,components:{"minecraft:custom_data":{ChassisGlueControl:36}}}] run say Glued1WithCopiedRange
+cmd tp tester 376.5 100 419.5 90 20
+await 8 \[bot\] teleported to .*376\.5.*419\.5
+bot look-at 374.98 100.5 419.5
+wait 0.3
+bot use 374 100 419 east
+await-cmd 8 Glued2WithCopiedRange$ && execute if block 374 100 419 create:secondary_linear_chassis[axis=x,sticky_bottom=false,sticky_top=true] if data block 374 100 419 {ScrollValue:3} if data entity tester Inventory[{Slot:5b,id:"minecraft:slime_ball",count:1,components:{"minecraft:custom_data":{ChassisGlueControl:36}}}] run say Glued2WithCopiedRange
+cmd tp tester 376.5 100 429.5 90 20
+await 8 \[bot\] teleported to .*376\.5.*429\.5
+bot look-at 374.98 100.5 429.5
+wait 0.3
+bot use 374 100 429 east
+await-cmd 8 Glued3WithCopiedRange$ && execute if block 374 100 429 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=true] if data block 374 100 429 {ScrollValue:5} if data entity tester Inventory[{Slot:5b,id:"minecraft:slime_ball",count:1,components:{"minecraft:custom_data":{ChassisGlueControl:36}}}] run say Glued3WithCopiedRange
+# Three independent real vertical bearings exercise the copied ranges. Force terrain is authored only as a physical movement control.
+cmd setblock 374 98 409 create:creative_motor[facing=up]
+cmd setblock 374 98 419 create:creative_motor[facing=up]
+cmd setblock 374 98 429 create:creative_motor[facing=up]
+cmd tick sprint 6t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd kinetics 374 98 409 0
+cmd kinetics 374 98 419 0
+cmd kinetics 374 98 429 0
+cmd setblock 374 99 409 create:mechanical_bearing[facing=up]
+cmd fill 375 100 409 380 100 409 minecraft:iron_block
+cmd setblock 376 100 409 minecraft:gold_block
+cmd setblock 374 99 419 create:mechanical_bearing[facing=up]
+cmd fill 375 100 419 380 100 419 minecraft:iron_block
+cmd setblock 378 100 419 minecraft:gold_block
+cmd setblock 374 99 429 create:mechanical_bearing[facing=up]
+cmd fill 375 100 429 380 100 429 minecraft:iron_block
+cmd setblock 380 100 429 minecraft:gold_block
+cmd tp tester 382.5 100 419.5 0 0
+await 8 \[bot\] teleported to .*382\.5.*419\.5
+cmd tick sprint 6t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd kinetics 374 98 409 15
+cmd kinetics 374 98 419 15
+cmd kinetics 374 98 429 15
+cmd time query gametime
+cmd tick sprint 30t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 12 AllThreeCopiedRangesMoveExactTerrain$ && execute if block 375 100 409 minecraft:air if block 376 100 409 minecraft:gold_block if block 375 100 419 minecraft:air if block 376 100 419 minecraft:air if block 377 100 419 minecraft:air if block 378 100 419 minecraft:gold_block if block 375 100 429 minecraft:air if block 376 100 429 minecraft:air if block 377 100 429 minecraft:air if block 378 100 429 minecraft:air if block 379 100 429 minecraft:air if block 380 100 429 minecraft:gold_block if data block 379 100 383 Items[{Slot:1b,id:"create:linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:31}}}] if data block 379 100 383 Items[{Slot:2b,id:"create:secondary_linear_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:32}}}] if data block 379 100 383 Items[{Slot:3b,id:"create:radial_chassis",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:33}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{ChassisPrintPaid:30}}}] if data entity tester Inventory[{id:"create:empty_schematic",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:slime_ball",count:1,components:{"minecraft:custom_data":{ChassisGlueControl:36}}}] run say AllThreeCopiedRangesMoveExactTerrain
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester create:empty_schematic 0
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop

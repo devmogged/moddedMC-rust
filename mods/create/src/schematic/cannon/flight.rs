@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::steam_engine::{compose, rotate_vector, spin};
 
-use super::{super::template::valid_scalar, plan::Shot};
+use super::{super::template::valid_scalar_selector, plan::Shot};
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Flight {
@@ -82,8 +82,9 @@ impl Flight {
     /// exact registered setting block and never for a paired-cell placement.
     pub(super) fn valid_scroll(&self) -> bool {
         self.scroll_value.is_none_or(|value| {
-            let id = self.after.split_once('[').map_or(self.after.as_str(), |(id, _)| id);
-            self.assembler_mode.is_none() && self.other.is_none() && valid_scalar(id, value)
+            self.assembler_mode.is_none()
+                && self.other.is_none()
+                && valid_scalar_selector(&self.after, value)
         })
     }
 
