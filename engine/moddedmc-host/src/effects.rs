@@ -2961,12 +2961,15 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     spawn_registered_cloud_group,
 };
 
-pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {
-    size: size_of::<abi::LightningV1>(),
-    dimension_flags,
-    rods,
-    spawn: spawn_lightning,
-    on_first_strike,
+pub static LIGHTNING: abi::LightningV1Contact = abi::LightningV1Contact {
+    base: abi::LightningV1 {
+        size: size_of::<abi::LightningV1Contact>(),
+        dimension_flags,
+        rods,
+        spawn: spawn_lightning,
+        on_first_strike,
+    },
+    on_contact: crate::mobs::on_lightning_contact,
 };
 
 unsafe extern "C" fn dimension_flags(raw: WorldRef) -> u8 {

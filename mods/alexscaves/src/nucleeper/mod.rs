@@ -11,6 +11,7 @@ use moddedmc_api::{
     effects::{self, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
+    lightning,
     mob_ai::{
         self, Goal, MobAi, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control,
     },
@@ -26,7 +27,6 @@ pub(crate) const ID: &str = "alexscaves:nucleeper";
 const RAYCAT: &str = "alexscaves:raycat";
 const CUE: &str = "alexscaves:nucleeper_charge";
 const IGNITERS: &str = "minecraft:creeper_igniters";
-const LIGHTNING: &str = "minecraft:lightning_bolt";
 
 // Keep the native session ID and exact physical UUID. A reused ID or a cold
 // replacement must not inherit an earlier Nucleeper's live trigger.
@@ -39,7 +39,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
     entities::require()?.require_opaque_data()?;
     entities::require()?.require_extension(EntitiesExtension::CollisionBox)?;
-    entities::require()?.require_extension(EntitiesExtension::DamageAccepted)?;
+    lightning::require_contact()?;
     mob_ai::require()?.require_extension(MobAiExtension::RandomGroundAway)?;
     mob_ai::require()?.require_extension(MobAiExtension::VanillaGoals)?;
     mob_ai::require_goal_control()?;
@@ -125,9 +125,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         ID,
         crate::mob_catalog::interact,
     )?;
-    entities::require()
+    lightning::require_contact()
         .map_err(unavailable)?
-        .on_damage_accepted(reg, ID, crate::mob_catalog::accepted_hurt)
+        .on_contact(reg, ID, crate::mob_catalog::lightning_contact)
 }
 
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
@@ -167,13 +167,11 @@ fn arm(world: World<'_>, mob: Entity<'_>) {
     }
 }
 
-pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
-    if source == LIGHTNING {
-        let mut save = Saved::read(mob);
-        if !save.charged {
-            save.charged = true;
-            save.store(mob);
-        }
+pub(crate) fn lightning_contact(mob: Entity<'_>) {
+    let mut save = Saved::read(mob);
+    if !save.charged {
+        save.charged = true;
+        save.store(mob);
     }
 }
 

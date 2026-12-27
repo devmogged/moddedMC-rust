@@ -4855,6 +4855,25 @@ pub struct LightningV1 {
     pub on_first_strike: unsafe extern "C" fn(Reg, FirstStrikeFn) -> i32,
 }
 
+/// An actual nonvisual bolt contacted this registered logical living actor.
+/// The owner has completed its ordinary native lightning response.
+pub type LightningContactFn = unsafe extern "C" fn(WorldRef, EntityRef);
+
+#[repr(C)]
+pub struct LightningV1Contact {
+    pub base: LightningV1,
+    /// Register an observer for a living kind staged by this mod.
+    pub on_contact: unsafe extern "C" fn(Reg, Str, LightningContactFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LightningV1Contact, base) == 0);
+    assert!(
+        std::mem::offset_of!(LightningV1Contact, on_contact) == size_of::<LightningV1>()
+    );
+    assert!(size_of::<LightningV1Contact>() == size_of::<LightningV1>() + size_of::<usize>());
+};
+
 /// Vanilla `SoundSource` ids, in declaration order.
 pub const SOUND_MASTER: u8 = 0;
 pub const SOUND_RECORDS: u8 = 2;

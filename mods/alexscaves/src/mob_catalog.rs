@@ -309,9 +309,16 @@ pub(crate) fn accepted_hurt(
             crate::tripodfish_perch::accepted_hit(world, mob);
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
-        crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),
-        crate::gumbeeper::ID => crate::gumbeeper::accepted_lightning(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::brace_after_hit(world, mob),
+        _ => {}
+    }
+}
+
+/// The actual native lightning contact observer is separate from typed damage.
+pub(crate) fn lightning_contact(_: World<'_>, mob: Entity<'_>) {
+    match logical_entity_id(mob) {
+        crate::nucleeper::ID => crate::nucleeper::lightning_contact(mob),
+        crate::gumbeeper::ID => crate::gumbeeper::lightning_contact(mob),
         _ => {}
     }
 }

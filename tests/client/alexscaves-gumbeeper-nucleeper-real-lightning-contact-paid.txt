@@ -1,0 +1,621 @@
+# Released ordinary real lightning contact: exact marked paid logical and vanilla bodies, ordinary native response before logical flag, typed damage without contact, accepted/rejected, two actual heal boundaries and cold.
+seed 12345
+area 1024 149 1024 1071 160 1071
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd weather clear
+cmd gamerule minecraft:advance_weather false
+cmd forceload add 1024 1024 1071 1071
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_ARENA_LOADED
+expect \bLIGHTNING_CONTACT_ARENA_LOADED$
+cmd fill 1024 149 1024 1071 149 1071 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 160 1071 minecraft:air
+cmd tp TestClient 1048.5 150 1056.5 180 0
+client wait_position {"pos":[1048.5,150,1056.5],"tolerance":0.2}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1030.5 180 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={LightningContact:4601}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,150,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:gumbeeper,x=1032.5,y=150,z=1032.5,distance=..2] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{LightningContact:4601}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_1_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_1_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gumbeeper,x=1032.5,y=150,z=1032.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gumbeeper,x=1032.5,y=150,z=1032.5,distance=..2,limit=1] add gum_hit
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b}
+cmd effect give @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_1_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_1_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1030.5 180 0
+client wait_position {"pos":[1048.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={LightningContact:4602}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":1}
+client look_at {"pos":[1048.5,150,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:gumbeeper,x=1048.5,y=150,z=1032.5,distance=..2] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{LightningContact:4602}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_2_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_2_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gumbeeper,x=1048.5,y=150,z=1032.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gumbeeper,x=1048.5,y=150,z=1032.5,distance=..2,limit=1] add gum_immune
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b}
+cmd effect give @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_2_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_2_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.5 150 1030.5 180 0
+client wait_position {"pos":[1064.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={LightningContact:4603}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":2}
+client look_at {"pos":[1064.5,150,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:gumbeeper,x=1064.5,y=150,z=1032.5,distance=..2] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{LightningContact:4603}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_3_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_3_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gumbeeper,x=1064.5,y=150,z=1032.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gumbeeper,x=1064.5,y=150,z=1032.5,distance=..2,limit=1] add gum_typed
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b}
+cmd effect give @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_3_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_3_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1046.5 180 0
+client wait_position {"pos":[1032.5,150,1046.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_nucleeper[minecraft:custom_data={LightningContact:4604}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":3}
+client look_at {"pos":[1032.5,150,1048.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1048],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:nucleeper,x=1032.5,y=150,z=1048.5,distance=..2] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_nucleeper",count:1,components:{"minecraft:custom_data":{LightningContact:4604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_4_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_4_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:nucleeper,x=1032.5,y=150,z=1048.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:nucleeper,x=1032.5,y=150,z=1048.5,distance=..2,limit=1] add nuc_hit
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b}
+cmd effect give @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_4_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_4_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1046.5 180 0
+client wait_position {"pos":[1048.5,150,1046.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with alexscaves:spawn_egg_nucleeper[minecraft:custom_data={LightningContact:4605}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":4}
+client look_at {"pos":[1048.5,150,1048.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1048],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:nucleeper,x=1048.5,y=150,z=1048.5,distance=..2] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:spawn_egg_nucleeper",count:1,components:{"minecraft:custom_data":{LightningContact:4605}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_5_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_5_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:nucleeper,x=1048.5,y=150,z=1048.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:nucleeper,x=1048.5,y=150,z=1048.5,distance=..2,limit=1] add nuc_immune
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b}
+cmd effect give @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_5_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_5_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.5 150 1046.5 180 0
+client wait_position {"pos":[1064.5,150,1046.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.5 with alexscaves:spawn_egg_nucleeper[minecraft:custom_data={LightningContact:4606}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":5}
+client look_at {"pos":[1064.5,150,1048.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1048],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=alexscaves:nucleeper,x=1064.5,y=150,z=1048.5,distance=..2] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"alexscaves:spawn_egg_nucleeper",count:1,components:{"minecraft:custom_data":{LightningContact:4606}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_6_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_6_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:nucleeper,x=1064.5,y=150,z=1048.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:nucleeper,x=1064.5,y=150,z=1048.5,distance=..2,limit=1] add nuc_typed
+expect [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b}
+cmd effect give @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_6_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_6_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1062.5 180 0
+client wait_position {"pos":[1032.5,150,1062.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.6 with minecraft:creeper_spawn_egg[minecraft:custom_data={LightningContact:4607}] 1
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":6}
+client look_at {"pos":[1032.5,150,1064.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1064],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:creeper,x=1032.5,y=150,z=1064.5,distance=..2] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:creeper_spawn_egg",count:1,components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_EGG_7_PREIMAGE
+expect \bLIGHTNING_CONTACT_EGG_7_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd execute if entity @e[type=minecraft:creeper,x=1032.5,y=150,z=1064.5,distance=..2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:creeper,x=1032.5,y=150,z=1064.5,distance=..2,limit=1] add plain_hit
+expect [Aa]dded tag
+cmd data merge entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {NoAI:1b,PersistenceRequired:1b,Invulnerable:0b}
+cmd effect give @e[type=minecraft:creeper,tag=plain_hit,limit=1] minecraft:fire_resistance 120 0 true
+expect Applied effect .* to .*
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:20f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] active_effects[{id:"minecraft:fire_resistance"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_EGG_7_PAID_FROZEN
+expect \bLIGHTNING_CONTACT_EGG_7_PAID_FROZEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1056.5 180 0
+client wait_position {"pos":[1048.5,150,1056.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:20f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_ALL_SEVEN_PAID_UNCHARGED
+expect \bLIGHTNING_CONTACT_ALL_SEVEN_PAID_UNCHARGED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:lightning_bolt]
+expect ^Test passed$
+cmd damage @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] 4 minecraft:lightning_bolt
+expect ^Applied 4 damage to .+$
+cmd damage @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] 4 minecraft:lightning_bolt
+expect ^Applied 4 damage to .+$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:20f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless entity @e[type=minecraft:lightning_bolt] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_TYPED_DAMAGE_REAL_NO_BOLT_NO_CHARGE
+expect \bLIGHTNING_CONTACT_TYPED_DAMAGE_REAL_NO_BOLT_NO_CHARGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd summon minecraft:lightning_bolt 1032.5 150 1032.5
+expect ^Summoned new .+$
+cmd execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1032.5,distance=..1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1032.5,distance=..1,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd summon minecraft:lightning_bolt 1048.5 150 1032.5
+expect ^Summoned new .+$
+cmd execute if entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1032.5,distance=..1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1032.5,distance=..1,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd summon minecraft:lightning_bolt 1032.5 150 1048.5
+expect ^Summoned new .+$
+cmd execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1048.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1048.5,distance=..1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1048.5,distance=..1,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd summon minecraft:lightning_bolt 1048.5 150 1048.5
+expect ^Summoned new .+$
+cmd execute if entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1048.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1048.5,distance=..1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1048.5,y=150,z=1048.5,distance=..1,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd summon minecraft:lightning_bolt 1032.5 150 1064.5
+expect ^Summoned new .+$
+cmd execute if entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1064.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1064.5,distance=..1,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:lightning_bolt,x=1032.5,y=150,z=1064.5,distance=..1,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @e[type=minecraft:lightning_bolt]
+expect ^Test passed\. Count: 5$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:20f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} if entity @e[type=minecraft:lightning_bolt] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] run say LIGHTNING_CONTACT_FIVE_REAL_BOLTS_NO_PRIOR_CHARGE
+expect \bLIGHTNING_CONTACT_FIVE_REAL_BOLTS_NO_PRIOR_CHARGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 2
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:9.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:35.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_REAL_ACCEPTED_AND_REJECTED_NATIVE_ONCE
+expect \bLIGHTNING_CONTACT_REAL_ACCEPTED_AND_REJECTED_NATIVE_ONCE$
+tick 137
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:lightning_bolt]
+expect ^Test passed$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:9.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:35.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_FIRST_149_NO_EARLY_HEAL
+expect \bLIGHTNING_CONTACT_FIRST_149_NO_EARLY_HEAL$
+tick 1
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:10.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:36.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_FIRST_150_REAL_PLUS_ONE_ONLY
+expect \bLIGHTNING_CONTACT_FIRST_150_REAL_PLUS_ONE_ONLY$
+tick 149
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:10.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:36.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_SECOND_299_NO_EARLY_HEAL
+expect \bLIGHTNING_CONTACT_SECOND_299_NO_EARLY_HEAL$
+tick 1
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:11.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:37.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_SECOND_300_REAL_PLUS_ONE_ONLY
+expect \bLIGHTNING_CONTACT_SECOND_300_REAL_PLUS_ONE_ONLY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:11.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:37.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless entity @e[type=minecraft:lightning_bolt] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_WARM_ALL_PAID_FINAL
+expect \bLIGHTNING_CONTACT_WARM_ALL_PAID_FINAL$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1071
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1032 150 1064 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1048 150 1064 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1064 150 1064 if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_COLD_LOADED
+expect \bLIGHTNING_CONTACT_COLD_LOADED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged"
+expect following entity data: \[B;\s*1b\]$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_immune]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper"
+expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b\]$
+cmd execute if entity @e[type=alexscaves:nucleeper,tag=nuc_typed]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:creeper,tag=plain_hit]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:creeper,tag=plain_hit,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:gumbeeper,tag=gum_hit] if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] {Health:11.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_hit,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_immune] if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] {Health:14f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:gumbeeper,tag=gum_immune,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:gumbeeper,tag=gum_typed] if data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] {Health:10.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:gumbeeper,tag=gum_typed,limit=1] data."alexscaves:gumbeeper_charged" if entity @e[type=alexscaves:nucleeper,tag=nuc_hit] if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] {Health:37.3f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_hit,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_immune] if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,powered:1b} if data entity @e[type=alexscaves:nucleeper,tag=nuc_immune,limit=1] data."alexscaves:nucleeper" if entity @e[type=alexscaves:nucleeper,tag=nuc_typed] if data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] {Health:36.32f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:0b} unless data entity @e[type=alexscaves:nucleeper,tag=nuc_typed,limit=1] data."alexscaves:nucleeper" if entity @e[type=minecraft:creeper,tag=plain_hit] if data entity @e[type=minecraft:creeper,tag=plain_hit,limit=1] {Health:15f,NoAI:1b,PersistenceRequired:1b,Invulnerable:0b,powered:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4601}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4602}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4603}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4604}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4605}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4606}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LightningContact:4607}}}] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=47,dy=12,dz=47] unless data entity TestClient Inventory[0] run say LIGHTNING_CONTACT_COLD_SAME_ACTORS_CHARGE_HEALTH_PAID_NO_COPY
+expect \bLIGHTNING_CONTACT_COLD_SAME_ACTORS_CHARGE_HEALTH_PAID_NO_COPY$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

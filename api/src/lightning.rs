@@ -5,7 +5,8 @@ use std::{ffi::c_void, sync::OnceLock};
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
-    guard, require_interface,
+    entities::{self, Entity},
+    guard, require_interface, s,
 };
 
 #[derive(Clone, Copy)]
@@ -19,6 +20,53 @@ pub struct DimensionFlags {
 
 pub type FirstStrike = fn(World<'_>, [f64; 3], Option<u64>);
 static FIRST_STRIKE: OnceLock<FirstStrike> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+pub struct LightningContact(&'static abi::LightningV1Contact);
+
+pub type VictimContact = fn(World<'_>, Entity<'_>);
+static VICTIM_CONTACT: OnceLock<VictimContact> = OnceLock::new();
+
+/// Optional actual contact observer, not a general damage-type observer.
+pub fn require_contact() -> Result<LightningContact, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: the published optional suffix is size checked.
+    unsafe { require_interface(abi::LIGHTNING, 1) }.map(LightningContact)
+}
+
+unsafe extern "C" fn victim_contact(raw: abi::WorldRef, target: abi::EntityRef) {
+    guard("lightning victim contact", (), || {
+        if let (Some(world), Some(target), Some(callback)) = (
+            World::borrowed(raw),
+            Entity::borrowed(target),
+            VICTIM_CONTACT.get(),
+        ) {
+            callback(world, target);
+        }
+    });
+}
+
+impl LightningContact {
+    /// Observe an actual, newly reached nonvisual lightning victim after its
+    /// native response, even when its damage was rejected. Only this mod's
+    /// staged living kinds qualify; use the same dispatcher for multiple kinds.
+    pub fn on_contact(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        callback: VictimContact,
+    ) -> Result<(), RegistrationError> {
+        let selected = VICTIM_CONTACT.get_or_init(|| callback);
+        if !std::ptr::fn_addr_eq(*selected, callback) {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: registration and kind are borrowed for the synchronous call.
+        RegistrationError::from_code(unsafe {
+            (self.0.on_contact)(registry.reg, s(kind), victim_contact)
+        })
+    }
+}
 
 pub fn require() -> Result<Lightning, InterfaceUnavailable> {
     content::require()?;

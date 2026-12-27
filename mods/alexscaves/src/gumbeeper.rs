@@ -12,6 +12,7 @@ use moddedmc_api::{
     effects::{self, SOUND_HOSTILE},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     interaction::{self, UseMob, UseResult},
+    lightning,
     mob_ai::{self, Goal, MobAi, MobAiExtension, NearestTarget, StatefulGoal, goal_control},
     mobs::{self, EffectProjectileContact, MobsExtension},
     native_entity::{Event, Phase},
@@ -55,7 +56,6 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Damage,
         EntitiesExtension::Data,
         EntitiesExtension::Movement,
-        EntitiesExtension::DamageAccepted,
     ] {
         entities::require()?.require_extension(extension)?;
     }
@@ -66,6 +66,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         mobs::require()?.require_extension(extension)?;
     }
+    lightning::require_contact()?;
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
     ai.require_native_panic_state()?;
@@ -128,9 +129,9 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         ID,
         crate::mob_catalog::interact,
     )?;
-    entities::require()
+    lightning::require_contact()
         .map_err(unavailable)?
-        .on_damage_accepted(reg, ID, crate::mob_catalog::accepted_hurt)
+        .on_contact(reg, ID, crate::mob_catalog::lightning_contact)
 }
 
 pub(crate) fn register_actor(
@@ -180,8 +181,8 @@ fn charged(mob: Entity<'_>) -> bool {
     mob.opaque_data(CHARGED).as_deref() == Some(&[1])
 }
 
-pub(crate) fn accepted_lightning(mob: Entity<'_>, source: &str) {
-    if source == "minecraft:lightning_bolt" && !charged(mob) {
+pub(crate) fn lightning_contact(mob: Entity<'_>) {
+    if !charged(mob) {
         mob.set_opaque_data(CHARGED, &[1]);
     }
 }

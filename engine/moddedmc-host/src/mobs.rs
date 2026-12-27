@@ -3337,6 +3337,7 @@ pub struct Registration {
     attributes: Vec<(&'static Attributes, f64)>,
     structure_init: Option<abi::StructureMobInitFn>,
     effect_veto: Option<abi::EffectCallback>,
+    lightning_contact: Option<abi::LightningContactFn>,
     vanilla_melee: Option<abi::MeleeDamageFn>,
     include_foreign_melee: bool,
     spawns: Vec<NaturalSpawn>,
@@ -3367,6 +3368,7 @@ impl Registration {
             attributes,
             structure_init: None,
             effect_veto: None,
+            lightning_contact: None,
             vanilla_melee: None,
             include_foreign_melee: false,
             spawns: Vec::new(),
@@ -5391,6 +5393,70 @@ pub fn replacement_root(base: &dyn EntityBase) -> bool {
         && entity.get_custom_data(NAMESPACE, TYPE_KEY).is_none()
 }
 
+fn stage_lightning_contact(
+    staged: &mut [Registration],
+    kind: &str,
+    callback: abi::LightningContactFn,
+) -> i32 {
+    let Some(mob) = staged.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.lightning_contact.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.lightning_contact = Some(callback);
+    code::OK
+}
+
+pub unsafe extern "C" fn on_lightning_contact(
+    reg: Reg,
+    kind: Str,
+    callback: abi::LightningContactFn,
+) -> i32 {
+    // SAFETY: this registration owns the staged kinds; kind is borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    stage_lightning_contact(&mut staging.mobs, kind, callback)
+}
+
+/// Owner calls this only for a current real nonvisual bolt victim that it
+/// has already admitted to its per-bolt strike set.
+pub fn lightning_victim_strike(
+    world: &World,
+    victim: &dyn EntityBase,
+    bolt: &pumpkin_core::entity::lightning::LightningBoltEntity,
+) -> bool {
+    let Some(kind) = registered_kind(victim) else {
+        return false;
+    };
+    let callback = types().get(kind).and_then(|mob| mob.lightning_contact);
+    let Some(callback) = callback else {
+        return false;
+    };
+    if victim.get_living_entity().is_none() {
+        return false;
+    }
+
+    // The owner otherwise calls this exact virtual native response. Do it
+    // once here, without retaining the registry read lock across native hooks.
+    victim.on_lightning_strike(victim, bolt);
+
+    // A native hit can remove, replace or transfer an actor. We already
+    // handled the ordinary response; don't lend a detached actor to a mod.
+    let actor = victim.get_entity();
+    if !actor.is_removed()
+        && ptr::eq(actor.world.load().as_ref(), world)
+        && world
+            .get_entity_by_id(actor.entity_id)
+            .is_some_and(|live| ptr::eq(live.get_entity(), actor))
+        && registered_kind(victim) == Some(kind)
+    {
+        // SAFETY: the owner lends the live world and exact struck entity for
+        // this synchronous callback. No target or pointer is published.
+        unsafe { callback(ptr::from_ref(world).cast(), ptr::from_ref(&victim).cast()) };
+    }
+    true
+}
+
 pub unsafe extern "C" fn on_effect(reg: Reg, kind: Str, callback: abi::EffectCallback) -> i32 {
     // SAFETY: the registration and kind are borrowed for the call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
@@ -6595,4 +6661,38 @@ unsafe extern "C" fn set_persistent(raw: EntityRef, persistent: bool) -> bool {
         .persistence_required
         .store(persistent, Ordering::Relaxed);
     true
+}
+
+#[cfg(test)]
+mod lightning_contact_tests {
+    use super::*;
+
+    unsafe extern "C" fn callback(_: WorldRef, _: EntityRef) {}
+
+    #[test]
+    fn contact_registration_is_exactly_one_owned_staged_kind() {
+        let mut staged = [
+            Registration::new("test:one", &EntityType::CREEPER, Vec::new()),
+            Registration::new("test:two", &EntityType::CREEPER, Vec::new()),
+        ];
+        assert_eq!(
+            stage_lightning_contact(&mut staged, "foreign:kind", callback),
+            code::INVALID_DEFINITION
+        );
+        assert!(staged.iter().all(|kind| kind.lightning_contact.is_none()));
+        assert_eq!(
+            stage_lightning_contact(&mut staged, "test:one", callback),
+            code::OK
+        );
+        assert!(staged[0].lightning_contact.is_some());
+        assert!(staged[1].lightning_contact.is_none());
+        assert_eq!(
+            stage_lightning_contact(&mut staged, "test:one", callback),
+            code::DUPLICATE_ID
+        );
+        assert_eq!(
+            stage_lightning_contact(&mut staged, "test:two", callback),
+            code::OK
+        );
+    }
 }
