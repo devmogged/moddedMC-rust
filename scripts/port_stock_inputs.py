@@ -277,7 +277,9 @@ def _try_lock_fd(fd):
 
 
 def _acquire_recovery_lock(lock_path, timeout_s=300.0):
+    safe_path(lock_path)
     lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    safe_path(lock_path)
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
     deadline = time.monotonic() + timeout_s
     while True:
@@ -687,7 +689,11 @@ def auto_recover(
         return dict(pre, status="ready", already_ready=True, recovered=False,
                     wrapper_present=wrapper_present(home))
 
-    lock_root = Path(lock_dir).resolve() if lock_dir else home.parent
+    # Updated workers lock the actual private home by default; older
+    # workers using the sibling-parent lock are not coordinated by it.
+    # An explicit shared lock directory must independently be private.
+    lock_root = safe_path(Path(lock_dir).absolute(), directory=True) if lock_dir else home
+    _private_directory(lock_root)
     lock_fd = _acquire_recovery_lock(lock_root / _RECOVERY_LOCK, timeout_s=min(300.0, timeout_s))
     try:
         # Re-check under the lock in case a sibling worker just completed recovery.
@@ -726,7 +732,7 @@ def auto_recover(
                 if expected_sha256 is not None and _file_sha256(arch) != expected_sha256:
                     raise ValueError("stock assets archive SHA-256 checksum mismatch")
                 source_used = "archive"
-                with tempfile.TemporaryDirectory(dir=home.parent, prefix=".stock-stage-") as tmp:
+                with tempfile.TemporaryDirectory(dir=home, prefix=".stock-stage-") as tmp:
                     staging = Path(tmp)
                     _private_directory(staging)
                     _safe_extract_archive(arch, staging)
@@ -736,7 +742,7 @@ def auto_recover(
             elif drive_id or url:
                 if not expected_sha256:
                     raise ValueError("remote stock archive recovery requires a pinned SHA-256 checksum")
-                with tempfile.TemporaryDirectory(dir=home.parent, prefix=".stock-dl-") as tmp:
+                with tempfile.TemporaryDirectory(dir=home, prefix=".stock-dl-") as tmp:
                     tmp_path = Path(tmp)
                     _private_directory(tmp_path)
                     downloaded = tmp_path / "stock-assets.archive"

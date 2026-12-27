@@ -18,10 +18,17 @@ import port_stock_inputs as stock
 
 class StockInputVersionPins(unittest.TestCase):
     def test_stock_pins_match_current_companion_release(self):
-        # Scripts CI uses a sparse checkout without companion/. The exact
-        # literal metadata assertions always run; a full checkout additionally
-        # verifies the Companion release without asking Git to fetch a blob.
-        properties = Path(__file__).resolve().parents[1] / "companion/gradle.properties"
+        # Scripts CI includes the independent stock-smoke runtime definition
+        # but not companion/. Cross-check the pinned release without fetching
+        # a lazy sparse-checkout blob or importing the smoke script.
+        scripts = Path(__file__).resolve().parent
+        smoke = ast.parse((scripts / "check_prebuilt_stock_smoke.py").read_text(encoding="utf-8"))
+        runtime, = [ast.literal_eval(node.value)
+                    for node in smoke.body if isinstance(node, ast.Assign)
+                    if any(isinstance(target, ast.Name) and target.id == "RUNTIME"
+                           for target in node.targets)]
+        self.assertEqual(runtime["minecraft"], "26.4.1")
+        properties = scripts.parent / "companion/gradle.properties"
         if properties.is_file():
             version, = [line.split("=", 1)[1] for line in properties.read_text().splitlines()
                         if line.startswith("minecraft_version=")]
@@ -719,4 +726,54 @@ class StockInputs(unittest.TestCase):
             self.assertFalse((fresh / stock.LOOM / stock.INDEX[0]).exists())
             self.assertFalse((fresh / stock.LOOM / stock._object_name(self.obj.name)).exists())
             self.assertEqual(marker.read_bytes(), b"part target marker")
+
+    def test_auto_recover_lock_and_stage_are_inside_an_ignored_home(self):
+        self._isolated_git(self._exercise_private_recovery_root)
+
+    def _exercise_private_recovery_root(self, root):
+        archive = self._stock_archive("private-root-game.zip", self._game_entries())
+        checkout = root / "recovery-checkout"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        (checkout / ".gitignore").write_text("/worker/\n/explicit-lock/\n", encoding="utf-8")
+        fresh = checkout / "worker"
+        report = stock.auto_recover(fresh, archive_path=archive)
+        self.assertEqual(report["status"], "ready")
+        self.assertTrue((fresh / stock._RECOVERY_LOCK).is_file())
+        self.assertFalse((checkout / stock._RECOVERY_LOCK).exists())
+        self.assertFalse(list(checkout.glob(".stock-stage-*")))
+        self.assertFalse(list(fresh.glob(".stock-stage-*")))
+
+        # A reviewed explicit private lock directory remains supported.
+        # Once the worker's pinned object needs repair, this lock is actually
+        # acquired; the existing per-home marker is not replaced or moved.
+        (fresh / stock.LOOM / stock._object_name(self.obj.name)).unlink()
+        explicit = checkout / "explicit-lock"
+        report = stock.auto_recover(fresh, archive_path=archive, lock_dir=explicit)
+        self.assertEqual(report["status"], "ready")
+        self.assertTrue((explicit / stock._RECOVERY_LOCK).is_file())
+        self.assertFalse((checkout / stock._RECOVERY_LOCK).exists())
+        self.assertTrue((fresh / stock._RECOVERY_LOCK).is_file())
+        self.assertFalse(list(checkout.glob(".stock-stage-*")))
+
+        # The checkout root itself is not private even though worker/ is.
+        (fresh / stock.LOOM / stock._object_name(self.obj.name)).unlink()
+        with self.assertRaisesRegex(ValueError, "ignored storage"):
+            stock.auto_recover(fresh, archive_path=archive, lock_dir=checkout)
+        self.assertFalse((checkout / stock._RECOVERY_LOCK).exists())
+        self.assertFalse((fresh / stock.LOOM / stock._object_name(self.obj.name)).exists())
+
+    def test_auto_recover_refuses_linked_explicit_lock_without_writing(self):
+        archive = self._stock_archive("linked-lock-game.zip", self._game_entries())
+        target = self.home.parent / "lock-target"
+        target.mkdir()
+        linked = self.home.parent / "linked-lock"
+        try:
+            linked.symlink_to(target, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(str(exc))
+        fresh = self.home.parent / "linked-lock-worker"
+        with self.assertRaisesRegex(ValueError, "linked or indirect"):
+            stock.auto_recover(fresh, archive_path=archive, lock_dir=linked)
+        self.assertFalse((target / stock._RECOVERY_LOCK).exists())
+        self.assertFalse((fresh / stock.LOOM).exists())
 
