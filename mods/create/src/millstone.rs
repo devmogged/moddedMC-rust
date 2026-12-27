@@ -8,7 +8,7 @@ use moddedmc_api::{
     content::{Block, Content, EntitySnapshot, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_ITEM},
     interaction::{BlockUseResult, UseBlock},
-    item_input::{HopperTransfer, Offer, Take},
+    item_input::{HopperTransfer, Offer, OutputQuery, Take},
     items::Item,
 };
 use moddedmc_processing_results::banks::SavedItemBank;
@@ -412,6 +412,87 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
     })
 }
 
+// The released CombinedInvWrapper exposes input slot zero even though
+// extraction refuses it. The existing dense output advertisement already
+// includes that hole and the Host appends its separate insertion endpoint.
+// This live view fills the real hole without changing any writer or index.
+fn visible_bank_slot(mill: &Millstone, slot: u32) -> Option<Option<&Value>> {
+    let slot = usize::try_from(slot).ok()?;
+    if slot == 0 {
+        return Some(mill.input.as_ref());
+    }
+    mill.output
+        .get(slot.checked_sub(MILLSTONE_INPUT_SLOTS)?)
+        .map(Option::as_ref)
+}
+
+fn with_visible_mill<T>(
+    query: OutputQuery<'_>,
+    read: impl FnOnce(&Millstone) -> Option<T>,
+) -> Option<T> {
+    let before = query.world.entity_snapshot(query.position)?;
+    if query.face >= 6 || before.state != query.state || !is_millstone(query.state) {
+        return None;
+    }
+    let saved = Millstone::load(fastnbt::from_bytes::<MillstoneData>(&before.nbt).ok()?);
+    crate::with_world(query.world, |kinetics| {
+        let live = kinetics.get(query.position)?.millstone.as_deref()?;
+        // A stale/replaced owner cache cannot turn a physical nonempty bank
+        // into an empty view. Emit only the live bank after the saved witness.
+        if live.input != saved.input || live.output != saved.output {
+            return None;
+        }
+        read(live)
+    })
+}
+
+pub(crate) fn visible_page(
+    query: OutputQuery<'_>,
+    start: u32,
+    max: u32,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    with_visible_mill(query, |mill| {
+        let slots = MILLSTONE_OUTPUT.advertised();
+        for slot in start.min(slots)..start.saturating_add(max).min(slots) {
+            if let Some(item) = visible_bank_slot(mill, slot)? {
+                if count(item) <= 0 {
+                    return None;
+                }
+                emit(slot, &fastnbt::to_bytes(item).ok()?);
+            }
+        }
+        Some(slots)
+    })
+}
+
+// Keep the old direct adapter's one-unit slot limit. This is only a complete
+// occupancy view; it does not widen transfer amounts or the insertion slot.
+pub(crate) fn visible_limit(query: OutputQuery<'_>, slot: u32) -> u32 {
+    u32::from(is_millstone(query.state) && slot < MILLSTONE_OUTPUT.advertised())
+}
+
+/// Native Hopper candidates are still output-only and retain their original
+/// logical indices. If the optional live snapshot is unavailable in a read
+/// phase, fall back to the same bounded output-range probes as before.
+pub(crate) fn visible_output_candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
+    if with_visible_mill(query, |mill| {
+        for slot in MILLSTONE_OUTPUT.0 {
+            if mill.output[slot - MILLSTONE_INPUT_SLOTS]
+                .as_ref()
+                .is_some_and(|item| count(item) > 0)
+            {
+                emit(slot as u32);
+            }
+        }
+        Some(())
+    }).is_none() {
+        for slot in MILLSTONE_OUTPUT.0 {
+            emit(slot as u32);
+        }
+    }
+}
+
 pub fn max_count(item: &Value) -> i32 {
     fastnbt::to_bytes(item)
         .ok()
@@ -578,6 +659,35 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         be.dirty |= take_landed_items(world, pos, millstone, &recipes);
     }
     kinetics.recycle_positions(positions);
+}
+
+#[test]
+fn complete_visible_millstone_bank_keeps_input_refused_by_legacy_take() {
+    let item = |id: &str, count: i32| {
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ]))
+    };
+    let input = item("minecraft:clay", 2);
+    let first = item("minecraft:clay_ball", 4);
+    let last = item("minecraft:gold_nugget", 1);
+    let mut mill = Millstone {
+        input: Some(input.clone()),
+        ..Millstone::default()
+    };
+    mill.output[0] = Some(first.clone());
+    mill.output[MILLSTONE_OUTPUT_SLOTS - 1] = Some(last.clone());
+    assert_eq!(MILLSTONE_OUTPUT.advertised(), 10);
+    assert_eq!(visible_bank_slot(&mill, 0), Some(Some(&input)));
+    assert_eq!(visible_bank_slot(&mill, 1), Some(Some(&first)));
+    assert_eq!(visible_bank_slot(&mill, 2), Some(None));
+    assert_eq!(visible_bank_slot(&mill, 9), Some(Some(&last)));
+    assert_eq!(visible_bank_slot(&mill, 10), None);
+    assert!(MILLSTONE_OUTPUT.quote(0, &mill.output, None).is_none());
+    assert!(MILLSTONE_OUTPUT.quote(10, &mill.output, None).is_none());
+    assert!(MILLSTONE_OUTPUT.quote(1, &mill.output, None).is_some());
+    assert!(MILLSTONE_OUTPUT.quote(9, &mill.output, None).is_some());
 }
 
 #[test]

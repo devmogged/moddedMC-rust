@@ -762,11 +762,25 @@ impl Mod for Create {
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?;
         if item_input.require_output_candidates().is_ok() {
-            item_input.register_output_candidates(
-                registry,
-                &[portable_interface::STORAGE],
-                portable_storage::output_candidates,
-            )?;
+            let visible_millstone = millstone.filter(|_| item_input.require_output_view().is_ok());
+            let blocks: Vec<_> = std::iter::once(portable_interface::STORAGE)
+                .chain(visible_millstone)
+                .collect();
+            item_input.register_output_candidates(registry, &blocks, |query, emit| {
+                if millstone::is_millstone(query.state) {
+                    millstone::visible_output_candidates(query, emit);
+                } else {
+                    portable_storage::output_candidates(query, emit);
+                }
+            })?;
+            if let Some(block) = visible_millstone {
+                item_input.register_output_view(
+                    registry,
+                    &[block],
+                    millstone::visible_page,
+                    millstone::visible_limit,
+                )?;
+            }
         }
         crusher::register(*content, registry)?;
         moddedmc_api::block_physics::MaterialProfile::register(
