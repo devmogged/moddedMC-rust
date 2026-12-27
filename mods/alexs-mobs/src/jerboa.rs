@@ -643,6 +643,8 @@ mod spawn_environment_tests {
         assert!(spawn_environment(true, || Some(4)));
         assert!(!spawn_environment(true, || Some(5)));
         assert!(!spawn_environment(true, || None));
-        assert!(!spawn_environment(false, || panic!("unexpected light query")));
+        assert!(!spawn_environment(false, || panic!(
+            "unexpected light query"
+        )));
     }
 }

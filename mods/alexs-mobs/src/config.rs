@@ -547,20 +547,24 @@ fn with_settings<T>(f: impl FnOnce(&Settings) -> T) -> T {
 }
 
 fn spawn_rolls(settings: &Settings, kind: &str) -> u32 {
-    settings.spawn_rolls.get(kind).copied().unwrap_or(match kind {
-        // Released AMConfig defaults; the other species in this slice use zero.
-        "alexsmobs:roadrunner" => 1,
-        super::spectre::KIND => 5,
-        super::stradpole::KIND => 3,
-        super::dropbear::KIND => 1,
-        super::centipede::KIND => 1,
-        super::enderiophage::KIND => 2,
-        super::catfish::KIND => 2,
-        super::murmur::KIND => 1,
-        super::skreecher::KIND => 1,
-        super::jerboa::JERBOA => 2,
-        _ => 0,
-    })
+    settings
+        .spawn_rolls
+        .get(kind)
+        .copied()
+        .unwrap_or(match kind {
+            // Released AMConfig defaults; the other species in this slice use zero.
+            "alexsmobs:roadrunner" => 1,
+            super::spectre::KIND => 5,
+            super::stradpole::KIND => 3,
+            super::dropbear::KIND => 1,
+            super::centipede::KIND => 1,
+            super::enderiophage::KIND => 2,
+            super::catfish::KIND => 2,
+            super::murmur::KIND => 1,
+            super::skreecher::KIND => 1,
+            super::jerboa::JERBOA => 2,
+            _ => 0,
+        })
 }
 
 fn spawn_roll_allowed(rolls: u32, draw: impl FnOnce(u64) -> u64) -> bool {
