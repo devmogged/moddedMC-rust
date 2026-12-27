@@ -1,9 +1,10 @@
 """Measures how much of each original mod the Rust port has, for the progress site and its SVG chart.
 
-For ports with a verified release-pinned registry catalog, compare those declaration IDs with the
-Rust source without opening an original archive. Other ports retain a language-label estimate from a
-cached release JAR, not a registry inventory; recipe-only add-ons use namespace-scoped recipe files. The source-name
-match is not live native registration. Status
+For ports with verified release-pinned catalogs, compare registry declaration IDs with Rust source
+or compare recipe-file IDs from a complete project-owner release receipt with the port's own recipe
+files, without opening an original archive. Other ports retain a language-label or recipe-file
+measurement from a cached release JAR, not a registry inventory. A source-name or recipe-file match
+is not live native registration or recipe behavior acceptance. Status
 (done / in progress / not started) comes from docs/BACKLOG.md, and the mechanics bar from the checklists
 in docs/MECHANICS.md; only a full registry-catalog or recipe-file match with every mechanic ticked
 can automatically mark a port done.
@@ -82,6 +83,13 @@ REGISTRY_INDEX = Path("scripts/port-registry-catalogs.json")
 REGISTRY_KINDS = {"block", "item", "entity"}
 MAX_CATALOG_BYTES = 4 * 1024 * 1024
 MAX_CATALOG_IDS = 100_000
+# These public recipe-only ports use reviewed tracked receipts, never an archive fallback.
+# A missing, malformed or stale receipt must not silently change their measurement basis.
+RECIPE_CATALOG_PROJECTS = {
+    "create_copper_and_zinc": "create-copper-zinc",
+    "create_ultimate_factory": "create-ultimate-factory",
+}
+RECIPE_CATALOG_IDENTITY = {"namespace", "slug", "release", "release_id", "release_sha512", "source"}
 
 # The pinned releases retain translations that do not name their own registry entries.
 NON_REGISTRY_TRANSLATIONS = {
@@ -341,6 +349,45 @@ def _valid_provenance(source):
     return False
 
 
+def _recipe_catalog_port(slug, ns):
+    return ns in RECIPE_CATALOG_PROJECTS or slug in RECIPE_CATALOG_PROJECTS.values()
+
+
+def _valid_recipe_provenance(source, slug, ns):
+    """A reviewed project-owned receipt identifies the historical complete recipe tree."""
+    if (not isinstance(source, dict)
+            or set(source) != {"kind", "repository", "revision", "recipe_tree", "recipe_path",
+                               "issue", "pull_request", "comments"}
+            or source["kind"] != "project-owner-recipe-receipt"
+            or source["repository"] != "devmogged/moddedMC-rust"
+            or not _hex_digest(source["revision"], 40)
+            or not _hex_digest(source["recipe_tree"], 40)
+            or source["recipe_path"] != f"mods/{slug}/resources/data/{ns}/recipe"):
+        return False
+    comments = source["comments"]
+    return (all(type(source[key]) is int and 0 < source[key] < 2**63 for key in ("issue", "pull_request"))
+            and isinstance(comments, list) and 1 <= len(comments) <= 16
+            and all(type(comment) is int and 0 < comment < 2**63 for comment in comments)
+            and comments == sorted(set(comments)))
+
+
+def _recipe_catalog_spec(spec, slug, pin, ns):
+    if (RECIPE_CATALOG_PROJECTS.get(ns) != slug
+            or not isinstance(spec, dict)
+            or set(spec) != RECIPE_CATALOG_IDENTITY | {"basis", "file", "sha256"}
+            or spec["basis"] != "recipe-files" or spec["namespace"] != ns or spec["slug"] != slug
+            or not isinstance(spec["release"], str) or not 1 <= len(spec["release"]) <= 128
+            or not isinstance(spec["release_id"], str) or not re.fullmatch(r"[A-Za-z0-9]{8}", spec["release_id"])
+            or spec["file"] != f"scripts/registry-catalogs/{ns}-recipes-{spec['release_id']}.json"
+            or not _hex_digest(spec["sha256"], 64)
+            or not _hex_digest(spec["release_sha512"], 128)
+            or not _valid_recipe_provenance(spec["source"], slug, ns)):
+        raise ValueError("invalid recipe catalog identity or provenance: " + ns)
+    if pin not in (spec["release"], spec["release_id"]):
+        raise ValueError("recipe catalog release pin mismatch: " + ns)
+    return spec
+
+
 def catalog_spec(slug, pin, ns, *, root=Path(".")):
     """Select a catalog only for its reviewed namespace, project and release/build pin."""
     index = _read_catalog_json(_catalog_path(root, REGISTRY_INDEX))
@@ -348,6 +395,8 @@ def catalog_spec(slug, pin, ns, *, root=Path(".")):
             or type(index["version"]) is not int or index["version"] != 1
             or not isinstance(index["catalogs"], dict)):
         raise ValueError("invalid registry catalog index")
+    if _recipe_catalog_port(slug, ns):
+        return _recipe_catalog_spec(index["catalogs"].get(ns), slug, pin, ns)
     if ns not in index["catalogs"]:
         return None
     spec = index["catalogs"][ns]
@@ -387,8 +436,37 @@ def catalog_keys(spec, *, root=Path(".")):
     return keys
 
 
+def recipe_catalog_keys(spec, *, root=Path(".")):
+    """Verify bounded receipt bytes, repeated source identity, and canonical full recipe IDs."""
+    path = _catalog_path(root, spec["file"])
+    if _inventory_path(path, directory=False, label="recipe catalog") is None:
+        raise ValueError("recipe catalog is not a regular repository file")
+    receipt = _read_catalog_json(path, spec["sha256"])
+    if (not isinstance(receipt, dict) or set(receipt) != RECIPE_CATALOG_IDENTITY | {"recipe"}
+            or not _valid_recipe_provenance(receipt["source"], spec["slug"], spec["namespace"])
+            or any(receipt[key] != spec[key] for key in RECIPE_CATALOG_IDENTITY)):
+        raise ValueError("recipe catalog receipt identity mismatch")
+    names = receipt["recipe"]
+    if (not isinstance(names, list) or not 1 <= len(names) <= MAX_CATALOG_IDS
+            or any(not isinstance(name, str) or not 1 <= len(name) <= 256
+                   or not re.fullmatch(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*", name)
+                   or any(part in {".", ".."} for part in name.split("/")) for name in names)
+            or names != sorted(set(names))):
+        raise ValueError("invalid, repeated or unordered recipe identifier")
+    return {("recipe", name) for name in names}
+
+
 def release_content(slug, pin, ns, *, root=Path("."), cached_only=False):
     """Return IDs and their measurement basis; catalog ports never need an original JAR."""
+    if _recipe_catalog_port(slug, ns):
+        try:
+            spec = catalog_spec(slug, pin, ns, root=root)
+            keys = recipe_catalog_keys(spec, root=root)
+        except (OSError, ValueError, RuntimeError) as error:
+            return None, {"content_basis": "unavailable", "release_pin": pin, "content_reason": str(error)}
+        return keys, {"content_basis": "recipe-files", "release_pin": pin,
+                      "release_id": spec["release_id"], "release_sha512": spec["release_sha512"],
+                      "catalog_sha256": spec["sha256"], "catalog_source": spec["source"]}
     spec = catalog_spec(slug, pin, ns, root=root)
     if spec is not None:
         return catalog_keys(spec, root=root), {
@@ -705,7 +783,7 @@ def measure(*, cached_only=False):
         assert st in ("done", "doing", "todo"), (name, st)
         port = {"name": name, "state": st, "slug": slug, "version": version, "crate": crate,
                 "scenarios": scenarios.get(name, {"bot": 0, "client": 0})}
-        if name in private:
+        if name in private and not _recipe_catalog_port(slug, ns):
             port |= {"private": True, **private_measurement(private[name], slug, version, ns)}
         elif slug:
             keys, basis = release_content(slug, version, ns, cached_only=cached_only)

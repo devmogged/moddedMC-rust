@@ -614,5 +614,188 @@ class RegistryCatalogChecks(unittest.TestCase):
         self.assertEqual([match["id"] for match in row["matches"]], ["PsPYpoCC"])
 
 
+
+class RecipeCatalogChecks(unittest.TestCase):
+    SLUG = "create-copper-zinc"
+    NS = "create_copper_and_zinc"
+    PIN = "synthetic-pin"
+    BUILD = "Demo1234"
+
+    def fixture(self, root, names=None, *, receipt_overrides=None, spec_overrides=None):
+        source = {"kind": "project-owner-recipe-receipt", "repository": "devmogged/moddedMC-rust",
+                  "revision": "a" * 40, "recipe_tree": "b" * 40,
+                  "recipe_path": f"mods/{self.SLUG}/resources/data/{self.NS}/recipe",
+                  "issue": 1, "pull_request": 2, "comments": [3, 4]}
+        identity = {"namespace": self.NS, "slug": self.SLUG, "release": self.PIN,
+                    "release_id": self.BUILD, "release_sha512": "c" * 128, "source": source}
+        path = f"scripts/registry-catalogs/{self.NS}-recipes-{self.BUILD}.json"
+        receipt = {**identity, "recipe": names if names is not None else ["legacy", "nested/valid", "missing"]}
+        if names is None:
+            receipt["recipe"].sort()
+        receipt.update(receipt_overrides or {})
+        raw = json.dumps(receipt).encode("utf-8")
+        file = root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(raw)
+        spec = {**identity, "basis": "recipe-files", "file": path, "sha256": hashlib.sha256(raw).hexdigest()}
+        spec.update(spec_overrides or {})
+        index = root / progress.REGISTRY_INDEX
+        index.write_text(json.dumps({"version": 1, "catalogs": {self.NS: spec}}), encoding="utf-8")
+        return spec
+
+    def test_owner_recipe_receipts_are_exact_ids_without_archive_or_registry_inference(self):
+        with patch.object(progress, "jar_for", side_effect=AssertionError("unexpected archive")) as jar:
+            copper, copper_basis = progress.release_content(
+                self.SLUG, "2.0.0", self.NS, cached_only=True)
+            ultimate, ultimate_basis = progress.release_content(
+                "create-ultimate-factory", "pNPvDSxA", "create_ultimate_factory", cached_only=True)
+        jar.assert_not_called()
+        self.assertEqual(copper, {("recipe", f"{kind}_{mineral}")
+                                  for kind in ("crushing", "milling", "mixing")
+                                  for mineral in ("asurine", "veridium")})
+        self.assertEqual(len(ultimate), 37)
+        self.assertTrue(all(kind == "recipe" for kind, _ in ultimate))
+        self.assertEqual({name for _, name in ultimate if "/" in name},
+                         {"compat/aeronautics_crushing_endstone", "compat/aeronautics_mixing_endstonepowder",
+                          "compat/tfmg_crushing_limestone", "compat/wst_crushing_blackstone"})
+        for basis, build, digest, tree in [
+            (copper_basis, "1Z1LCW5Z",
+             "c7aa3c1c35ff7aa232c0627fc9552b845f834c0319c24bf313539bac755c2f3e3a7454"
+             "f34b7fd6114b7738598b3aaeb0018775914d3bcbc03f68b797060d3fa9",
+             "53fd583a848fb8ebcbd5f85e2f09f26f081d8227"),
+            (ultimate_basis, "pNPvDSxA",
+             "393af438b47af480a4e586a06a2d1fb209946a9c95716c79a2f106ee36b44de2f81138"
+             "f036ec5a6ec1256a63e84e919d5e27cc9e88d433585f736edb7ea80a5a",
+             "7c3f3fbc8e78b210cd1762982c24b9696ec0c944"),
+        ]:
+            self.assertEqual(basis["content_basis"], "recipe-files")
+            self.assertEqual(basis["release_id"], build)
+            self.assertEqual(basis["release_sha512"], digest)
+            self.assertEqual(basis["catalog_source"]["recipe_tree"], tree)
+            self.assertEqual(basis["catalog_source"]["kind"], "project-owner-recipe-receipt")
+
+    def test_recipe_catalog_recomputes_current_namespace_and_full_tail_not_private_counts(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            spec = self.fixture(root)
+            data = root / "mods" / self.SLUG / "resources/data"
+            files = [data / self.NS / "recipe/nested/valid.json",
+                     data / self.NS / "recipes/legacy.json",
+                     data / self.NS / "recipe/legacy.json",
+                     data / "foreign/recipe/missing.json",
+                     data / self.NS / "recipe_backup/missing.json",
+                     data / self.NS / "recipe/other/missing.json"]
+            for file in files:
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("{}", encoding="utf-8")
+            # A stale private count cannot replace the recomputed public recipe-file coverage.
+            private = root / progress.PRIVATE_FILE
+            private.parent.mkdir(parents=True)
+            private.write_text('{"Demo":{"done":3,"total":3,"commit":"historic"}}', encoding="utf-8")
+            ports = [("Demo", self.SLUG, self.PIN, self.NS, self.SLUG)]
+            with (chdir(root), patch.object(progress, "PORTS", ports),
+                  patch.object(progress, "statuses", return_value={"Demo": "doing"}),
+                  patch.object(progress, "scenario_counts", return_value={}),
+                  patch.object(progress, "mechanics", return_value={"Demo": {"done": 1, "total": 1}}),
+                  patch.object(progress, "jar_for", side_effect=AssertionError("unexpected archive")) as jar):
+                port = progress.measure(cached_only=True)[0]
+                self.assertEqual((port["done"], port["total"], port["missing"], port["state"]),
+                                 (2, 3, [["recipe", "missing"]], "doing"))
+                self.assertEqual(port["content_basis"], "recipe-files")
+                self.assertEqual(port["catalog_sha256"], spec["sha256"])
+                self.assertNotIn("private", port)
+                (data / self.NS / "recipe/missing.json").write_text("{}", encoding="utf-8")
+                port = progress.measure(cached_only=True)[0]
+                self.assertEqual((port["done"], port["total"], port["missing"], port["state"]),
+                                 (3, 3, [], "done"))
+                (root / spec["file"]).unlink()
+                port = progress.measure(cached_only=True)[0]
+                self.assertEqual((port["content_basis"], port["state"]), ("unavailable", "doing"))
+                self.assertFalse({"done", "total", "missing", "private"}.intersection(port))
+                jar.assert_not_called()
+
+    def test_recipe_catalog_pin_identity_digest_path_and_absence_never_fall_back(self):
+        for overrides in [
+            {"sha256": "0" * 64}, {"namespace": "foreign"}, {"slug": "foreign"},
+            {"release_id": "other123"}, {"release_sha512": "d" * 128},
+            {"release_sha512": "short"}, {"file": "../outside.json"},
+            {"source": {"revision": "unpinned"}}, {"basis": "registry-catalog"},
+        ]:
+            with self.subTest(overrides=overrides), TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                self.fixture(root, spec_overrides=overrides)
+                with patch.object(progress, "jar_for") as jar:
+                    keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root)
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                    jar.assert_not_called()
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            spec = self.fixture(root)
+            index = root / progress.REGISTRY_INDEX
+            with patch.object(progress, "jar_for") as jar:
+                for slug, pin, ns in [
+                    (self.SLUG, "different", self.NS), (self.SLUG, self.PIN, "foreign"),
+                    ("foreign", self.PIN, self.NS),
+                ]:
+                    keys, basis = progress.release_content(slug, pin, ns, root=root, cached_only=True)
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                for missing in ("release_id", "release_sha512", "sha256", "source"):
+                    row = dict(spec)
+                    del row[missing]
+                    index.write_text(json.dumps({"version": 1, "catalogs": {self.NS: row}}), encoding="utf-8")
+                    keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root, cached_only=True)
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                index.write_text('{"version":1,"catalogs":{}}', encoding="utf-8")
+                keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root)
+                self.assertIsNone(keys)
+                self.assertEqual(basis["content_basis"], "unavailable")
+                self.fixture(root)
+                (root / spec["file"]).unlink()
+                keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root)
+                self.assertIsNone(keys)
+                self.assertEqual(basis["content_basis"], "unavailable")
+                jar.assert_not_called()
+
+    def test_rehashed_recipe_receipt_still_requires_identity_and_canonical_unique_ids(self):
+        for names, overrides in [
+            (["exact"], {"release_sha512": "d" * 128}),
+            (["exact"], {"release_id": "other123"}),
+            (["exact"], {"namespace": "foreign"}),
+            (["exact"], {"source": {"revision": "f" * 40}}),
+            (["exact"], {"done": 1}),
+            (["duplicate", "duplicate"], {}), (["z", "a"], {}),
+            (["nested/../other"], {}), (["nested//other"], {}),
+            (["foreign:item"], {}), ([1], {}), ([], {}),
+        ]:
+            with self.subTest(names=names, overrides=overrides), TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                self.fixture(root, names, receipt_overrides=overrides)
+                with patch.object(progress, "jar_for") as jar:
+                    keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root)
+                    self.assertIsNone(keys)
+                    self.assertEqual(basis["content_basis"], "unavailable")
+                    jar.assert_not_called()
+
+    def test_linked_recipe_receipt_unavailable_even_when_bytes_match(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            spec = self.fixture(root)
+            path = root / spec["file"]
+            other = root / "original.json"
+            path.rename(other)
+            try:
+                path.symlink_to(other)
+            except (OSError, NotImplementedError):
+                self.skipTest("platform does not permit test symlinks")
+            with patch.object(progress, "jar_for") as jar:
+                keys, basis = progress.release_content(self.SLUG, self.PIN, self.NS, root=root, cached_only=True)
+                self.assertIsNone(keys)
+                self.assertEqual(basis["content_basis"], "unavailable")
+                jar.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
