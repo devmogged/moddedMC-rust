@@ -27,6 +27,7 @@ import port_prune
 import port_screen_art
 import port_server
 import port_trial
+from fast_scenario import item_replace_feedback_issue
 
 SHARED = {"minecraft", "moddedmc", "c", "forge", "neoforge"}
 SETUP = re.compile(
@@ -258,6 +259,7 @@ def client_action_issues(lines):
     held_keys = set()
     screenshots = set()
     pending_tp = None
+    pending_command = None
     loads = json.loads
     arg_checked = _ARG_CHECKED_ACTIONS
     disallowed_step = _DISALLOWED_CLIENT_STEP
@@ -282,6 +284,13 @@ def client_action_issues(lines):
             if not step:
                 continue
             c0 = step[0]
+        if pending_command is not None:
+            previous, command = pending_command
+            parts = step.split(None, 1)
+            if len(parts) == 2 and parts[0] == "expect":
+                if issue := item_replace_feedback_issue(command, parts[1]):
+                    add(f"{previous}->{number}", issue)
+            pending_command = None
         if c0 == "r":
             pending_tp = None
             if step == "restart" and connected:
@@ -291,6 +300,7 @@ def client_action_issues(lines):
             pending_tp = None
             continue
         if step.startswith(("cmd ", "cmd\t")):
+            pending_command = (number, step.split(None, 1)[1])
             pending_tp = _parse_tp_testclient(step, number) if ("tp" in step or "teleport" in step) else None
             continue
         if step.startswith(("client ", "client\t")):
