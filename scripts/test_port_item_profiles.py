@@ -686,6 +686,148 @@ class ReleasedLiteralStackOperands(JavaFixture):
             archive.write(self.root / name, name)
         return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
 
+    def test_retained_native_stack_limits_keep_exact_ids_and_default_operands(self):
+        import io
+        import json
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_item_maps
+        import port_modules
+
+        jar, _ = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:oak"]}')
+            archive.writestr("assets/trial/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path):
+            return dict(dialect="forge_plain", owner="trial/StackRegistry", path=path, field=path.upper())
+
+        old_policy = dict(sha256=digest, namespace="trial", profiles=dict(BONE=row("bone"), TOY=row("toy")))
+        new_policy = dict(old_policy, native_bindings=["BONE", "TOY"])
+        old = profile.released_stack_limits_module(jar, old_policy, digest)
+        new = profile.released_stack_limits_module(jar, new_policy, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(old, old_policy, new_policy), new)
+        self.assertTrue(new.startswith(old))
+        self.assertIn(b'"trial:bone" => BONE_STACK_LIMIT,', new)
+        self.assertIn(b'"trial:toy" => TOY_STACK_LIMIT,', new)
+        self.assertIn(b"_ => return None,", new)
+        self.assertNotIn(b'"trial:default"', new)
+        for selection in ([], ["BONE", "BONE"], ["DEFAULT"], [1], "BONE"):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy,
+                                                                 dict(old_policy, native_bindings=selection))
+        for changed in (dict(new_policy, sha256="0" * 64),
+                        dict(new_policy, profiles=dict(BONE=row("bone"), TOY=row("default"))),
+                        dict(new_policy, namespace="other")):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy, changed)
+        for changed in (old.replace(b" = 16;", b" = 100;"), old + b"\n",
+                        old + b"pub(crate) const UNKNOWN_STACK_LIMIT: i32 = 1;\n"):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(changed, old_policy, new_policy)
+
+        # A Fabric profile has two actual registration IDs for one previously
+        # proved operand. The retained binding must use both exact policy paths.
+        def binding(path, creative, anonymous):
+            return dict(path=path, id_field=path.upper(), holder_field=path, setter="set_" + path,
+                        creative=creative, anonymous=anonymous)
+
+        pair = dict(dialect="fabric_boolean_pair", owner="trial/Abstract", entry="trial/Entry",
+                    callback="trial/Callback", direct="trial/Direct", holder="trial/Holder",
+                    identifier="trial/Identifiers", ids="trial/Ids", item_class="trial/Wireless",
+                    parent="trial/Parent", base="trial/Base",
+                    bindings=[binding("wireless", False, "trial/Entry$1"),
+                              binding("creative_wireless", True, "trial/Entry$2")])
+        pair_old = dict(sha256=digest, namespace="trial", profiles={"WIRELESS": pair})
+        pair_new = dict(pair_old, native_bindings=["WIRELESS"])
+        prior_pair_bytes = profile.render_stack_limit_module({"WIRELESS": 1}, {})
+        pair_bytes = profile.render_locked_native_stack_limit_binding(prior_pair_bytes, pair_old, pair_new)
+        self.assertTrue(pair_bytes.startswith(prior_pair_bytes))
+        for path in (b"wireless", b"creative_wireless"):
+            self.assertIn(b'"trial:' + path + b'" => WIRELESS_STACK_LIMIT,', pair_bytes)
+        wrong_pair = dict(pair, bindings=[pair["bindings"][0], binding("creative_other", True, "trial/Entry$2")])
+        wrong_old = dict(pair_old, profiles={"WIRELESS": wrong_pair})
+        with self.assertRaises(ValueError):
+            profile.render_locked_native_stack_limit_binding(prior_pair_bytes, wrong_old,
+                                                             dict(wrong_old, native_bindings=["WIRELESS"]))
+
+        # Exercise the existing real protected-prior guard and the ordinary
+        # release writer against the same bounded archive and raw sibling rule.
+        # Isolate inherited Git environment and verify the disposable caller sentinel.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            port = root / "mods" / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text('[package]\nname="trial"\n')
+            rule = port / profile.ITEM_STACK_LIMITS_RULES
+            rule.write_text(json.dumps(old_policy))
+            sibling_rule = port / "maps-rules.json"
+            sibling_rule.write_text(json.dumps({"namespace": "trial", "tags": ["trial:woods"]}))
+            entry = dict(port=str(port), jar=str(jar), sha256=digest)
+            output = port / profile.ITEM_STACK_LIMITS_MODULE
+            lock = port / port_modules.LOCK
+            manifest = root / "stack-manifest.json"
+            manifest.write_text(json.dumps([{"port": str(port)}]))
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            with patch.object(port_modules, "ROOT", root):
+                port_modules.initial_modules(port, jar, ["item_stack_limits", "maps"], expected=digest, write=True)
+                port_modules.refresh([entry], ("item_stack_limits", "maps"), write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), old)
+                prior_lock = json.loads(lock.read_bytes())
+                git("init", "-q")
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+                prior = git("rev-parse", "HEAD")
+                git("update-ref", "refs/remotes/origin/main", prior)
+                rule.write_text(json.dumps(new_policy))
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "bind")
+                selection = [{"port": str(port)}]
+                for path, changed in ((sibling_rule, sibling_rule.read_bytes() + b"\n"),
+                                      (rule, rule.read_bytes() + b"\n"),
+                                      (output, old + b"\n")):
+                    original = path.read_bytes()
+                    path.write_bytes(changed)
+                    try:
+                        with self.subTest(path=path), self.assertRaises(ValueError):
+                            port_modules.render_locked_native_stack_limits(selection, prior, write=True)
+                        self.assertEqual(json.loads(lock.read_bytes()), prior_lock)
+                    finally:
+                        path.write_bytes(original)
+                args = ["--render-locked-native-stack-limits", str(manifest), "--prior-commit", prior, "--json"]
+
+                def invoke(args):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(args)
+                    return status, json.loads(stdout.getvalue())
+
+                code, preview = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(preview["ports"][0]["changes"], [profile.ITEM_STACK_LIMITS_MODULE, port_modules.LOCK])
+                self.assertEqual(output.read_bytes(), old)
+                self.assertEqual(invoke([*args, "--write"]), (0, preview))
+                self.assertEqual(output.read_bytes(), new)
+                complete_lock = json.loads(lock.read_bytes())
+                self.assertEqual({k: v for k, v in complete_lock.items() if k != "modules"},
+                                 {k: v for k, v in prior_lock.items() if k != "modules"})
+                self.assertEqual(complete_lock["modules"]["maps"], prior_lock["modules"]["maps"])
+                code, repeat = invoke(args)
+                self.assertEqual(code, 0)
+                self.assertEqual(repeat["ports"][0]["changes"], [])
+                self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
     def test_real_named_neo_received_stack_operands(self):
         self.compile_fixture({
             "net/minecraft/world/item/Item": """public class Item {
@@ -769,6 +911,12 @@ class ReleasedLiteralStackOperands(JavaFixture):
         actual = profile.released_stack_limits_module(jar, policy(selected), digest)
         for name in (b"FIRST", b"SECOND"):
             self.assertIn(b"pub(crate) const " + name + b"_STACK_LIMIT: i32 = 1;", actual)
+        reviewed = dict(policy(selected), native_bindings=["FIRST", "SECOND"])
+        bound = profile.released_stack_limits_module(jar, reviewed, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(actual, policy(selected), reviewed), bound)
+        self.assertTrue(bound.startswith(actual))
+        self.assertIn(b'"trial:first" => FIRST_STACK_LIMIT,', bound)
+        self.assertIn(b'"trial:second" => SECOND_STACK_LIMIT,', bound)
         for bad in (row("foreign"), row("wrong_id"), row("discarded", "Discarding"), row("repeated", "Repeated"),
                     dict(row("first"), field="SECOND"), dict(row("first"), registry_field="OTHER"),
                     dict(row("first"), parent="library/Other"), dict(row("first"), factory_return=profile.ITEM)):
