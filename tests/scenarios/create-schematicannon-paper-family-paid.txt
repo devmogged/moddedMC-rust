@@ -90,6 +90,9 @@ await 12 Load Held Book or Clipboard -> create:schematicannon/[0-9]+/paper$
 bot click-label Load Held Book or Clipboard
 await 12 (?:dialog button: )?Play -> create:schematicannon/[0-9]+/play$
 await-cmd 30 \bPaperFamilyFirstBookDebited$ && execute if block 14 151 12 create:schematicannon if data block 14 151 12 Schematicannon{Running:0b,Finished:0b,EmptySchematics:0,Schematic:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[10,151,9]}}}}} unless data block 14 151 12 Schematicannon.Powder if data block 14 151 12 Schematicannon{ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{PaperFamily:6811}}}} unless data block 14 151 12 Schematicannon.ChecklistOut unless data entity tester Inventory[{components:{"minecraft:custom_data":{PaperFamily:6811}}}] if block 15 151 12 minecraft:barrel if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{PaperFamilyStock:6801}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{PaperFamilyStock:6802}}}] unless data block 15 151 12 Items[2] if block 10 151 9 minecraft:air if block 11 151 9 minecraft:glass if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air unless entity @e[type=minecraft:item] run say PaperFamilyFirstBookDebited
+await-cmd 30 following block data: \{.*\}$ && data get block 14 151 12
+await-cmd 30 following block data: \{.*\}$ && data get block 15 151 12
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
 await-cmd 45 ^Completed overworld game time 681001: [0-9]+ tick\(s\)$ && tick query completed 681001
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 cmd tick sprint 27t
@@ -98,6 +101,21 @@ cmd tick freeze
 await 15 The game is frozen
 await-cmd 45 ^Completed overworld game time 681002: [0-9]+ tick\(s\)$ && tick query completed 681002
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test (?:passed|failed)$ && execute if loaded 14 151 12
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 14 151 12 create:schematicannon
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 15 151 12 minecraft:barrel
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 10 151 9 minecraft:air
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 11 151 9 minecraft:glass
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 12 151 9 minecraft:polished_andesite
+await-cmd 30 ^Test (?:passed|failed)$ && execute if block 13 151 9 minecraft:air
+await-cmd 30 ^Test (?:passed|failed) && execute if entity @e[type=minecraft:item]
+await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd execute if block 15 151 12 minecraft:barrel run data get block 15 151 12
+cmd execute unless block 15 151 12 minecraft:barrel run say PaperFamilyBookDiagBarrelAbsent
+await 8 (?:following block data: \{.*\}$|\bPaperFamilyBookDiagBarrelAbsent$)
+cmd execute if block 14 151 12 create:schematicannon run data get block 14 151 12
+cmd execute unless block 14 151 12 create:schematicannon run say PaperFamilyBookDiagCannonAbsent
+await 8 (?:following block data: \{.*\}$|\bPaperFamilyBookDiagCannonAbsent$)
 await-cmd 30 \bPaperFamilyFirstBookOutput$ && execute if block 14 151 12 create:schematicannon if data block 14 151 12 Schematicannon{Running:0b,Finished:0b,EmptySchematics:0,Schematic:{id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[10,151,9]}}}}} unless data block 14 151 12 Schematicannon.Powder if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{author:"Schematicannon"}}},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity tester Inventory[{components:{"minecraft:custom_data":{PaperFamily:6811}}}] if block 15 151 12 minecraft:barrel if data block 15 151 12 Items[{Slot:0b,id:"minecraft:oak_planks",count:3,components:{"minecraft:custom_data":{PaperFamilyStock:6801}}}] if data block 15 151 12 Items[{Slot:1b,id:"minecraft:oak_slab",count:1,components:{"minecraft:custom_data":{PaperFamilyStock:6802}}}] unless data block 15 151 12 Items[2] if block 10 151 9 minecraft:air if block 11 151 9 minecraft:glass if block 12 151 9 minecraft:polished_andesite if block 13 151 9 minecraft:air unless entity @e[type=minecraft:item] run say PaperFamilyFirstBookOutput
 await-cmd 30 following block data: "Oak Slab"$ && data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
 bot hotbar 2
