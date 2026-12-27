@@ -505,6 +505,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     dreadbow::tick(world);
     galena_gauntlet::tick(world);
     gummy_bear::publish_ready(world);
+    gum_worm::publish_removed_fronts(world);
     relicheirus::publish_ready(world);
     atlatitan::stomp::publish_ready(world);
     terrain_actor::settle_ready(world);

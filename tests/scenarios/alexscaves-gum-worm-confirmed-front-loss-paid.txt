@@ -1,0 +1,227 @@
+# Confirmed entirely loaded Gum Worm front-part destruction, genuine native body creation and actual per-part tickCount > 3 grace.
+# Two ordinary marked Survival spawn eggs. Only environmental NoAI/persistence/yaw staging before first body tick; no authored body, head position, segment UUID, damage, loss marker or artificial target. The original first physical part is environmentally killed, not a claim that an ordinary damage hit kills a segment.
+# Each real body and every part identity is read in the actual same-run output; compare the selected actual cut UUID to the actual head Segments[0], exact ordered lost-front UUIDs, actual counts and clock relationships. Full Native stream keep:true is mandatory for multiple raw UUID replies; stock actual per-command reports. Distinct intact full body through cold; no broad normal head despawn, absent/unloaded or unloaded-suffix claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1087 1087
+await-cmd 20 \bGUM_FRONT_WARM_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 if loaded 1072 150 1024 if loaded 1072 150 1040 if loaded 1072 150 1056 if loaded 1072 150 1072 run say GUM_FRONT_WARM_ARENA_LOADED
+cmd fill 1024 149 1024 1087 149 1087 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 156 1087 minecraft:air
+botstart front_payer
+await 25 \[bot\] joined as front_payer
+bot physics manual
+cmd gamemode survival front_payer
+cmd tp front_payer 1040.5 150 1080.5 0 0
+await 15 \[bot\] teleported to
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity front_payer UUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd item replace entity front_payer hotbar.0 with alexscaves:spawn_egg_gum_worm[minecraft:custom_data={FrontMark:2101}] 1
+cmd item replace entity front_payer hotbar.1 with alexscaves:spawn_egg_gum_worm[minecraft:custom_data={FrontMark:2102}] 1
+await-cmd 20 \bGUM_FRONT_REAL_BOTH_EGG_FUNDS$ && execute if entity @a[name=front_payer,gamemode=survival,limit=1] if data entity front_payer Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:gum_worm] unless entity @e[type=alexscaves:gum_worm_segment] if block 1040 150 1083 minecraft:air if block 1068 150 1083 minecraft:air run say GUM_FRONT_REAL_BOTH_EGG_FUNDS
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look-at 1040.5 149.99 1083.5
+await 8 ^\[bot\] did: look-at .*
+bot use 1040 149 1083 up main 0.5 1 0.5
+await 8 ^\[bot\] did: use .*
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gum_worm]
+cmd tag @e[type=alexscaves:gum_worm,limit=1] add front_a
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}
+await-cmd 20 following entity data: \[0(?:\.0)?f,\s*0(?:\.0)?f\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Rotation
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bGUM_FRONT_A_PAID_STILL_NO_BODY$ && execute if entity @a[name=front_payer,gamemode=survival,limit=1] if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments unless entity @e[type=alexscaves:gum_worm_segment] run say GUM_FRONT_A_PAID_STILL_NO_BODY
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 \bGUM_FRONT_A_REAL_NEW_BODY$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[14] unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[19] unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_REAL_NEW_BODY
+cmd say GUM_FRONT_A_ORIGINAL_UUIDS_BEGIN
+await 12 \bGUM_FRONT_A_ORIGINAL_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_A_ORIGINAL_UUIDS_END
+await 20 \bGUM_FRONT_A_ORIGINAL_UUIDS_END$
+cmd execute at @e[type=alexscaves:gum_worm,tag=front_a,limit=1] run tag @e[type=alexscaves:gum_worm_segment,sort=nearest,limit=1] add front_cut
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gum_worm_segment,tag=front_cut]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[0]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm_segment,tag=front_cut,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm_segment,tag=front_cut,limit=1] Pos
+await-cmd 20 \bGUM_FRONT_A_REAL_CUT_PREIMAGE$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm_segment,tag=front_cut,limit=1] unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_REAL_CUT_PREIMAGE
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd kill @e[type=alexscaves:gum_worm_segment,tag=front_cut,limit=1]
+await-cmd 20 \bGUM_FRONT_A_ACTUAL_FIRST_REMOVED_FROZEN$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} unless entity @e[type=alexscaves:gum_worm_segment,tag=front_cut] unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_ACTUAL_FIRST_REMOVED_FROZEN
+await-cmd 20 ^Test passed\. Count: (?:1[4-8])$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[4-8]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID
+await-cmd 20 \bGUM_FRONT_A_REAL_GRACE_THREE$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_1" if entity @e[type=alexscaves:gum_worm_segment] if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_REAL_GRACE_THREE
+cmd say GUM_FRONT_A_AFTER_GRACE_UUIDS_BEGIN
+await 12 \bGUM_FRONT_A_AFTER_GRACE_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_A_AFTER_GRACE_UUIDS_END
+await 20 \bGUM_FRONT_A_AFTER_GRACE_UUIDS_END$
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[3-7]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 \bGUM_FRONT_A_NEXT_RETIRED_AT_FOUR$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID unless data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_1" if entity @e[type=alexscaves:gum_worm_segment] if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_NEXT_RETIRED_AT_FOUR
+cmd say GUM_FRONT_A_AFTER_FOUR_UUIDS_BEGIN
+await 12 \bGUM_FRONT_A_AFTER_FOUR_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_A_AFTER_FOUR_UUIDS_END
+await 20 \bGUM_FRONT_A_AFTER_FOUR_UUIDS_END$
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[2-6]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_1".UUID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[1]
+await-cmd 20 \bGUM_FRONT_A_CONFIRMED_CHAIN_SECOND$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_1".UUID if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_CONFIRMED_CHAIN_SECOND
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bGUM_FRONT_A_ALL_DOWNSTREAM_RETIRED$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} unless entity @e[type=alexscaves:gum_worm_segment] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[14] if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] run say GUM_FRONT_A_ALL_DOWNSTREAM_RETIRED
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments[14]
+cmd tp front_payer 1068.5 150 1080.5 0 0
+await 15 \[bot\] teleported to
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bGUM_FRONT_B_REAL_EGG_PREIMAGE$ && execute if entity @a[name=front_payer,gamemode=survival,limit=1] if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] if data entity front_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gum_worm",count:1,components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:gum_worm_segment] if block 1068 150 1083 minecraft:air run say GUM_FRONT_B_REAL_EGG_PREIMAGE
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot look-at 1068.5 149.99 1083.5
+await 8 ^\[bot\] did: look-at .*
+bot use 1068 149 1083 up main 0.5 1 0.5
+await 8 ^\[bot\] did: use .*
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:gum_worm]
+cmd tag @e[type=alexscaves:gum_worm,tag=!front_a,limit=1] add front_b
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f]}
+await-cmd 20 following entity data: \[0(?:\.0)?f,\s*0(?:\.0)?f\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Rotation
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bGUM_FRONT_B_PAID_STILL_NO_BODY$ && execute if entity @a[name=front_payer,gamemode=survival,limit=1] if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,Health:150f} unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments unless entity @e[type=alexscaves:gum_worm_segment] unless data entity front_payer Inventory[{id:"alexscaves:spawn_egg_gum_worm"}] run say GUM_FRONT_B_PAID_STILL_NO_BODY
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments
+cmd say GUM_FRONT_B_ORIGINAL_UUIDS_BEGIN
+await 12 \bGUM_FRONT_B_ORIGINAL_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_B_ORIGINAL_UUIDS_END
+await 20 \bGUM_FRONT_B_ORIGINAL_UUIDS_END$
+await-cmd 20 \bGUM_FRONT_B_REAL_INTACT_CONTROL$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments[14] unless data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity front_payer Inventory[{id:"alexscaves:spawn_egg_gum_worm"}] run say GUM_FRONT_B_REAL_INTACT_CONTROL
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 6t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity front_payer UUID
+await-cmd 20 following entity data: \[.*\]$ && data get entity front_payer Inventory
+cmd say GUM_FRONT_B_WARM_UUIDS_BEGIN
+await 12 \bGUM_FRONT_B_WARM_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_B_WARM_UUIDS_END
+await 20 \bGUM_FRONT_B_WARM_UUIDS_END$
+await-cmd 20 \bGUM_FRONT_WARM_TWO_HEADS_DISTINCT_CUSTODY$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID unless data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity front_payer Inventory[{id:"alexscaves:spawn_egg_gum_worm"}] run say GUM_FRONT_WARM_TWO_HEADS_DISTINCT_CUSTODY
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1087 1087
+botstart front_payer
+await 30 \[bot\] joined as front_payer
+await-cmd 20 \bGUM_FRONT_COLD_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 if loaded 1072 150 1024 if loaded 1072 150 1040 if loaded 1072 150 1056 if loaded 1072 150 1072 run say GUM_FRONT_COLD_ARENA_LOADED
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity front_payer UUID
+await-cmd 20 following entity data: \[.*\]$ && data get entity front_payer Inventory
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+cmd say GUM_FRONT_B_COLD_UUIDS_BEGIN
+await 12 \bGUM_FRONT_B_COLD_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_B_COLD_UUIDS_END
+await 20 \bGUM_FRONT_B_COLD_UUIDS_END$
+await-cmd 20 \bGUM_FRONT_COLD_SAME_HEADS_ONLY_INTACT_BODY$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID unless data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity front_payer Inventory[{id:"alexscaves:spawn_egg_gum_worm"}] run say GUM_FRONT_COLD_SAME_HEADS_ONLY_INTACT_BODY
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID
+await-cmd 20 following entity data: \[.*\]$ && data get entity front_payer Inventory
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 6t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] Pos
+await-cmd 20 following entity data: \[.*\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_body".Segments
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity front_payer UUID
+cmd say GUM_FRONT_B_COLD_AFTER_REAL_TICKS_UUIDS_BEGIN
+await 12 \bGUM_FRONT_B_COLD_AFTER_REAL_TICKS_UUIDS_BEGIN$
+cmd execute as @e[type=alexscaves:gum_worm_segment] run data get entity @s UUID
+cmd say GUM_FRONT_B_COLD_AFTER_REAL_TICKS_UUIDS_END
+await 20 \bGUM_FRONT_B_COLD_AFTER_REAL_TICKS_UUIDS_END$
+await-cmd 20 \bGUM_FRONT_COLD_REAL_NO_RESPAWN_NO_UNLOADED_RETIREMENT$ && execute if entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] {NoAI:1b,Health:150f} if entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] if data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] {NoAI:1b,Health:150f} if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID if data entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID unless data entity @e[type=alexscaves:gum_worm,tag=front_b,limit=1] data."alexscaves:gum_worm_lost_front_0" if entity @a[name=front_payer,gamemode=survival,limit=1] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2101}}}] unless data entity front_payer Inventory[{components:{"minecraft:custom_data":{FrontMark:2102}}}] unless entity @e[type=minecraft:item] unless data entity front_payer Inventory[{id:"alexscaves:spawn_egg_gum_worm"}] run say GUM_FRONT_COLD_REAL_NO_RESPAWN_NO_UNLOADED_RETIREMENT
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_0".UUID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gum_worm,tag=front_a,limit=1] data."alexscaves:gum_worm_lost_front_14".UUID
+await-cmd 20 following entity data: \[.*\]$ && data get entity front_payer Inventory
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

@@ -2,6 +2,8 @@
 mod autonomous;
 mod riding;
 
+use std::{collections::BTreeMap, sync::{Mutex, PoisonError}};
+
 use fastnbt::IntArray;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -21,6 +23,29 @@ use serde::{Deserialize, Serialize};
 pub(crate) const ID: &str = "alexscaves:gum_worm";
 pub(crate) const SEGMENT: &str = "alexscaves:gum_worm_segment";
 const HEAD_BODY: &str = "alexscaves:gum_worm_body";
+// Each slot is independent and immutable for its exact body UUID. A missing
+// local actor or a temporary unload is never authority to write one.
+const LOST_FRONT: [&str; 19] = [
+    "alexscaves:gum_worm_lost_front_0",
+    "alexscaves:gum_worm_lost_front_1",
+    "alexscaves:gum_worm_lost_front_2",
+    "alexscaves:gum_worm_lost_front_3",
+    "alexscaves:gum_worm_lost_front_4",
+    "alexscaves:gum_worm_lost_front_5",
+    "alexscaves:gum_worm_lost_front_6",
+    "alexscaves:gum_worm_lost_front_7",
+    "alexscaves:gum_worm_lost_front_8",
+    "alexscaves:gum_worm_lost_front_9",
+    "alexscaves:gum_worm_lost_front_10",
+    "alexscaves:gum_worm_lost_front_11",
+    "alexscaves:gum_worm_lost_front_12",
+    "alexscaves:gum_worm_lost_front_13",
+    "alexscaves:gum_worm_lost_front_14",
+    "alexscaves:gum_worm_lost_front_15",
+    "alexscaves:gum_worm_lost_front_16",
+    "alexscaves:gum_worm_lost_front_17",
+    "alexscaves:gum_worm_lost_front_18",
+];
 const IMPENETRABLE: &str = "alexscaves:gum_worm_blocks_digging";
 const LEAP: &str = "alexscaves:gum_worm_lure_leap";
 const CHEW: &str = "alexscaves:gum_worm_attack";
@@ -37,7 +62,7 @@ struct SavedBody {
     segments: Vec<IntArray>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Segment {
     #[serde(rename = "Kind")]
     kind: String,
@@ -642,55 +667,176 @@ pub(crate) fn with_riding_segment<T>(
     })?
 }
 
+#[derive(Deserialize, Serialize)]
+struct LostFront {
+    #[serde(rename = "UUID")]
+    uuid: IntArray,
+}
+
+type RemovedParts = BTreeMap<(&'static str, [u8; 16]), Segment>;
+static REMOVED_PARTS: Mutex<RemovedParts> = Mutex::new(BTreeMap::new());
+
+fn queue_removed(world: World<'_>, uuid: [u8; 16], spec: Segment) {
+    let (Some(dimension), Ok(index)) = (world.dimension_id(), usize::try_from(spec.index)) else {
+        return;
+    };
+    if index < LOST_FRONT.len() {
+        let _ = REMOVED_PARTS.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((dimension, uuid), spec);
+    }
+}
+
+/// An actual destroy notification, not a negative loaded UUID lookup. Publish
+/// after the removed actor's callback and checkpoint guard have returned.
+/// The current same-world live head must still own this immutable exact part.
+pub(crate) fn publish_removed_fronts(world: World<'_>) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let ready = {
+        let mut queued = REMOVED_PARTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ready = Vec::new();
+        queued.retain(|(owner, uuid), spec| {
+            if *owner == dimension {
+                ready.push((*uuid, spec.clone()));
+                false
+            } else {
+                true
+            }
+        });
+        ready
+    };
+    if ready.is_empty() {
+        return;
+    }
+    let Ok(mobs) = mobs::require() else { return };
+    for (uuid, spec) in ready {
+        let Some(key) = usize::try_from(spec.index).ok().and_then(|index| LOST_FRONT.get(index)) else {
+            continue;
+        };
+        // A fresh live object with a reused identity is not the removed part.
+        // The true Removed event is authority; absence alone is never enough.
+        if mobs.by_uuid(world, &uuid).is_some() {
+            continue;
+        }
+        let Ok(bytes) = fastnbt::to_bytes(&LostFront { uuid: words(uuid) }) else {
+            continue;
+        };
+        let _ = linked_head(world, &spec, uuid, |head| {
+            if head.flags() & ENTITY_ALIVE != 0 {
+                let _ = head.set_data(key, &bytes);
+            }
+            Some(())
+        });
+    }
+}
+
+fn preceding_loss_key(index: usize) -> Option<&'static str> {
+    // The first link's head lifetime is distinct. A missing head is not a
+    // confirmed destruction, and is deliberately not inferred here.
+    if index >= LOST_FRONT.len() {
+        return None;
+    }
+    index.checked_sub(1).and_then(|prior| LOST_FRONT.get(prior)).copied()
+}
+
+fn matches_lost_front(raw: &[u8], front: &IntArray) -> bool {
+    let Ok(lost) = fastnbt::from_bytes::<LostFront>(raw) else {
+        return false;
+    };
+    decode(&lost.uuid).is_some_and(|uuid| decode(front) == Some(uuid))
+}
+
+fn confirmed_lost_front(head: Entity<'_>, spec: &Segment, index: usize) -> bool {
+    preceding_loss_key(index)
+        .and_then(|key| head.data(key))
+        .is_some_and(|raw| matches_lost_front(&raw, &spec.front))
+}
+
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(spec) = event.actor.data().and_then(|raw| Segment::load(&raw)) else {
         return false;
     };
+    if event.phase == Phase::Removed {
+        queue_removed(event.world, event.actor.uuid, spec);
+        return true;
+    }
     if event.phase == Phase::Loaded && usize::try_from(spec.index) == Ok(RIDING_INDEX) {
         event.actor.configure_seats(&[RIDE_OFFSET], &[]);
     }
-    if event.phase == Phase::Tick
-        && let Ok(index) = usize::try_from(spec.index)
-        && index < 19
-        && let Ok(mobs) = mobs::require()
-        && let Some((head, age, leaping)) =
-            linked_head(event.world, &spec, event.actor.uuid, |head| {
-                (head.flags() & ENTITY_ALIVE != 0)
-                    .then(|| {
-                        Some((
-                            head.view()?,
-                            head.age()?,
-                            head.data(LEAP).is_some()
-                                || riding::leaping(head)
-                                || autonomous::jumping(event.world, head),
-                        ))
-                    })
-                    .flatten()
-            })
-        && let Ok(api) = entities::require()
-        && let Some(front) = decode(&spec.front)
-        && let Some(front_id) = mobs.by_uuid(event.world, &front)
-        && let Some(Some(front)) = api.with_entity(event.world, front_id, |front| front.view())
-    {
-        let entity = event.actor.entity;
-        let at = ideal(front, head, age, index, leaping);
-        if event.world.block_state(Pos::from_coords(at)).is_some() {
-            let old = entity.view().map_or(front.position, |view| view.position);
-            let yaw = (front.position[2] - old[2])
-                .atan2(front.position[0] - old[0])
-                .to_degrees() as f32
-                - 90.;
-            entity.set_position(at);
-            entity.change(&EntityChange {
-                mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
-                yaw,
-                head_yaw: yaw,
-                body_yaw: yaw,
-                ..Default::default()
-            });
-        }
+    if event.phase == Phase::Tick {
+        tick_segment(event, &spec);
     }
     true
+}
+
+fn released_front_grace_done(age: Option<i32>) -> bool {
+    age.is_some_and(|ticks| ticks > 3)
+}
+
+fn tick_segment(event: &Event<'_>, spec: &Segment) {
+    let Ok(index) = usize::try_from(spec.index) else {
+        return;
+    };
+    if index >= LOST_FRONT.len() {
+        return;
+    }
+    let Some((head, age, leaping, lost)) =
+        linked_head(event.world, spec, event.actor.uuid, |head| {
+            (head.flags() & ENTITY_ALIVE != 0)
+                .then(|| {
+                    Some((
+                        head.view()?,
+                        head.age()?,
+                        head.data(LEAP).is_some()
+                            || riding::leaping(head)
+                            || autonomous::jumping(event.world, head),
+                        confirmed_lost_front(head, spec, index),
+                    ))
+                })
+                .flatten()
+        })
+    else {
+        return;
+    };
+    let entity = event.actor.entity;
+    let (Ok(mobs), Ok(api), Some(front)) =
+        (mobs::require(), entities::require(), decode(&spec.front))
+    else {
+        return;
+    };
+    if lost && mobs.by_uuid(event.world, &front).is_none() {
+        // Release: front/head missing with this segment's tickCount > 3.
+        // The real destroy record is authority; also refuse retirement if a
+        // live object for that same identifier has reappeared.
+        if released_front_grace_done(entity.age()) {
+            entity.discard();
+        }
+        return;
+    }
+    let Some(front_id) = mobs.by_uuid(event.world, &front) else {
+        return;
+    };
+    let Some(Some(front)) = api.with_entity(event.world, front_id, |front| front.view()) else {
+        return;
+    };
+    let at = ideal(front, head, age, index, leaping);
+    if event.world.block_state(Pos::from_coords(at)).is_some() {
+        let old = entity.view().map_or(front.position, |view| view.position);
+        let yaw = (front.position[2] - old[2])
+            .atan2(front.position[0] - old[0])
+            .to_degrees() as f32
+            - 90.;
+        entity.set_position(at);
+        entity.change(&EntityChange {
+            mask: SET_YAW | SET_HEAD_YAW | SET_BODY_YAW,
+            yaw,
+            head_yaw: yaw,
+            body_yaw: yaw,
+            ..Default::default()
+        });
+    }
 }
 
 pub(crate) fn hurt(event: &DamageEvent<'_>) -> Option<bool> {
@@ -734,7 +880,25 @@ pub(crate) fn hurt(event: &DamageEvent<'_>) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::Body;
+    use super::{Body, LostFront, matches_lost_front, preceding_loss_key, released_front_grace_done, words};
+
+    #[test]
+    fn confirmed_front_loss_matches_only_the_immediate_exact_uuid() -> Result<(), fastnbt::error::Error> {
+        let front = [0x87; 16];
+        let raw = fastnbt::to_bytes(&LostFront { uuid: words(front) })?;
+        assert!(matches_lost_front(&raw, &words(front)));
+        assert!(!matches_lost_front(&raw, &words([0x88; 16])));
+        assert!(!matches_lost_front(&[], &words(front)));
+        assert_eq!(preceding_loss_key(0), None);
+        assert_eq!(preceding_loss_key(1), Some("alexscaves:gum_worm_lost_front_0"));
+        assert_eq!(preceding_loss_key(18), Some("alexscaves:gum_worm_lost_front_17"));
+        assert_eq!(preceding_loss_key(19), None);
+        assert_eq!(preceding_loss_key(20), None);
+        assert!(!released_front_grace_done(None));
+        assert!(!released_front_grace_done(Some(3)));
+        assert!(released_front_grace_done(Some(4)));
+        Ok(())
+    }
 
     #[test]
     fn native_segment_ids_round_trip_with_all_uuid_byte_values() {
