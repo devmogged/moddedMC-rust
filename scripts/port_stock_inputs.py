@@ -151,11 +151,30 @@ def _publish(path, data):
         Path(tmp.name).unlink()
 
 
+def _private_restore_targets(home, source, needed):
+    _private_directory(home)
+    # The home may be ignored by an outer checkout while a nested checkout
+    # inside a needed object prefix ignores nothing. Check every actual
+    # target ancestor below home before publishing any part. At most 256
+    # prefixes plus the shared directories need metadata probes.
+    directories = set()
+    for prefix in needed:
+        target = source / "assets/objects" / prefix
+        directories.update(parent for parent in (target, *target.parents)
+                           if parent != home and parent.is_relative_to(home))
+    for directory in sorted(directories):
+        try:
+            (directory / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("nested Git checkout in private stock restore destination")
+
+
 def _restore(home, source, folder, parts, needed):
     folder = safe_path(folder.absolute(), directory=True)
     if not folder.is_dir():
         raise ValueError("missing private asset parts directory")
-    _private_directory(home.absolute())
+    _private_restore_targets(home.absolute(), source, needed)
     restored, invalid = 0, []
     for prefix in sorted(needed):
         part = safe_path(folder / _part_name(prefix))
