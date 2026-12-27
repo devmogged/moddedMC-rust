@@ -1500,6 +1500,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--strict-proof", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--warm", action="store_true",
+                        help="use Tier 1 persistent warm server pool when scenario is warm-eligible (Tier 2 cold otherwise)")
+    parser.add_argument("--tier", choices=("auto", "warm", "cold"), default=None,
+                        help="execution tier: auto (warm pool for isolated probes, cold for boot/persistence), warm, or cold")
+    parser.add_argument("--warm-pool-dir", default=None,
+                        help="optional warm server pool directory (defaults to shared queue warm-pool)")
     parser.add_argument("-j", "--jobs", type=int, default=1)
     parser.add_argument("-q", "--quiet", action="store_true")
     args = parser.parse_args(argv)
@@ -1547,6 +1553,70 @@ def main(argv: list[str] | None = None) -> int:
         keep_run_dir=args.keep_run_dir, fail_fast=args.fail_fast, quiet=quiet,
         required_mmc_count=args.required_mmc_count, strict_proof=args.strict_proof, no_cache=args.no_cache,
     )
+    use_warm = (args.warm or args.tier in ("auto", "warm")) and not args.strict_proof and args.tier != "cold"
+    if use_warm:
+        import port_warm_pool as wp
+        pool_dir = Path(args.warm_pool_dir) if args.warm_pool_dir else None
+        forced_tier = "warm" if args.tier == "warm" else None
+        # Prefer the persistent daemon when running; otherwise run a batch-local warm pool.
+        daemon_live = False
+        if pool_dir is not None or os.environ.get("MMC_WARM_POOL_DIR") or os.environ.get("MMC_PORT_QUEUE_DIR"):
+            try:
+                daemon_live = bool(wp.rpc_call(pool_dir, {"op": "status"}, timeout=2.0).get("ok"))
+            except (OSError, ValueError, RuntimeError):
+                daemon_live = False
+        warm_results: list[ScenarioResult] = []
+        warm_hits = 0
+        cold_runs = 0
+        local_pool = None if daemon_live else wp.WarmServerPool(pool_dir, enable_watchdog=False)
+        try:
+            for sp in scenario_paths:
+                if daemon_live:
+                    res = wp.rpc_call(pool_dir, {
+                        "op": "run_native_scenario",
+                        "scenario": str(sp.resolve()),
+                        "server_exe": str(server_exe.resolve()),
+                        "bot_exe": str(bot_exe.resolve()),
+                        "mods": [str(m.resolve()) for m in mods],
+                        "mods_dir": str(mods_dir.resolve()) if mods_dir else None,
+                        "seed": args.seed,
+                        "view_distance": args.view_distance,
+                        "simulation_distance": args.simulation_distance,
+                        "compression": args.compression,
+                        "strict_proof": args.strict_proof,
+                        "tier": forced_tier,
+                    })
+                else:
+                    assert local_pool is not None
+                    res = local_pool.run_native_scenario(
+                        sp, server_exe=server_exe, bot_exe=bot_exe, mods=mods, mods_dir=mods_dir,
+                        seed=args.seed, view_distance=args.view_distance,
+                        simulation_distance=args.simulation_distance, compression=args.compression,
+                        strict_proof=args.strict_proof, forced_tier=forced_tier,
+                        fail_fast=args.fail_fast, quiet=quiet,
+                    )
+                if res.get("warm_hit"):
+                    warm_hits += 1
+                if res.get("tier") == "cold":
+                    cold_runs += 1
+                warm_results.append(ScenarioResult(
+                    str(sp), bool(res.get("ok")), float(res.get("elapsed_s", 0.0)),
+                    list(res.get("failures") or ([] if res.get("ok") else [res.get("error", "warm run failed")])),
+                    res.get("log_path"),
+                ))
+        finally:
+            if local_pool is not None:
+                local_pool.shutdown()
+        total_s = time.monotonic() - t_start
+        failed = [r for r in warm_results if not r.passed]
+        for r in sorted(warm_results, key=lambda x: x.scenario):
+            state = "PASS" if r.passed else "FAIL"
+            print(f"[{state}] {Path(r.scenario).name} ({r.elapsed_s:.2f}s)")
+            for fmsg in r.failures:
+                print(f"  - {fmsg}")
+        print(f"Summary: {len(warm_results) - len(failed)}/{len(warm_results)} passed in {total_s:.2f}s "
+              f"(warm_hits={warm_hits}, cold_runs={cold_runs})")
+        return 1 if failed else 0
     if jobs == 1:
         results = [run_scenario(sp, **kwargs) for sp in scenario_paths]
     else:
