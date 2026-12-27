@@ -1000,8 +1000,8 @@ mod typed_recipe_tests {
             &mut fixture_tags,
         )
         .unwrap();
-        let tag = rolling_recipe_input(&serde_json::json!("#c:ingots/iron"), &mut fixture_tags)
-            .unwrap();
+        let tag =
+            rolling_recipe_input(&serde_json::json!("#c:ingots/iron"), &mut fixture_tags).unwrap();
         assert_eq!(direct.ordinary_items(), tag.ordinary_items());
         let mut book = moddedmc_processing_ingredients::Candidates::default();
         book.insert(from_legacy, 1);
