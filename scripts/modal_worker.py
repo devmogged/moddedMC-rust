@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Modal serverless worker app with persistent repo, Cargo, and stock-assets cache volumes.
+
+Deploy to all configured accounts in one command via:
+    python -B scripts/modal_proxy.py deploy-all
+
+Core execution helpers (`execute_remote_job`, `prepare_ephemeral_worktree`, `run_bounded_command`)
+are pure Python and importable without `modal` installed so unit tests run in standard CI.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any
+
+# Allow importing sibling scripts both locally and inside the Modal container (/app/scripts).
+_THIS_DIR = Path(__file__).resolve().parent
+if str(_THIS_DIR) not in sys.path:
+    sys.path.insert(0, str(_THIS_DIR))
+
+import port_delta
+
+APP_NAME = "moddedmc-worker"
+RUST_TOOLCHAIN_CHANNEL = "1.100.0"
+REPO_VOLUME_NAME = "mmc-repo-cache"
+CARGO_VOLUME_NAME = "mmc-cargo-cache"
+STOCK_VOLUME_NAME = "mmc-stock-assets"
+
+REPO_MOUNT = "/cache/repo"
+CARGO_MOUNT = "/cache/cargo"
+STOCK_MOUNT = "/cache/stock-assets"
+
+DEFAULT_HARD_TIMEOUT_S = 600
+DEFAULT_BUILD_SCALEDOWN_S = 45
+DEFAULT_STOCK_SCALEDOWN_S = 30
+DEFAULT_MAX_CONTAINERS = 4
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _git(cwd: Path, *args: str, timeout: float = 180.0) -> subprocess.CompletedProcess[bytes]:
+    env = dict(os.environ, LC_ALL="C", LANG="C", GIT_TERMINAL_PROMPT="0")
+    return subprocess.run(
+        ["git", "--no-optional-locks", *args],
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+
+
+def ensure_repo_mirror(mirror_dir: Path, repo_url: str, base_commit: str) -> Path:
+    """Maintain a persistent bare git mirror on `mmc-repo-cache` and fetch `base_commit` if missing."""
+    mirror_dir = Path(mirror_dir)
+    mirror_dir.mkdir(parents=True, exist_ok=True)
+    bare_dir = mirror_dir / "moddedMC-rust.git"
+    if not (bare_dir / "HEAD").is_file():
+        res = _git(mirror_dir, "clone", "--mirror", repo_url, str(bare_dir), timeout=300.0)
+        if res.returncode != 0:
+            raise RuntimeError(f"git clone --mirror failed: {res.stderr.decode(errors='replace')[:400]}")
+
+    check = _git(bare_dir, "cat-file", "-e", f"{base_commit}^{{commit}}", timeout=15.0)
+    if check.returncode != 0:
+        fetch = _git(bare_dir, "fetch", "--prune", "origin", base_commit, timeout=180.0)
+        if fetch.returncode != 0:
+            # Fallback to full fetch if the remote does not allow fetching raw SHAs directly.
+            fetch_all = _git(bare_dir, "fetch", "--prune", "origin", timeout=180.0)
+            if fetch_all.returncode != 0:
+                raise RuntimeError(f"git fetch failed: {fetch_all.stderr.decode(errors='replace')[:400]}")
+        recheck = _git(bare_dir, "cat-file", "-e", f"{base_commit}^{{commit}}", timeout=15.0)
+        if recheck.returncode != 0:
+            raise RuntimeError(f"base_commit {base_commit} not found in mirror after fetch")
+    return bare_dir
+
+
+def prepare_ephemeral_worktree(bare_dir: Path, work_dir: Path, base_commit: str) -> Path:
+    """Clone an ephemeral detached worktree at `base_commit` from the local mirror using hardlinks."""
+    work_dir = Path(work_dir)
+    work_dir.parent.mkdir(parents=True, exist_ok=True)
+    # `git clone --shared` / `--reference` avoids modifying bare worktree registries across concurrent containers.
+    clone = _git(work_dir.parent, "clone", "--no-checkout", "--shared", str(bare_dir), str(work_dir), timeout=120.0)
+    if clone.returncode != 0:
+        raise RuntimeError(f"ephemeral clone failed: {clone.stderr.decode(errors='replace')[:400]}")
+    checkout = _git(work_dir, "checkout", "--detach", base_commit, timeout=120.0)
+    if checkout.returncode != 0:
+        raise RuntimeError(f"checkout {base_commit} failed: {checkout.stderr.decode(errors='replace')[:400]}")
+    return work_dir
+
+
+def build_remote_env(
+    base_env: dict[str, str],
+    *,
+    cargo_cache_dir: Path,
+    stock_assets_dir: Path,
+    cpus: int = 4,
+) -> dict[str, str]:
+    """Configure persistent Cargo target/home, sccache, fast linker, and read-only stock assets."""
+    env = dict(os.environ)
+    for k, v in base_env.items():
+        if not any(bad in k.upper() for bad in ("TOKEN", "SECRET", "KEY", "PASS", "AUTH", "CREDENTIAL")):
+            env[k] = str(v)
+
+    cargo_root = Path(cargo_cache_dir)
+    target_dir = cargo_root / "target"
+    cargo_home = cargo_root / "home"
+    sccache_dir = cargo_root / "sccache"
+    for d in (target_dir, cargo_home, sccache_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    env["CARGO_TARGET_DIR"] = str(target_dir)
+    env["CARGO_HOME"] = str(cargo_home)
+    env["SCCACHE_DIR"] = str(sccache_dir)
+    env["CARGO_BUILD_JOBS"] = str(max(1, cpus))
+    env["RAYON_NUM_THREADS"] = str(max(1, cpus))
+    if shutil.which("sccache"):
+        env["RUSTC_WRAPPER"] = shutil.which("sccache") or "sccache"
+    if os.name != "nt":
+        for linker in ("mold", "lld"):
+            if shutil.which(linker):
+                existing = env.get("RUSTFLAGS", "")
+                if "-fuse-ld=" not in existing:
+                    env["RUSTFLAGS"] = f"{existing} -C link-arg=-fuse-ld={linker}".strip()
+                break
+
+    stock_root = Path(stock_assets_dir)
+    gradle_home = stock_root / "gradle-home"
+    if gradle_home.is_dir():
+        env.setdefault("GRADLE_USER_HOME", str(gradle_home))
+        env.setdefault("MMC_STOCK_GRADLE_HOME", str(gradle_home))
+    return env
+
+
+def run_bounded_command(
+    cmd: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout_s: float = DEFAULT_HARD_TIMEOUT_S,
+) -> tuple[int, str, str, bool]:
+    """Execute command with a hard wall-clock timeout and full process-group SIGKILL on expiry."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=(os.name == "posix"),
+    )
+    timed_out = False
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+        rc = proc.returncode
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            pass
+        stdout, stderr = proc.communicate(timeout=10)
+        rc = 124
+    return rc, stdout or "", stderr or "", timed_out
+
+
+def execute_remote_job(
+    payload: dict[str, Any],
+    *,
+    repo_mirror_dir: Path | str = REPO_MOUNT,
+    cargo_cache_dir: Path | str = CARGO_MOUNT,
+    stock_assets_dir: Path | str = STOCK_MOUNT,
+    work_root: Path | str | None = None,
+    cpus: int = 4,
+) -> dict[str, Any]:
+    """Execute one queued job inside an ephemeral worktree with delta sync and receipt return."""
+    t0 = time.monotonic()
+    delta = payload["delta"]
+    base_commit = delta["base_commit"]
+    repo_url = payload.get("repo_url", "https://github.com/devmogged/moddedMC-rust.git")
+    cmd = list(payload["cmd"])
+    rel_cwd = payload.get("rel_cwd") or "."
+    timeout_s = float(payload.get("timeout_s") or DEFAULT_HARD_TIMEOUT_S)
+
+    bare_dir = ensure_repo_mirror(Path(repo_mirror_dir), repo_url, base_commit)
+
+    with tempfile.TemporaryDirectory(prefix="mmc-modal-wt-", dir=work_root) as tmp:
+        wt_dir = prepare_ephemeral_worktree(bare_dir, Path(tmp) / "checkout", base_commit)
+        delta_info = port_delta.apply_delta(wt_dir, delta)
+        before_snap = port_delta.snapshot_receipt_mtimes(wt_dir)
+
+        exec_cwd = (wt_dir / rel_cwd).resolve()
+        if not exec_cwd.is_relative_to(wt_dir.resolve()):
+            raise ValueError(f"rel_cwd escapes ephemeral worktree: {rel_cwd}")
+
+        # Resolve python3 token to current interpreter on Windows/Linux unit tests too.
+        resolved_cmd = list(cmd)
+        if resolved_cmd and resolved_cmd[0] == "python3" and shutil.which("python3") is None:
+            resolved_cmd[0] = sys.executable
+
+        env = build_remote_env(
+            payload.get("env") or {},
+            cargo_cache_dir=Path(cargo_cache_dir),
+            stock_assets_dir=Path(stock_assets_dir),
+            cpus=cpus,
+        )
+        rc, stdout, stderr, timed_out = run_bounded_command(
+            resolved_cmd, cwd=exec_cwd, env=env, timeout_s=timeout_s,
+        )
+        receipts = port_delta.collect_receipts(wt_dir, before_snap)
+
+    elapsed = round(time.monotonic() - t0, 3)
+    parsed_json = None
+    stripped = stdout.strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            parsed_json = json.loads(stripped)
+        except (ValueError, RecursionError):
+            parsed_json = None
+
+    return {
+        "exit_code": rc,
+        "timed_out": timed_out,
+        "duration_s": elapsed,
+        "delta_applied": delta_info,
+        "stdout_tail": stdout[-4000:],
+        "stderr_tail": stderr[-4000:],
+        "parsed_json": parsed_json,
+        "receipts": receipts,
+    }
+
+
+def bootstrap_stock_volume_local(
+    stock_dir: Path | str,
+    *,
+    archive_path: str | None = None,
+    drive_id: str | None = None,
+    url: str | None = None,
+    expected_sha256: str,
+) -> dict[str, Any]:
+    """Verify and atomically populate the persistent stock-assets volume using port_stock_inputs."""
+    import port_stock_inputs
+
+    sha = expected_sha256.strip().lower()
+    if not _SHA256_RE.fullmatch(sha):
+        raise ValueError("expected_sha256 must be a 64-char hex SHA-256")
+    gradle_home = Path(stock_dir) / "gradle-home"
+    gradle_home.mkdir(parents=True, exist_ok=True)
+    return port_stock_inputs.auto_recover(
+        gradle_home,
+        archive_path=archive_path,
+        drive_id=drive_id,
+        url=url,
+        expected_sha256=sha,
+    )
+
+
+# --- Modal serverless app definitions (loaded only when `modal` SDK is available) ---
+try:
+    import modal  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - standard CI runs without modal SDK
+    modal = None
+
+if modal is not None:
+    app = modal.App(APP_NAME)
+    repo_volume = modal.Volume.from_name(REPO_VOLUME_NAME, create_if_missing=True)
+    cargo_volume = modal.Volume.from_name(CARGO_VOLUME_NAME, create_if_missing=True)
+    stock_volume = modal.Volume.from_name(STOCK_VOLUME_NAME, create_if_missing=True)
+    stock_volume_ro = stock_volume.read_only() if hasattr(stock_volume, "read_only") else stock_volume
+
+    worker_image = (
+        modal.Image.debian_slim(python_version="3.12")
+        .apt_install(
+            "git", "curl", "jq", "unzip", "ca-certificates", "build-essential",
+            "pkg-config", "libssl-dev", "clang", "lld", "mold", "sccache",
+            "openjdk-21-jdk-headless", "xvfb", "xauth", "openbox",
+            "pulseaudio", "pulseaudio-utils", "libgl1", "libx11-6",
+        )
+        .pip_install("Pillow==13.0.0", "gdown")
+        .run_commands(
+            f"curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain {RUST_TOOLCHAIN_CHANNEL} "
+            "--profile minimal --component clippy,rustfmt",
+            "curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/"
+            "powershell-7.4.6-linux-x64.tar.gz | mkdir -p /opt/pwsh && "
+            "curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/"
+            "powershell-7.4.6-linux-x64.tar.gz | tar -xz -C /opt/pwsh && "
+            "chmod +x /opt/pwsh/pwsh && ln -sf /opt/pwsh/pwsh /usr/local/bin/pwsh",
+        )
+        .env({"PATH": "/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin"})
+        .add_local_file(str(_THIS_DIR / "port_delta.py"), "/app/scripts/port_delta.py")
+        .add_local_file(str(_THIS_DIR / "port_queue.py"), "/app/scripts/port_queue.py")
+        .add_local_file(str(_THIS_DIR / "port_stock_inputs.py"), "/app/scripts/port_stock_inputs.py")
+        .add_local_file(str(_THIS_DIR / "port_jar.py"), "/app/scripts/port_jar.py")
+        .add_local_file(str(_THIS_DIR / "port_capacity.py"), "/app/scripts/port_capacity.py")
+        .add_local_file(str(_THIS_DIR / "port_audit.py"), "/app/scripts/port_audit.py")
+        .add_local_file(str(_THIS_DIR / "port_context.py"), "/app/scripts/port_context.py")
+    )
+
+    @app.function(
+        image=worker_image,
+        volumes={
+            REPO_MOUNT: repo_volume,
+            CARGO_MOUNT: cargo_volume,
+            STOCK_MOUNT: stock_volume_ro,
+        },
+        cpu=4.0,
+        memory=8192,
+        timeout=DEFAULT_HARD_TIMEOUT_S,
+        scaledown_window=DEFAULT_BUILD_SCALEDOWN_S,
+        max_containers=DEFAULT_MAX_CONTAINERS,
+    )
+    def run_build_or_native(payload: dict[str, Any]) -> dict[str, Any]:
+        """Run Rust build + native cohort together on one warm container and commit caches."""
+        if "/app/scripts" not in sys.path:
+            sys.path.insert(0, "/app/scripts")
+        repo_volume.reload()
+        cargo_volume.reload()
+        try:
+            return execute_remote_job(
+                payload,
+                repo_mirror_dir=REPO_MOUNT,
+                cargo_cache_dir=CARGO_MOUNT,
+                stock_assets_dir=STOCK_MOUNT,
+                cpus=4,
+            )
+        finally:
+            try:
+                repo_volume.commit()
+            except Exception:
+                pass
+            try:
+                cargo_volume.commit()
+            except Exception:
+                pass
+
+    @app.function(
+        image=worker_image,
+        volumes={
+            REPO_MOUNT: repo_volume,
+            CARGO_MOUNT: cargo_volume,
+            STOCK_MOUNT: stock_volume_ro,
+        },
+        cpu=4.0,
+        memory=12288,
+        timeout=DEFAULT_HARD_TIMEOUT_S,
+        scaledown_window=DEFAULT_STOCK_SCALEDOWN_S,
+        max_containers=DEFAULT_MAX_CONTAINERS,
+    )
+    def run_stock_job(payload: dict[str, Any]) -> dict[str, Any]:
+        """Run headless stock-client qualification against the read-only stock-assets volume."""
+        if "/app/scripts" not in sys.path:
+            sys.path.insert(0, "/app/scripts")
+        repo_volume.reload()
+        cargo_volume.reload()
+        return execute_remote_job(
+            payload,
+            repo_mirror_dir=REPO_MOUNT,
+            cargo_cache_dir=CARGO_MOUNT,
+            stock_assets_dir=STOCK_MOUNT,
+            cpus=4,
+        )
+
+    @app.function(
+        image=worker_image,
+        volumes={STOCK_MOUNT: stock_volume},
+        cpu=2.0,
+        memory=4096,
+        timeout=DEFAULT_HARD_TIMEOUT_S,
+        scaledown_window=15,
+        max_containers=1,
+    )
+    def bootstrap_stock_assets(
+        expected_sha256: str,
+        drive_id: str | None = None,
+        url: str | None = None,
+    ) -> dict[str, Any]:
+        """One-time SHA256-verified bootstrap of mmc-stock-assets volume for an account."""
+        if "/app/scripts" not in sys.path:
+            sys.path.insert(0, "/app/scripts")
+        stock_volume.reload()
+        report = bootstrap_stock_volume_local(
+            STOCK_MOUNT,
+            drive_id=drive_id,
+            url=url,
+            expected_sha256=expected_sha256,
+        )
+        stock_volume.commit()
+        return report
