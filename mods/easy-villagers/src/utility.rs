@@ -2735,19 +2735,39 @@ pub fn placed(world: World<'_>, player: moddedmc_api::entities::Entity<'_>, pos:
     let Some(owner) = runtime.mobs.and_then(|mobs| mobs.uuid(player)) else {
         return;
     };
-    let Some(snapshot) = world.entity_snapshot(pos) else {
-        return;
-    };
-    let Some(mut machine) = Machine::read(Kind::Converter, &snapshot.nbt) else {
-        return;
-    };
-    if machine.owner.is_some() {
-        return;
-    }
-    machine.owner = Some(owner);
-    if let Some(saved) = machine.write(pos) {
+    let mut loaded = [content::UNLOADED_STATE];
+    let current = world.read(&[pos], &mut loaded).then_some(loaded[0]);
+    let read_snapshot = || world.entity_snapshot(pos);
+    let planned = converter_placement_data(pos, state, owner, current, read_snapshot);
+    if let Some((snapshot, saved)) = planned {
         let _ = world.compare_entity(pos, &snapshot, &saved);
     }
+}
+
+fn converter_placement_data(
+    pos: Pos,
+    state: u32,
+    owner: [u8; 16],
+    current: Option<u32>,
+    read_snapshot: impl FnOnce() -> Option<EntitySnapshot>,
+) -> Option<(EntitySnapshot, Vec<u8>)> {
+    // A stale placement callback must not even request a foreign lazy entity
+    // if the loaded state already differs. Recheck after the snapshot because
+    // the loaded-state read and entity snapshot are not one transaction.
+    if current != Some(state) {
+        return None;
+    }
+    let snapshot = read_snapshot()?;
+    if snapshot.state != state {
+        return None;
+    }
+    let mut machine = Machine::read(Kind::Converter, &snapshot.nbt)?;
+    if machine.owner.is_some() {
+        return None;
+    }
+    machine.owner = Some(owner);
+    let saved = machine.write(pos)?;
+    Some((snapshot, saved))
 }
 
 pub fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
@@ -3500,4 +3520,76 @@ pub(crate) fn station_loot(
     let machine = Machine::read(kind, drop.block_entity?)?;
     let portable = kind != Kind::InventoryViewer && machine.base.contains_key(RECORD);
     crate::portable_station_drop(stacks, drop, portable, || machine.drops())
+}
+
+#[cfg(test)]
+mod converter_placement_tests {
+    use super::*;
+
+    const PLACED_STATE: u32 = 101;
+    const POS: Pos = Pos { x: 2, y: 64, z: 3 };
+    const OWNER: [u8; 16] = [1; 16];
+
+    fn snapshot(state: u32, id: &str) -> EntitySnapshot {
+        let fields = Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("x".into(), Value::Int(POS.x)),
+            ("y".into(), Value::Int(POS.y)),
+            ("z".into(), Value::Int(POS.z)),
+            ("OtherData".into(), Value::Int(47)),
+        ]);
+        EntitySnapshot {
+            state,
+            incarnation: 12,
+            nbt: fastnbt::to_bytes(&fields).unwrap(),
+        }
+    }
+
+    #[test]
+    fn refuses_unavailable_or_changed_loaded_state_without_a_snapshot() {
+        for current in [None, Some(102), Some(content::UNLOADED_STATE)] {
+            let read = || panic!("must not request a known mismatched entity");
+            let planned = converter_placement_data(POS, PLACED_STATE, OWNER, current, read);
+            assert!(planned.is_none());
+        }
+    }
+
+    #[test]
+    fn refuses_a_foreign_snapshot_even_if_the_record_is_absent() {
+        let foreign = snapshot(102, "test_fixture:unrelated_machine");
+        // The old converter decoder legitimately accepts an absent record.
+        let previous = Machine::read(Kind::Converter, &foreign.nbt).unwrap();
+        assert!(previous.owner.is_none());
+        let matched = Some(PLACED_STATE);
+        for other in [foreign, snapshot(103, Kind::Converter.id())] {
+            let read = || Some(other);
+            let planned = converter_placement_data(POS, PLACED_STATE, OWNER, matched, read);
+            assert!(planned.is_none());
+        }
+    }
+
+    #[test]
+    fn initializes_the_matching_state_without_replacing_existing_owner_data() {
+        let current = snapshot(PLACED_STATE, Kind::Converter.id());
+        let original: Compound = fastnbt::from_bytes(&current.nbt).unwrap();
+        let matched = Some(PLACED_STATE);
+        let read = || Some(current);
+        let planned = converter_placement_data(POS, PLACED_STATE, OWNER, matched, read);
+        let (mut preimage, saved) = planned.unwrap();
+        assert_eq!(preimage.state, PLACED_STATE);
+        assert_eq!(preimage.incarnation, 12);
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&preimage.nbt).unwrap(),
+            original
+        );
+        let machine = Machine::read(Kind::Converter, &saved).unwrap();
+        assert_eq!(machine.owner, Some(OWNER));
+        for (key, value) in original {
+            assert_eq!(machine.base.get(&key), Some(&value));
+        }
+        preimage.nbt = saved;
+        let read = || Some(preimage);
+        let planned = converter_placement_data(POS, PLACED_STATE, [2; 16], matched, read);
+        assert!(planned.is_none());
+    }
 }
