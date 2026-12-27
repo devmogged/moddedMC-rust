@@ -1,0 +1,374 @@
+# packages: create.mmc
+# Ordinary idle Placard main-hand donation, component-specific probe and empty-hand attack return. Actual marked stack2 partial debit and separate singleton, real matching/negative probes, unchanged native start/abort mining route, physical merge and first-free return, immediate frozen cold phases and no copy. No powered attack, overflow, other modes, renderer, plugin veto or generalized concurrency claim.
+seed 20261301
+area 0 145 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if loaded 5 150 5 if loaded 10 150 5 unless data entity TestClient Inventory[0] run say PlacardPaidArena
+expect \bPlacardPaidArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with create:placard 2
+expect Replaced a slot on TestClient with \[Placard\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:0b,id:"create:placard",count:2}] if block 5 150 5 minecraft:air if block 10 150 5 minecraft:air run say PlacardPaidShellOffer
+expect \bPlacardPaidShellOffer$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,149.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,149,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"create:placard",count:1}] if block 10 150 5 minecraft:air run say PlacardPaidFirstPlaced
+expect \bPlacardPaidFirstPlaced$
+cmd tp TestClient 10.5 150.0 3.5 0 32
+client wait_position {"pos":[10.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[10.5,149.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item unless data block 10 150 5 Item unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[0] run say PlacardPaidSecondPlaced
+expect \bPlacardPaidSecondPlaced$
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={PlacardPaid:971}] 2
+expect Replaced a slot on TestClient with \[Emerald\]$
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={PlacardPaid:972}] 1
+expect Replaced a slot on TestClient with \[Emerald\]$
+cmd item replace entity TestClient hotbar.8 with minecraft:emerald[minecraft:custom_data={PlacardPaid:973}] 1
+expect Replaced a slot on TestClient with \[Emerald\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[3] run say PlacardPaidSamples
+expect \bPlacardPaidSamples$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[3] run say PlacardPaidPartialDonation
+expect \bPlacardPaidPartialDonation$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[3] run say PlacardPaidPartialCold
+expect \bPlacardPaidPartialCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] run say PlacardPaidDifferentProbeHeld
+expect \bPlacardPaidDifferentProbeHeld$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=true,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:19} if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] run say PlacardPaidMatchingPulseNotDebited
+expect \bPlacardPaidMatchingPulseNotDebited$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+tick 19
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:0} if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] run say PlacardPaidPulseExpired
+expect \bPlacardPaidPulseExpired$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient {SelectedItemSlot:2} run say PlacardPaidEmptyAttackHand
+expect \bPlacardPaidEmptyAttackHand$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"up"}}
+client attack {"phase":"tap","ticks":1}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[3] run say PlacardPaidReturnedMerge
+expect \bPlacardPaidReturnedMerge$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 10.5 150.0 3.5 0 32
+client wait_position {"pos":[10.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[3] run say PlacardPaidReturnedMergeCold
+expect \bPlacardPaidReturnedMergeCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[10.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"up"}}
+client use {"phase":"tap"}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 10 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[2] run say PlacardPaidSingletonDonation
+expect \bPlacardPaidSingletonDonation$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 10.5 150.0 3.5 0 32
+client wait_position {"pos":[10.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 10 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[2] run say PlacardPaidSingletonCold
+expect \bPlacardPaidSingletonCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[10.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"up"}}
+client attack {"phase":"tap","ticks":1}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[3] run say PlacardPaidReturnedFirstFree
+expect \bPlacardPaidReturnedFirstFree$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+client look_at {"pos":[5.5,150.187,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"up"}}
+client attack {"phase":"tap","ticks":1}
+client read_screen {"expected_class":null}
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[3] run say PlacardPaidEmptyAttackNoCopy
+expect \bPlacardPaidEmptyAttackNoCopy$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 150.0 3.5 0 32
+client wait_position {"pos":[5.5,150,3.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[3] run say PlacardPaidFinalCold
+expect \bPlacardPaidFinalCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 150 5
+expect following block data: \{.*\}$
+cmd data get block 10 150 5
+expect following block data: \{.*\}$
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 4 matching item\(s\) on player TestClient$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

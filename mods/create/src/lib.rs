@@ -815,7 +815,11 @@ impl Mod for Create {
             }
         })?;
         interaction.on_block_attack_start(registry, |ctx| {
-            clipboard::attack_start(ctx) || toolbox::attack_start(ctx)
+            let handled = clipboard::attack_start(ctx) || toolbox::attack_start(ctx);
+            if !handled {
+                placard::attack_start(ctx);
+            }
+            handled
         })?;
         interaction.on_pre_use_ray(registry, |context| {
             weighted_ejector::targeting::use_ray(context)

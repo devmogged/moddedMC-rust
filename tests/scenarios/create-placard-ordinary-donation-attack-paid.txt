@@ -1,0 +1,286 @@
+# -Seed 20261301
+# Ordinary idle Placard main-hand donation, component-specific probe and empty-hand attack return. Actual marked stack2 partial debit and separate singleton, real matching/negative probes, unchanged native start/abort mining route, physical merge and first-free return, immediate frozen cold phases and no copy. No powered attack, overflow, other modes, renderer, plugin veto or generalized concurrency claim.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601001: [0-9]+ tick\(s\)$ && tick query completed 7601001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 30 \bPlacardPaidArena$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if loaded 5 150 5 if loaded 10 150 5 unless data entity tester Inventory[0] run say PlacardPaidArena
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601002: [0-9]+ tick\(s\)$ && tick query completed 7601002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Replaced a slot on tester with \[Placard\]$ && item replace entity tester hotbar.0 with create:placard 2
+await-cmd 30 \bPlacardPaidShellOffer$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if data entity tester Inventory[{Slot:0b,id:"create:placard",count:2}] if block 5 150 5 minecraft:air if block 10 150 5 minecraft:air run say PlacardPaidShellOffer
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 7601003: [0-9]+ tick\(s\)$ && tick query completed 7601003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 149.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 149 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use 5 149 5 up main 0\.5 0\.999 0\.5$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601004: [0-9]+ tick\(s\)$ && tick query completed 7601004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidFirstPlaced$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if data entity tester Inventory[{Slot:0b,id:"create:placard",count:1}] if block 10 150 5 minecraft:air run say PlacardPaidFirstPlaced
+cmd tp tester 10.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601005: [0-9]+ tick\(s\)$ && tick query completed 7601005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 10.5 149.999 5.5
+await 8 ^\[bot\] did: look-at
+bot use 10 149 5 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use 10 149 5 up main 0\.5 0\.999 0\.5$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601006: [0-9]+ tick\(s\)$ && tick query completed 7601006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidSecondPlaced$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item unless data block 10 150 5 Item unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[0] run say PlacardPaidSecondPlaced
+await-cmd 30 Replaced a slot on tester with \[Emerald\]$ && item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={PlacardPaid:971}] 2
+await-cmd 30 Replaced a slot on tester with \[Emerald\]$ && item replace entity tester hotbar.4 with minecraft:emerald[minecraft:custom_data={PlacardPaid:972}] 1
+await-cmd 30 Replaced a slot on tester with \[Emerald\]$ && item replace entity tester hotbar.8 with minecraft:emerald[minecraft:custom_data={PlacardPaid:973}] 1
+await-cmd 30 \bPlacardPaidSamples$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[3] run say PlacardPaidSamples
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 7601007: [0-9]+ tick\(s\)$ && tick query completed 7601007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 5 up main 0.5 0.187 0.5
+await 8 ^\[bot\] did: use 5 150 5 up main 0\.5 0\.187 0\.5$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601008: [0-9]+ tick\(s\)$ && tick query completed 7601008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidPartialDonation$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[3] run say PlacardPaidPartialDonation
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+stop
+
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601009: [0-9]+ tick\(s\)$ && tick query completed 7601009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bPlacardPaidPartialCold$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[3] run say PlacardPaidPartialCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+await-cmd 45 ^Completed overworld game time 7601010: [0-9]+ tick\(s\)$ && tick query completed 7601010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 5 up main 0.5 0.187 0.5
+await 8 ^\[bot\] did: use 5 150 5 up main 0\.5 0\.187 0\.5$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601011: [0-9]+ tick\(s\)$ && tick query completed 7601011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidDifferentProbeHeld$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] run say PlacardPaidDifferentProbeHeld
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 45 ^Completed overworld game time 7601012: [0-9]+ tick\(s\)$ && tick query completed 7601012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 5 up main 0.5 0.187 0.5
+await 8 ^\[bot\] did: use 5 150 5 up main 0\.5 0\.187 0\.5$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601013: [0-9]+ tick\(s\)$ && tick query completed 7601013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidMatchingPulseNotDebited$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=true,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:19} if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] run say PlacardPaidMatchingPulseNotDebited
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+cmd tick sprint 19t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7601014: [0-9]+ tick\(s\)$ && tick query completed 7601014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidPulseExpired$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:0} if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] run say PlacardPaidPulseExpired
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 30 \bPlacardPaidEmptyAttackHand$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 5 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}},PoweredTicks:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester {SelectedItemSlot:2} run say PlacardPaidEmptyAttackHand
+await-cmd 45 ^Completed overworld game time 7601015: [0-9]+ tick\(s\)$ && tick query completed 7601015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot dig start 5 150 5 up
+await 8 ^\[bot\] did: dig start 5 150 5 up$
+bot dig abort
+await 8 ^\[bot\] did: dig abort$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601016: [0-9]+ tick\(s\)$ && tick query completed 7601016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidReturnedMerge$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[3] run say PlacardPaidReturnedMerge
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+stop
+
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601017: [0-9]+ tick\(s\)$ && tick query completed 7601017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 10.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bPlacardPaidReturnedMergeCold$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[3] run say PlacardPaidReturnedMergeCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+await-cmd 45 ^Completed overworld game time 7601018: [0-9]+ tick\(s\)$ && tick query completed 7601018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 10.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot use 10 150 5 up main 0.5 0.187 0.5
+await 8 ^\[bot\] did: use 10 150 5 up main 0\.5 0\.187 0\.5$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601019: [0-9]+ tick\(s\)$ && tick query completed 7601019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidSingletonDonation$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 10 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[2] run say PlacardPaidSingletonDonation
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+stop
+
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601020: [0-9]+ tick\(s\)$ && tick query completed 7601020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 10.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bPlacardPaidSingletonCold$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] if data block 10 150 5 {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}} if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[2] run say PlacardPaidSingletonCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 45 ^Completed overworld game time 7601021: [0-9]+ tick\(s\)$ && tick query completed 7601021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 10.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot dig start 10 150 5 up
+await 8 ^\[bot\] did: dig start 10 150 5 up$
+bot dig abort
+await 8 ^\[bot\] did: dig abort$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601022: [0-9]+ tick\(s\)$ && tick query completed 7601022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidReturnedFirstFree$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[3] run say PlacardPaidReturnedFirstFree
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601023: [0-9]+ tick\(s\)$ && tick query completed 7601023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+bot look-at 5.5 150.187 5.5
+await 8 ^\[bot\] did: look-at
+bot dig start 5 150 5 up
+await 8 ^\[bot\] did: dig start 5 150 5 up$
+bot dig abort
+await 8 ^\[bot\] did: dig abort$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 45 ^Completed overworld game time 7601024: [0-9]+ tick\(s\)$ && tick query completed 7601024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPlacardPaidEmptyAttackNoCopy$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[3] run say PlacardPaidEmptyAttackNoCopy
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+stop
+
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7601025: [0-9]+ tick\(s\)$ && tick query completed 7601025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 150.0 3.5 0 32
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 150 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[5\.5d,\s*150(?:\.0)?d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bPlacardPaidFinalCold$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=10,dz=15] if block 5 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 5 150 5 Item if block 10 150 5 create:placard[face=floor,powered=false,waterlogged=false] unless data block 10 150 5 Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{PlacardPaid:971}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:972}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PlacardPaid:973}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[3] run say PlacardPaidFinalCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 150 5
+await-cmd 30 following block data: \{.*\}$ && data get block 10 150 5
+await-cmd 30 ^Found 4 matching item\(s\) on player tester$ && clear tester minecraft:emerald 0
+await-cmd 45 ^Completed overworld game time 7601026: [0-9]+ tick\(s\)$ && tick query completed 7601026
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+stop

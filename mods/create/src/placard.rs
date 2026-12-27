@@ -8,7 +8,7 @@ use moddedmc_api::{
         self, Block, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State, World,
     },
     effects::SOUND_BLOCKS,
-    interaction::{BlockUseResult, RedstoneQuery, UseBlock},
+    interaction::{BlockAttackStart, BlockUseResult, RedstoneQuery, UseBlock},
     stacks::ItemDisplay,
 };
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,7 @@ use crate::{
     belt_tunnel::{read, shift},
     filtering,
     kinetics::FACES,
+    manual_machine_pickup,
     processing_recipes::item_id,
     steam_engine::{compose, spin},
 };
@@ -283,6 +284,128 @@ fn sound(world: World<'_>, pos: Pos, name: &str) {
     }
 }
 
+/// Work on the entire loaded image. Unknown keys and the exact loaded identity
+/// are retained, not rebuilt from the typed display/timer view.
+fn idle_fields(bytes: &[u8]) -> Option<HashMap<String, Value>> {
+    let fields = fastnbt::from_bytes::<HashMap<String, Value>>(bytes).ok()?;
+    matches!(fields.get("PoweredTicks"), None | Some(Value::Int(0))).then_some(fields)
+}
+
+fn canonical_paid(item: &Value) -> Option<Vec<u8>> {
+    let bytes = fastnbt::to_bytes(item).ok()?;
+    let stacks = STACKS.get()?;
+    let info = stacks.info(&bytes)?;
+    if !manual_machine_pickup::stack_shape(item)
+        || u32::try_from(count(item)).ok() != Some(info.count)
+        || info.count == 0
+        || info.count > info.max_count
+        || !stacks
+            .damage(&bytes, 0)
+            .is_some_and(|native| manual_machine_pickup::same_saved_stack(item, &native))
+    {
+        return None;
+    }
+    Some(bytes)
+}
+
+fn donation_image(bytes: &[u8], offered: &Value) -> Option<(Vec<u8>, Option<Value>)> {
+    let mut fields = idle_fields(bytes)?;
+    if fields.contains_key("Item") || !manual_machine_pickup::stack_shape(offered) {
+        return None;
+    }
+    let amount = count(offered);
+    fields.insert("Item".into(), with_count(offered, 1));
+    Some((
+        fastnbt::to_bytes(&fields).ok()?,
+        (amount > 1).then(|| with_count(offered, amount - 1)),
+    ))
+}
+
+fn return_image(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
+    let mut fields = idle_fields(bytes)?;
+    let item = fields.remove("Item")?;
+    if !manual_machine_pickup::stack_shape(&item) || count(&item) != 1 {
+        return None;
+    }
+    Some((item, fastnbt::to_bytes(&fields).ok()?))
+}
+
+fn survival(player: moddedmc_api::entities::Entity<'_>) -> bool {
+    moddedmc_api::mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.game_mode(player))
+        == Some(0)
+}
+
+/// Select only the ordinary admitted main-hand donation. Once selected, a
+/// stale hand or loaded cell refuses the operation instead of using the older write.
+fn ordinary_donation(
+    context: &UseBlock<'_>,
+    state: Placard,
+    expected: &EntitySnapshot,
+    hand: &[u8],
+    offered: &Value,
+) -> Option<bool> {
+    if state.powered
+        || context.creative
+        || !context.with_item
+        || !context.main_hand
+        || !survival(context.player?)
+    {
+        return None;
+    }
+    let (replacement, remainder) = donation_image(&expected.nbt, offered)?;
+    canonical_paid(offered)?;
+    let remainder = match remainder {
+        Some(item) => canonical_paid(&item)?,
+        None => Vec::new(),
+    };
+    Some(context.compare_hand_block(hand, &remainder, expected, &replacement))
+}
+
+/// The release returns the display sample at the start of an ordinary attack.
+/// This observer deliberately does not consume the mining start: the native
+/// owner still performs its normal start/abort/finish and destruction handling.
+pub(crate) fn attack_start(context: &BlockAttackStart<'_>) {
+    let Some(state) = crate::states()
+        .and_then(|states| states.placards.get(&context.state))
+    else {
+        return;
+    };
+    if state.powered
+        || context.sneaking
+        || context.face >= 6
+        || !context.stack_nbt.is_empty()
+        || !context.player.may_build()
+        || !survival(context.player)
+        || context.player.player_inventory_item(40).is_some()
+        || manual_machine_pickup::selected_empty(context.player) != Some(true)
+        || !crate::CONTAINERS.get().is_some_and(|containers| {
+            containers.player_may_access(context.world, context.player, context.position)
+        })
+    {
+        return;
+    }
+    let world = context.world;
+    let pos = context.position;
+    crate::with_world(world, |kinetics| {
+        let Some(expected) = world
+            .entity_snapshot(pos)
+            .filter(|snapshot| snapshot.state == context.state)
+        else {
+            return;
+        };
+        let Some((item, replacement)) = return_image(&expected.nbt) else {
+            return;
+        };
+        if manual_machine_pickup::give(world, pos, context.player, &expected, &replacement, &item) {
+            sound(world, pos, "minecraft:entity.item_frame.remove_item");
+            kinetics.placards.displays.entry(pos).or_default();
+            kinetics.placards.dirty.insert(pos);
+        }
+    });
+}
+
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     state: Placard,
@@ -291,11 +414,10 @@ pub(crate) fn use_block(
     if context.sneaking {
         return BlockUseResult::Pass;
     }
-    let Some(probe) = context
-        .stack
-        .read()
-        .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
-    else {
+    let Some(hand) = context.stack.read() else {
+        return BlockUseResult::Fail;
+    };
+    let Ok(probe) = fastnbt::from_bytes::<Value>(&hand) else {
         return BlockUseResult::Fail;
     };
     if item_id(&probe).is_none() || count(&probe) <= 0 {
@@ -315,12 +437,18 @@ pub(crate) fn use_block(
         if !context.player.is_some_and(|player| player.may_build()) {
             return BlockUseResult::Fail;
         }
-        data.item = Some(with_count(&probe, 1));
-        if !data.save(world, pos) {
-            return BlockUseResult::Fail;
-        }
-        if !context.creative {
-            context.stack.shrink(1);
+        if let Some(committed) = ordinary_donation(context, state, &expected, &hand, &probe) {
+            if !committed {
+                return BlockUseResult::Fail;
+            }
+        } else {
+            data.item = Some(with_count(&probe, 1));
+            if !data.save(world, pos) {
+                return BlockUseResult::Fail;
+            }
+            if !context.creative {
+                context.stack.shrink(1);
+            }
         }
         sound(world, pos, "minecraft:entity.item_frame.add_item");
         active.displays.entry(pos).or_default();
@@ -446,5 +574,56 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
         let center =
             [event.position.x, event.position.y, event.position.z].map(|v| f64::from(v) + 0.5);
         stacks.spawn(world, center, [0.0, 0.125, 0.0], &bytes);
+    }
+}
+
+#[cfg(test)]
+mod custody_tests {
+    use super::*;
+
+    fn marked(count: i32) -> Value {
+        Value::Compound(HashMap::from([
+            ("id".into(), Value::String("minecraft:emerald".into())),
+            ("count".into(), Value::Int(count)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("PlacardPaid".into(), Value::Int(7))])),
+                )])),
+            ),
+        ]))
+    }
+
+    #[test]
+    fn ordinary_donation_and_return_preserve_the_full_loaded_image() {
+        let before = HashMap::from([
+            ("PoweredTicks".to_owned(), Value::Int(0)),
+            ("Unrelated".to_owned(), Value::String("keep".into())),
+        ]);
+        let raw = fastnbt::to_bytes(&before).unwrap();
+        let (after, remainder) = donation_image(&raw, &marked(2)).unwrap();
+        let saved = fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap();
+        assert_eq!(remainder, Some(marked(1)));
+        assert_eq!(saved.get("Item"), Some(&marked(1)));
+        assert_eq!(saved.get("Unrelated"), before.get("Unrelated"));
+        assert!(donation_image(&after, &marked(1)).is_none());
+        let (item, returned) = return_image(&after).unwrap();
+        assert_eq!(item, marked(1));
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&returned).unwrap(), before);
+        assert!(return_image(&returned).is_none());
+        let (_, remainder) = donation_image(&returned, &marked(1)).unwrap();
+        assert_eq!(remainder, None);
+    }
+
+    #[test]
+    fn active_or_invalid_images_are_not_admitted() {
+        let active = fastnbt::to_bytes(&HashMap::from([("PoweredTicks", Value::Int(19))])).unwrap();
+        assert!(donation_image(&active, &marked(1)).is_none());
+        let invalid = fastnbt::to_bytes(&HashMap::from([("Item", marked(2))])).unwrap();
+        assert!(return_image(&invalid).is_none());
+        assert!(donation_image(&invalid, &marked(1)).is_none());
+        let empty = fastnbt::to_bytes(&HashMap::<String, Value>::new()).unwrap();
+        assert!(donation_image(&empty, &marked(0)).is_none());
     }
 }
