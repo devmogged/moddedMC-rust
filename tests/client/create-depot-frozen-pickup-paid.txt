@@ -43,7 +43,6 @@ client wait_ticks {"ticks":3}
 tick 20
 cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 2452 100 2452 HeldItem.Item{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}} unless data block 2452 100 2452 OutputBuffer.Items[0] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainSaved
 expect DepotPickupPlainSaved$
-freeze
 cmd data get entity TestClient UUID
 expect following entity data: \[I;.*\]$
 cmd time query gametime
@@ -85,7 +84,6 @@ client wait_ticks {"ticks":3}
 tick 100
 cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity TestClient Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{DepotPickup:951}}}] unless data entity TestClient Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] if data block 2458 100 2452 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{DepotPickup:951}}} if data block 2458 100 2452 OutputBuffer.Items[{Slot:0,id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}] unless data block 2458 100 2452 OutputBuffer.Items[1] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPressPaid
 expect DepotPickupPressPaid$
-freeze
 cmd kinetics 2457 102 2452 0
 # Fill every other ordinary slot with authored ballast; only the actual paid input's former slot stays empty.
 cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone 64
