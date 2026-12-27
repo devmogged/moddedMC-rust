@@ -470,13 +470,15 @@ pub fn extract(
     Some(item)
 }
 
+type ManualPickupRow = (usize, Value, Vec<u8>);
+
 /// Exact empty-main retrieval: release chooses the populated output bank at
 /// entry, or input only if output was empty. Each successful debit is durable.
 fn manual_image(
     bytes: &[u8],
     choice: Option<bool>,
     live: Option<&Millstone>,
-) -> Option<(bool, Option<(usize, Value, Vec<u8>)>)> {
+) -> Option<(bool, Option<ManualPickupRow>)> {
     use crate::manual_machine_pickup::handler_rows;
     let mut saved: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
     let input = handler_rows::<MILLSTONE_INPUT_SLOTS>(&saved, MILLSTONE_SAVED_INPUT.key())?;

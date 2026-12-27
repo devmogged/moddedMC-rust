@@ -61,10 +61,23 @@ pub(crate) fn handler_rows<const N: usize>(
 }
 
 /// The Host's zero-wear stack conversion uses the native decoder and saved
-/// encoder without changing durability. Reject a normalized result instead of
-/// retiring any saved physical component that the player would not receive.
+/// encoder without changing durability. The native encoder always writes an
+/// empty top-level component compound, even when a plain recipe omitted it.
+/// Treat only these two empty-patch encodings as equivalent.
 fn same_saved_stack(item: &Value, native_bytes: &[u8]) -> bool {
-    fastnbt::from_bytes::<Value>(native_bytes).ok().as_ref() == Some(item)
+    let (Value::Compound(expected), Ok(Value::Compound(actual))) =
+        (item, fastnbt::from_bytes::<Value>(native_bytes))
+    else {
+        return false;
+    };
+    let empty_patch = |fields: &HashMap<String, Value>| {
+        matches!(fields.get("components"), Some(Value::Compound(patch)) if patch.is_empty())
+    };
+    let (expected_empty, actual_empty) = (empty_patch(expected), empty_patch(&actual));
+    expected.len() - usize::from(expected_empty) == actual.len() - usize::from(actual_empty)
+        && expected.iter().all(|(key, value)| {
+            (expected_empty && key == "components") || actual.get(key) == Some(value)
+        })
 }
 
 pub(crate) fn give(
@@ -141,6 +154,32 @@ mod tests {
             &fastnbt::to_bytes(&normalized).unwrap()
         ));
         assert!(!same_saved_stack(&item, &[]));
+
+        let empty_patch = Value::Compound(HashMap::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+            ("components".into(), Value::Compound(HashMap::new())),
+        ]));
+        assert!(same_saved_stack(
+            &normalized,
+            &fastnbt::to_bytes(&empty_patch).unwrap()
+        ));
+        assert!(same_saved_stack(
+            &empty_patch,
+            &fastnbt::to_bytes(&normalized).unwrap()
+        ));
+        assert!(!same_saved_stack(
+            &item,
+            &fastnbt::to_bytes(&empty_patch).unwrap()
+        ));
+        let Value::Compound(mut different_count) = empty_patch else {
+            panic!("test stack is a compound");
+        };
+        different_count.insert("count".into(), Value::Int(2));
+        assert!(!same_saved_stack(
+            &normalized,
+            &fastnbt::to_bytes(&different_count).unwrap()
+        ));
     }
 
     #[test]
