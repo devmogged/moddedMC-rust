@@ -31,8 +31,8 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State,
-        UNLOADED_STATE, UPDATE_ALL, World, WorldExtension,
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox,
+        State, UNLOADED_STATE, UPDATE_ALL, World, WorldExtension,
     },
     crafting::{self, Crafting},
     effects::{self, Effects, ParticleOption},
@@ -557,12 +557,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             entries.coolers.remove(&event.position);
         }
         if let Some(signal) = spout_states.by_id.get(&event.state).copied() {
-            let entry = entries
-                .spouts
-                .entry(event.position)
-                .or_insert_with(|| {
-                    BlockSpoutEntry::load(world, event.position, signal, spout_states)
-                });
+            let entry = entries.spouts.entry(event.position).or_insert_with(|| {
+                BlockSpoutEntry::load(world, event.position, signal, spout_states)
+            });
             entry.signal = signal;
         } else {
             entries.spouts.remove(&event.position);
