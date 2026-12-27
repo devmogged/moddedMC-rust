@@ -182,6 +182,125 @@ class ClientTrials(unittest.TestCase):
             'client disconnect', 'restart', 'client reconnect', 'stop',
         ], "valid")
 
+    def test_preflight_handles_unhashable_enums_huge_numbers_and_bad_step_ticks_deterministically(self):
+        # Unhashable enum values across every enum-checked field must report deterministically
+        # and continue diagnosing later lines instead of raising TypeError.
+        enum_cases = [
+            ('client move {"direction":[]}', "move direction"),
+            ('client move {"direction":{},"phase":[]}', "move phase"),
+            ('client slot_click {"mode":{},"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client slot_click {"mode":[],"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client jump {"phase":{}}', "jump phase"),
+            ('client open_screen {"screen":[]}', "open_screen needs"),
+            ('client screen_key {"key":{}}', "unsupported screen_key key"),
+            ('client read_tag {"registry":[],"tag":"minecraft:logs"}', "read_tag needs"),
+            ('client predict_interaction {"hand":{}}', "predict_interaction hand"),
+            ('client moving_audio {"phase":[]}', "moving_audio phase"),
+            ('client assert_render_state_changes {"pos":[0,150,0],"property":[],"ticks":1}', "property 'rotation'"),
+        ]
+        for line, expected in enum_cases:
+            with self.subTest(line=line):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # 400-digit and 5100-digit JSON integers must never raise OverflowError or ValueError
+        # and must continue diagnosing later lines.
+        huge_400 = "9" * 400
+        huge_5100 = "9" * 5100
+        for label, line, expected in (
+            ("wait_ticks-400", f'client wait_ticks {{"ticks":{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-5100", f'client wait_ticks {{"ticks":{huge_5100}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-neg-400", f'client wait_ticks {{"ticks":-{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("timeout-400", f'client ping {{"timeout_ms":{huge_400}}}', "timeout_ms must be an integer"),
+            ("timeout-5100", f'client join {{"timeout_ms":{huge_5100}}}', "timeout_ms must be an integer"),
+            ("camera-pos-400", f'client camera {{"pos":[{huge_400},150,0],"yaw":0,"pitch":0}}', "camera pos needs 3 finite numbers"),
+            ("wait-pos-tol-400", f'client wait_position {{"pos":[0,150,0],"tolerance":{huge_400}}}', "wait_position tolerance"),
+        ):
+            with self.subTest(label=label):
+                prefix = ["start"] if label == "timeout-5100" else ["start", "client join"]
+                bad_line_no = str(len(prefix) + 1)
+                next_line_no = str(len(prefix) + 2)
+                issues = port_clients.client_action_issues([
+                    *prefix, line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == bad_line_no and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == next_line_no and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # Unicode digits and oversized client-step tick counts must never raise ValueError,
+        # while valid leading zeros are accepted.
+        for bad_ticks in ("²", "١", "0", "0000", "10001", "000010001", "9" * 5100, "-1", "+1"):
+            with self.subTest(bad_ticks=bad_ticks):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", f"client-step {bad_ticks} jump {{}}",
+                    'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and "1..10000 server ticks" in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        port_clients.check_client_actions([
+            "start", "client join",
+            "client-step 0001 jump {}",
+            'client-step 0000010000 wait_ticks {"ticks":1}',
+            f'client-step {"0" * 5100}5 wait_ticks {{"ticks":1}}',
+            "stop",
+        ], "leading-zeros")
+
+    def test_preflight_canonicalizes_builtin_and_key_press_alias_mappings(self):
+        aliases = [
+            ("move-forward", 'client move {"direction":"forward","phase":"%s"}', "key.forward"),
+            ("move-back", 'client move {"direction":"back","phase":"%s"}', "key.back"),
+            ("move-left", 'client move {"direction":"left","phase":"%s"}', "key.left"),
+            ("move-right", 'client move {"direction":"right","phase":"%s"}', "key.right"),
+            ("jump", 'client jump {"phase":"%s"}', "key.jump"),
+            ("sneak", 'client sneak {"phase":"%s"}', "key.sneak"),
+            ("use", 'client use {"phase":"%s"}', "key.use"),
+            ("attack", 'client attack {"phase":"%s"}', "key.attack"),
+        ]
+        for label, builtin_tpl, mapping in aliases:
+            kp = lambda phase, m=mapping: f'client key_press {{"mapping":"{m}","phase":"{phase}"}}'
+            # Built-in hold -> key_press release (and key_press hold -> built-in release) both succeed.
+            with self.subTest(label=label, direction="builtin-to-key_press"):
+                port_clients.check_client_actions(
+                    ["start", "client join", builtin_tpl % "hold", kp("release"), "stop"], label)
+            with self.subTest(label=label, direction="key_press-to-builtin"):
+                port_clients.check_client_actions(
+                    ["start", "client join", kp("hold"), builtin_tpl % "release", "stop"], label)
+            # Duplicate holds and taps across aliases are rejected in both directions.
+            for second in ("hold", "tap"):
+                with self.subTest(label=label, conflict=f"builtin-hold-kp-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", builtin_tpl % "hold", kp(second), "stop"], label)
+                with self.subTest(label=label, conflict=f"kp-hold-builtin-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", kp("hold"), builtin_tpl % second, "stop"], label)
+            # Releasing a second time through the alias reports mapping not held.
+            with self.subTest(label=label, double_release="builtin-then-kp"):
+                with self.assertRaisesRegex(ValueError, "mapping not held"):
+                    port_clients.check_client_actions(
+                        ["start", "client join", builtin_tpl % "hold", builtin_tpl % "release", kp("release"), "stop"],
+                        label)
+
+        # Sneaking tap while sneak is already held (via sneak or key.sneak) is rejected.
+        for hold_sneak in ('client sneak {"phase":"hold"}', 'client key_press {"mapping":"key.sneak","phase":"hold"}'):
+            with self.subTest(hold_sneak=hold_sneak), self.assertRaisesRegex(ValueError, "sneak mapping not already held"):
+                port_clients.check_client_actions(
+                    ["start", "client join", hold_sneak, 'client use {"sneaking":true}', "stop"], "sneak-held")
+
+        # Disconnect clears held alias mappings so subsequent hold works and release fails.
+        port_clients.check_client_actions([
+            "start", "client join",
+            'client move {"direction":"forward","phase":"hold"}',
+            "client disconnect", "restart", "client reconnect",
+            'client key_press {"mapping":"key.forward","phase":"hold"}',
+            'client move {"direction":"forward","phase":"release"}',
+            "stop",
+        ], "disconnect-clears-alias")
+
     def test_verify_list_scenarios_blocks_bad_actions_before_binaries_and_keeps_valid_cases(self):
         self.package("garden-addon", [])
         (self.tests / "good.txt").write_text(

@@ -43,10 +43,23 @@ _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 _DISALLOWED_CLIENT_STEP = frozenset({"join", "reconnect", "teleport", "camera", "assert_result"})
 _SLOT_CLICK_MODES = frozenset({"pickup", "quick_move", "swap", "throw"})
 _INPUT_COMMANDS = frozenset({"move", "jump", "sneak", "use", "attack", "key_press"})
-_MOVE_DIRS = frozenset({"forward", "back", "left", "right"})
+_MOVE_KEY_MAP = {
+    "forward": "key.forward",
+    "back": "key.back",
+    "left": "key.left",
+    "right": "key.right",
+}
+_BUILTIN_KEY_MAP = {
+    "jump": "key.jump",
+    "sneak": "key.sneak",
+    "use": "key.use",
+    "attack": "key.attack",
+}
 _INPUT_PHASES = frozenset({"tap", "hold", "release"})
 _OPEN_SCREENS = frozenset({"inventory", "chat", "pause", "advancements"})
 _SCREEN_KEYS = frozenset({"tab", "enter", "escape", "select_all"})
+_TAG_REGISTRIES = frozenset({"item", "block"})
+_INTERACTION_HANDS = frozenset({"main", "off"})
 _BLOCK_POS_COMMANDS = frozenset({"assert_model", "assert_block_part", "assert_display_mesh", "assert_render_state_changes"})
 _MOVING_AUDIO_PHASES = frozenset({"arm", "playing", "expired", "stopped"})
 _ARG_CHECKED_ACTIONS = frozenset({
@@ -94,12 +107,70 @@ def uncomment_step(raw):
 
 
 def _is_num(value):
-    return type(value) in (int, float) and math.isfinite(value)
+    kind = type(value)
+    if kind is float:
+        return math.isfinite(value)
+    if kind is int:
+        bits = value.bit_length()
+        if bits <= 1023:
+            return True
+        if bits > 1024:
+            return False
+        try:
+            return math.isfinite(float(value))
+        except OverflowError:
+            return False
+    return False
 
 
 def _is_int(value, minimum=0, maximum=_INT32_MAX):
-    return (type(value) in (int, float) and math.isfinite(value)
-            and minimum <= value <= maximum and int(value) == value)
+    kind = type(value)
+    if kind is int:
+        return minimum <= value <= maximum
+    if kind is float:
+        return math.isfinite(value) and minimum <= value <= maximum and value.is_integer()
+    return False
+
+
+def _in_enum(value, allowed):
+    return isinstance(value, str) and value in allowed
+
+
+def _is_step_ticks(token):
+    if not (token.isascii() and token.isdigit()):
+        return False
+    if len(token) <= 5:
+        return 1 <= int(token) <= 10000
+    trimmed = token.lstrip("0")
+    return bool(trimmed) and len(trimmed) <= 5 and int(trimmed) <= 10000
+
+
+def _safe_json_int(token):
+    if len(token) > 320:
+        return float("-inf") if token[0] == "-" else float("inf")
+    return int(token)
+
+
+def _parse_client_payload(payload, number, add, *, loads=json.loads):
+    """Parse a client action JSON object and validate harness-reserved token/timeout_ms."""
+    if not payload:
+        return {}
+    try:
+        args = loads(payload)
+    except json.JSONDecodeError:
+        return None
+    except ValueError:
+        try:
+            args = loads(payload, parse_int=_safe_json_int)
+        except ValueError:
+            return None
+    if not isinstance(args, dict):
+        return None
+    if "token" in args:
+        add(number, "client authentication is managed by the harness")
+    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
+        add(number, "timeout_ms must be an integer in 1..300000")
+    return args
 
 
 def _is_pos3(value, *, integer=False):
@@ -246,26 +317,18 @@ def client_action_issues(lines):
         pending_tp = None
 
         if step_ticks is not None:
-            if not step_ticks.isdigit() or not 1 <= int(step_ticks) <= 10000:
+            if not _is_step_ticks(step_ticks):
                 add(number, "client-step requires 1..10000 server ticks")
-            elif action in disallowed_step:
+            if action in disallowed_step:
                 add(number, f"client-step cannot be used with {action}")
 
         if action == "join":
             if connected:
                 add(number, "client disconnect required before join")
             if payload:
-                try:
-                    args = loads(payload)
-                except ValueError:
-                    args = None
-                if isinstance(args, dict):
-                    if "token" in args:
-                        add(number, "client authentication is managed by the harness")
-                    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
-                        add(number, "timeout_ms must be an integer in 1..300000")
-                    if any(k not in ("timeout_ms", "token") for k in args):
-                        add(number, "join accepts only timeout_ms")
+                args = _parse_client_payload(payload, number, add, loads=loads)
+                if args and any(k not in ("timeout_ms", "token") for k in args):
+                    add(number, "join accepts only timeout_ms")
             connected = True
             joined = True
             has_last = True
@@ -274,15 +337,7 @@ def client_action_issues(lines):
             if not joined:
                 add(number, "client join required before reconnect")
             if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
-                try:
-                    args = loads(payload)
-                except ValueError:
-                    args = None
-                if isinstance(args, dict):
-                    if "token" in args:
-                        add(number, "client authentication is managed by the harness")
-                    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
-                        add(number, "timeout_ms must be an integer in 1..300000")
+                _parse_client_payload(payload, number, add, loads=loads)
             connected = True
             held_keys.clear()
             armed_landing = False
@@ -290,53 +345,24 @@ def client_action_issues(lines):
             continue
         if action == "disconnect":
             if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
-                try:
-                    args = loads(payload)
-                except ValueError:
-                    args = None
-                if isinstance(args, dict):
-                    if "token" in args:
-                        add(number, "client authentication is managed by the harness")
-                    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
-                        add(number, "timeout_ms must be an integer in 1..300000")
+                _parse_client_payload(payload, number, add, loads=loads)
             connected = False
             held_keys.clear()
             armed_landing = False
             has_last = True
             continue
 
-        checked = action in arg_checked
-        if not checked:
+        if action not in arg_checked:
             has_last = True
             if payload and ("token" in payload or "timeout_ms" in payload or "\\u" in payload):
-                try:
-                    args = loads(payload)
-                except ValueError:
-                    continue
-                if isinstance(args, dict):
-                    if "token" in args:
-                        add(number, "client authentication is managed by the harness")
-                    if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
-                        add(number, "timeout_ms must be an integer in 1..300000")
+                _parse_client_payload(payload, number, add, loads=loads)
             continue
 
-        if payload:
-            try:
-                args = loads(payload)
-            except ValueError:
-                if action != "assert_result":
-                    has_last = True
-                continue  # The harness reports JSON syntax errors.
-            if not isinstance(args, dict):
-                if action != "assert_result":
-                    has_last = True
-                continue
-            if "token" in args:
-                add(number, "client authentication is managed by the harness")
-            if "timeout_ms" in args and not _is_int(args["timeout_ms"], 1, 300000):
-                add(number, "timeout_ms must be an integer in 1..300000")
-        else:
-            args = {}
+        args = _parse_client_payload(payload, number, add, loads=loads)
+        if args is None:
+            if action != "assert_result":
+                has_last = True
+            continue  # The harness reports JSON syntax errors.
 
         if action == "assert_result":
             if not has_last:
@@ -391,7 +417,7 @@ def client_action_issues(lines):
             for field, maximum in (("slot", _INT32_MAX), ("button", 1)):
                 if not _is_int(args.get(field), 0, maximum):
                     add(number, f"slot_click needs integer {field} in 0..{maximum}")
-            if args.get("mode", "pickup") not in _SLOT_CLICK_MODES:
+            if not _in_enum(args.get("mode", "pickup"), _SLOT_CLICK_MODES):
                 add(number, "unsupported slot_click mode")
         elif action == "slot_drag":
             if not _is_int(args.get("button"), 0, 1):
@@ -430,32 +456,35 @@ def client_action_issues(lines):
                 if flag in args and type(args[flag]) is not bool:
                     add(number, f"screenshot {flag} must be boolean")
         elif action in input_cmds:
-            key = action
             if action == "move":
                 direction = args.get("direction")
-                if direction not in _MOVE_DIRS:
+                if not _in_enum(direction, _MOVE_KEY_MAP):
                     add(number, "move direction must be forward, back, left or right")
                     key = None
                 else:
-                    key = f"move:{direction}"
+                    key = _MOVE_KEY_MAP[direction]
             elif action == "key_press":
                 mapping = args.get("mapping")
                 if not isinstance(mapping, str) or not mapping:
                     add(number, "key_press needs string mapping")
                     key = None
                 else:
-                    key = f"map:{mapping}"
+                    key = mapping
+            else:
+                key = _BUILTIN_KEY_MAP[action]
             if "ticks" in args and not _is_int(args["ticks"], 1, 100000):
                 add(number, f"{action} ticks must be an integer in 1..100000")
             phase = args.get("phase", "tap")
-            if phase not in _INPUT_PHASES:
+            phase_ok = _in_enum(phase, _INPUT_PHASES)
+            if not phase_ok:
                 add(number, f"{action} phase must be tap, hold or release")
             sneaking = args.get("sneaking", False)
             if type(sneaking) is not bool:
                 add(number, f"{action} sneaking must be boolean")
+                sneaking = False
             elif sneaking and (phase != "tap" or action not in ("use", "attack")):
                 add(number, f"{action} sneaking requires use or attack with phase tap")
-            if key is not None and phase in _INPUT_PHASES:
+            if key is not None and phase_ok:
                 if phase == "hold":
                     if key in held_keys:
                         add(number, f"{action} mapping already held")
@@ -464,6 +493,8 @@ def client_action_issues(lines):
                 elif phase == "tap":
                     if key in held_keys:
                         add(number, f"{action} mapping already held")
+                    elif sneaking and action in ("use", "attack") and "key.sneak" in held_keys:
+                        add(number, f"{action} sneaking requires sneak mapping not already held")
                 else:
                     if key not in held_keys:
                         add(number, f"{action} mapping not held")
@@ -475,7 +506,7 @@ def client_action_issues(lines):
             if not isinstance(args.get("mapping"), str) or not isinstance(args.get("key"), str):
                 add(number, "bind_key needs string mapping and key")
         elif action == "open_screen":
-            if args.get("screen") not in _OPEN_SCREENS:
+            if not _in_enum(args.get("screen"), _OPEN_SCREENS):
                 add(number, "open_screen needs inventory, chat, pause or advancements")
         elif action == "screen_key":
             key_name = args.get("key")
@@ -539,7 +570,7 @@ def client_action_issues(lines):
                     if not _is_int(args.get("ticks"), 1, 100000):
                         add(number, "assert_render_state_changes needs integer ticks in 1..100000")
         elif action == "read_tag":
-            if args.get("registry") not in ("item", "block") or not isinstance(args.get("tag"), str):
+            if not _in_enum(args.get("registry"), _TAG_REGISTRIES) or not isinstance(args.get("tag"), str):
                 add(number, "read_tag needs registry item/block and string tag")
         elif action == "assert_chat":
             text = args.get("text")
@@ -558,7 +589,7 @@ def client_action_issues(lines):
             if "lines" in args and not _is_int(args["lines"], 1, 1000):
                 add(number, "log_tail lines must be an integer in 1..1000")
         elif action == "predict_interaction":
-            if args.get("hand") not in ("main", "off"):
+            if not _in_enum(args.get("hand"), _INTERACTION_HANDS):
                 add(number, "predict_interaction hand must be main or off")
         elif action == "set_hud_hidden":
             if type(args.get("hidden")) is not bool:
@@ -571,7 +602,7 @@ def client_action_issues(lines):
                 add(number, "set_control_key down must be boolean")
         elif action == "moving_audio":
             phase = args.get("phase")
-            if phase not in _MOVING_AUDIO_PHASES:
+            if not _in_enum(phase, _MOVING_AUDIO_PHASES):
                 add(number, "moving_audio phase must be arm, playing, expired or stopped")
             elif phase == "arm":
                 entity = args.get("entity")
