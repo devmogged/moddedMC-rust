@@ -1,0 +1,410 @@
+# packages: refinedstorage.mmc
+# Linked Constructor actual physical finite fluid cartridges and ordinary waterlogged cells.
+seed 46
+area 1019 96 1019 1038 109 1038
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1037 1037
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1037 1037
+tick 55
+cmd execute if loaded 1021 99 1021 if loaded 1036 99 1036 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1036 99 1036 run say RF_LINKED_WET_LOADED
+expect RF_LINKED_WET_LOADED$
+cmd fill 1021 99 1021 1036 99 1036 minecraft:stone
+cmd fill 1021 100 1021 1036 105 1036 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1037 106 1037 minecraft:stone hollow
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1036 105 1036 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:disk_drive[facing=east]
+cmd setblock 1024 100 1025 refinedstorage:grid[facing=west]
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1026 100 1023 minecraft:water_cauldron[level=1]
+cmd setblock 1030 100 1023 minecraft:water_cauldron[level=2]
+cmd setblock 1034 100 1023 minecraft:water_cauldron[level=3]
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run fill 1026 100 1025 1034 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1028 100 1026 refinedstorage:disk_drive[facing=south]
+cmd execute in minecraft:the_nether run setblock 1027 100 1026 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run setblock 1026 100 1024 refinedstorage:constructor[facing=north]
+cmd execute in minecraft:the_nether run setblock 1030 100 1024 refinedstorage:constructor[facing=north]
+cmd execute in minecraft:the_nether run setblock 1034 100 1024 refinedstorage:constructor[facing=north]
+cmd execute in minecraft:the_nether run setblock 1026 100 1022 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1025 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1027 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1030 100 1022 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1029 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1031 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1033 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1035 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=false]
+cmd setworldspawn 1025 100 1022
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd execute unless data block 1025 100 1024 refinedstorage_disks.disks[0].tier if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] unless data entity TestClient Inventory[0] in minecraft:the_nether unless data block 1028 100 1026 refinedstorage_disks.disks[0].tier if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=false] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=false] run say RF_LINKED_WET_EMPTY
+expect RF_LINKED_WET_EMPTY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# All finite fluid funding exists first as physical player stacks; no direct bank write follows.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card[minecraft:custom_data={WaterlogCard:7800}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:lava_bucket
+cmd item replace entity TestClient hotbar.4 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={WaterlogDisk:7801}]
+cmd item replace entity TestClient hotbar.5 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={WaterlogDisk:7802,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:349L}]}}]
+cmd item replace entity TestClient hotbar.6 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={WaterlogDisk:7803,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:650L}]}}]
+cmd item replace entity TestClient hotbar.7 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={WaterlogDisk:7804,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:1L}]}}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{WaterlogCard:7800}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{WaterlogDisk:7801}}}] if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{WaterlogDisk:7802,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:349L}]}}}}] if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{WaterlogDisk:7803,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:650L}]}}}}] if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{WaterlogDisk:7804,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:1L}]}}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[8] run say RF_LINKED_WET_REAL_FUNDS
+expect RF_LINKED_WET_REAL_FUNDS$
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 100 1027.5 180 24
+client wait_position {"pos":[1025.5,100,1027.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.55,1025.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"{WaterlogCard:7800,refinedstorage_network_location:{dimension:"minecraft:the_nether"}} run say RF_LINKED_WET_CARD_BOUND
+expect RF_LINKED_WET_CARD_BOUND$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,100.55,1025.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+tick 20
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{WaterlogCard:7800}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] in minecraft:the_nether if block 1027 100 1026 refinedstorage:grid[active=true] run say RF_LINKED_WET_CARD_PAID
+expect RF_LINKED_WET_CARD_PAID$
+cmd execute in minecraft:overworld run tp TestClient 1026.8 100 1024.5 90 30
+client wait_position {"pos":[1026.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+client look_at {"pos":[1025.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[0] unless data block 1025 100 1024 refinedstorage_disks.disks[1].tier unless data block 1025 100 1024 refinedstorage_disks.disks[2].tier unless data block 1025 100 1024 refinedstorage_disks.disks[3].tier unless data block 1025 100 1024 refinedstorage_disks.disks[4].tier unless data block 1025 100 1024 refinedstorage_disks.disks[5].tier unless data block 1025 100 1024 refinedstorage_disks.disks[6].tier unless data block 1025 100 1024 refinedstorage_disks.disks[7].tier unless data entity TestClient Inventory[{Slot:4b}] run say RF_LINKED_WET_FAR_DISK_PAID
+expect RF_LINKED_WET_FAR_DISK_PAID$
+cmd execute in minecraft:the_nether run tp TestClient 1027.8 100 1024.5 90 30
+client wait_position {"pos":[1027.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+cmd execute in minecraft:the_nether run tp TestClient 1031.8 100 1024.5 90 30
+client wait_position {"pos":[1031.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1030.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+cmd execute in minecraft:the_nether run tp TestClient 1035.8 100 1024.5 90 30
+client wait_position {"pos":[1035.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1034.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1}] in minecraft:the_nether if data block 1026 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1026 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1026 100 1024 refinedstorage_constructor.filters[0].id if data block 1030 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1030 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1030 100 1024 refinedstorage_constructor.filters[0].id if data block 1034 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1034 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1034 100 1024 refinedstorage_constructor.filters[0].id run say RF_LINKED_WET_GHOSTS_RETAINED
+expect RF_LINKED_WET_GHOSTS_RETAINED$
+cmd execute in minecraft:overworld run tp TestClient 1022.5 100 1025.5 -90 30
+client wait_position {"pos":[1022.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1024.02,100.55,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=false] run say RF_LINKED_WET_LAVA_FUNDED
+expect RF_LINKED_WET_LAVA_FUNDED$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=false] if data block 1026 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:lava",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1026 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1026 100 1024 refinedstorage_constructor.filters[0].id run say RF_LINKED_WET_LAVA_UNPAID
+expect RF_LINKED_WET_LAVA_UNPAID$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient 1027.8 100 1024.5 90 30
+client wait_position {"pos":[1027.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1024]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether if data block 1026 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1026 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1026 100 1024 refinedstorage_constructor.filters[0].id run say RF_LINKED_WET_WATER_GHOST_RETAINED
+expect RF_LINKED_WET_WATER_GHOST_RETAINED$
+cmd execute in minecraft:overworld run tp TestClient 1022.5 100 1025.5 -90 30
+client wait_position {"pos":[1022.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1024.02,100.55,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[2] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] run say RF_LINKED_WET_FIRST_WATER_FUNDED
+expect RF_LINKED_WET_FIRST_WATER_FUNDED$
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 minecraft:stone
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[2] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1026 100 1023 minecraft:stone run say RF_LINKED_WET_SOLID_UNPAID
+expect RF_LINKED_WET_SOLID_UNPAID$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=false]
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] unless data block 1025 100 1024 refinedstorage_disks.disks[1].tier unless data block 1025 100 1024 refinedstorage_disks.disks[2].tier unless data block 1025 100 1024 refinedstorage_disks.disks[3].tier unless data block 1025 100 1024 refinedstorage_disks.disks[4].tier unless data block 1025 100 1024 refinedstorage_disks.disks[5].tier unless data block 1025 100 1024 refinedstorage_disks.disks[6].tier unless data block 1025 100 1024 refinedstorage_disks.disks[7].tier if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=false] unless data block 1028 100 1026 refinedstorage_disks.disks[0].tier run say RF_LINKED_WET_FAR_SLAB_PAID
+expect RF_LINKED_WET_FAR_SLAB_PAID$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:air
+cmd execute in minecraft:overworld run tp TestClient 1026.8 100 1024.5 90 30
+client wait_position {"pos":[1026.8,100,1024.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1025.98,100.55,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1024]}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:the_nether run tp TestClient 1028.5 100 1028.5 180 30
+client wait_position {"pos":[1028.5,100,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":5}
+client look_at {"pos":[1028.5,100.55,1026.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1026]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data block 1025 100 1024 refinedstorage_disks.disks[1].tier if data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7803} unless data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:650L}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[1] unless data block 1025 100 1024 refinedstorage_disks.disks[2].tier unless data block 1025 100 1024 refinedstorage_disks.disks[3].tier unless data block 1025 100 1024 refinedstorage_disks.disks[4].tier unless data block 1025 100 1024 refinedstorage_disks.disks[5].tier unless data block 1025 100 1024 refinedstorage_disks.disks[6].tier unless data block 1025 100 1024 refinedstorage_disks.disks[7].tier unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{WaterlogDisk:7804,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:1L}]}}}}] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if data block 1028 100 1026 refinedstorage_disks.disks[0].tier if data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7802} unless data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:349L}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[1] unless data block 1028 100 1026 refinedstorage_disks.disks[1].tier unless data block 1028 100 1026 refinedstorage_disks.disks[2].tier unless data block 1028 100 1026 refinedstorage_disks.disks[3].tier unless data block 1028 100 1026 refinedstorage_disks.disks[4].tier unless data block 1028 100 1026 refinedstorage_disks.disks[5].tier unless data block 1028 100 1026 refinedstorage_disks.disks[6].tier unless data block 1028 100 1026 refinedstorage_disks.disks[7].tier if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] run say RF_LINKED_WET_999_PHYSICAL_PAID
+expect RF_LINKED_WET_999_PHYSICAL_PAID$
+cmd execute in minecraft:the_nether run setblock 1030 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:650L}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[1] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:349L}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[1] if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] run say RF_LINKED_WET_999_UNPAID
+expect RF_LINKED_WET_999_UNPAID$
+cmd execute in minecraft:the_nether run setblock 1029 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient 1028.5 100 1028.5 180 30
+client wait_position {"pos":[1028.5,100,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":7}
+client look_at {"pos":[1028.5,100.55,1026.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1026]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:650L}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[1] unless data entity TestClient Inventory[{Slot:7b}] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1029 100 1025 minecraft:air if data block 1028 100 1026 refinedstorage_disks.disks[0].tier if data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7802} unless data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:349L}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[1] if data block 1028 100 1026 refinedstorage_disks.disks[1].tier if data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7804} unless data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:1L}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[1] unless data block 1028 100 1026 refinedstorage_disks.disks[2].tier unless data block 1028 100 1026 refinedstorage_disks.disks[3].tier unless data block 1028 100 1026 refinedstorage_disks.disks[4].tier unless data block 1028 100 1026 refinedstorage_disks.disks[5].tier unless data block 1028 100 1026 refinedstorage_disks.disks[6].tier unless data block 1028 100 1026 refinedstorage_disks.disks[7].tier if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] run say RF_LINKED_WET_LAST_MEASURE_PAID
+expect RF_LINKED_WET_LAST_MEASURE_PAID$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:650L}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[1] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1029 100 1025 minecraft:air if data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:349L}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[1] if data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water",amount:1L}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[1] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=false] run say RF_LINKED_WET_CUT_UNPAID
+expect RF_LINKED_WET_CUT_UNPAID$
+cmd execute in minecraft:the_nether run setblock 1029 100 1025 refinedstorage:cable
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[1].tier if data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7803} unless data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[0] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1029 100 1025 refinedstorage:cable if data block 1028 100 1026 refinedstorage_disks.disks[0].tier if data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7802} unless data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk if data block 1028 100 1026 refinedstorage_disks.disks[1].tier if data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7804} unless data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[0] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[0] if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=false] run say RF_LINKED_WET_SPLIT_STAIR_PAID
+expect RF_LINKED_WET_SPLIT_STAIR_PAID$
+cmd execute in minecraft:the_nether run setblock 1030 101 1024 minecraft:air
+cmd execute in minecraft:overworld run tp TestClient 1022.5 100 1025.5 -90 30
+client wait_position {"pos":[1022.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1024.02,100.55,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[2] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] run say RF_LINKED_WET_LAST_WATER_FUNDED
+expect RF_LINKED_WET_LAST_WATER_FUNDED$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[2] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[0] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] in minecraft:the_nether if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=false] run say RF_LINKED_WET_WET_UNPAID
+expect RF_LINKED_WET_WET_UNPAID$
+cmd execute in minecraft:the_nether run setblock 1026 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1034 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{WaterlogCard:7800}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data block 1025 100 1024 refinedstorage_disks.disks[1].tier if data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7803} unless data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[0] unless data block 1025 100 1024 refinedstorage_disks.disks[2].tier unless data block 1025 100 1024 refinedstorage_disks.disks[3].tier unless data block 1025 100 1024 refinedstorage_disks.disks[4].tier unless data block 1025 100 1024 refinedstorage_disks.disks[5].tier unless data block 1025 100 1024 refinedstorage_disks.disks[6].tier unless data block 1025 100 1024 refinedstorage_disks.disks[7].tier if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] unless data entity TestClient Inventory[3] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] in minecraft:the_nether if data block 1028 100 1026 refinedstorage_disks.disks[0].tier if data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7802} unless data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[0] if data block 1028 100 1026 refinedstorage_disks.disks[1].tier if data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7804} unless data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[0] unless data block 1028 100 1026 refinedstorage_disks.disks[2].tier unless data block 1028 100 1026 refinedstorage_disks.disks[3].tier unless data block 1028 100 1026 refinedstorage_disks.disks[4].tier unless data block 1028 100 1026 refinedstorage_disks.disks[5].tier unless data block 1028 100 1026 refinedstorage_disks.disks[6].tier unless data block 1028 100 1026 refinedstorage_disks.disks[7].tier if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_LINKED_WET_FENCE_PAID_NO_COPY
+expect RF_LINKED_WET_FENCE_PAID_NO_COPY$
+cmd execute in minecraft:the_nether if data block 1026 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1026 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1026 100 1024 refinedstorage_constructor.filters[0].id if data block 1030 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1030 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1030 100 1024 refinedstorage_constructor.filters[0].id if data block 1034 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1034 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1034 100 1024 refinedstorage_constructor.filters[0].id run say RF_LINKED_WET_FENCE_CONFIG
+expect RF_LINKED_WET_FENCE_CONFIG$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1020 1020 1037 1037
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1037 1037
+tick 55
+cmd execute if loaded 1021 99 1021 if loaded 1036 99 1036 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1036 99 1036 run say RF_LINKED_WET_COLD_LOADED
+expect RF_LINKED_WET_COLD_LOADED$
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{WaterlogCard:7800}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].tier if data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7801} unless data block 1025 100 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 100 1024 refinedstorage_disks.disks[0].fluids[1] if data block 1025 100 1024 refinedstorage_disks.disks[1].tier if data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7803} unless data block 1025 100 1024 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1025 100 1024 refinedstorage_disks.disks[1].fluids[0] unless data block 1025 100 1024 refinedstorage_disks.disks[2].tier unless data block 1025 100 1024 refinedstorage_disks.disks[3].tier unless data block 1025 100 1024 refinedstorage_disks.disks[4].tier unless data block 1025 100 1024 refinedstorage_disks.disks[5].tier unless data block 1025 100 1024 refinedstorage_disks.disks[6].tier unless data block 1025 100 1024 refinedstorage_disks.disks[7].tier if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:64b_fluid_storage_disk"}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] unless data entity TestClient Inventory[3] if block 1026 100 1023 minecraft:water_cauldron[level=1] if block 1030 100 1023 minecraft:water_cauldron[level=2] if block 1034 100 1023 minecraft:water_cauldron[level=3] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] in minecraft:the_nether if data block 1028 100 1026 refinedstorage_disks.disks[0].tier if data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7802} unless data block 1028 100 1026 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[0].fluids[0] if data block 1028 100 1026 refinedstorage_disks.disks[1].tier if data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data"{WaterlogDisk:7804} unless data block 1028 100 1026 refinedstorage_disks.disks[1].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:water"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[{id:"minecraft:lava"}] unless data block 1028 100 1026 refinedstorage_disks.disks[1].fluids[0] unless data block 1028 100 1026 refinedstorage_disks.disks[2].tier unless data block 1028 100 1026 refinedstorage_disks.disks[3].tier unless data block 1028 100 1026 refinedstorage_disks.disks[4].tier unless data block 1028 100 1026 refinedstorage_disks.disks[5].tier unless data block 1028 100 1026 refinedstorage_disks.disks[6].tier unless data block 1028 100 1026 refinedstorage_disks.disks[7].tier if block 1026 100 1023 minecraft:oak_slab[type=top,waterlogged=true] if block 1030 100 1023 minecraft:stone_brick_stairs[facing=east,half=top,shape=straight,waterlogged=true] if block 1034 100 1023 minecraft:oak_fence[east=true,north=false,south=true,west=true,waterlogged=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_LINKED_WET_FINAL_COLD_NO_COPY
+expect RF_LINKED_WET_FINAL_COLD_NO_COPY$
+cmd execute in minecraft:the_nether if data block 1026 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1026 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1026 100 1024 refinedstorage_constructor.filters[0].id if data block 1030 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1030 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1030 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1030 100 1024 refinedstorage_constructor.filters[0].id if data block 1034 100 1024 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,schedule:0b,index:0,fluid_edit:1b,fluid_filters:[{id:"minecraft:water",amount:1000L},{},{},{},{},{},{},{},{}],upgrades:[]}} if data block 1034 100 1024 refinedstorage_constructor.fluid_filters[0].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[1].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[2].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[3].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[4].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[5].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[6].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[7].id unless data block 1034 100 1024 refinedstorage_constructor.fluid_filters[8].id unless data block 1034 100 1024 refinedstorage_constructor.filters[0].id run say RF_LINKED_WET_COLD_CONFIG
+expect RF_LINKED_WET_COLD_CONFIG$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

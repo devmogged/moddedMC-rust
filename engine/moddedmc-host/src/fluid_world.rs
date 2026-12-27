@@ -127,16 +127,56 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
         || machine_displacement(before, after)
 }
 
-/// The plain-cell subset of the original machine placement rules.
+/// Linked machine placement through the existing entity-free source journal.
 fn linked_plain_machine_source(before: BlockStateId, fluid: &str) -> Option<BlockStateId> {
     let source = match fluid {
         WATER => Block::WATER.default_state.id,
         LAVA => Block::LAVA.default_state.id,
         _ => return None,
     };
-    (!contains_source(before)
-        && (plain_source(before, source) || replaceable_machine_flow(before, source)))
-    .then_some(source)
+    if contains_source(before) {
+        return None;
+    }
+    if plain_source(before, source) || replaceable_machine_flow(before, source) {
+        return Some(source);
+    }
+    if fluid == WATER {
+        linked_ordinary_waterlogging(before)
+    } else {
+        None
+    }
+}
+
+/// These original vanilla shapes have one entity-free waterlogged state and
+/// no extinguish or compound displacement side effect. The linked journal
+/// already seeds the native water tick and verifies the exact saved cell.
+fn linked_ordinary_waterlogging(before: BlockStateId) -> Option<BlockStateId> {
+    use pumpkin_data::tag::{Block as Tags, Taggable};
+
+    if !before.is_vanilla()
+        || before.to_state().has_block_entity()
+        || pumpkin_core::world::is_protected_cell(before)
+        || pumpkin_core::world::has_non_player_break_hook(before)
+    {
+        return None;
+    }
+    let block = before.to_block();
+    let id = block.id.as_u16();
+    let ordinary = Tags::MINECRAFT_SLABS.1.contains(&id)
+        || Tags::MINECRAFT_STAIRS.1.contains(&id)
+        || Tags::MINECRAFT_FENCES.1.contains(&id);
+    // An overlay cannot grant eligibility or reinterpret an ordinary shape
+    // as a special extinguishing container in the native helper.
+    if !ordinary
+        || block.has_tag(&Tags::MINECRAFT_CAMPFIRES)
+        || block.has_tag(&Tags::MINECRAFT_CANDLES)
+    {
+        return None;
+    }
+    let expected = block.set_waterlogged(before, true)?;
+    machine_waterlogging(before)
+        .filter(|fill| fill.state == expected)
+        .map(|fill| fill.state)
 }
 
 /// Fabric 3.2.1 checks the existing fluid for a source, not for a family
@@ -1648,5 +1688,71 @@ mod paired_flower_tests {
         ));
         assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
         assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
+    }
+}
+
+#[cfg(test)]
+mod linked_waterlogging_tests {
+    use super::*;
+    use pumpkin_data::{
+        Property,
+        block_properties::{OakFenceLikeProperties, SlabType, StairsShape},
+    };
+
+    #[test]
+    fn linked_source_keeps_ordinary_dry_shape_and_refuses_wet_or_lava() {
+        let slab = Block::OAK_SLAB
+            .with_property(
+                Block::OAK_SLAB.default_state.id,
+                Property::SlabType(SlabType::Top),
+            )
+            .expect("ordinary top slab");
+        let stair = Block::STONE_BRICK_STAIRS
+            .with_property(
+                Block::STONE_BRICK_STAIRS.default_state.id,
+                Property::StairsShape(StairsShape::InnerLeft),
+            )
+            .expect("ordinary inner stair");
+        let mut fence =
+            OakFenceLikeProperties::from_state_id(Block::OAK_FENCE.default_state.id);
+        fence.east = true;
+        fence.west = true;
+        let fence = fence.to_state_id(&Block::OAK_FENCE);
+
+        for dry in [slab, stair, fence] {
+            let wet = dry
+                .to_block()
+                .set_waterlogged(dry, true)
+                .expect("exact native wet state");
+            assert_eq!(linked_plain_machine_source(dry, WATER), Some(wet));
+            assert!(admitted_machine_source(dry, wet));
+            assert_eq!(linked_plain_machine_source(wet, WATER), None);
+            assert_eq!(linked_plain_machine_source(dry, LAVA), None);
+            assert_eq!(linked_plain_machine_source(wet, LAVA), None);
+        }
+        let double = Block::OAK_SLAB
+            .with_property(
+                Block::OAK_SLAB.default_state.id,
+                Property::SlabType(SlabType::Double),
+            )
+            .expect("ordinary double slab");
+        for rejected in [
+            double,
+            Block::STONE.default_state.id,
+            Block::CHEST.default_state.id,
+            Block::CAMPFIRE.default_state.id,
+            Block::CANDLE.default_state.id,
+            Block::POPPY.default_state.id,
+        ] {
+            assert_eq!(linked_plain_machine_source(rejected, WATER), None);
+        }
+        assert_eq!(
+            linked_plain_machine_source(Block::AIR.default_state.id, WATER),
+            Some(Block::WATER.default_state.id)
+        );
+        assert_eq!(
+            linked_plain_machine_source(Block::AIR.default_state.id, LAVA),
+            Some(Block::LAVA.default_state.id)
+        );
     }
 }
