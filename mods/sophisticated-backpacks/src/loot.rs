@@ -76,10 +76,8 @@ mod generated_loot_config_tests {
         assert!(!selected.chest_loot_enabled);
         assert!(serde_json::from_str::<Config>(r#"{"chestLootEnabled":1}"#).is_err());
         assert!(
-            serde_json::from_str::<Config>(
-                r#"{"chestLootEnabled":true,"chestLootEnabled":false}"#
-            )
-            .is_err()
+            serde_json::from_str::<Config>(r#"{"chestLootEnabled":true,"chestLootEnabled":false}"#)
+                .is_err()
         );
         Ok(())
     }

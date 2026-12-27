@@ -352,19 +352,19 @@ mod tests {
     }
 
     #[test]
-    fn generated_inception_config_retains_independent_boolean_admission() -> Result<(), serde_json::Error> {
+    fn generated_inception_config_retains_independent_boolean_admission()
+    -> Result<(), serde_json::Error> {
         let default: Config = serde_json::from_str("{}")?;
         assert!(default.upgrades_use_inventories_of_backpacks_in_backpack);
         assert!(default.upgrades_in_contained_backpacks_are_functional);
-        let selected: Config =
-            serde_json::from_str(r#"{"upgradesUseInventoriesOfBackpacksInBackpack":false,"other":1}"#)?;
+        let selected: Config = serde_json::from_str(
+            r#"{"upgradesUseInventoriesOfBackpacksInBackpack":false,"other":1}"#,
+        )?;
         assert!(!selected.upgrades_use_inventories_of_backpacks_in_backpack);
         assert!(selected.upgrades_in_contained_backpacks_are_functional);
         assert!(
-            serde_json::from_str::<Config>(
-                r#"{"upgradesInContainedBackpacksAreFunctional":0}"#
-            )
-            .is_err()
+            serde_json::from_str::<Config>(r#"{"upgradesInContainedBackpacksAreFunctional":0}"#)
+                .is_err()
         );
         assert!(
             serde_json::from_str::<Config>(

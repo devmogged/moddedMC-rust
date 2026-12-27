@@ -184,15 +184,31 @@ mod generated_recipe_config_tests {
     fn generated_recipe_config_retains_nested_json_behavior() -> Result<(), serde_json::Error> {
         let default: CommonConfig = serde_json::from_str("{}")?;
         assert!(default.recipes.add_tree_bark_to_sawing_recipes);
-        assert!(default.recipes.convert_cutting_board_recipes_to_sawing_recipes);
-        assert!(default.recipes.convert_cutting_board_recipes_to_deploying_recipes);
+        assert!(
+            default
+                .recipes
+                .convert_cutting_board_recipes_to_sawing_recipes
+        );
+        assert!(
+            default
+                .recipes
+                .convert_cutting_board_recipes_to_deploying_recipes
+        );
         let selected: CommonConfig = serde_json::from_str(
             r#"{"recipes":{"addTreeBarkToSawingRecipes":false,"other":1,
                 "convertCuttingBoardRecipesToDeployingRecipes":false}}"#,
         )?;
         assert!(!selected.recipes.add_tree_bark_to_sawing_recipes);
-        assert!(selected.recipes.convert_cutting_board_recipes_to_sawing_recipes);
-        assert!(!selected.recipes.convert_cutting_board_recipes_to_deploying_recipes);
+        assert!(
+            selected
+                .recipes
+                .convert_cutting_board_recipes_to_sawing_recipes
+        );
+        assert!(
+            !selected
+                .recipes
+                .convert_cutting_board_recipes_to_deploying_recipes
+        );
         for bad in [
             r#"{"recipes":{"addTreeBarkToSawingRecipes":3}}"#,
             r#"{"recipes":{"addTreeBarkToSawingRecipes":true,"addTreeBarkToSawingRecipes":false}}"#,
