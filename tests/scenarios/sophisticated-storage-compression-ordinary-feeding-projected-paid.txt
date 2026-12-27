@@ -1,0 +1,569 @@
+# -Seed 2103
+# Ordinary placed Compression plus Feeding, exactly one of each. A Gold Barrel real paid Melon block, projected fine feeding and refused third wrapper; B Iron Barrel ordinary marked stew and physical bowl outside the partition, both real install orders, same payer/cold. No other combination or old Feed proof.
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6601001: [0-9]+ tick\(s\)$ && tick query completed 6601001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6601002: [0-9]+ tick\(s\)$ && tick query completed 6601002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bCFEED_ARENA_LOADED$ && execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_ARENA_LOADED
+botstart FeedRung
+await 30 \[bot\] joined as FeedRung
+bot physics manual
+cmd gamemode survival FeedRung
+cmd tp FeedRung 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+await-cmd 30 FeedRung has the following entity data: 20$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 5(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: 20(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: 0(?:\.0+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 Replaced a slot on FeedRung with \[Compression Upgrade\]$ && item replace entity FeedRung hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={FeedRung:6601}] 1
+await-cmd 30 Replaced a slot on FeedRung with \[Compression Upgrade\]$ && item replace entity FeedRung hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={FeedRung:6602}] 1
+await-cmd 30 Replaced a slot on FeedRung with \[Feeding Upgrade\]$ && item replace entity FeedRung hotbar.2 with sophisticatedstorage:feeding_upgrade[minecraft:custom_data={FeedRung:6603}] 1
+await-cmd 30 Replaced a slot on FeedRung with \[Advanced Feeding Upgrade\]$ && item replace entity FeedRung hotbar.3 with sophisticatedstorage:advanced_feeding_upgrade[minecraft:custom_data={FeedRung:6604}] 1
+await-cmd 30 Replaced a slot on FeedRung with \[Gold Barrel\]$ && item replace entity FeedRung hotbar.4 with sophisticatedstorage:gold_barrel 1
+await-cmd 30 Replaced a slot on FeedRung with \[Iron Barrel\]$ && item replace entity FeedRung hotbar.5 with sophisticatedstorage:iron_barrel 1
+await-cmd 30 Replaced a slot on FeedRung with \[Melon\]$ && item replace entity FeedRung hotbar.6 with minecraft:melon 1
+await-cmd 30 Replaced a slot on FeedRung with \[Block of Iron\]$ && item replace entity FeedRung hotbar.7 with minecraft:iron_block 1
+await-cmd 30 Replaced a slot on FeedRung with \[Mushroom Stew\]$ && item replace entity FeedRung inventory.0 with minecraft:mushroom_stew[minecraft:custom_data={FeedRung:6605}] 1
+await-cmd 30 Replaced a slot on FeedRung with \[Stack Upgrade Tier 1\]$ && item replace entity FeedRung inventory.1 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={FeedRung:6609}] 1
+await-cmd 30 \bCFEED_REAL_FUNDING$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:20,foodSaturationLevel:5.0f,foodExhaustionLevel:0.0f} if data entity FeedRung Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data entity FeedRung Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] if data entity FeedRung Inventory[{Slot:2b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] if data entity FeedRung Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data entity FeedRung Inventory[{Slot:4b,id:"sophisticatedstorage:gold_barrel",count:1}] if data entity FeedRung Inventory[{Slot:5b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity FeedRung Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity FeedRung Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity FeedRung Inventory[{Slot:9b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[10] unless data entity FeedRung Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_REAL_FUNDING
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_A_BARREL_PAID$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity FeedRung Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:melon 1$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:melon 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_A_PHYSICAL_MELON_PAID$ && execute if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] unless data entity FeedRung Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_PHYSICAL_MELON_PAID
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_A_COMPRESSION_FIRST$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity FeedRung Inventory[{Slot:0b}] unless data block 4 150 4 UpgradeItems[1] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_COMPRESSION_FIRST
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_A_FEEDING_SECOND$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity FeedRung Inventory[{Slot:2b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_FEEDING_SECOND
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:melon 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:melon 1$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 9$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot expect inventory-within 12 slot 55 sophisticatedstorage:stack_upgrade_tier_1 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 sophisticatedstorage:stack_upgrade_tier_1 1$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:stack_upgrade_tier_1 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:stack_upgrade_tier_1 1$
+bot expect inventory-within 12 slot 55 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 minecraft:air 0$
+bot inventory-click 47 left
+await 15 ^\[bot\] did: inventory-click 47 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor sophisticatedstorage:stack_upgrade_tier_1 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedstorage:stack_upgrade_tier_1 1$
+bot expect inventory-within 12 slot 47 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 47 minecraft:air 0$
+bot inventory-click 55 left
+await 15 ^\[bot\] did: inventory-click 55 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 55 sophisticatedstorage:stack_upgrade_tier_1 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 55 sophisticatedstorage:stack_upgrade_tier_1 1$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 9$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_A_THIRD_WRAPPER_REFUSED$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_THIRD_WRAPPER_REFUSED
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+cmd tp FeedRung 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+bot look-at 9.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 9\.5 149\.99 4\.5$
+bot place 9 149 4 up
+await 15 ^\[bot\] did: place 9 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_B_BARREL_PAID$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data entity FeedRung Inventory[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_BARREL_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_block 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_block 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:mushroom_stew 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:mushroom_stew 1$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:mushroom_stew 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:mushroom_stew 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:mushroom_stew 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:mushroom_stew 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_B_REAL_FOOD_AND_IRON_PAID$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] unless data entity FeedRung Inventory[{Slot:7b}] unless data entity FeedRung Inventory[{Slot:9b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_REAL_FOOD_AND_IRON_PAID
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_B_FEEDING_FIRST$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] unless data block 9 150 4 "sophisticatedstorage:compression_bank_size" unless data block 9 150 4 "sophisticatedstorage:compression_physical_v1" unless data block 9 150 4 UpgradeItems[1] unless data entity FeedRung Inventory[{Slot:3b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_FEEDING_FIRST
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bCFEED_B_COMPRESSION_SECOND$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data entity FeedRung Inventory[{Slot:1b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_COMPRESSION_SECOND
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+await-cmd 30 \bCFEED_BOTH_PAID_FULL_PAYER$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data entity FeedRung {foodLevel:20,foodSaturationLevel:5.0f,foodExhaustionLevel:0.0f} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_BOTH_PAID_FULL_PAYER
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+await-cmd 30 FeedRung has the following entity data: 20$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 5(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: 20(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: 0(?:\.0+)?f$ && data get entity FeedRung foodExhaustionLevel
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+cmd effect give FeedRung minecraft:hunger 60 255 true
+await-cmd 45 ^Completed overworld game time 6601003: [0-9]+ tick\(s\)$ && tick query completed 6601003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601004: [0-9]+ tick\(s\)$ && tick query completed 6601004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd effect clear FeedRung minecraft:hunger
+await-cmd 30 FeedRung has the following entity data: 18$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 0(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: 20(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_A_EXACT_HUNGRY_OUTSIDE$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:18,foodSaturationLevel:0.0f,Pos:[2.5d,150d,12.5d]} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity FeedRung active_effects[{id:"minecraft:hunger"}] run say CFEED_A_EXACT_HUNGRY_OUTSIDE
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+cmd tp FeedRung 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+await-cmd 45 ^Completed overworld game time 6601005: [0-9]+ tick\(s\)$ && tick query completed 6601005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 110t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601006: [0-9]+ tick\(s\)$ && tick query completed 6601006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 FeedRung has the following entity data: 20$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 1\.2(?:0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: 20(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_A_ONE_VIRTUAL_SLICE_PAID$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:20,foodSaturationLevel:1.2f,Pos:[4.5d,150d,1.5d]} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 Items[{Slot:1b,id:"minecraft:melon_slice",count:8}] unless data block 4 150 4 Items[1] unless data block 4 150 4 Items[{Slot:0b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_ONE_VIRTUAL_SLICE_PAID
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 8
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 8$
+bot expect inventory-within 12 slot 52 minecraft:book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 52 minecraft:book 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot inventory-click 41 left
+await 15 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_A_DISABLED_REAL_COLD_CONTROL$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:20} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:melon_slice",count:8}] unless data block 4 150 4 Items[1] unless data block 4 150 4 Items[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_DISABLED_REAL_COLD_CONTROL
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+cmd effect give FeedRung minecraft:hunger 60 255 true
+await-cmd 45 ^Completed overworld game time 6601007: [0-9]+ tick\(s\)$ && tick query completed 6601007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 360t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601008: [0-9]+ tick\(s\)$ && tick query completed 6601008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd effect clear FeedRung minecraft:hunger
+await-cmd 30 FeedRung has the following entity data: 0$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 0(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: (?:1[0-9]|20)(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_B_HUNGRY_OUTSIDE$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:0,foodSaturationLevel:0.0f,Pos:[2.5d,150d,12.5d]} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:melon_slice",count:8}] unless data block 4 150 4 Items[1] unless data block 4 150 4 Items[{Slot:0b}] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless data entity FeedRung active_effects[{id:"minecraft:hunger"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_HUNGRY_OUTSIDE
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+cmd tp FeedRung 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+await-cmd 45 ^Completed overworld game time 6601009: [0-9]+ tick\(s\)$ && tick query completed 6601009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 110t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601010: [0-9]+ tick\(s\)$ && tick query completed 6601010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 FeedRung has the following entity data: 6$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 6(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: (?:1[0-9]|20)(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_B_REAL_STEW_PAID_BOWL_GAP$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:6,foodSaturationLevel:6.0f} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:melon_slice",count:8}] unless data block 4 150 4 Items[1] unless data block 4 150 4 Items[{Slot:0b}] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:bowl",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:mushroom_stew"}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_REAL_STEW_PAID_BOWL_GAP
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart FeedRung
+await 30 \[bot\] joined as FeedRung
+bot physics manual
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+await-cmd 45 ^Completed overworld game time 6601011: [0-9]+ tick\(s\)$ && tick query completed 6601011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601012: [0-9]+ tick\(s\)$ && tick query completed 6601012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 FeedRung has the following entity data: 6$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 6(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: (?:1[0-9]|20)(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_COLD_BOTH_PHYSICAL_CUSTODY$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:6,foodSaturationLevel:6.0f} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:melon_slice",count:8}] unless data block 4 150 4 Items[1] unless data block 4 150 4 Items[{Slot:0b}] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:bowl",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:mushroom_stew"}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_COLD_BOTH_PHYSICAL_CUSTODY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+cmd tp FeedRung 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:melon_slice 8
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:melon_slice 8$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:melon_slice 8
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:melon_slice 8$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 87 minecraft:melon_slice 8
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:melon_slice 8$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_A_COLD_REAL_EIGHT_RETURN$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:6,foodSaturationLevel:6.0f} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] unless data block 4 150 4 Items[0] if data entity FeedRung Inventory[{Slot:6b,id:"minecraft:melon_slice",count:8}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_A_COLD_REAL_EIGHT_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+cmd tp FeedRung 9.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 9.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 9.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 9\.5 150\.5 4\.02$
+bot use 9 150 4 north
+await 15 ^\[bot\] did: use 9 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 9
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:iron_ingot 9$
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:iron_block 1$
+bot inventory-click 88 left
+await 15 ^\[bot\] did: inventory-click 88 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 88 minecraft:iron_block 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:iron_block 1$
+bot expect inventory-within 12 slot 5 minecraft:bowl 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:bowl 1$
+bot expect inventory-within 12 slot 54 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:bowl 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:bowl 1$
+bot inventory-click 54 left
+await 15 ^\[bot\] did: inventory-click 54 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 54 minecraft:bowl 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 54 minecraft:bowl 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bCFEED_B_COLD_REAL_REMAINDER_AND_IRON_RETURN$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:6,foodSaturationLevel:6.0f} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity FeedRung Inventory[{Slot:6b,id:"minecraft:melon_slice",count:8}] if data entity FeedRung Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity FeedRung Inventory[{Slot:9b,id:"minecraft:bowl",count:1}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_B_COLD_REAL_REMAINDER_AND_IRON_RETURN
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart FeedRung
+await 30 \[bot\] joined as FeedRung
+bot physics manual
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+cmd tp FeedRung 2.5 150 12.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 2.5 150 12.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
+await-cmd 45 ^Completed overworld game time 6601013: [0-9]+ tick\(s\)$ && tick query completed 6601013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6601014: [0-9]+ tick\(s\)$ && tick query completed 6601014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+await-cmd 30 FeedRung has the following entity data: 6$ && data get entity FeedRung foodLevel
+await-cmd 30 FeedRung has the following entity data: 6(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
+await-cmd 30 FeedRung has the following entity data: (?:1[0-9]|20)(?:\.0+)?f$ && data get entity FeedRung Health
+await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 \bCFEED_FINAL_COLD_NO_COPY$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:6,foodSaturationLevel:6.0f} if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603,"sophisticatedstorage:filter_settings":{enabled:0b}}}}] if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if data entity FeedRung Inventory[{Slot:6b,id:"minecraft:melon_slice",count:8}] if data entity FeedRung Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity FeedRung Inventory[{Slot:9b,id:"minecraft:bowl",count:1}] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CFEED_FINAL_COLD_NO_COPY
+await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
+await-cmd 30 FeedRung has the following entity data: \[(?:\{.*\})?\]$ && data get entity FeedRung Inventory
+await-cmd 30 FeedRung has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity FeedRung UUID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop
