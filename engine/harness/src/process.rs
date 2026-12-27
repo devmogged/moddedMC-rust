@@ -695,6 +695,74 @@ impl Server {
         }
     }
 
+    /// Opt-in, read-only native receipt for the real end of all blocking tick-end
+    /// handlers. The owner echoes a unique request number in its one response.
+    /// No separate console marker can overtake this command's asynchronous reply.
+    pub fn await_completed_clock(&mut self, elapsed: u64) -> Result<(u64, i32), String> {
+        if self.vanilla {
+            return Err("completed-clock requires a native server".into());
+        }
+        let expected = self
+            .origin
+            .checked_add(elapsed)
+            .ok_or("game clock overflow")?;
+        let deadline = Instant::now() + COMMAND_TIMEOUT;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(format!(
+                    "completed-clock timed out at expected game time {expected}"
+                ));
+            }
+            self.fence = self
+                .fence
+                .checked_add(1)
+                .ok_or("console receipt counter overflow")?;
+            let receipt =
+                i32::try_from(self.fence).map_err(|_| "completed-clock receipt overflow")?;
+            let prefix = format!("Completed overworld game time {receipt}: ");
+            self.process
+                .send(&format!("tick query completed {receipt}"))?;
+            let mut observed = None;
+            let legacy_console = self.legacy_console;
+            let raw = self.process.until(
+                "completed-clock",
+                deadline.saturating_duration_since(Instant::now()),
+                |line| {
+                    let Some(text) = feedback(line, false, legacy_console) else {
+                        return false;
+                    };
+                    if !text.starts_with(prefix.as_str()) {
+                        return false;
+                    }
+                    observed = completed_clock_response(text, receipt);
+                    true
+                },
+            )?;
+            // The matched receipt remains in the actual process log but is not
+            // a candidate for later unrelated authored history assertions.
+            self.history.extend(raw);
+            if Instant::now() >= deadline {
+                return Err(format!(
+                    "completed-clock timed out at expected game time {expected}"
+                ));
+            }
+            match observed.ok_or("invalid completed-clock receipt")? {
+                CompletedClockResponse::Pending => {
+                    thread::sleep(POLL.min(deadline.saturating_duration_since(Instant::now())));
+                }
+                CompletedClockResponse::Ready(game_time) if game_time == expected => {
+                    return Ok((game_time, receipt));
+                }
+                CompletedClockResponse::Ready(game_time) => {
+                    return Err(format!(
+                        "completed-clock: expected {expected}, observed {game_time}"
+                    ));
+                }
+            }
+        }
+    }
+
     pub fn require(&mut self, command: &str, expected: &str) -> Result<(), String> {
         let output = self.command(command)?;
         if !output.iter().any(|line| line.contains(expected)) {
@@ -881,6 +949,22 @@ fn feedback(line: &str, vanilla: bool, legacy_console: bool) -> Option<&str> {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum CompletedClockResponse {
+    Pending,
+    Ready(u64),
+}
+
+fn completed_clock_response(line: &str, receipt: i32) -> Option<CompletedClockResponse> {
+    let value = line.strip_prefix(format!("Completed overworld game time {receipt}: ").as_str())?;
+    if value == "pending" {
+        return Some(CompletedClockResponse::Pending);
+    }
+    let age = value.strip_suffix(" tick(s)")?;
+    let parsed = age.parse::<u64>().ok()?;
+    (parsed.to_string() == age).then_some(CompletedClockResponse::Ready(parsed))
+}
+
 fn selected_hotbar_response(output: &[String], username: &str) -> Option<u8> {
     let [line] = output else {
         return None;
@@ -1012,10 +1096,64 @@ fn upper_first(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        consume_startup, feedback, hide_owned_slot_feedback, selected_hotbar_response, until_log,
-        uses_legacy_console, wait_for_server_ready,
+        CompletedClockResponse, completed_clock_response, consume_startup, feedback,
+        hide_owned_slot_feedback, selected_hotbar_response, until_log, uses_legacy_console,
+        wait_for_server_ready,
     };
     use std::{path::Path, sync::mpsc, time::Duration};
+
+    #[test]
+    fn completed_clock_reply_checks_exact_request_and_age() {
+        let pending = "Completed overworld game time 12: pending";
+        let ready = "Completed overworld game time 12: 123 tick(s)";
+        assert_eq!(
+            completed_clock_response(pending, 12),
+            Some(CompletedClockResponse::Pending)
+        );
+        assert_eq!(
+            completed_clock_response(ready, 12),
+            Some(CompletedClockResponse::Ready(123))
+        );
+        assert_eq!(completed_clock_response(ready, 11), None);
+        for invalid in [
+            "Completed overworld game time 12: 0123 tick(s)",
+            "Completed overworld game time 12: +123 tick(s)",
+            "Completed overworld game time 12: -1 tick(s)",
+            "Completed overworld game time 12: 123",
+            "Completed overworld game time 12: pending now",
+            "The game time is 123 tick(s)",
+        ] {
+            assert_eq!(completed_clock_response(invalid, 12), None);
+        }
+    }
+
+    #[test]
+    fn completed_clock_ignores_older_request_on_the_same_stream() -> Result<(), String> {
+        let (send, events) = mpsc::channel();
+        let old = "Completed overworld game time 11: 123 tick(s)";
+        let current = "Completed overworld game time 12: pending";
+        for line in [old, current] {
+            send.send(line.to_owned())
+                .map_err(|error| error.to_string())?;
+        }
+        let mut observed = None;
+        let prior = until_log(
+            &events,
+            Path::new("stock"),
+            "completed-clock",
+            Duration::from_secs(1),
+            |line| {
+                let Some(reply) = completed_clock_response(line, 12) else {
+                    return false;
+                };
+                observed = Some(reply);
+                true
+            },
+        )?;
+        assert_eq!(prior, [old]);
+        assert_eq!(observed, Some(CompletedClockResponse::Pending));
+        Ok(())
+    }
 
     #[test]
     fn selected_hotbar_uses_single_exact_current_fenced_receipt() -> Result<(), String> {

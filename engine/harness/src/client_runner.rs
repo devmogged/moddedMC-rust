@@ -343,6 +343,7 @@ impl Run<'_> {
                 Some(json!({"line":found}))
             }
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -362,6 +363,15 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn completed_clock(&mut self) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("completed-clock requires a frozen native subject".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let (game_time, receipt) = server.await_completed_clock(self.elapsed)?;
+        Ok(json!({"completed_game_time":game_time,"receipt":receipt}))
     }
 
     fn startup_receipt(
