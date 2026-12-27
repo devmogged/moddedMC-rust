@@ -173,6 +173,42 @@ impl Items {
         self.assertIn("unsupported capsule operation", report["cases"][6]["issue"])
         self.assertEqual(report["cases"][4]["runner"], "scenario.ps1")
 
+    def test_checks_reject_unknown_standalone_bot_verb_in_parents_and_helpers(self):
+        # Read the actual tracked Bot dispatcher, not a second hand-maintained
+        # list. No client, server, or new Bot binary needs to be launched.
+        dispatch = Path(__file__).resolve().parents[1] / "engine/moddedmc-bot/src/main.rs"
+        source = dispatch.read_text(encoding="utf-8")
+        names = port_context.standalone_bot_verbs(source)
+        self.assertIn("drop-item", names)
+        self.assertIn("inventory-click", names)
+        self.assertNotIn("drop-stack", names)
+        self.assertNotIn("inventory-within", names)  # A guard's string is not a verb.
+        old_arm = '            "quit" => break,'
+        self.assertEqual(source.count(old_arm), 1)
+        self.assertIn("new-reviewed-verb", port_context.standalone_bot_verbs(
+            source.replace(old_arm, '            "quit" | "new-reviewed-verb" => break,', 1)))
+        with self.assertRaisesRegex(ValueError, "dispatch source shape changed"):
+            port_context.standalone_bot_verbs(source.replace(old_arm, "            other => break,", 1))
+        self.write("engine/moddedmc-bot/src/main.rs", source)
+        header = "mods target/mods/demo.mmc\nstart\nbotstart tester\n"
+        self.write("tests/scenarios/bad-bot.txt", header + "bot drop-stack\nstop\n")
+        self.write("tests/scenarios/bad-bot-alternate.txt", header + "bot drop-stack\nstop keep\n")
+        self.write("tests/fixtures/scenario-steps/bot-typo.txt", "# helper\nbot drop-stack\n")
+        self.write("tests/scenarios/bad-bot-helper.txt", header + "steps bot-typo\nstop\n")
+        self.write("tests/scenarios/valid-bot.txt", header +
+                   "bot drop-item\nbot inventory-click 0 drop-stack\nstop\n")
+        names = ("bad-bot", "bad-bot-alternate", "bad-bot-helper", "valid-bot")
+        report = self.run_cli("checks", "demo", *(part for name in names for part in ("--native", name)))
+        self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (4, 3, 1))
+        cases = {row["name"]: row for row in report["cases"]}
+        self.assertIn("tests/scenarios/bad-bot.txt:4: unknown standalone bot verb 'drop-stack'",
+                      cases["bad-bot"]["issue"])
+        self.assertIn("unknown standalone bot verb 'drop-stack'", cases["bad-bot-alternate"]["issue"])
+        self.assertIn("tests/fixtures/scenario-steps/bot-typo.txt:2: unknown standalone bot verb 'drop-stack'",
+                      cases["bad-bot-helper"]["issue"])
+        self.assertNotIn("issue", cases["valid-bot"])
+        self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "valid-bot"])
+
     def test_checks_admit_bounded_initial_json_datapack_in_native_v3(self):
         source = "tests/fixtures/paid-datapack"
         self.write(source + "/pack.mcmeta", '{"pack":{"description":"fixture"}}')
