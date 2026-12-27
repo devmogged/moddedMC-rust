@@ -384,7 +384,7 @@ def prior_binding_input(port, relative, revision):
     return raw
 
 
-def retained_binding_resource(family, relative, raw, expected, rules):
+def retained_binding_resource(family, relative, raw, expected, rules, *, allow_locked_collar=False):
     # Most sibling resources have full digests. Parts use a deterministic projection
     # of already reviewed alias names, not a whole-descriptor digest.
     if family != "parts":
@@ -396,12 +396,30 @@ def retained_binding_resource(family, relative, raw, expected, rules):
     policy = decode(rules["parts-rules.json"], "parts-rules.json")[0]
     groups = policy.get("groups") if isinstance(policy, dict) else None
     namespace = policy.get("namespace") if isinstance(policy, dict) else None
-    if (not isinstance(policy, dict) or set(policy) != {"namespace", "owner", "groups"}
+    fields = {"namespace", "owner", "groups"}
+    if (not isinstance(policy, dict) or not fields <= policy.keys()
+            <= (fields | {"collar"} if allow_locked_collar else fields)
             or not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9_.-]+", namespace)
             or namespace in {".", ".."} or not isinstance(policy.get("owner"), str)
             or relative != f"resources/assets/{namespace}/moddedmc/display_parts.json"
             or not isinstance(groups, dict) or not 1 <= len(groups) <= 32):
         raise ValueError(f"{relative}: unsupported retained display projection")
+    if "collar" in policy:
+        # The same-family machine render needs to retain prior portable
+        # display siblings. Motion authority is not selected or regenerated;
+        # only re-derive the already locked alias projection from these groups.
+        source = policy["collar"]
+        owners = {"controller", "renderer", "movement"}
+        if (not isinstance(source, dict) or not owners <= source.keys() <= owners | {"groups"}
+                or any(not isinstance(source[key], str)
+                       or not re.fullmatch(r"[\w$/]+", source[key], re.ASCII) for key in owners)):
+            raise ValueError(f"{relative}: unsupported retained portable collar source")
+        if "groups" in source:
+            selected = source["groups"]
+            if (not isinstance(selected, list) or not 1 <= len(selected) <= len(groups)
+                    or any(not isinstance(group, str) or group not in groups for group in selected)
+                    or len(set(selected)) != len(selected)):
+                raise ValueError(f"{relative}: unsupported retained portable collar groups")
     chosen = {}
     for group, spec in groups.items():
         if (not isinstance(group, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", group)
@@ -446,8 +464,12 @@ def binding_current(path):
     return raw
 
 
-def prepare_locked_json_settings(port, revision, head):
-    """Re-render locked scalar constants only; preserve every selected original proof and sibling."""
+def prepare_locked_binding(port, revision, head, target_family):
+    """Render a narrow native binding while preserving every protected source receipt."""
+    if target_family not in {"settings", "machine"}:
+        raise ValueError("unsupported retained native binding family")
+    settings = target_family == "settings"
+    label = "settings" if settings else "machine results"
     prior, inputs = {}, {}
 
     def observe(relative, digest=None, *, mutable=False):
@@ -457,7 +479,7 @@ def prepare_locked_json_settings(port, revision, head):
             raise ValueError(f"{path}: prior Git bytes changed during rendering")
         prior[path] = raw
         if len(prior) > 256 or sum(map(len, prior.values())) > 64 << 20:
-            raise ValueError("locked settings input set exceeds the retained proof bound")
+            raise ValueError(f"locked {label} input set exceeds the retained proof bound")
         if digest is not None and hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(f"{path}: prior raw blob differs from the locked digest")
         value = binding_current(path)
@@ -471,8 +493,8 @@ def prepare_locked_json_settings(port, revision, head):
     def digest(value):
         return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
 
-    rule = "settings-rules.json"
-    output = port_settings.OUTPUT
+    rule = f"{target_family}-rules.json"
+    output = output_path(port, target_family)
     mutable = {LOCK, rule, output}
     old_lock = observe(LOCK, mutable=True)
     observe("Cargo.toml")
@@ -483,7 +505,7 @@ def prepare_locked_json_settings(port, revision, head):
             or not isinstance(old["mods"], list) or not old["mods"]
             or any(not isinstance(name, str) or not name for name in old["mods"])
             or len(set(old["mods"])) != len(old["mods"])
-            or not isinstance(old["modules"], dict) or "settings" not in old["modules"]
+            or not isinstance(old["modules"], dict) or target_family not in old["modules"]
             or old["modules"].keys() - OUTPUTS.keys()):
         raise ValueError(f"{port}: invalid prior retained module lock")
     for family, record in old["modules"].items():
@@ -506,52 +528,66 @@ def prepare_locked_json_settings(port, revision, head):
                 available[path.name] = value
         if available.keys() != record["rules"].keys():
             raise ValueError(f"{port}: retained {family} policy set changed")
-        if family == "settings":
-            provider_name = port_settings.provider.RECEIPT
-            if (record["rules"].keys() not in ({rule}, {rule, provider_name})
-                    or record.get("resources")):
-                raise ValueError("render-only settings require a primary legacy scalar record")
-            if provider_name in record["rules"]:
-                # This is retained protected proof for the *existing* settings
-                # module only. Never extract it, rewrite it, or select a provider tuple.
-                observe(provider_name, record["rules"][provider_name])
+        if family == target_family:
+            if settings:
+                provider_name = port_settings.provider.RECEIPT
+                if (record["rules"].keys() not in ({rule}, {rule, provider_name})
+                        or record.get("resources")):
+                    raise ValueError("render-only settings require a primary legacy scalar record")
+                if provider_name in record["rules"]:
+                    # This is retained protected proof for the *existing* settings
+                    # module only. Never extract it, rewrite it, or select a provider tuple.
+                    observe(provider_name, record["rules"][provider_name])
+            else:
+                if record["rules"].keys() != {rule}:
+                    raise ValueError("render-only machine results require the primary machine policy")
+                # The machine family owns generated datapack members as well as
+                # its Rust module. These remain exact raw, immutable prior bytes.
+                previous = observe(rule, record["rules"][rule], mutable=True)
+                for relative, sha in record.get("resources", {}).items():
+                    if relative in mutable or not relative.startswith("resources/data/"):
+                        raise ValueError("retained machine resource overlaps or escapes its data path")
+                    retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
-            raise ValueError("retained sibling overlaps the mutable settings paths")
+            raise ValueError(f"retained sibling overlaps the mutable {label} paths")
         observe(record["path"], record["sha256"])
         rules = {name: observe(name, sha) for name, sha in record["rules"].items()}
         for relative, sha in record.get("resources", {}).items():
-            retained_binding_resource(family, relative, observe(relative), sha, rules)
+            retained_binding_resource(family, relative, observe(relative), sha, rules,
+                                      allow_locked_collar=not settings)
 
-    record = old["modules"]["settings"]
+    record = old["modules"][target_family]
     previous_rules = observe(rule, record["rules"][rule], mutable=True)
     before = decode(previous_rules, port / rule)[0]
     provider_name = port_settings.provider.RECEIPT
-    if not isinstance(before, dict) or (("provider" in before) != (provider_name in record["rules"])):
-        raise ValueError("retained settings provider policy and locked sibling must agree")
-    if provider_name in record["rules"]:
-        raw_provider = inputs[port / provider_name]
-        receipt = decode(raw_provider, port / provider_name)[0]
-        policy_provider = before["provider"]
-        if (not isinstance(policy_provider, dict) or policy_provider.keys() != {"sha256", "groups"}
-                or not isinstance(receipt, dict) or receipt.keys() != {"sha256", "groups"}
-                or not digest(policy_provider["sha256"])
-                or receipt["sha256"] != policy_provider["sha256"]
-                or not isinstance(policy_provider["groups"], dict)
-                or not isinstance(receipt["groups"], dict)
-                or receipt["groups"].keys() != policy_provider["groups"].keys()):
-            raise ValueError("retained immutable settings provider receipt differs from prior policy")
+    if settings:
+        if not isinstance(before, dict) or (("provider" in before) != (provider_name in record["rules"])):
+            raise ValueError("retained settings provider policy and locked sibling must agree")
+        if provider_name in record["rules"]:
+            raw_provider = inputs[port / provider_name]
+            receipt = decode(raw_provider, port / provider_name)[0]
+            policy_provider = before["provider"]
+            if (not isinstance(policy_provider, dict) or policy_provider.keys() != {"sha256", "groups"}
+                    or not isinstance(receipt, dict) or receipt.keys() != {"sha256", "groups"}
+                    or not digest(policy_provider["sha256"])
+                    or receipt["sha256"] != policy_provider["sha256"]
+                    or not isinstance(policy_provider["groups"], dict)
+                    or not isinstance(receipt["groups"], dict)
+                    or receipt["groups"].keys() != policy_provider["groups"].keys()):
+                raise ValueError("retained immutable settings provider receipt differs from prior policy")
     reviewed_rules = inputs[port / rule]
     if reviewed_rules != prior_binding_input(port, rule, head):
-        raise ValueError("render-only settings need the exact current HEAD tracked rule")
+        raise ValueError(f"render-only {label} need the exact current HEAD tracked rule")
     if reviewed_rules is None or hashlib.sha256(reviewed_rules).hexdigest() != port_sync.digest(reviewed_rules):
-        raise ValueError("render-only settings require exact raw current rule bytes")
+        raise ValueError(f"render-only {label} require exact raw current rule bytes")
     after = decode(reviewed_rules, port / rule)[0]
     old_output = observe(output, record["sha256"], mutable=True)
-    expected = port_settings.render_locked_json_groups(old_output, before, after)
+    render = port_settings.render_locked_json_groups if settings else port_recipes.render_locked_machine_result_binding
+    expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
                           rules={**record["rules"], rule: port_sync.digest(reviewed_rules)})
-    updated = dict(old, modules={**old["modules"], "settings": current_record})
+    updated = dict(old, modules={**old["modules"], target_family: current_record})
     new_lock = (json.dumps(updated, sort_keys=True, indent=2) + "\n").encode()
     if len(expected) > 4 << 20 or len(new_lock) > 4 << 20:
         raise ValueError("rendered binding pair exceeds the retained proof bound")
@@ -561,21 +597,32 @@ def prepare_locked_json_settings(port, revision, head):
     elif pair == (expected, new_lock):
         files = {}
     else:
-        raise ValueError(f"{port}: settings output and lock are not the exact old or complete rendered pair")
-    row = dict(port=str(port), modules=["settings"], changes=[p.relative_to(port).as_posix() for p in files],
-               evidence="retained protected settings literals; binding render only",
-               fresh_archive_verified=False, prior_commit=revision, primary_sha256=old["sha256"],
+        raise ValueError(f"{port}: {label} output and lock are not the exact old or complete rendered pair")
+    evidence = ("retained protected settings literals; binding render only" if settings
+                else "retained protected machine codec; native result binding render only")
+    row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
+               evidence=evidence, fresh_archive_verified=False,
+               prior_commit=revision, primary_sha256=old["sha256"],
                prior_rule_sha256=record["rules"][rule], prior_output_sha256=record["sha256"],
                prior_lock_sha256=hashlib.sha256(old_lock).hexdigest(),
                rendered_rule_sha256=current_record["rules"][rule], rendered_output_sha256=current_record["sha256"],
-               retained_siblings=sorted(old["modules"].keys() - {"settings"}))
-    if provider_name in record["rules"]:
+               retained_siblings=sorted(old["modules"].keys() - {target_family}))
+    if settings and provider_name in record["rules"]:
         row["retained_settings_provider_receipt_sha256"] = record["rules"][provider_name]
+    if not settings:
+        row["retained_machine_resources"] = dict(record.get("resources", {}))
     return row, inputs, prior, files
 
 
-def render_locked_json_settings(entries, revision, *, write=False):
+def prepare_locked_json_settings(port, revision, head):
+    return prepare_locked_binding(port, revision, head, "settings")
+
+
+def render_locked_binding(entries, revision, target_family, *, write=False):
     """Separate explicit parent-only batch, not a fallback for normal archive qualification."""
+    if target_family not in {"settings", "machine"}:
+        raise ValueError("unsupported retained native binding family")
+    label = "settings" if target_family == "settings" else "machine results"
     refs = protected_binding_revision(revision)
     if (not isinstance(entries, list) or not 1 <= len(entries) <= 32
             or any(not isinstance(entry, dict) or entry.keys() != {"port"}
@@ -585,10 +632,10 @@ def render_locked_json_settings(entries, revision, *, write=False):
     for entry in entries:
         port = Path(entry["port"])
         if port.absolute().parent != ROOT.resolve(strict=True) / "mods" or port.absolute() in ports:
-            raise ValueError("render-only settings require distinct direct mods/ ports")
+            raise ValueError(f"render-only {label} require distinct direct mods/ ports")
         port = safe_path(port.absolute(), directory=True).resolve(strict=True)
         ports.add(port)
-        row, inputs, prior, files = prepare_locked_json_settings(port, revision, refs[1])
+        row, inputs, prior, files = prepare_locked_binding(port, revision, refs[1], target_family)
         rows.append(row)
         prepared.append((port, inputs, prior, files))
     if protected_binding_revision(revision) != refs:
@@ -610,6 +657,14 @@ def render_locked_json_settings(entries, revision, *, write=False):
                for _, inputs, _, _ in prepared for path, raw in inputs.items()):
             raise ValueError("locked binding output or unchanged sibling failed the publication readback")
     return rows
+
+
+def render_locked_json_settings(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "settings", write=write)
+
+
+def render_locked_machine_results(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "machine", write=write)
 
 
 def check_machine_extension_policies(before, after):

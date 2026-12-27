@@ -3185,6 +3185,235 @@ class ReleasedMachineBooks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     port_recipes.machine_recipe_policy(release, dict(charging, profiles={"rolling": invalid}))
 
+    def test_retained_machine_results_keep_all_raw_resources_and_ordinary_regeneration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            jar = root / "machine-source.jar"
+            def raw(value):
+                return json.dumps(value).encode()
+            def sha(value):
+                return hashlib.sha256(value).hexdigest()
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+            def commit(message):
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="demo"\nversion="1"\n')
+                for _, family, _, _ in port_recipes.MACHINE_CODECS.values():
+                    namespace, name = family.split(":")
+                    archive.writestr(f"data/{namespace}/recipe/{name}.json", raw({
+                        "type": family, "ingredients": [{"item": "minecraft:iron_ingot"}],
+                        "results": [{"id": "minecraft:gold_ingot"}],
+                        "processing_time": 20, "energy": 50, "max_charge_rate": 20, "energy_needed": 50,
+                    }))
+                archive.writestr("data/demo/recipe/fill.json", raw({
+                    "type": "create:filling",
+                    "ingredients": [{"item": "minecraft:glass_bottle"},
+                                    {"type": "neoforge:single", "amount": 125, "fluid": "minecraft:water"}],
+                    "results": [{"id": "minecraft:potion"}],
+                }))
+                archive.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+                archive.writestr("assets/demo/blockstates/oak.json", "{}")
+                archive.writestr("data/" + port_item_maps.FUEL, raw({
+                    "values": {"#demo:woods": {"burn_time": 200}}}))
+            release = Release(jar, normalize=False)
+            self.assertEqual(release.inline_bucket, 1000)
+            # Portable Create-family siblings already have an immutable
+            # collar source. It differs from their selected alias projection.
+            part_policy = {"namespace": "demo", "owner": "demo/Parts",
+                           "groups": {"port": {"mode": "provider", "fields": {
+                               "middle": "MIDDLE", "middle_powered": "MIDDLE_POWERED", "top": "TOP"}}},
+                           "collar": {"controller": "demo/Controller", "renderer": "demo/Renderer",
+                                      "movement": "demo/Movement", "groups": ["port"]}}
+            part_asset = raw({"port/middle": "demo:block/middle",
+                              "port/middle_powered": "demo:block/on", "port/top": "demo:block/top",
+                              "other": {"native": True}})
+            part_path = "resources/assets/demo/moddedmc/display_parts.json"
+            part_digest = port_modules.resource_digest(part_asset,
+                                                        {"port/middle", "port/middle_powered", "port/top"})
+            with self.assertRaisesRegex(ValueError, "unsupported retained display projection"):
+                port_modules.retained_binding_resource(
+                    "parts", part_path, part_asset, part_digest, {"parts-rules.json": raw(part_policy)})
+            port_modules.retained_binding_resource(
+                "parts", part_path, part_asset, part_digest, {"parts-rules.json": raw(part_policy)},
+                allow_locked_collar=True)
+            for bad in ({**part_policy["collar"], "groups": ["other"]},
+                        {**part_policy["collar"], "movement": ""},
+                        {**part_policy["collar"], "dependency": "unknown"}):
+                with self.assertRaisesRegex(ValueError, "unsupported retained portable collar"):
+                    port_modules.retained_binding_resource(
+                        "parts", part_path, part_asset, part_digest,
+                        {"parts-rules.json": raw(dict(part_policy, collar=bad))}, allow_locked_collar=True)
+            with self.assertRaisesRegex(ValueError, "retained display projection differs"):
+                port_modules.retained_binding_resource(
+                    "parts", part_path, part_asset, "0" * 64,
+                    {"parts-rules.json": raw(part_policy)}, allow_locked_collar=True)
+            git("init", "-q")
+            originals, entries = [], []
+            with patch.object(port_modules, "ROOT", root):
+                for codec, (loader, family, _, _) in port_recipes.MACHINE_CODECS.items():
+                    port = root / "mods" / codec
+                    (port / "src").mkdir(parents=True)
+                    (port / "Cargo.toml").write_text(f'[package]\nname="{codec}"\n', encoding="utf-8")
+                    rule = port / "machine-rules.json"
+                    before = dict(rust_module="recipes", book="Book", loader=loader,
+                                  return_generation=False, types=[family], codec=codec,
+                                  file_policy="exclude_manual_only" if loader == "native" else "all",
+                                  fluid_recipes=dict(namespace="demo", conditions="unconditional",
+                                                     serializers=["create:filling"]))
+                    after = dict(before, native_result_binding=True)
+                    rule.write_bytes(raw(before))
+                    output = port / port_modules.output_path(port, "machine")
+                    lock = port / port_modules.LOCK
+                    (port / "maps-rules.json").write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+                    port_modules.initial_modules(port, jar, ["machine", "maps"], expected=release.sha256, write=True)
+                    entry = dict(port=str(port), jar=str(jar))
+                    port_modules.refresh([entry], ("machine", "maps"), write=True, explicit=True)
+                    old_rust, old_lock = output.read_bytes(), lock.read_bytes()
+                    expected = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, after))
+                    self.assertEqual(port_recipes.render_locked_machine_result_binding(old_rust, before, after), expected)
+                    self.assertTrue(expected.startswith(old_rust))
+                    self.assertNotEqual(expected, old_rust)
+                    suffix = expected[len(old_rust):]
+                    if codec == "create_processing":
+                        self.assertIn(b"impl ResultStack", suffix)
+                        self.assertIn(b"self.amount.is_some()", suffix)
+                        self.assertNotIn(b"self.chance", suffix)
+                    elif codec == "charging":
+                        self.assertIn(b"Vec<u8>, f64", suffix)
+                        self.assertIn(b"1..=64", suffix)
+                        self.assertIn(b"0.0..=1.0", suffix)
+                        self.assertIn(b".any(|key|", suffix)
+                        self.assertIn(b"    Some((\n        moddedmc_processing_results::stack_bytes(stack, count)?,\n"
+                                      b"        chance,\n    ))\n", suffix)
+                    else:
+                        self.assertIn(b"ItemTemplate, i32, f32", suffix)
+                        self.assertIn(b"1..=99", suffix)
+                        self.assertIn(b"!chance.is_finite() || chance <= 0.", suffix)
+                        self.assertNotIn(b".any(|key|", suffix)
+                    for changed in (dict(after, native_result_binding=1), dict(after, book="Other"),
+                                    dict(after, fluid_recipes={}), dict(after, types=["demo:other"])):
+                        with self.assertRaises(ValueError):
+                            port_recipes.render_locked_machine_result_binding(old_rust, before, changed)
+                    with self.assertRaisesRegex(ValueError, "exact protected prior machine code"):
+                        port_recipes.render_locked_machine_result_binding(old_rust + b"\n", before, after)
+                    for bad in (dict(before, native_result_binding=False),
+                                dict(before, native_result_binding="true"),
+                                dict(before, profiles={"bad": {**after}})):
+                        with self.assertRaises(ValueError):
+                            port_recipes.machine_recipe_policy(release, bad)
+                    original_record = json.loads(old_lock)
+                    resources = original_record["modules"]["machine"]["resources"]
+                    self.assertTrue(resources)
+                    recorded = {port / name: (port / name).read_bytes()
+                                for name in resources}
+                    self.assertTrue(all(sha(value) == resources[path.relative_to(port).as_posix()]
+                                        for path, value in recorded.items()))
+                    originals.append(dict(port=port, rule=rule, output=output, lock=lock,
+                                          old_rust=old_rust, old_lock=old_lock, before=before,
+                                          after=after, expected=expected, resources=recorded))
+                    entries.append({"port": str(port)})
+                revision = commit("protected old machine output")
+                git("update-ref", "refs/remotes/origin/main", revision)
+                first = originals[0]
+                first["rule"].write_bytes(first["rule"].read_bytes() + b"\n")
+                wrong = commit("same decoded policy, changed raw prior bytes")
+                for row in originals:
+                    row["rule"].write_bytes(raw(row["after"]))
+                commit("reviewed native result bindings")
+                render = port_modules.render_locked_machine_results
+                with self.assertRaisesRegex(ValueError, "protected main"):
+                    render(entries, wrong, write=True)
+                git("update-ref", "refs/remotes/origin/main", wrong)
+                with self.assertRaisesRegex(ValueError, "locked digest"):
+                    render(entries, wrong, write=True)
+                git("update-ref", "refs/remotes/origin/main", revision)
+                current = first["rule"].read_bytes()
+                first["rule"].write_bytes(current + b"\n")
+                with self.assertRaisesRegex(ValueError, "exact current HEAD tracked rule"):
+                    render(entries, revision, write=True)
+                first["rule"].write_bytes(current)
+
+                last = originals[-1]
+                asset, content = next(iter(last["resources"].items()))
+                asset.write_bytes(content + b"\n")
+                with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                    render(entries, revision, write=True)
+                asset.unlink()
+                with self.assertRaises(ValueError):
+                    render(entries, revision, write=True)
+                asset.write_bytes(content)
+                if os.name != "nt":
+                    copy = root / "exact-copy.json"
+                    copy.write_bytes(content)
+                    asset.unlink()
+                    asset.symlink_to(copy)
+                    with self.assertRaises(ValueError):
+                        render(entries, revision, write=True)
+                    asset.unlink()
+                    asset.write_bytes(content)
+                sibling = last["port"] / port_modules.output_path(last["port"], "maps")
+                sibling_old = sibling.read_bytes()
+                sibling.write_bytes(sibling_old + b"\n")
+                with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                    render(entries, revision, write=True)
+                sibling.write_bytes(sibling_old)
+                last["output"].write_bytes(last["old_rust"] + b"\n")
+                with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                    render(entries, revision, write=True)
+                last["output"].write_bytes(last["old_rust"])
+                for row in originals:
+                    self.assertEqual(row["output"].read_bytes(), row["old_rust"])
+                    self.assertEqual(row["lock"].read_bytes(), row["old_lock"])
+                with self.assertRaisesRegex(ValueError, "port-only"):
+                    render([dict(entries[0], jar=str(jar))], revision)
+                manifest = root / "manifest.json"
+                manifest.write_bytes(raw(entries))
+                command = ["--render-locked-machine-results", str(manifest), "--prior-commit", revision, "--json"]
+                with redirect_stdout(io.StringIO()) as preview:
+                    self.assertEqual(port_batch.main(command), 1)
+                receipt = json.loads(preview.getvalue())
+                self.assertFalse(receipt["fresh_archive_verified"])
+                self.assertEqual(len(receipt["ports"]), 3)
+                expected_changes = [port_recipes.MACHINE_MODULE, port_modules.LOCK]
+                for row, prior in zip(receipt["ports"], originals, strict=True):
+                    self.assertFalse(row["fresh_archive_verified"])
+                    self.assertEqual(row["changes"], expected_changes)
+                    self.assertEqual(row["retained_machine_resources"],
+                                     json.loads(prior["old_lock"])["modules"]["machine"]["resources"])
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    port_batch.main(command + ["--modules"])
+                with redirect_stdout(io.StringIO()) as applied:
+                    self.assertEqual(port_batch.main(command + ["--write"]), 0)
+                self.assertEqual(json.loads(applied.getvalue()), receipt)
+                with redirect_stdout(io.StringIO()) as no_change:
+                    self.assertEqual(port_batch.main(command), 0)
+                self.assertTrue(all(not row["changes"] for row in json.loads(no_change.getvalue())["ports"]))
+                for prior in originals:
+                    self.assertEqual(prior["output"].read_bytes(), prior["expected"])
+                    current_lock = json.loads(prior["lock"].read_bytes())
+                    old_record = json.loads(prior["old_lock"])
+                    actual = current_lock["modules"].pop("machine")
+                    previous = old_record["modules"].pop("machine")
+                    self.assertEqual(current_lock, old_record)
+                    self.assertEqual(actual["resources"], previous["resources"])
+                    self.assertEqual(actual["sha256"], sha(prior["expected"]))
+                    self.assertEqual(actual["rules"], {"machine-rules.json": sha(prior["rule"].read_bytes())})
+                    for path, value in prior["resources"].items():
+                        self.assertEqual(path.read_bytes(), value)
+                    # Independently re-run ordinary release-backed generation on this
+                    # synthetic archive; no retained mode or manual renderer is involved.
+                    self.assertEqual(port_modules.refresh([
+                        dict(port=str(prior["port"]), jar=str(jar))
+                    ])[0]["changes"], [])
+                complete = first["lock"].read_bytes()
+                first["lock"].write_bytes(first["old_lock"])
+                with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                    render(entries, revision)
+                first["lock"].write_bytes(complete)
+
     def test_machine_serializer_follows_the_stored_constructor_not_nearby_literals(self):
         owner = "demo/CookingRecipes"
         root = "net/minecraftforge/registries/DeferredRegister"
