@@ -117,6 +117,9 @@ await 8 Replaced a slot on tester
 bot hotbar 3
 await 8 ^\[bot\] did: hotbar 3$
 await-cmd 20 TypedFluidProductsSelectedTransportHand$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] run say TypedFluidProductsSelectedTransportHand
+# Read the real authored-capacity preimage and clock before the unchanged physical drop.
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 wait 0.3
 bot drop-item
 await 8 ^\[bot\] did: drop-item
@@ -124,6 +127,12 @@ wait 0.3
 cmd tp tester 8.5 152 6.5 0 35
 await 8 \[bot\] teleported to .*8\.5.*6\.5
 wait 3
+# Read the actual post-drop machine and payer without changing the original strict predicate.
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 ^Test (?:passed|failed) && execute if entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14]
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}}] run data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}},limit=1,sort=nearest]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 20 TypedFluidProductsSelectedPaidBlocked$ && execute if data block 8 152 10 HeldItem.Item{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1400} unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] unless data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSelectedPaidBlocked
 cmd tick freeze
 await 8 The game is frozen
