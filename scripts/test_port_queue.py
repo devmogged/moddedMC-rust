@@ -1123,6 +1123,39 @@ else:
             self.assertEqual(r_light["status"], "passed")
             self.assertEqual(r_heavy["status"], "queued")
 
+    def test_light_jobs_bypass_heavy_cpu_saturation_without_starvation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            qdir = Path(tmp) / "q"
+            wt1 = Path(tmp) / "wt1"
+            wt2 = Path(tmp) / "wt2"
+            wt1.mkdir()
+            wt2.mkdir()
+            s_heavy = port_queue.submit_job(
+                [sys.executable, "-c", "import time; time.sleep(1.2); print('heavy-done')"],
+                qdir=qdir, lane="build-lane", root=str(wt1), kind="build", autostart=False,
+            )
+            s_light = port_queue.submit_job(
+                [sys.executable, "-c", "print('light-fast')"],
+                qdir=qdir, lane="light-lane", root=str(wt2), kind="light", autostart=False,
+            )
+            # Single-slot 4-CPU host where the heavy build consumes 100% of CPUs.
+            fake_cap = {
+                "cpus": 4, "ram_mib": 8192, "disk_mib": 20480, "load1": 0.5,
+                "low_disk": False, "tight_disk": False,
+            }
+            with (mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "local"}),
+                  mock.patch.object(port_queue, "_machine_snapshot", return_value=fake_cap),
+                  mock.patch.object(port_queue, "_build_slot_cap", return_value=1)):
+                port_queue.run_worker(qdir=qdir, idle_exit=0.1, max_cycles=120, poll_interval=0.02)
+
+            r_heavy = port_queue.poll_results(qdir=qdir, job_ids=[s_heavy["job_id"]])["jobs"][0]
+            r_light = port_queue.poll_results(qdir=qdir, job_ids=[s_light["job_id"]])["jobs"][0]
+            self.assertEqual(r_heavy["status"], "passed")
+            self.assertEqual(r_light["status"], "passed")
+            # Light job must dispatch concurrently instead of waiting 1.2s behind the saturated heavy build.
+            self.assertLess(r_light["queue_wait_s"], 0.6)
+            self.assertLess(r_light["elapsed_s"] + r_light["queue_wait_s"], r_heavy["elapsed_s"])
+
 
 if __name__ == "__main__":
     unittest.main()
