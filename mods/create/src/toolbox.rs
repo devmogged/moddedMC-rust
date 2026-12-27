@@ -2044,7 +2044,10 @@ mod native_screen_tests {
             y,
         });
         assert_eq!(TOOLBOX_NATIVE_SLOTS.map(fields), previous.map(fields));
-        assert_eq!(TOOLBOX_NATIVE_SLOTS.map(|slot| slot.index), [0, 4, 8, 12, 16, 20, 24, 28]);
+        assert_eq!(
+            TOOLBOX_NATIVE_SLOTS.map(|slot| slot.index),
+            [0, 4, 8, 12, 16, 20, 24, 28]
+        );
         assert_eq!(TOOLBOX_PLAYER, [8, 165, 223]);
     }
 }

@@ -470,7 +470,8 @@ fn open(
         || {
             use moddedmc_api::native_screen::{Layout, State, Texture, TextureRegion};
 
-            let Some((inventory_positions, slots)) = crate::release_layouts::hold_native_slots(count)
+            let Some((inventory_positions, slots)) =
+                crate::release_layouts::hold_native_slots(count)
             else {
                 return;
             };
@@ -989,8 +990,10 @@ mod native_screen_tests {
                 (Some((old_origin, old_slots)), Some((origin, slots))) => {
                     assert_eq!(origin, old_origin);
                     assert_eq!(slots.len(), count);
-                    assert_eq!(slots.into_iter().map(fields).collect::<Vec<_>>(),
-                               old_slots.into_iter().map(fields).collect::<Vec<_>>());
+                    assert_eq!(
+                        slots.into_iter().map(fields).collect::<Vec<_>>(),
+                        old_slots.into_iter().map(fields).collect::<Vec<_>>()
+                    );
                 }
                 _ => panic!("changed native hold admission at {count}"),
             }

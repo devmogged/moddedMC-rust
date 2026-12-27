@@ -683,10 +683,16 @@ mod native_screen_tests {
         });
         assert_eq!(generated.map(fields), previous.map(fields));
         assert_eq!(generated.map(|slot| slot.index), [0, 1, 2, 3, 4]);
-        assert_eq!(generated.map(|slot| slot.role as u8), [
-            Role::Input as u8, Role::Input as u8, Role::Input as u8,
-            Role::Result as u8, Role::Result as u8,
-        ]);
+        assert_eq!(
+            generated.map(|slot| slot.role as u8),
+            [
+                Role::Input as u8,
+                Role::Input as u8,
+                Role::Input as u8,
+                Role::Result as u8,
+                Role::Result as u8,
+            ]
+        );
         assert_eq!(FURNACE_PLAYER, [8, 84, 142]);
     }
 }
