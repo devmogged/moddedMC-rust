@@ -1015,7 +1015,10 @@ mod tests {
         assert_eq!(LANDING_ENTITY_EXCLUDE, ENTITY_HANGING | ENTITY_PUSH_IGNORED);
         // Ordinary boats/minecarts have no living/player/item view bits,
         // but carry the alive and non-living flags while present.
-        assert!(occupied_candidate(ENTITY_ALIVE | ENTITY_NON_LIVING, Some(0)));
+        assert!(occupied_candidate(
+            ENTITY_ALIVE | ENTITY_NON_LIVING,
+            Some(0)
+        ));
         assert!(occupied_candidate(ENTITY_ALIVE, Some(ENTITY_LIVING)));
         // Preserve the existing conservative missing-view treatment.
         assert!(occupied_candidate(ENTITY_ALIVE | ENTITY_NON_LIVING, None));
@@ -1043,10 +1046,13 @@ mod tests {
             queried = true;
             None
         }));
-        assert!(!landing_obstacle(ENTITY_ALIVE | ENTITY_PUSH_IGNORED, || {
-            queried = true;
-            None
-        }));
+        assert!(!landing_obstacle(
+            ENTITY_ALIVE | ENTITY_PUSH_IGNORED,
+            || {
+                queried = true;
+                None
+            }
+        ));
         assert!(!queried);
     }
 }
