@@ -36,13 +36,8 @@ use std::{
 };
 
 type Compound = HashMap<String, Value>;
-const IDS: [&str; 4] = [
-    crate::release_machine_owners::SMALL_CONNECTOR[0],
-    crate::release_machine_owners::SMALL_LIGHT_CONNECTOR[0],
-    crate::release_machine_owners::LARGE_CONNECTOR[0],
-    crate::release_machine_owners::REDSTONE_RELAY[0],
-];
-pub(crate) const CONNECTOR_IDS: [&str; 3] = [IDS[0], IDS[1], IDS[2]];
+const IDS: [&str; 4] = crate::release_machine_owners::WIRE_NATIVE_IDS;
+pub(crate) const CONNECTOR_IDS: [&str; 3] = crate::release_machine_owners::CONNECTOR_NATIVE_IDS;
 const NAMES: [&str; 4] = [
     "Connector",
     "Small Light Connector",
@@ -2282,5 +2277,31 @@ mod power_ownership_tests {
         assert!(relay_tick_power(false, true));
         assert!(!relay_tick_power(true, false));
         assert!(relay_tick_power(true, true));
+    }
+}
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            IDS,
+            [
+                "createaddition:connector",
+                "createaddition:small_light_connector",
+                "createaddition:large_connector",
+                "createaddition:redstone_relay",
+            ]
+        );
+        assert_eq!(
+            CONNECTOR_IDS,
+            [
+                "createaddition:connector",
+                "createaddition:small_light_connector",
+                "createaddition:large_connector",
+            ]
+        );
     }
 }
