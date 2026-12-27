@@ -141,6 +141,7 @@ struct CatalogueDispatch {
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
     bucket_quick: Option<bool>,
+    cursor_bucket: bool,
     bucket_deposit: Option<CataloguePayment>,
     fluid_container: Option<CataloguePayment>,
     device_gesture: Option<CatalogueDeviceGesture>,
@@ -191,6 +192,7 @@ impl BucketResultGuard {
                     screen: Arc::as_ptr(&current),
                     used: false,
                     bucket_quick: None,
+                    cursor_bucket: false,
                     bucket_deposit: None,
                     fluid_container: None,
                     device_gesture: None,
@@ -1388,6 +1390,7 @@ pub fn linked_bucket_result_view(
     menu: (u64, u64),
     quick: bool,
     charged: bool,
+    cursor_paid: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     let mode = if quick {
@@ -1399,7 +1402,9 @@ pub fn linked_bucket_result_view(
         player,
         menu,
         |scope| {
-            scope.bucket_quick == Some(quick) && (!charged || scope.device_gesture == Some(mode))
+            scope.bucket_quick == Some(quick)
+                && (!charged || scope.device_gesture == Some(mode))
+                && (!cursor_paid || charged && scope.cursor_bucket)
         },
         owns,
     )
@@ -1686,6 +1691,11 @@ unsafe extern "C" fn allow_managed_catalogue(
                 })
                 .flatten();
         let payment = linked_catalogue_payment(click);
+        let cursor_bucket = bucket_quick.is_some()
+            && crate::player_transactions::same(
+                &click.cursor,
+                &ItemStack::new(1, &pumpkin_data::item::Item::BUCKET),
+            );
         let Some(_scope) = CatalogueDispatchGuard::enter(CatalogueDispatch {
             id,
             registered_owner,
@@ -1693,6 +1703,7 @@ unsafe extern "C" fn allow_managed_catalogue(
             screen: Arc::as_ptr(&screen),
             used: false,
             bucket_quick,
+            cursor_bucket,
             bucket_deposit: linked_bucket_deposit_click(payment),
             fluid_container: payment.map(|(slot, stack)| (slot, stack.item)),
             device_gesture: catalogue_device_gesture(click),

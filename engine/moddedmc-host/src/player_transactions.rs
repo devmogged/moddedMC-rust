@@ -5306,7 +5306,17 @@ fn authorized_linked_bucket_view(
     target: &crate::containers::MenuTarget<'_>,
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
-    if let PlayerEnd::LinkedBucketResult { quick, carried } = player_end {
+    if let PlayerEnd::LinkedBucketResult {
+        quick,
+        carried,
+        cursor_paid,
+    } = player_end
+    {
+        if *cursor_paid
+            && (!*carried || !matches!(target, MenuTarget::LinkedDeviceCohort { .. }))
+        {
+            return None;
+        }
         let charged = matches!(
             target,
             MenuTarget::LinkedDeviceCohort { .. } | MenuTarget::LinkedDeviceSplit { .. }
@@ -5316,6 +5326,7 @@ fn authorized_linked_bucket_view(
             menu,
             *quick,
             charged,
+            *cursor_paid,
             |owner| {
                 let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
                     crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
@@ -5866,8 +5877,19 @@ fn plan_menu_transfer(
             let (slots, publications) = plan_player_bucket(world, player, image, moved, *carried)?;
             Some((slots, publications, image.cursor.clone()))
         }
-        PlayerEnd::LinkedBucketResult { quick, carried } => {
-            let (slots, cursor) = plan_linked_bucket_result(image, moved, *quick, *carried)?;
+        PlayerEnd::LinkedBucketResult {
+            quick,
+            carried,
+            cursor_paid,
+        } => {
+            let (slots, cursor) = if *cursor_paid {
+                if !*carried {
+                    return None;
+                }
+                plan_linked_cursor_bucket(&image.cursor, moved)?
+            } else {
+                plan_linked_bucket_result(image, moved, *quick, *carried)?
+            };
             Some((slots, Vec::new(), cursor))
         }
         PlayerEnd::LinkedCarriedDeposit { slot, .. } => replace_linked_paid_container(
@@ -5979,6 +6001,20 @@ fn plan_linked_bucket_result(
         ]
     };
     Some((edits, ItemStack::EMPTY.clone()))
+}
+
+// The actual singleton cursor is the only bucket payer. The existing device
+// edit is still appended independently by the guarded player transaction.
+fn plan_linked_cursor_bucket(
+    cursor: &ItemStack,
+    output: &ItemStack,
+) -> Option<(Vec<Edit>, ItemStack)> {
+    use pumpkin_data::item::Item;
+    (same(cursor, &ItemStack::new(1, &Item::BUCKET))
+        && [&Item::WATER_BUCKET, &Item::LAVA_BUCKET]
+            .into_iter()
+            .any(|item| same(output, &ItemStack::new(1, item))))
+    .then(|| (Vec::new(), output.clone()))
 }
 
 fn first_carried_bucket(image: &Image) -> Option<usize> {
@@ -9580,6 +9616,33 @@ fn compare_impl(
     }
     sync_slot_edits(player, edits);
     true
+}
+
+#[cfg(test)]
+mod linked_cursor_bucket_tests {
+    use super::{ItemStack, plan_linked_cursor_bucket, same};
+    use pumpkin_data::{data_component_impl::CustomDataImpl, item::Item};
+    use pumpkin_nbt::compound::NbtCompound;
+
+    #[test]
+    fn cursor_bucket_result_changes_no_carried_payer_slot() -> Result<(), &'static str> {
+        let plain = ItemStack::new(1, &Item::BUCKET);
+        let mut marked = plain.clone();
+        let mut custom = NbtCompound::new();
+        custom.put_int("CursorBucketMark", 71);
+        marked.set_data_component(CustomDataImpl::new(custom));
+        for item in [&Item::WATER_BUCKET, &Item::LAVA_BUCKET] {
+            let output = ItemStack::new(1, item);
+            let (slots, cursor) = plan_linked_cursor_bucket(&plain, &output).ok_or("cursor result")?;
+            assert!(slots.is_empty());
+            assert!(same(&cursor, &output));
+            assert!(plan_linked_cursor_bucket(&marked, &output).is_none());
+            assert!(plan_linked_cursor_bucket(ItemStack::EMPTY, &output).is_none());
+            assert!(plan_linked_cursor_bucket(&ItemStack::new(2, &Item::BUCKET), &output).is_none());
+        }
+        assert!(plan_linked_cursor_bucket(&plain, &plain).is_none());
+        Ok(())
+    }
 }
 
 #[cfg(test)]

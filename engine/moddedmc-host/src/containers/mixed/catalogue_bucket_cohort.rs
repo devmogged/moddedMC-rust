@@ -101,6 +101,7 @@ fn settle(
             &cursor,
             filled,
             device.map(|edit| edit.slot),
+            false,
         ),
     ) else {
         return false;
