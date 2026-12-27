@@ -20,3 +20,14 @@ pub(crate) const NUCLEAR_FURNACE_SLOTS: usize = 5;
 use moddedmc_processing_results::banks::FixedSavedItemBank;
 pub(crate) const FURNACE_SAVED_ITEMS_FIXED: FixedSavedItemBank<NUCLEAR_FURNACE_SLOTS> =
     FURNACE_SAVED_ITEMS.fixed();
+
+use moddedmc_api::native_screen::{Role, Slot};
+
+pub(crate) fn furnace_native_slots(role: impl Fn(u8) -> Role) -> [Slot; FURNACE_SLOTS.len()] {
+    FURNACE_SLOTS.map(|(index, x, y)| Slot {
+        index,
+        role: role(index),
+        x,
+        y,
+    })
+}
