@@ -397,7 +397,7 @@ client-step 12 use {"ticks":1}
 completed-clock
 client read_screen
 client assert_result {"pointer":"/slots/89/index","equals":89}
-client assert_result {"pointer":"/title","equals":"Grid"}
+client assert_result {"pointer":"/title","equals":"Refined Storage - 1 types / 1 pages"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
