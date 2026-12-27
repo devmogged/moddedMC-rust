@@ -61,6 +61,8 @@ tick 25
 completed-clock
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+# Wait for the exposed floor under the mined dirt before releasing attack.
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
 client attack {"ticks":1,"phase":"release"}
 cmd execute if block 1032 150 1032 minecraft:air if block 1030 150 1032 minecraft:torch if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_NONZERO_MINING_PAID_TWO
 expect \bORTHOLANCE_NONZERO_MINING_PAID_TWO$

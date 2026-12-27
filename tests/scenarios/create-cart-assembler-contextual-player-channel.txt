@@ -148,7 +148,8 @@ await-cmd 15 ^.*moddedmc:cart_context_stop_ns_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)
 cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
 cmd data remove storage moddedmc:cart_context_stop_ns_item motion
 await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ns_item motion
-await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
+await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, -?0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
 await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
 await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
 await-cmd 12 ^Completed overworld game time 1301005: \d+ tick\(s\)$ && tick query completed 1301005
@@ -292,7 +293,8 @@ await-cmd 15 ^.*moddedmc:cart_context_stop_ew_item.*\{x: -?(?:[0-9]+(?:\.[0-9]+)
 cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion{x:0.0d,y:0.0d,z:0.0d} run data merge entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] {Motion:[0.0d,0.0d,0.0d]}
 cmd data remove storage moddedmc:cart_context_stop_ew_item motion
 await-cmd 15 ^Test passed$ && execute unless data storage moddedmc:cart_context_stop_ew_item motion
-await-cmd 15 following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
+await-cmd 15 following entity data: \[-?0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$ && data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
 await-cmd 15 following entity data: \[I;.*\]$ && data get entity tester UUID
 await-cmd 15 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
 await-cmd 12 ^Completed overworld game time 1301011: \d+ tick\(s\)$ && tick query completed 1301011
