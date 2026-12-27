@@ -7,9 +7,9 @@
     "block_defaults": {
       "path": "src/release_block_defaults.rs",
       "rules": {
-        "block_defaults-rules.json": "48b65e1fd96fa58ab6e5fb0a06a3a0bc4692d59dd4aaba51e42021d035e25d18"
+        "block_defaults-rules.json": "8160b770da146a7d17da2955711d438daf78c6c8c5ca463018728e1b41ef6fb6"
       },
-      "sha256": "46be209c0952873f8fd29259a81c88dd897ce3b92af71974ea23f12df60294c7"
+      "sha256": "b1a8cd804252ded9734125b81ecf75f61746a4756347806e1edfd35d5be80dca"
     },
     "block_shapes": {
       "path": "src/release_block_shapes.rs",
