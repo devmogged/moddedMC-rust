@@ -422,6 +422,7 @@ def locked_binding_main(argv, family):
     modes = {
         "settings": ("render-locked-json-settings", "settings"),
         "machine": ("render-locked-machine-results", "machine results"),
+        "models": ("render-locked-native-pose-rows", "native pose rows"),
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
@@ -449,6 +450,7 @@ def locked_binding_main(argv, family):
         render = {
             "settings": port_modules.render_locked_json_settings,
             "machine": port_modules.render_locked_machine_results,
+            "models": port_modules.render_locked_native_pose_rows,
             "layouts": port_modules.render_locked_saved_banks,
             "block_defaults": port_modules.render_locked_boolean_variants,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
@@ -492,6 +494,8 @@ def main(argv=None):
         return locked_json_settings_main(argv[1:])
     if argv[:1] == ["--render-locked-machine-results"]:
         return locked_binding_main(argv[1:], "machine")
+    if argv[:1] == ["--render-locked-native-pose-rows"]:
+        return locked_binding_main(argv[1:], "models")
     if argv[:1] == ["--render-locked-saved-banks"]:
         return locked_binding_main(argv[1:], "layouts")
     if argv[:1] == ["--render-locked-boolean-variants"]:

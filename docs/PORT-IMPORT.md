@@ -1578,6 +1578,25 @@ weighted choices, UV locking and non-cardinal rotation remain unsupported. An ex
 remove unrelated IDs matched by a wildcard; every excluded ID must exist. The block still owns placement,
 network power, payment and selecting the canonical state. Original artwork stays local.
 
+For existing complete posed rules, an opt-in `native_pose_rows` object names
+native registration arrays. Each group lists its existing `patterns`, the exact
+complete selector `order`, and the native `face` axis (`facing` or `direction`).
+An optional `flag` names the existing complete false/true axis. Generated rows
+carry the native face index, optional Boolean and prior canonical selector;
+the release pose lookup, shapes and legacy selectors remain separate. This
+replaces repeated property construction without inferring native-only axes,
+rotations, placement, registration fallback or transitions.
+
+When only protected prior model evidence is available, the explicit
+`--render-locked-native-pose-rows <port-only-manifest> --prior-commit <full-protected-commit>`
+mode appends those rows from the exact prior generated pose tables. All prior
+selectors and resource bytes, sibling receipts and the old Rust output prefix
+remain exact. Preview, write and no-change verification report
+`fresh_archive_verified:false`; this is retained native binding evidence, not
+a new archive extraction or an art admission. Ordinary fresh archive
+generation must produce the same output when the verified original is
+available. Check the actual native registration order and pose equality.
+
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. These selector
 rules reference rather than copy release art. Call `release_models::model(id, properties)` when registering states.

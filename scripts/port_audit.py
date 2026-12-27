@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "verify-client",
          "verify-art", "render-locked-json-settings", "render-locked-machine-results",
+         "render-locked-native-pose-rows",
          "render-locked-saved-banks",
          "render-locked-boolean-variants",
          "render-locked-native-stack-limits", "initial-modules",
@@ -24,6 +25,7 @@ MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "ver
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
 PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview",
             "render-locked-machine-results-preview",
+            "render-locked-native-pose-rows-preview",
             "render-locked-saved-banks-preview",
             "render-locked-boolean-variants-preview",
             "render-locked-native-stack-limits-preview")
@@ -103,6 +105,7 @@ def run(main, tool):
         mode += "-run"
     if mode in ("modules", "initial-modules", "render-locked-json-settings",
                 "render-locked-machine-results",
+                "render-locked-native-pose-rows",
                 "render-locked-saved-banks",
                 "render-locked-boolean-variants",
                 "render-locked-native-stack-limits") and "--write" not in args:

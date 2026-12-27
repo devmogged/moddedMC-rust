@@ -105,6 +105,21 @@ class AuditTest(unittest.TestCase):
         self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
         self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
 
+    def test_locked_native_pose_rows_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-pose-rows"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-pose-rows", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-pose-rows-preview": 3, "render-locked-native-pose-rows": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-pose-rows-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
     def test_locked_saved_banks_render_is_distinct_from_fresh_archive_modules(self):
         with patch.object(sys, "argv", ["batch", "--render-locked-saved-banks"]):
             self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
