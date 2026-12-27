@@ -35,7 +35,7 @@ bot hotbar 0
 await 8 \[bot\] did: hotbar 0$
 await-cmd 18 \bSSN_STRENGTH_WARM_MASTER_OFFER$ && execute if entity @a[name=tester,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1025 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_OFFER
 bot place 1025 149 1026 up
-await 8 \[bot\] did: place 1025 149 1026 up$
+await-all 12 \[bot\] did: place 1025 149 1026 up$ && \[bot\] sound: block\.wood\.place$
 # Read-only first failed paid composite diagnosis. All original strict predicates still follow.
 cmd execute if block 1025 150 1026 storagenetwork:master run say SSN_DIAG_MASTER_TARGET_MATCH
 cmd execute unless block 1025 150 1026 storagenetwork:master run say SSN_DIAG_MASTER_TARGET_DIFFERENT
