@@ -235,6 +235,10 @@ impl AlchemyItem {
     fn potion(self) -> bool {
         matches!(self, Self::Potion | Self::Splash)
     }
+
+    fn requires_player(self) -> bool {
+        matches!(self, Self::Milk | Self::Effects)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -446,10 +450,13 @@ impl Sample {
         if kind == AlchemyItem::GoldenApple && !apple_target(&item, entity, matching) {
             return None;
         }
-        if kind == AlchemyItem::Effects {
-            // The released generic definition only admits players. The
-            // dedicated potion and cure definitions keep their native targets.
+        // Canonical milk uses the released generic effect-consuming definition,
+        // just as other effect-bearing consumables do. Dedicated potions,
+        // ominous bottles and the cure definition keep their native targets.
+        if kind.requires_player() {
             entity.as_player()?;
+        }
+        if kind == AlchemyItem::Effects {
             let sample = consumable_effect(&fastnbt::to_bytes(&item).ok()?)?;
             if !consumable_target(&sample, entity, matching) {
                 return None;
@@ -941,6 +948,20 @@ fn finish(world: World<'_>, pos: Pos, entity: Entity<'_>, pending: Pending) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_generic_consumables_require_players_without_changing_dedicated_targets() {
+        assert!(AlchemyItem::Milk.requires_player());
+        assert!(AlchemyItem::Effects.requires_player());
+        for kind in [
+            AlchemyItem::Potion,
+            AlchemyItem::Splash,
+            AlchemyItem::Ominous,
+            AlchemyItem::GoldenApple,
+        ] {
+            assert!(!kind.requires_player());
+        }
+    }
 
     #[test]
     fn advanced_effect_filters_preserve_released_first_effect_and_active_rules() {

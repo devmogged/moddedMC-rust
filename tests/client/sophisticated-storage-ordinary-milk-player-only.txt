@@ -1,0 +1,255 @@
+# Ordinary placed Alchemy: real marked milk is a Player-only generic consuming item; independent poisoned Cow refusal and paid Player effect removal with cold exact custody.
+seed 12345
+area 1024 95 1024 1055 106 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd weather clear
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+tick 30
+cmd execute if loaded 1028 100 1028 if loaded 1041 100 1028
+expect ^Test passed$
+cmd fill 1024 99 1024 1055 99 1055 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 106 1055 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1041 100 1028 sophisticatedstorage:barrel[facing=north]
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 1028 100 1028 sophisticatedstorage:barrel[facing=north] if block 1041 100 1028 sophisticatedstorage:barrel[facing=north] unless data block 1028 100 1028 Items[0] unless data block 1041 100 1028 Items[0] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_EMPTY_ARENA
+expect \bMILK_SCOPE_EMPTY_ARENA$
+cmd tp TestClient 1028.5 100 1026.5 0 25
+client wait_position {"pos":[1028.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:milk_bucket[minecraft:custom_data={MilkScope:2422}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] unless data block 1028 100 1028 Items[0] unless entity @e[type=minecraft:item] run say MILK_SCOPE_2421_OFFER
+expect \bMILK_SCOPE_2421_OFFER$
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[0] run say MILK_SCOPE_2421_UPGRADE_PAID
+expect \bMILK_SCOPE_2421_UPGRADE_PAID$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[1] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_2422_CARGO_PAID
+expect \bMILK_SCOPE_2422_CARGO_PAID$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}]
+cmd item replace entity TestClient hotbar.1 with minecraft:milk_bucket[minecraft:custom_data={MilkScope:2424}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless data block 1041 100 1028 Items[0] unless entity @e[type=minecraft:item] run say MILK_SCOPE_2423_OFFER
+expect \bMILK_SCOPE_2423_OFFER$
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}] unless data block 1041 100 1028 Items[0] run say MILK_SCOPE_2423_UPGRADE_PAID
+expect \bMILK_SCOPE_2423_UPGRADE_PAID$
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/64/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":64,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/64/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}] unless data block 1041 100 1028 Items[1] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_2424_CARGO_PAID
+expect \bMILK_SCOPE_2424_CARGO_PAID$
+client-step 8 close_screen
+cmd summon minecraft:cow 1026.5 100 1029.5 {NoAI:1b,PersistenceRequired:1b,Tags:["milk_player_scope_cow"]}
+cmd execute if entity @e[type=minecraft:cow,tag=milk_player_scope_cow]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd effect give @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] minecraft:poison 120 0 true
+cmd effect give @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] minecraft:speed 120 0 true
+cmd effect give TestClient minecraft:poison 120 0 true
+cmd effect give TestClient minecraft:speed 120 0 true
+cmd execute if entity @a[name=TestClient,gamemode=survival] positioned 1028.5 100.5 1028.5 if entity @e[type=minecraft:cow,tag=milk_player_scope_cow,distance=..3] positioned 1041.5 100.5 1028.5 if entity @a[name=TestClient,distance=..3,gamemode=survival] if data entity TestClient {SelectedItemSlot:8} if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] if data entity TestClient active_effects[{id:"minecraft:poison"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}] unless data block 1028 100 1028 Items[{id:"minecraft:bucket"}] unless data block 1041 100 1028 Items[{id:"minecraft:bucket"}] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_REAL_HARMFUL_TARGETS
+expect \bMILK_SCOPE_REAL_HARMFUL_TARGETS$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] Health
+expect following entity data: [1-9][0-9]*(?:\.[0-9]+)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[1] unless data block 1028 100 1028 Items[{id:"minecraft:bucket"}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:milk_bucket"}] unless data block 1041 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_COW_REFUSED_PLAYER_PAID
+expect \bMILK_SCOPE_COW_REFUSED_PLAYER_PAID$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+tick 30
+cmd execute if loaded 1028 100 1028 if loaded 1041 100 1028
+expect ^Test passed$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[1] unless data block 1028 100 1028 Items[{id:"minecraft:bucket"}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:milk_bucket"}] unless data block 1041 100 1028 Items[1] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless data entity TestClient Inventory[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_COLD_PAID_CUSTODY
+expect \bMILK_SCOPE_COLD_PAID_CUSTODY$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd tp TestClient 1028.5 100 1026.5 0 25
+client wait_position {"pos":[1028.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1028.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/69/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":69,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:milk_bucket"}
+client assert_result {"pointer":"/slots/69/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[0] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] if data block 1041 100 1028 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 1041 100 1028 Items[{id:"minecraft:milk_bucket"}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_MILK_BUCKET_RETURNED
+expect \bMILK_SCOPE_MILK_BUCKET_RETURNED$
+client-step 8 close_screen
+cmd tp TestClient 1041.5 100 1026.5 0 25
+client wait_position {"pos":[1041.5,100,1026.5],"tolerance":0.15}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 5 wait_ticks {"ticks":3}
+client look_at {"pos":[1041.5,100.5,1028.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,100,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/71/index","equals":71}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/70/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":70,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/70/count","equals":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] unless data block 1041 100 1028 Items[0] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] unless data block 1028 100 1028 Items[0] unless entity @e[type=minecraft:item] run say MILK_SCOPE_BUCKET_RETURNED
+expect \bMILK_SCOPE_BUCKET_RETURNED$
+client-step 8 close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[2] unless data block 1028 100 1028 Items[0] unless data block 1041 100 1028 Items[0] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_ALL_PHYSICAL_RETURNED
+expect \bMILK_SCOPE_ALL_PHYSICAL_RETURNED$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+tick 30
+cmd execute if loaded 1028 100 1028 if loaded 1041 100 1028
+expect ^Test passed$
+client join {"timeout_ms":300000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[2] unless data block 1028 100 1028 Items[0] unless data block 1041 100 1028 Items[0] if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2421,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2422}}}}]}}}}] if data block 1041 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{MilkScope:2423,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"negative_effect",potion:{id:"minecraft:milk_bucket",count:1,components:{"minecraft:custom_data":{MilkScope:2424}}}}]}}}}] unless entity @e[type=minecraft:item] run say MILK_SCOPE_FINAL_COLD_NO_COPY
+expect \bMILK_SCOPE_FINAL_COLD_NO_COPY$
+cmd data get entity @e[type=minecraft:cow,tag=milk_player_scope_cow,limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd clear TestClient minecraft:milk_bucket 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop
