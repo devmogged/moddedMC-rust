@@ -118,8 +118,7 @@ mod tests {
             components.get("minecraft:rarity"),
             Some(&Value::String("epic".into()))
         );
-        let Some(Value::Compound(resistance)) = components.get("minecraft:damage_resistant")
-        else {
+        let Some(Value::Compound(resistance)) = components.get("minecraft:damage_resistant") else {
             panic!("expected fire resistance component");
         };
         assert_eq!(resistance.len(), 1);
