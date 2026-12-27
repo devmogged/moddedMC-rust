@@ -228,9 +228,10 @@ def fixture(kind, name, source):
     if not result["exists"]:
         return result
     if kind == "client":
-        result["stock_mode"] = importer_cohort.stock_warm_admission(file)
         try:
-            declared, inputs = importer_cohort.stock_fixture_sources(ROOT, file)
+            lines = file.read_text(encoding="utf-8-sig").splitlines()
+            result["stock_mode"] = importer_cohort.stock_warm_admission(file, lines=lines)
+            declared, inputs = importer_cohort.stock_fixture_sources(ROOT, file, lines=lines)
             if declared:
                 result["declared_packages"] = sorted(declared)
             for relative in inputs:
@@ -238,7 +239,7 @@ def fixture(kind, name, source):
                 if not dep.is_file() or dep.stat().st_size > 64 << 20:
                     raise ValueError(f"missing or oversized stock fixture input {relative}")
         except (OSError, ValueError) as error:
-            result["kit_issue"] = str(error)[:240]
+            result["kit_issue"] = str(error)[:800]
         return result
     try:
         steps, settings = fast_scenario.read_strict_scenario(file)

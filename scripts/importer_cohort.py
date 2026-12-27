@@ -300,14 +300,15 @@ def stock_path(pwsh):
     return path
 
 
-def stock_fixture_sources(root, scene, packages=None):
+def stock_fixture_sources(root, scene, packages=None, *, lines=None):
     # The harness remains the gameplay grammar authority. A reviewed optional
     # leading package declaration binds the exact supplied immutable kit, not
     # inferred namespaces, item strings or transitive dependency guesses.
     declared = None
     inputs = []
     leading = True
-    lines = scene.read_text(encoding="utf-8-sig").splitlines()
+    if lines is None:
+        lines = scene.read_text(encoding="utf-8-sig").splitlines()
     check_client_actions(lines, scene.name)
     for raw_line in lines:
         line = raw_line.strip()
@@ -337,11 +338,28 @@ def stock_fixture_sources(root, scene, packages=None):
     return declared, inputs
 
 
-def stock_fixture_inputs(root, revision, scene, packages):
-    _, inputs = stock_fixture_sources(root, scene, packages)
+def stock_fixture_inputs(root, revision, scene, packages, *, lines=None):
+    _, inputs = stock_fixture_sources(root, scene, packages, lines=lines)
     for name in inputs:
         dep = tracked(root, revision, name)
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
+
+
+def preflight_stock_scenes(names, root, revision, packages):
+    """Verify tracked stock fixtures, deterministic client rules and declared packages before hashing."""
+    require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
+            and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
+    scenes = []
+    screens = set()
+    lines_by_name = {}
+    for name in names:
+        path = tracked(root, revision, "tests/client/" + name + ".txt")
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        stock_fixture_inputs(root, revision, path, packages, lines=lines)
+        screens.update(port_screen_art.required_screens(lines))
+        scenes.append(path)
+        lines_by_name[name] = lines
+    return scenes, sorted(screens), lines_by_name
 
 
 LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
@@ -404,10 +422,15 @@ def stock_syntax(harness, scenes, root):
 COMPANION_JAR = "companion/build/libs/moddedmc-companion-0.1.0.jar"
 
 
-def stock_inputs(row, root, revision, names):
+def stock_inputs(row, root, revision, names, *, preflighted=None):
     require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
     kit = row["kit"]
     nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+    require(isinstance(kit["packages"], dict), "invalid stock package set")
+    if preflighted is None:
+        scenes, screens, _ = preflight_stock_scenes(names, root, revision, kit["packages"])
+    else:
+        scenes, screens = preflighted
     server, bot, mods, jars = nb.inputs(kit)
     require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
     harness = nb.verify_file(row["harness"], executable=True)
@@ -429,14 +452,7 @@ def stock_inputs(row, root, revision, names):
     require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
             "pinned Java is not the offline launcher's actual selected JDK")
     pwsh = nb.verify_file(rig["pwsh"], executable=True)
-    scenes = []
-    screens = set()
-    for name in names:
-        path = tracked(root, revision, "tests/client/" + name + ".txt")
-        stock_fixture_inputs(root, revision, path, kit["packages"])
-        screens.update(port_screen_art.required_screens(path.read_text(encoding="utf-8-sig").splitlines()))
-        scenes.append(path)
-    port_screen_art.check_screens(sorted(screens), (mods / name for name in kit["packages"]))
+    port_screen_art.check_screens(screens, (mods / name for name in kit["packages"]))
     stock_syntax(harness, scenes, root)
     verified_path = stock_path(pwsh)
     if audio:
@@ -523,7 +539,7 @@ def stock_headless_audio_receipt(origin, mode, expected_pid=None):
 _STOCK_LIFECYCLE = re.compile(r"^(start|restart|stop)(?:\s+#(?:\s.*)?|\s*)$")
 
 
-def stock_warm_admission(scene):
+def stock_warm_admission(scene, *, lines=None):
     """Classify only explicit cold/absolute client requirements; the harness still parses actions."""
     lifecycle = []
     fresh = False
@@ -550,7 +566,9 @@ def stock_warm_admission(scene):
             raise ValueError("ambiguous client JSON keys")
         return result
 
-    for raw in safe_path(scene).read_text(encoding="utf-8-sig").splitlines():
+    if lines is None:
+        lines = safe_path(scene).read_text(encoding="utf-8-sig").splitlines()
+    for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -602,7 +620,7 @@ def stock_warm_admission(scene):
     return "fresh" if fresh else "reuse"
 
 
-def stock_warm_chunks(names, root, revision, batch_size):
+def stock_warm_chunks(names, root, revision, batch_size, *, lines_by_name=None):
     """Keep selected order and let cold/unknown cases use their own fresh task."""
     require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
             and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
@@ -611,8 +629,11 @@ def stock_warm_chunks(names, root, revision, batch_size):
     chunks = []
     pending = []
     for name in names:
-        scene = tracked(root, revision, "tests/client/" + name + ".txt")
-        mode = stock_warm_admission(scene)
+        if lines_by_name is not None and name in lines_by_name:
+            mode = stock_warm_admission(None, lines=lines_by_name[name])
+        else:
+            scene = tracked(root, revision, "tests/client/" + name + ".txt")
+            mode = stock_warm_admission(scene)
         if pending and (mode != "reuse" or len(pending) == batch_size):
             chunks.append(pending)
             pending = []
@@ -1302,6 +1323,13 @@ def prepare_stock(argv):
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
         require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        require(args.batch_size >= 1, "batch-size must be >= 1")
+        # Preflight tracked fixtures, deterministic client rules, declared kits
+        # and packaged screen art before hashing binaries or building Companion.
+        scenes, screens, lines_by_name = preflight_stock_scenes(
+            args.scenario, root, revision, [p.name for p in files])
+        port_screen_art.check_screens(screens, files)
+        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size, lines_by_name=lines_by_name)
         assets = [file_pin(p) for p in args.asset_jar]
         paths = [pin["path"] for pin in assets]
         require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
@@ -1326,8 +1354,6 @@ def prepare_stock(argv):
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)
-        require(args.batch_size >= 1, "batch-size must be >= 1")
-        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size)
         base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
         tasks = []
         used_ids = set()
@@ -1348,7 +1374,7 @@ def prepare_stock(argv):
         precheck(plan, 1)
         # Every draft task shares this exact kit and rig. Check all scenes in
         # one pass instead of hashing the whole kit once per cold client.
-        inputs = stock_inputs(tasks[0], root, revision, args.scenario)
+        inputs = stock_inputs(tasks[0], root, revision, args.scenario, preflighted=(scenes, screens))
         if args.run or args.build_companion:
             digest = prepare_companion(root, revision, rig, inputs)
             rig["companion"] = dict(path=str(companion), sha256=digest)

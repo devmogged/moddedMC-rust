@@ -26,10 +26,299 @@ class ClientTrials(unittest.TestCase):
             importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
         with self.assertRaisesRegex(ValueError, "actions.txt:3: client disconnect"):
             check("restart")
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: client disconnect"):
+            check("restart # cold boot")
         with self.assertRaisesRegex(ValueError, "actions.txt:3: slot_click needs integer button"):
             check('client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}')
         check('client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}',
               "client disconnect", "restart", "client reconnect")
+
+    def test_preflight_flags_bare_integer_tp_wait_position_contradictions_with_exact_fixes(self):
+        def check(lines, name="drain"):
+            port_clients.check_client_actions(lines, name)
+
+        # Single-axis Z, X, negative and both-axis contradictions (including aliases and comments).
+        for label, tp_line, wp_line, expected in (
+            ("z-bare", "cmd tp TestClient 4.5 152 8 0 35",
+             'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+             ("Z=8->8.5", "use Z=8.0 in cmd tp")),
+            ("z-large", "cmd /minecraft:teleport TestClient 1031.5 150 1040 0 0 # move",
+             'client wait_position {"pos":[1031.5,150,1040],"tolerance":0.2} # settle',
+             ("Z=1040->1040.5", "use Z=1040.0 in cmd tp")),
+            ("x-bare-default-tol", "cmd tp TestClient 8 152 4.5",
+             'client wait_position {"pos":[8,152,4.5]}',
+             ("X=8->8.5", "tol 0.1", "use X=8.0")),
+            ("both-xz-bare", "cmd tp TestClient 4 152 8",
+             'client wait_position {"pos":[4,152,8],"tolerance":0.5}',
+             ("X=4->4.5, Z=8->8.5", "dist 0.7071 > tol 0.5", "use X=4.0, Z=8.0")),
+            ("negative-bare", "cmd tp TestClient -4 152 -8",
+             'client wait_position {"pos":[-4,152,-8],"tolerance":0.2}',
+             ("X=-4->-3.5, Z=-8->-7.5", "use X=-4.0, Z=-8.0")),
+            ("strict-below-boundary", "cmd tp TestClient 4.5 152 8 0 35",
+             'client wait_position {"pos":[4.5,152,8],"tolerance":0.4999}',
+             ("Z=8->8.5", "dist 0.5 > tol 0.4999")),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError) as ctx:
+                check(["start", "client join", tp_line, wp_line, "stop"], label)
+            message = str(ctx.exception)
+            self.assertIn(f"{label}:3->4:", message)
+            for snippet in expected:
+                self.assertIn(snippet, message)
+
+        # Multiple bad pairs in one fixture produce one bounded report with every line and fix.
+        four_pairs = [
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 8 0 35",
+            'client wait_position {"pos":[12.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 11 0 35",
+            'client wait_position {"pos":[12.5,152,11],"tolerance":0.2}',
+            "cmd tp TestClient 4.5 152 11 0 35",
+            'client wait_position {"pos":[4.5,152,11],"tolerance":0.2}',
+            "stop",
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            check(four_pairs, "typed-fluid")
+        report = str(ctx.exception)
+        self.assertLessEqual(len(report), 760)
+        for snippet in ("4 preflight issues", "lines 3->4:", "lines 5->6:", "lines 7->8:", "lines 9->10:",
+                        "use Z=8.0", "use Z=11.0"):
+            self.assertIn(snippet, report)
+
+        # Very large numbers of issues stay strictly bounded with an omitted-count suffix.
+        many_pairs = ["start", "client join"]
+        for i in range(15):
+            many_pairs.append(f"cmd tp TestClient 4.5 152 {8 + i} 0 35")
+            many_pairs.append(f'client wait_position {{"pos":[4.5,152,{8 + i}],"tolerance":0.2}}')
+        many_pairs.append("stop")
+        with self.assertRaises(ValueError) as ctx:
+            check(many_pairs, "many")
+        bounded = str(ctx.exception)
+        self.assertLessEqual(len(bounded), 760)
+        self.assertRegex(bounded, r"\(\+\d+ more\)$")
+
+        # Non-contradictions must never be flagged.
+        allowed_cases = [
+            # Explicit decimals in cmd tp (even when wait_position uses integer JSON literals)
+            ["cmd tp TestClient 4.5 152 8.0 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            ["cmd tp TestClient 4. 152 8. 0 35", 'client wait_position {"pos":[4,152,8],"tolerance":0.2}'],
+            # Bare integer Y only (Y is never centered by Vec3ArgumentType::Default)
+            ["cmd tp TestClient 4.5 152 8.5 0 35", 'client wait_position {"pos":[4.5,152,8.5],"tolerance":0.2}'],
+            # Relative and local coordinates
+            ["cmd tp TestClient ~0 152 ~0", 'client wait_position {"pos":[0,152,0],"tolerance":0.2}'],
+            ["cmd tp TestClient ^0 ^0 ^0", 'client wait_position {"pos":[0,152,0],"tolerance":0.2}'],
+            # Inclusive Euclidean boundary: dist == 0.5 == tolerance, and 2-axis dist <= 0.71
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.5}'],
+            ["cmd tp TestClient 4 152 8 0 35", 'client wait_position {"pos":[4,152,8],"tolerance":0.71}'],
+            # Target already expects centered destination
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8.5],"tolerance":0.2}'],
+            # Legitimate falling / movement (literal target does not match tp destination)
+            ["cmd tp TestClient 4 155 8", 'client wait_position {"pos":[4,152.1,8],"tolerance":0.3}'],
+            # Intervening step or client-step advances server state
+            ["cmd tp TestClient 4.5 152 8 0 35", "tick 1", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client-step 1 wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            # Different entity target
+            ["cmd tp Builder 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            # Harness composite commands already emit decimal horizontal coordinates
+            ['client teleport {"pos":[4,152,8],"tolerance":0.2}'],
+            ['client camera {"pos":[4,152,8],"yaw":0,"pitch":35,"tolerance":0.05}'],
+        ]
+        for body in allowed_cases:
+            with self.subTest(body=body):
+                check(["start", "client join", *body, "stop"], "allowed")
+
+    def test_preflight_catches_deterministic_testkit_and_harness_contract_errors(self):
+        def bad(lines, pattern):
+            with self.assertRaisesRegex(ValueError, pattern):
+                port_clients.check_client_actions(lines, "contract")
+
+        bad(["start", "client join", "client join", "stop"], "disconnect required before join")
+        bad(["start", "client reconnect", "stop"], "join required before reconnect")
+        bad(["start", 'client join {"host":"127.0.0.1"}', "stop"], "join accepts only timeout_ms")
+        bad(["start", 'client join {"timeout_ms":0}', "stop"], "timeout_ms must be an integer")
+        bad(["start", 'client ping {"token":"secret"}', "stop"], "authentication is managed")
+        bad(["start", 'client-step 1 camera {"pos":[0,150,0],"yaw":0,"pitch":0}', "stop"], "client-step cannot be used with camera")
+        bad(["start", 'client-step 0 wait_ticks {"ticks":1}', "stop"], "client-step requires 1..10000")
+        bad(["start", 'client assert_result {"pointer":"/slot","equals":0}', "stop"], "earlier client action")
+        bad(["start", "client join", 'client assert_result {"pointer":"slot","equals":0}', "stop"], "start with '/'")
+        bad(["start", "client join", 'client assert_result {"pointer":"/slot"}', "stop"], "requires equals")
+        bad(["start", "client join", 'client hotbar_select {"slot":9}', "stop"], "hotbar_select needs integer slot in 0..8")
+        bad(["start", "client join", 'client hotbar_select {"slot":true}', "stop"], "hotbar_select needs integer slot in 0..8")
+        bad(["start", "client join", 'client wait_ticks {"ticks":-1}', "stop"], "wait_ticks needs integer ticks")
+        bad(["start", "client join", 'client camera {"pos":[0,150,0],"yaw":0,"pitch":0,"tolerance":0.2}', "stop"], r"camera tolerance must be in \(0, 0\.1\]")
+        bad(["start", "client join", 'client camera {"pos":[0,150,0],"yaw":0,"pitch":95}', "stop"], "pitch in -90..90")
+        bad(["start", "client join", 'client slot_drag {"button":2,"slots":[0,1]}', "stop"], "slot_drag needs integer button")
+        bad(["start", "client join", 'client slot_drag {"button":0,"slots":[1,1]}', "stop"], "duplicate slot 1")
+        bad(["start", "client join", 'client screenshot {"name":"dup"}', 'client screenshot {"name":"dup"}', "stop"], "duplicate screenshot name")
+        bad(["start", "client join", 'client use {"phase":"hold"}', 'client use {"phase":"tap"}', "stop"], "mapping already held")
+        bad(["start", "client join", 'client use {"phase":"release"}', "stop"], "mapping not held")
+        bad(["start", "client join", 'client jump {"sneaking":true}', "stop"], "sneaking requires use or attack")
+        bad(["start", "client join", 'client sneak {"phase":"hold"}', 'client bind_key {"mapping":"a","key":"k"}', "stop"], "release held mappings before bind_key")
+        bad(["start", "client join", 'client screen_click {"slot":0,"dx":10}', "stop"], "cannot be combined with dx")
+        bad(["start", "client join", 'client scroll {"amount":1,"slot":0,"screen_offset":[0,0]}', "stop"], "without slot")
+        bad(["start", "client join", 'client assert_landing {"min_rise":0,"max_rise":1}', "stop"], "requires arm_landing")
+        bad(["start", "client join", 'client assert_model {"pos":[4.5,152,8.5],"expected":"demo:block"}', "stop"], "3 integer block coordinates")
+        bad(["start", "client join", 'client open_screen {"screen":"furnace"}', "stop"], "open_screen needs")
+        bad(["start", "client join", 'client type_text {"text":""}', "stop"], "type_text needs")
+        bad(["start", "client join", 'client moving_audio {"phase":"arm","id":"demo:s","entity":"bad"}', "stop"], "UUID entity")
+
+        # Valid sequence exercising these contracts passes cleanly.
+        port_clients.check_client_actions([
+            "start", "client join",
+            'client hotbar_select {"slot":0}',
+            'client assert_result {"pointer":"/slot","equals":0}',
+            'client wait_ticks {"ticks":2}',
+            'client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":35,"tolerance":0.1}',
+            'client slot_drag {"button":0,"slots":[0,1,2]}',
+            'client screenshot {"name":"shot_1"}',
+            'client use {"phase":"hold"}',
+            'client use {"phase":"release"}',
+            'client use {"sneaking":true}',
+            'client arm_landing {"pos":[0.5,150,0.5],"crouching":false}',
+            'client landing_trace',
+            'client assert_landing {"min_rise":0,"max_rise":1.5}',
+            'client assert_model {"pos":[4,152,8],"expected":"demo:block"}',
+            'client disconnect', 'restart', 'client reconnect', 'stop',
+        ], "valid")
+
+    def test_preflight_handles_unhashable_enums_huge_numbers_and_bad_step_ticks_deterministically(self):
+        # Unhashable enum values across every enum-checked field must report deterministically
+        # and continue diagnosing later lines instead of raising TypeError.
+        enum_cases = [
+            ('client move {"direction":[]}', "move direction"),
+            ('client move {"direction":{},"phase":[]}', "move phase"),
+            ('client slot_click {"mode":{},"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client slot_click {"mode":[],"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client jump {"phase":{}}', "jump phase"),
+            ('client open_screen {"screen":[]}', "open_screen needs"),
+            ('client screen_key {"key":{}}', "unsupported screen_key key"),
+            ('client read_tag {"registry":[],"tag":"minecraft:logs"}', "read_tag needs"),
+            ('client predict_interaction {"hand":{}}', "predict_interaction hand"),
+            ('client moving_audio {"phase":[]}', "moving_audio phase"),
+            ('client assert_render_state_changes {"pos":[0,150,0],"property":[],"ticks":1}', "property 'rotation'"),
+        ]
+        for line, expected in enum_cases:
+            with self.subTest(line=line):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # 400-digit and 5100-digit JSON integers must never raise OverflowError or ValueError
+        # and must continue diagnosing later lines.
+        huge_400 = "9" * 400
+        huge_5100 = "9" * 5100
+        for label, line, expected in (
+            ("wait_ticks-400", f'client wait_ticks {{"ticks":{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-5100", f'client wait_ticks {{"ticks":{huge_5100}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-neg-400", f'client wait_ticks {{"ticks":-{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("timeout-400", f'client ping {{"timeout_ms":{huge_400}}}', "timeout_ms must be an integer"),
+            ("timeout-5100", f'client join {{"timeout_ms":{huge_5100}}}', "timeout_ms must be an integer"),
+            ("camera-pos-400", f'client camera {{"pos":[{huge_400},150,0],"yaw":0,"pitch":0}}', "camera pos needs 3 finite numbers"),
+            ("wait-pos-tol-400", f'client wait_position {{"pos":[0,150,0],"tolerance":{huge_400}}}', "wait_position tolerance"),
+        ):
+            with self.subTest(label=label):
+                prefix = ["start"] if label == "timeout-5100" else ["start", "client join"]
+                bad_line_no = str(len(prefix) + 1)
+                next_line_no = str(len(prefix) + 2)
+                issues = port_clients.client_action_issues([
+                    *prefix, line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == bad_line_no and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == next_line_no and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # Unicode digits and oversized client-step tick counts must never raise ValueError,
+        # while valid leading zeros are accepted.
+        for bad_ticks in ("²", "١", "0", "0000", "10001", "000010001", "9" * 5100, "-1", "+1"):
+            with self.subTest(bad_ticks=bad_ticks):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", f"client-step {bad_ticks} jump {{}}",
+                    'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and "1..10000 server ticks" in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        port_clients.check_client_actions([
+            "start", "client join",
+            "client-step 0001 jump {}",
+            'client-step 0000010000 wait_ticks {"ticks":1}',
+            f'client-step {"0" * 5100}5 wait_ticks {{"ticks":1}}',
+            "stop",
+        ], "leading-zeros")
+
+    def test_preflight_canonicalizes_builtin_and_key_press_alias_mappings(self):
+        aliases = [
+            ("move-forward", 'client move {"direction":"forward","phase":"%s"}', "key.forward"),
+            ("move-back", 'client move {"direction":"back","phase":"%s"}', "key.back"),
+            ("move-left", 'client move {"direction":"left","phase":"%s"}', "key.left"),
+            ("move-right", 'client move {"direction":"right","phase":"%s"}', "key.right"),
+            ("jump", 'client jump {"phase":"%s"}', "key.jump"),
+            ("sneak", 'client sneak {"phase":"%s"}', "key.sneak"),
+            ("use", 'client use {"phase":"%s"}', "key.use"),
+            ("attack", 'client attack {"phase":"%s"}', "key.attack"),
+        ]
+        for label, builtin_tpl, mapping in aliases:
+            kp = lambda phase, m=mapping: f'client key_press {{"mapping":"{m}","phase":"{phase}"}}'
+            # Built-in hold -> key_press release (and key_press hold -> built-in release) both succeed.
+            with self.subTest(label=label, direction="builtin-to-key_press"):
+                port_clients.check_client_actions(
+                    ["start", "client join", builtin_tpl % "hold", kp("release"), "stop"], label)
+            with self.subTest(label=label, direction="key_press-to-builtin"):
+                port_clients.check_client_actions(
+                    ["start", "client join", kp("hold"), builtin_tpl % "release", "stop"], label)
+            # Duplicate holds and taps across aliases are rejected in both directions.
+            for second in ("hold", "tap"):
+                with self.subTest(label=label, conflict=f"builtin-hold-kp-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", builtin_tpl % "hold", kp(second), "stop"], label)
+                with self.subTest(label=label, conflict=f"kp-hold-builtin-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", kp("hold"), builtin_tpl % second, "stop"], label)
+            # Releasing a second time through the alias reports mapping not held.
+            with self.subTest(label=label, double_release="builtin-then-kp"):
+                with self.assertRaisesRegex(ValueError, "mapping not held"):
+                    port_clients.check_client_actions(
+                        ["start", "client join", builtin_tpl % "hold", builtin_tpl % "release", kp("release"), "stop"],
+                        label)
+
+        # Sneaking tap while sneak is already held (via sneak or key.sneak) is rejected.
+        for hold_sneak in ('client sneak {"phase":"hold"}', 'client key_press {"mapping":"key.sneak","phase":"hold"}'):
+            with self.subTest(hold_sneak=hold_sneak), self.assertRaisesRegex(ValueError, "sneak mapping not already held"):
+                port_clients.check_client_actions(
+                    ["start", "client join", hold_sneak, 'client use {"sneaking":true}', "stop"], "sneak-held")
+
+        # Disconnect clears held alias mappings so subsequent hold works and release fails.
+        port_clients.check_client_actions([
+            "start", "client join",
+            'client move {"direction":"forward","phase":"hold"}',
+            "client disconnect", "restart", "client reconnect",
+            'client key_press {"mapping":"key.forward","phase":"hold"}',
+            'client move {"direction":"forward","phase":"release"}',
+            "stop",
+        ], "disconnect-clears-alias")
+
+    def test_verify_list_scenarios_blocks_bad_actions_before_binaries_and_keeps_valid_cases(self):
+        self.package("garden-addon", [])
+        (self.tests / "good.txt").write_text(
+            "start\nclient join\ncmd give @a garden:leaf\ncmd tp TestClient 4.5 152 8.0 0 35\n"
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}\nstop\n')
+        (self.tests / "bad-tp.txt").write_text(
+            "start\nclient join\ncmd give @a garden:leaf\ncmd tp TestClient 4.5 152 8 0 35\n"
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}\nstop\n')
+        self.args.scenario = ["good", "bad-tp"]
+        self.args.list_scenarios = self.args.json = True
+        with patch.object(port_trial, "binaries") as binaries, contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+            binaries.assert_not_called()
+        report = json.loads(log.getvalue())
+        by_name = {row["scenario"]: row for row in report["cases"]}
+        self.assertEqual(by_name["good"]["status"], "pending")
+        self.assertEqual(by_name["bad-tp"]["status"], "blocked")
+        self.assertIn("use Z=8.0", by_name["bad-tp"]["reason"])
 
     def test_pack_screen_needs_its_background_and_atlas_before_launch(self):
         (self.tests / "menu.txt").write_text("# pack-screen: garden:processing\nclient join\nstop\n")
