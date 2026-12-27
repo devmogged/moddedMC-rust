@@ -26,12 +26,20 @@ import port_delta
 
 DEFAULT_APP_NAME = "moddedmc-worker"
 DEFAULT_MAX_CONCURRENCY = 4
+DEFAULT_MAX_BUILD_CONCURRENCY = 1
 DEFAULT_SOFT_SPEND_CAP_USD = 28.0
 DEFAULT_JOB_TIMEOUT_S = 600
 DEFAULT_CIRCUIT_COOLDOWN_S = 300.0
-# Modal CPU container approximate rate ($/vCPU-sec) for conservative spend tracking.
-DEFAULT_RATE_USD_PER_CPU_SEC = 0.000038
-DEFAULT_WORKER_CPUS = 4.0
+# Modal published rates: $0.0000131 / physical-core-sec + $0.00000222 / GiB-sec (max(request, actual)).
+DEFAULT_RATE_USD_PER_CORE_SEC = 0.0000131
+DEFAULT_RATE_USD_PER_GIB_SEC = 0.00000222
+# Conservative average active draw per job kind for soft-cap spend tracking.
+KIND_BILLABLE_ESTIMATE: dict[str, tuple[float, float]] = {
+    "build": (5.0, 8.0),
+    "stock": (3.0, 6.0),
+    "native": (2.5, 4.0),
+}
+DEFAULT_MODAL_ELIGIBLE_KINDS = ("stock", "build")
 
 QUOTA_ERROR_PATTERNS = (
     "quota", "billing", "insufficient credits", "spending limit", "spend limit",
@@ -54,6 +62,14 @@ CREATE TABLE IF NOT EXISTS modal_accounts (
     circuit_open_until REAL NOT NULL DEFAULT 0.0,
     quota_exhausted INTEGER NOT NULL DEFAULT 0,
     last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS modal_inflight_leases (
+    lease_id TEXT PRIMARY KEY,
+    profile TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    owner_pid INTEGER NOT NULL,
+    started_at REAL NOT NULL,
+    expires_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS modal_crate_affinity (
     crate TEXT NOT NULL,
@@ -139,12 +155,14 @@ def default_backends_config(toml_path: Path | None = None) -> dict[str, Any]:
         "modal": {
             "app_name": DEFAULT_APP_NAME,
             "profiles": discover_modal_profiles(toml_path),
+            "eligible_kinds": list(DEFAULT_MODAL_ELIGIBLE_KINDS),
             "max_concurrency_per_account": DEFAULT_MAX_CONCURRENCY,
+            "max_build_concurrency_per_account": DEFAULT_MAX_BUILD_CONCURRENCY,
             "soft_spend_cap_usd_per_account": DEFAULT_SOFT_SPEND_CAP_USD,
             "job_timeout_s": DEFAULT_JOB_TIMEOUT_S,
             "circuit_breaker_cooldown_s": DEFAULT_CIRCUIT_COOLDOWN_S,
-            "rate_usd_per_cpu_sec": DEFAULT_RATE_USD_PER_CPU_SEC,
-            "worker_cpus": DEFAULT_WORKER_CPUS,
+            "rate_usd_per_core_sec": DEFAULT_RATE_USD_PER_CORE_SEC,
+            "rate_usd_per_gib_sec": DEFAULT_RATE_USD_PER_GIB_SEC,
             "repo_url": "https://github.com/devmogged/moddedMC-rust.git",
         },
         "ssh": {
@@ -218,12 +236,38 @@ def connect_proxy_db(state_dir: Path | str | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except (OSError, SystemError):
+        return False
+
+
+def estimate_job_cost_usd(modal_cfg: dict[str, Any], *, kind: str, elapsed_s: float) -> float:
+    """Estimate Modal per-second cost using published CPU core + memory GiB rates."""
+    if elapsed_s <= 0.0:
+        return 0.0
+    cores, gib = KIND_BILLABLE_ESTIMATE.get(kind, (3.0, 6.0))
+    core_rate = float(modal_cfg.get("rate_usd_per_core_sec", DEFAULT_RATE_USD_PER_CORE_SEC))
+    gib_rate = float(modal_cfg.get("rate_usd_per_gib_sec", DEFAULT_RATE_USD_PER_GIB_SEC))
+    return round(elapsed_s * (cores * core_rate + gib * gib_rate), 6)
+
+
 class ModalPoolExhaustedError(RuntimeError):
     """All configured Modal accounts are circuit-broken, quota-exhausted, or spend-capped."""
 
 
 class ModalAccountPool:
-    """Multi-account Modal dispatcher with least-in-flight balancing, crate affinity, and failover."""
+    """Multi-account Modal dispatcher with warm-cache bin-packing for builds, burst spread for stock, and failover."""
 
     def __init__(
         self,
@@ -251,6 +295,23 @@ class ModalAccountPool:
                 conn.execute("INSERT OR IGNORE INTO modal_accounts (profile) VALUES (?)", (profile,))
             conn.commit()
 
+    def _reap_stale_leases(self, conn: sqlite3.Connection, now: float) -> None:
+        """Reap expired or dead-PID leases and reconcile modal_accounts.in_flight so crashes never leak slots."""
+        leases = conn.execute("SELECT lease_id, owner_pid, expires_at FROM modal_inflight_leases").fetchall()
+        stale_ids = [
+            r["lease_id"] for r in leases
+            if float(r["expires_at"]) <= now or not _pid_alive(int(r["owner_pid"]))
+        ]
+        if stale_ids:
+            conn.executemany("DELETE FROM modal_inflight_leases WHERE lease_id = ?", [(lid,) for lid in stale_ids])
+        # Sync authoritative in_flight counts from active leases.
+        counts = {
+            r["profile"]: int(r["cnt"])
+            for r in conn.execute("SELECT profile, COUNT(*) AS cnt FROM modal_inflight_leases GROUP BY profile").fetchall()
+        }
+        for prof in self.profiles:
+            conn.execute("UPDATE modal_accounts SET in_flight = ? WHERE profile = ?", (counts.get(prof, 0), prof))
+
     def _account_health(self, row: sqlite3.Row, now: float) -> str:
         if row["quota_exhausted"]:
             return "quota_exhausted"
@@ -264,22 +325,46 @@ class ModalAccountPool:
             return "at_capacity"
         return "healthy"
 
-    def acquire_account(self, *, crates: list[str] | tuple[str, ...] = (), exclude: set[str] | None = None) -> str:
-        """Atomically select and reserve the best healthy Modal account (least-in-flight + crate affinity + RR)."""
+    def _acquire_lease(
+        self,
+        *,
+        kind: str = "build",
+        crates: list[str] | tuple[str, ...] = (),
+        exclude: set[str] | None = None,
+        timeout_s: float | None = None,
+    ) -> tuple[str, str]:
+        """Atomically select and lease the optimal healthy Modal account for `kind`.
+
+        - `build`: warm-cache-first bin-packing (reuses warm mmc-cargo-cache & drains primary expiring
+          account first, max 1 concurrent build per account to avoid Cargo volume commit conflicts).
+        - `stock` / burst: drains primary expiring account when single, spreads across all healthy
+          accounts in parallel on bursts up to `max_concurrency_per_account` each.
+        """
         excluded = set(exclude or ())
         now = time.time()
         max_conc = int(self.modal_cfg.get("max_concurrency_per_account", DEFAULT_MAX_CONCURRENCY))
+        max_build_conc = int(self.modal_cfg.get("max_build_concurrency_per_account", DEFAULT_MAX_BUILD_CONCURRENCY))
         spend_cap = float(self.modal_cfg.get("soft_spend_cap_usd_per_account", DEFAULT_SOFT_SPEND_CAP_USD))
+        lease_ttl = float(timeout_s if timeout_s is not None else self.modal_cfg.get("job_timeout_s", DEFAULT_JOB_TIMEOUT_S)) + 90.0
         crate_list = [c for c in crates if c]
+        profile_order = {p: idx for idx, p in enumerate(self.profiles)}
 
         with closing(connect_proxy_db(self.state_dir)) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            self._reap_stale_leases(conn, now)
             rows = conn.execute(
                 "SELECT * FROM modal_accounts WHERE profile IN ({})".format(
                     ",".join("?" for _ in self.profiles) or "''"
                 ),
                 tuple(self.profiles),
             ).fetchall()
+
+            build_counts = {
+                r["profile"]: int(r["cnt"])
+                for r in conn.execute(
+                    "SELECT profile, COUNT(*) AS cnt FROM modal_inflight_leases WHERE kind = 'build' GROUP BY profile"
+                ).fetchall()
+            }
 
             affinity_map: dict[str, int] = {}
             if crate_list:
@@ -290,7 +375,7 @@ class ModalAccountPool:
                 ).fetchall()
                 affinity_map = {r["profile"]: int(r["hits"]) for r in aff_rows}
 
-            candidates: list[tuple[tuple[int, int, float, str], sqlite3.Row]] = []
+            candidates: list[tuple[tuple[Any, ...], sqlite3.Row]] = []
             for row in rows:
                 prof = row["profile"]
                 if prof in excluded:
@@ -301,25 +386,50 @@ class ModalAccountPool:
                     continue
                 if row["in_flight"] >= max_conc:
                     continue
-                # Primary: least in-flight; Secondary: warm crate cache affinity; Tertiary: round-robin LRU.
-                aff_hits = affinity_map.get(prof, 0)
-                score = (int(row["in_flight"]), -aff_hits, float(row["last_dispatched_at"]), prof)
+                if kind == "build" and build_counts.get(prof, 0) >= max_build_conc:
+                    continue
+                pidx = profile_order.get(prof, 9999)
+                if kind == "build":
+                    # Warm-cache-first bin-pack: least busy -> warmest crate cache -> already-warmed volume -> primary drain order.
+                    aff_hits = affinity_map.get(prof, 0)
+                    has_warm_cargo = 0 if int(row["total_runs"]) > 0 else 1
+                    score = (int(row["in_flight"]), -aff_hits, has_warm_cargo, pidx, prof)
+                else:
+                    # Stock / parallel burst: least busy first (spreads bursts), primary drain order on ties.
+                    score = (int(row["in_flight"]), pidx, prof)
                 candidates.append((score, row))
 
             if not candidates:
                 conn.commit()
                 raise ModalPoolExhaustedError(
-                    f"no healthy Modal account available (configured={len(self.profiles)}, excluded={len(excluded)})"
+                    f"no healthy Modal account available for {kind} (configured={len(self.profiles)}, excluded={len(excluded)})"
                 )
 
             candidates.sort(key=lambda item: item[0])
             chosen = candidates[0][1]["profile"]
+            lease_id = f"{os.getpid()}-{time.time_ns()}-{chosen}"
+            conn.execute(
+                "INSERT INTO modal_inflight_leases (lease_id, profile, kind, owner_pid, started_at, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (lease_id, chosen, kind, os.getpid(), now, now + lease_ttl),
+            )
             conn.execute(
                 "UPDATE modal_accounts SET in_flight = in_flight + 1, last_dispatched_at = ? WHERE profile = ?",
                 (now, chosen),
             )
             conn.commit()
-            return chosen
+            return chosen, lease_id
+
+    def acquire_account(
+        self,
+        *,
+        kind: str = "build",
+        crates: list[str] | tuple[str, ...] = (),
+        exclude: set[str] | None = None,
+    ) -> str:
+        """Select and reserve the best healthy Modal account."""
+        chosen, _ = self._acquire_lease(kind=kind, crates=crates, exclude=exclude)
+        return chosen
 
     def release_account(
         self,
@@ -332,20 +442,27 @@ class ModalAccountPool:
         quota_error: bool = False,
         transient_error: bool = False,
         error_detail: str = "",
+        lease_id: str | None = None,
     ) -> float:
-        """Release slot, record estimated spend & crate affinity, and trip circuit breaker if needed."""
+        """Release lease, record estimated spend & crate affinity, and trip circuit breaker if needed."""
         now = time.time()
-        cpus = float(self.modal_cfg.get("worker_cpus", DEFAULT_WORKER_CPUS))
-        rate = float(self.modal_cfg.get("rate_usd_per_cpu_sec", DEFAULT_RATE_USD_PER_CPU_SEC))
-        est_cost = round(max(0.0, elapsed_s) * cpus * rate, 6)
+        est_cost = estimate_job_cost_usd(self.modal_cfg, kind=kind, elapsed_s=elapsed_s)
         cooldown = float(self.modal_cfg.get("circuit_breaker_cooldown_s", DEFAULT_CIRCUIT_COOLDOWN_S))
         safe_detail = redact_secrets(error_detail)[:300]
 
         with closing(connect_proxy_db(self.state_dir)) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if lease_id:
+                conn.execute("DELETE FROM modal_inflight_leases WHERE lease_id = ?", (lease_id,))
+            else:
+                conn.execute(
+                    "DELETE FROM modal_inflight_leases WHERE lease_id = ("
+                    "SELECT lease_id FROM modal_inflight_leases WHERE profile = ? ORDER BY started_at ASC LIMIT 1)",
+                    (profile,),
+                )
+            self._reap_stale_leases(conn, now)
             conn.execute(
                 "UPDATE modal_accounts SET "
-                "in_flight = MAX(0, in_flight - 1), "
                 "total_runs = total_runs + 1, "
                 "total_failures = total_failures + ?, "
                 "estimated_spend_usd = ROUND(estimated_spend_usd + ?, 6), "
@@ -382,15 +499,16 @@ class ModalAccountPool:
     def reset_account(self, profile: str, *, clear_spend: bool = False) -> None:
         with closing(connect_proxy_db(self.state_dir)) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            conn.execute("DELETE FROM modal_inflight_leases WHERE profile = ?", (profile,))
             if clear_spend:
                 conn.execute(
-                    "UPDATE modal_accounts SET circuit_open_until = 0, quota_exhausted = 0, "
+                    "UPDATE modal_accounts SET in_flight = 0, circuit_open_until = 0, quota_exhausted = 0, "
                     "estimated_spend_usd = 0.0, last_error = NULL WHERE profile = ?",
                     (profile,),
                 )
             else:
                 conn.execute(
-                    "UPDATE modal_accounts SET circuit_open_until = 0, quota_exhausted = 0, "
+                    "UPDATE modal_accounts SET in_flight = 0, circuit_open_until = 0, quota_exhausted = 0, "
                     "last_error = NULL WHERE profile = ?",
                     (profile,),
                 )
@@ -500,7 +618,7 @@ class ModalAccountPool:
         attempts: list[dict[str, Any]] = []
         last_result: dict[str, Any] = {}
         while True:
-            profile = self.acquire_account(crates=crates, exclude=tried)
+            profile, lease_id = self._acquire_lease(kind=kind, crates=crates, exclude=tried, timeout_s=hard_timeout)
             tried.add(profile)
             t0 = time.monotonic()
             try:
@@ -512,6 +630,7 @@ class ModalAccountPool:
                 cost = self.release_account(
                     profile, kind=kind, ok=False, elapsed_s=elapsed, crates=crates,
                     quota_error=quota_hit, transient_error=not quota_hit, error_detail=err_txt,
+                    lease_id=lease_id,
                 )
                 attempts.append({"profile": profile, "status": "quota_failover" if quota_hit else "error",
                                  "elapsed_s": round(elapsed, 3), "estimated_cost_usd": cost, "error": err_txt[:240]})
@@ -530,6 +649,7 @@ class ModalAccountPool:
                 profile, kind=kind, ok=(rc == 0), elapsed_s=elapsed, crates=crates,
                 quota_error=quota_hit, transient_error=transient,
                 error_detail=err_tail if (quota_hit or transient) else "",
+                lease_id=lease_id,
             )
             attempts.append({
                 "profile": profile, "exit_code": rc, "elapsed_s": round(elapsed, 3),
@@ -565,9 +685,19 @@ class ModalAccountPool:
         now = time.time()
         cap = float(self.modal_cfg.get("soft_spend_cap_usd_per_account", DEFAULT_SOFT_SPEND_CAP_USD))
         max_conc = int(self.modal_cfg.get("max_concurrency_per_account", DEFAULT_MAX_CONCURRENCY))
+        max_build_conc = int(self.modal_cfg.get("max_build_concurrency_per_account", DEFAULT_MAX_BUILD_CONCURRENCY))
         with closing(connect_proxy_db(self.state_dir)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._reap_stale_leases(conn, now)
             rows = conn.execute("SELECT * FROM modal_accounts ORDER BY profile").fetchall()
             affs = conn.execute("SELECT profile, crate FROM modal_crate_affinity ORDER BY last_used_at DESC").fetchall()
+            build_counts = {
+                r["profile"]: int(r["cnt"])
+                for r in conn.execute(
+                    "SELECT profile, COUNT(*) AS cnt FROM modal_inflight_leases WHERE kind = 'build' GROUP BY profile"
+                ).fetchall()
+            }
+            conn.commit()
         crate_map: dict[str, list[str]] = {}
         for a in affs:
             crate_map.setdefault(a["profile"], []).append(a["crate"])
@@ -587,7 +717,9 @@ class ModalAccountPool:
                 "profile": r["profile"],
                 "health": health,
                 "in_flight": int(r["in_flight"]),
+                "build_in_flight": build_counts.get(r["profile"], 0),
                 "max_concurrency": max_conc,
+                "max_build_concurrency": max_build_conc,
                 "total_runs": int(r["total_runs"]),
                 "total_failures": int(r["total_failures"]),
                 "estimated_spend_usd": round(float(r["estimated_spend_usd"]), 4),

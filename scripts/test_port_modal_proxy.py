@@ -1,5 +1,6 @@
 """Tests for multi-account Modal proxy, failover, delta sync, timeout kill, receipt writeback, and BackendRouter."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -294,6 +295,90 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["backend"], "modal")
             self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["parsed_json"], {"ran": "remote"})
             self.assertEqual(len(dispatched_profiles), 1)
+
+    def test_zero_waste_routing_warm_cache_binpack_and_stale_lease_reap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            cfg["_config_present"] = True
+            cfg["modal"]["profiles"] = ["acct1", "acct2", "acct3"]
+            cfg["modal"]["max_concurrency_per_account"] = 4
+            cfg["modal"]["max_build_concurrency_per_account"] = 1
+
+            # 1. On Colab steady-state: native stays free locally (never burns Modal on 1-2s warm checks).
+            router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "q1", config=cfg)
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
+                self.assertEqual(router.choose("native", local_slots_free=False).name, "local")
+                self.assertEqual(router.choose("stock", local_slots_free=True).name, "local")
+                self.assertEqual(router.choose("stock", local_slots_free=False).name, "modal")
+                self.assertEqual(router.choose("build", local_slots_free=False).name, "modal")
+
+            # 2. Expiring-credit burst mode (`modal_heavy_burst`): stock & build go directly to Modal
+            #    while light & warm-native stay free on Colab, and auto-fallback to Colab when Modal caps out.
+            burst_cfg = json.loads(json.dumps(cfg))
+            burst_cfg["routing_policy"] = "modal_heavy_burst"
+            burst_router = port_backends.BackendRouter(
+                local_runner=lambda *a, **k: (0, {}), qdir=base / "q2", config=burst_cfg,
+            )
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
+                self.assertEqual(burst_router.choose("light", local_slots_free=True).name, "local")
+                self.assertEqual(burst_router.choose("native", local_slots_free=True).name, "local")
+                self.assertEqual(burst_router.choose("build", local_slots_free=True).name, "modal")
+                self.assertEqual(burst_router.choose("stock", local_slots_free=True).name, "modal")
+
+            # 3. Warm-cache bin-packing for builds (drains acct1 first, max 1 concurrent build per account)
+            #    vs parallel burst spread for stock.
+            pool = burst_router.modal.pool
+            b1 = pool.acquire_account(kind="build", crates=["create"])
+            self.assertEqual(b1, "acct1")
+            pool.release_account(b1, kind="build", ok=True, elapsed_s=30.0, crates=["create"])
+            # Next build for a *different* crate STILL reuses acct1 (warm Cargo target volume) instead of cold-building on acct2!
+            b2 = pool.acquire_account(kind="build", crates=["create-new-age"])
+            self.assertEqual(b2, "acct1")
+            # Concurrent build while acct1 is busy spills cleanly to acct2 (never conflicts on acct1's Cargo target!).
+            b3 = pool.acquire_account(kind="build", crates=["create-new-age"])
+            self.assertEqual(b3, "acct2")
+            pool.release_account(b2, kind="build", ok=True, elapsed_s=15.0)
+            pool.release_account(b3, kind="build", ok=True, elapsed_s=15.0)
+
+            # Stock burst spreads across all 3 accounts in parallel.
+            s_profiles = [pool.acquire_account(kind="stock") for _ in range(3)]
+            self.assertEqual(s_profiles, ["acct1", "acct2", "acct3"])
+            for p in s_profiles:
+                pool.release_account(p, kind="stock", ok=True, elapsed_s=60.0)
+
+            # 4. Dead-PID / expired lease is automatically reaped so a killed worker never wedges slots.
+            with closing(modal_proxy.connect_proxy_db(pool.state_dir)) as conn:
+                conn.execute(
+                    "INSERT INTO modal_inflight_leases VALUES ('dead-lease', 'acct1', 'build', 99999999, 1.0, 2.0)"
+                )
+                conn.execute("UPDATE modal_accounts SET in_flight = 1 WHERE profile = 'acct1'")
+            st = pool.status()
+            acct1 = next(a for a in st["accounts"] if a["profile"] == "acct1")
+            self.assertEqual(acct1["in_flight"], 0)
+            self.assertEqual(acct1["build_in_flight"], 0)
+            self.assertEqual(acct1["health"], "healthy")
+
+            # 5. Read-only cache mode for concurrent stock containers isolates target dir and never writes to repo mirror.
+            repo = _make_git_repo(base)
+            mirror_dir = base / "ro-mirror"
+            modal_worker.ensure_repo_mirror(mirror_dir, str(repo), subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=str(repo), text=True,
+            ).strip())
+            delta = port_delta.pack_delta(repo)
+            resp = modal_worker.execute_remote_job(
+                {
+                    "cmd": [sys.executable, "-c", "import json, os; print(json.dumps({'td': os.environ['CARGO_TARGET_DIR']}))"],
+                    "rel_cwd": ".", "kind": "stock", "crates": [], "env": {},
+                    "timeout_s": 20, "repo_url": str(repo), "delta": delta,
+                },
+                repo_mirror_dir=mirror_dir,
+                cargo_cache_dir=base / "ro-cargo",
+                stock_assets_dir=base / "ro-stock",
+                read_only_caches=True,
+            )
+            self.assertEqual(resp["exit_code"], 0, resp)
+            self.assertNotIn(str(base / "ro-cargo"), resp["parsed_json"]["td"])
 
 
 if __name__ == "__main__":

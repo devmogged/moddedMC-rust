@@ -118,16 +118,29 @@ class ModalExecutor(BackendExecutor):
         state_dir = (Path(qdir).resolve() / "modal-proxy") if qdir is not None else None
         self.pool = pool or modal_proxy.ModalAccountPool(config=self._config, state_dir=state_dir)
 
-    def has_healthy_capacity(self) -> bool:
+    def has_healthy_capacity(self, *, kind: str | None = None) -> bool:
         if not self.pool.profiles:
             return False
         st = self.pool.status()
+        if kind == "build":
+            max_build = int(self.pool.modal_cfg.get("max_build_concurrency_per_account", modal_proxy.DEFAULT_MAX_BUILD_CONCURRENCY))
+            return any(a["health"] == "healthy" and int(a.get("build_in_flight", 0)) < max_build for a in st["accounts"])
         return st["healthy_accounts"] > 0
 
-    def can_handle(self, kind: str, *, local_slots_free: bool = True) -> bool:
+    def allows_kind(self, kind: str, *, laptop_host: bool = False) -> bool:
         if kind == "light":
             return False
-        return self.has_healthy_capacity()
+        if laptop_host:
+            return True
+        eligible = self.pool.modal_cfg.get("eligible_kinds")
+        if eligible is None:
+            eligible = list(modal_proxy.DEFAULT_MODAL_ELIGIBLE_KINDS)
+        return kind in set(eligible)
+
+    def can_handle(self, kind: str, *, local_slots_free: bool = True, laptop_host: bool = False) -> bool:
+        if not self.allows_kind(kind, laptop_host=laptop_host):
+            return False
+        return self.has_healthy_capacity(kind=kind)
 
     def execute(
         self,
@@ -258,13 +271,20 @@ class BackendRouter:
         if kind == "light":
             return self.local
 
-        modal_ready = self.modal.has_healthy_capacity()
+        laptop = modal_proxy.is_laptop_host()
+        modal_ready = self.modal.can_handle(kind, laptop_host=laptop)
         ssh_ready = self.ssh.can_handle(kind)
         remote_ready = modal_ready or ssh_ready
+        policy = str(self.config.get("routing_policy", "colab_first_then_modal")).strip().lower()
         prefer_local_colab = bool(self.config.get("prefer_local_on_colab", True))
 
-        # On Colab/VM: fill free local slots first, then spill over to Modal for parallel bursts.
-        if not modal_proxy.is_laptop_host() and prefer_local_colab and local_slots_free:
+        # Policy `modal_heavy_burst`: send heavy eligible kinds (stock, build) directly to Modal
+        # while keeping Colab 100% free and snappy for the 0.11s warm oracle + 1-2s warm native loop.
+        if not laptop and policy == "modal_heavy_burst" and modal_ready:
+            return self.modal
+
+        # Default `colab_first_then_modal`: fill free Colab slots first, spill heavy work to Modal on contention.
+        if not laptop and prefer_local_colab and local_slots_free:
             return self.local
 
         # On laptop (allow_local_laptop=false by default) or Colab spillover -> Modal first.
@@ -282,7 +302,8 @@ class BackendRouter:
         )
 
     def has_remote_spillover(self, kind: str) -> bool:
-        return kind != "light" and (self.modal.has_healthy_capacity() or self.ssh.can_handle(kind))
+        laptop = modal_proxy.is_laptop_host()
+        return kind != "light" and (self.modal.can_handle(kind, laptop_host=laptop) or self.ssh.can_handle(kind))
 
     def summary(self) -> dict[str, Any]:
         return {

@@ -41,9 +41,15 @@ CARGO_MOUNT = "/cache/cargo"
 STOCK_MOUNT = "/cache/stock-assets"
 
 DEFAULT_HARD_TIMEOUT_S = 600
-DEFAULT_BUILD_SCALEDOWN_S = 45
-DEFAULT_STOCK_SCALEDOWN_S = 30
-DEFAULT_MAX_CONTAINERS = 4
+DEFAULT_BUILD_SCALEDOWN_S = 2
+DEFAULT_STOCK_SCALEDOWN_S = 2
+DEFAULT_BUILD_MAX_CONTAINERS = 1
+DEFAULT_STOCK_MAX_CONTAINERS = 4
+# Modal bills max(request, actual) per second; (request, limit) lets jobs burst fast without paying for idle headroom.
+BUILD_CPU_SPEC = (2.0, 8.0)       # 2 guaranteed physical cores, bursts to 8 cores (16 vCPUs) during cargo build
+BUILD_MEMORY_MIB = (4096, 16384)  # 4 GiB floor, bursts to 16 GiB during mold/lld linking
+STOCK_CPU_SPEC = (2.0, 4.0)       # 2 guaranteed physical cores, bursts to 4 cores (8 vCPUs) for Java client + server
+STOCK_MEMORY_MIB = (4096, 10240)  # 4 GiB floor, bursts to 10 GiB for Minecraft 26.4.1 client + Xvfb/Pulse
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -59,11 +65,44 @@ def _git(cwd: Path, *args: str, timeout: float = 180.0) -> subprocess.CompletedP
     )
 
 
-def ensure_repo_mirror(mirror_dir: Path, repo_url: str, base_commit: str) -> Path:
-    """Maintain a persistent bare git mirror on `mmc-repo-cache` and fetch `base_commit` if missing."""
+def ensure_repo_mirror(
+    mirror_dir: Path,
+    repo_url: str,
+    base_commit: str,
+    *,
+    read_only: bool = False,
+    fallback_dir: Path | None = None,
+) -> Path:
+    """Maintain a persistent bare git mirror on `mmc-repo-cache` and fetch `base_commit` if missing.
+
+    When `read_only=True` (concurrent stock containers), uses the shared mirror with zero writes if
+    `base_commit` is already present, and falls back to an isolated ephemeral clone only on a cache miss.
+    """
     mirror_dir = Path(mirror_dir)
-    mirror_dir.mkdir(parents=True, exist_ok=True)
     bare_dir = mirror_dir / "moddedMC-rust.git"
+    if read_only:
+        if (bare_dir / "HEAD").is_file():
+            check = _git(bare_dir, "cat-file", "-e", f"{base_commit}^{{commit}}", timeout=15.0)
+            if check.returncode == 0:
+                return bare_dir
+        ephemeral = (Path(fallback_dir) if fallback_dir else Path(tempfile.mkdtemp(prefix="mmc-ro-mirror-"))) / "ephemeral.git"
+        ephemeral.parent.mkdir(parents=True, exist_ok=True)
+        clone_args = ["clone", "--bare"]
+        if (bare_dir / "HEAD").is_file():
+            clone_args.extend(["--reference-if-able", str(bare_dir)])
+        clone_args.extend([repo_url, str(ephemeral)])
+        res = _git(ephemeral.parent, *clone_args, timeout=300.0)
+        if res.returncode != 0:
+            raise RuntimeError(f"ephemeral read-only clone failed: {res.stderr.decode(errors='replace')[:400]}")
+        check = _git(ephemeral, "cat-file", "-e", f"{base_commit}^{{commit}}", timeout=15.0)
+        if check.returncode != 0:
+            _git(ephemeral, "fetch", "--prune", "origin", base_commit, timeout=180.0)
+            recheck = _git(ephemeral, "cat-file", "-e", f"{base_commit}^{{commit}}", timeout=15.0)
+            if recheck.returncode != 0:
+                raise RuntimeError(f"base_commit {base_commit} not found in ephemeral mirror after fetch")
+        return ephemeral
+
+    mirror_dir.mkdir(parents=True, exist_ok=True)
     if not (bare_dir / "HEAD").is_file():
         res = _git(mirror_dir, "clone", "--mirror", repo_url, str(bare_dir), timeout=300.0)
         if res.returncode != 0:
@@ -102,7 +141,8 @@ def build_remote_env(
     *,
     cargo_cache_dir: Path,
     stock_assets_dir: Path,
-    cpus: int = 4,
+    cpus: int = 8,
+    ephemeral_target_dir: Path | None = None,
 ) -> dict[str, str]:
     """Configure persistent Cargo target/home, sccache, fast linker, and read-only stock assets."""
     env = dict(os.environ)
@@ -111,15 +151,21 @@ def build_remote_env(
             env[k] = str(v)
 
     cargo_root = Path(cargo_cache_dir)
-    target_dir = cargo_root / "target"
+    target_dir = Path(ephemeral_target_dir) if ephemeral_target_dir is not None else (cargo_root / "target")
     cargo_home = cargo_root / "home"
     sccache_dir = cargo_root / "sccache"
-    for d in (target_dir, cargo_home, sccache_dir):
-        d.mkdir(parents=True, exist_ok=True)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    if ephemeral_target_dir is None:
+        cargo_home.mkdir(parents=True, exist_ok=True)
+        sccache_dir.mkdir(parents=True, exist_ok=True)
 
     env["CARGO_TARGET_DIR"] = str(target_dir)
-    env["CARGO_HOME"] = str(cargo_home)
-    env["SCCACHE_DIR"] = str(sccache_dir)
+    if cargo_home.is_dir():
+        env["CARGO_HOME"] = str(cargo_home)
+    if sccache_dir.is_dir():
+        env["SCCACHE_DIR"] = str(sccache_dir)
+        if ephemeral_target_dir is not None:
+            env.setdefault("SCCACHE_READONLY", "1")
     env["CARGO_BUILD_JOBS"] = str(max(1, cpus))
     env["RAYON_NUM_THREADS"] = str(max(1, cpus))
     if shutil.which("sccache"):
@@ -185,7 +231,8 @@ def execute_remote_job(
     cargo_cache_dir: Path | str = CARGO_MOUNT,
     stock_assets_dir: Path | str = STOCK_MOUNT,
     work_root: Path | str | None = None,
-    cpus: int = 4,
+    cpus: int = 8,
+    read_only_caches: bool = False,
 ) -> dict[str, Any]:
     """Execute one queued job inside an ephemeral worktree with delta sync and receipt return."""
     t0 = time.monotonic()
@@ -196,10 +243,13 @@ def execute_remote_job(
     rel_cwd = payload.get("rel_cwd") or "."
     timeout_s = float(payload.get("timeout_s") or DEFAULT_HARD_TIMEOUT_S)
 
-    bare_dir = ensure_repo_mirror(Path(repo_mirror_dir), repo_url, base_commit)
-
     with tempfile.TemporaryDirectory(prefix="mmc-modal-wt-", dir=work_root) as tmp:
-        wt_dir = prepare_ephemeral_worktree(bare_dir, Path(tmp) / "checkout", base_commit)
+        tmp_path = Path(tmp)
+        bare_dir = ensure_repo_mirror(
+            Path(repo_mirror_dir), repo_url, base_commit,
+            read_only=read_only_caches, fallback_dir=tmp_path / "mirror-fallback",
+        )
+        wt_dir = prepare_ephemeral_worktree(bare_dir, tmp_path / "checkout", base_commit)
         delta_info = port_delta.apply_delta(wt_dir, delta)
         before_snap = port_delta.snapshot_receipt_mtimes(wt_dir)
 
@@ -217,6 +267,7 @@ def execute_remote_job(
             cargo_cache_dir=Path(cargo_cache_dir),
             stock_assets_dir=Path(stock_assets_dir),
             cpus=cpus,
+            ephemeral_target_dir=(tmp_path / "cargo-target") if read_only_caches else None,
         )
         rc, stdout, stderr, timed_out = run_bounded_command(
             resolved_cmd, cwd=exec_cwd, env=env, timeout_s=timeout_s,
@@ -280,6 +331,8 @@ if modal is not None:
     repo_volume = modal.Volume.from_name(REPO_VOLUME_NAME, create_if_missing=True)
     cargo_volume = modal.Volume.from_name(CARGO_VOLUME_NAME, create_if_missing=True)
     stock_volume = modal.Volume.from_name(STOCK_VOLUME_NAME, create_if_missing=True)
+    repo_volume_ro = repo_volume.read_only() if hasattr(repo_volume, "read_only") else repo_volume
+    cargo_volume_ro = cargo_volume.read_only() if hasattr(cargo_volume, "read_only") else cargo_volume
     stock_volume_ro = stock_volume.read_only() if hasattr(stock_volume, "read_only") else stock_volume
 
     worker_image = (
@@ -294,8 +347,7 @@ if modal is not None:
         .run_commands(
             f"curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain {RUST_TOOLCHAIN_CHANNEL} "
             "--profile minimal --component clippy,rustfmt",
-            "curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/"
-            "powershell-7.4.6-linux-x64.tar.gz | mkdir -p /opt/pwsh && "
+            "mkdir -p /opt/pwsh && "
             "curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/"
             "powershell-7.4.6-linux-x64.tar.gz | tar -xz -C /opt/pwsh && "
             "chmod +x /opt/pwsh/pwsh && ln -sf /opt/pwsh/pwsh /usr/local/bin/pwsh",
@@ -317,14 +369,15 @@ if modal is not None:
             CARGO_MOUNT: cargo_volume,
             STOCK_MOUNT: stock_volume_ro,
         },
-        cpu=4.0,
-        memory=8192,
+        cpu=BUILD_CPU_SPEC,
+        memory=BUILD_MEMORY_MIB,
         timeout=DEFAULT_HARD_TIMEOUT_S,
         scaledown_window=DEFAULT_BUILD_SCALEDOWN_S,
-        max_containers=DEFAULT_MAX_CONTAINERS,
+        single_use_containers=True,
+        max_containers=DEFAULT_BUILD_MAX_CONTAINERS,
     )
     def run_build_or_native(payload: dict[str, Any]) -> dict[str, Any]:
-        """Run Rust build + native cohort together on one warm container and commit caches."""
+        """Run Rust build + native cohort on an elastic 2-8 core container, commit caches, and shut down immediately."""
         if "/app/scripts" not in sys.path:
             sys.path.insert(0, "/app/scripts")
         repo_volume.reload()
@@ -335,7 +388,8 @@ if modal is not None:
                 repo_mirror_dir=REPO_MOUNT,
                 cargo_cache_dir=CARGO_MOUNT,
                 stock_assets_dir=STOCK_MOUNT,
-                cpus=4,
+                cpus=int(BUILD_CPU_SPEC[1]),
+                read_only_caches=False,
             )
         finally:
             try:
@@ -350,28 +404,30 @@ if modal is not None:
     @app.function(
         image=worker_image,
         volumes={
-            REPO_MOUNT: repo_volume,
-            CARGO_MOUNT: cargo_volume,
+            REPO_MOUNT: repo_volume_ro,
+            CARGO_MOUNT: cargo_volume_ro,
             STOCK_MOUNT: stock_volume_ro,
         },
-        cpu=4.0,
-        memory=12288,
+        cpu=STOCK_CPU_SPEC,
+        memory=STOCK_MEMORY_MIB,
         timeout=DEFAULT_HARD_TIMEOUT_S,
         scaledown_window=DEFAULT_STOCK_SCALEDOWN_S,
-        max_containers=DEFAULT_MAX_CONTAINERS,
+        single_use_containers=True,
+        max_containers=DEFAULT_STOCK_MAX_CONTAINERS,
     )
     def run_stock_job(payload: dict[str, Any]) -> dict[str, Any]:
-        """Run headless stock-client qualification against the read-only stock-assets volume."""
+        """Run headless stock-client qualification against read-only volumes and shut down immediately on return."""
         if "/app/scripts" not in sys.path:
             sys.path.insert(0, "/app/scripts")
-        repo_volume.reload()
-        cargo_volume.reload()
+        repo_volume_ro.reload()
+        cargo_volume_ro.reload()
         return execute_remote_job(
             payload,
             repo_mirror_dir=REPO_MOUNT,
             cargo_cache_dir=CARGO_MOUNT,
             stock_assets_dir=STOCK_MOUNT,
-            cpus=4,
+            cpus=int(STOCK_CPU_SPEC[1]),
+            read_only_caches=True,
         )
 
     @app.function(
@@ -380,7 +436,8 @@ if modal is not None:
         cpu=2.0,
         memory=4096,
         timeout=DEFAULT_HARD_TIMEOUT_S,
-        scaledown_window=15,
+        scaledown_window=2,
+        single_use_containers=True,
         max_containers=1,
     )
     def bootstrap_stock_assets(
