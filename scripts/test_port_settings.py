@@ -649,6 +649,45 @@ class Width { Width(Builder b, String label, String key, int n) {} }
         native = port_settings.module(selected)
         self.assertIn(b"const ROW: usize = 8;", native)
         self.assertIn(b"const ADVANCED: (usize, usize, u8) = (16, 4, 5);", native)
+        # The generated native JSON object only projects the exact already selected tuple.
+        group = dict(name="Magnet", mode="serde", copy=True, deny_unknown=False, fields=[
+            dict(key="magnetRange", source="basic", parameter="range"),
+            dict(key="advancedMagnetRange", source="advanced", parameter="range"),
+            dict(key="filterSlots", source="basic", parameter="slots"),
+            dict(key="slotsInRow", source="basic", parameter="width"),
+        ])
+        extended = dict(rules, json_groups=[group])
+        self.assertEqual(port_settings.select(scan, extended), selected)
+        projected = port_settings.module_for_policy(selected, extended)
+        self.assertTrue(projected.startswith(native))
+        self.assertEqual(port_settings.render_locked_json_groups(native, rules, extended), projected)
+        self.assertIn(b"magnet_range: BASIC.2,", projected)
+        self.assertIn(b"advanced_magnet_range: ADVANCED.2,", projected)
+        self.assertIn(b"filter_slots: BASIC.0,", projected)
+        self.assertIn(b"slots_in_row: BASIC.1,", projected)
+        self.assertIn(b"(1..=20).contains(&self.magnet_range)", projected)
+        self.assertIn(b"(1..=6).contains(&self.slots_in_row)", projected)
+
+        for field in (
+            dict(key="magnetRange", source="basic", parameter="missing"),
+            dict(key="magnetRange", source="row", parameter="slots"),
+            dict(key="magnetRange", source="basic"),
+            dict(key="magnetRange", source="basic", parameter="slots", **{"as": "i64"}),
+            dict(key="magnetRange", source="basic", parameter="slots", field="alias"),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                port_settings.select(scan, dict(rules, json_groups=[dict(group, fields=[field])]))
+        for bad_output in (
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, u8, usize) = (9, 3, 3);"),
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, usize, u8) = (9, 3, 21);"),
+            native.replace(b"const BASIC: (usize, usize, u8) = (9, 3, 3);",
+                           b"const BASIC: (usize, usize, u8) = (9, 3, 1 + 2);"),
+            native + b"pub(crate) const BASIC: (usize, usize, u8) = (9, 3, 3);\n",
+        ):
+            with self.subTest(output=bad_output), self.assertRaises(ValueError):
+                port_settings.render_locked_json_groups(bad_output, rules, extended)
         for bad in ("computed", "renamed", "indirect", "mutable", "missing", "row"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 port_settings.select(scan, dict(rules, forwarded={"demo/Layout": dict(layout, fields=[bad])}))
@@ -895,6 +934,39 @@ class Extra {
         self.assertIn(b"pub(crate) struct JsonBehavior", expected)
         self.assertIn(b"enabled: ENABLED,", expected)
         self.assertEqual(expected.count(b"pub(crate) fn valid("), 1)
+        # Value-backed native readers deliberately retain their different admission rules.
+        direct = dict(name="Object", mode="value_strict", copy=True, deny_unknown=False, fields=[
+            dict(key="radius", source="radius"), dict(key="enabled", source="enabled", field="active")
+        ])
+        lenient = dict(name="Lenient", mode="value_lenient", copy=True, deny_unknown=False, fields=[
+            dict(key="radius", source="radius", **{"as": "i64"}), dict(key="enabled", source="enabled")
+        ])
+        for group in (direct, lenient):
+            extended_reader = dict(prior, json_groups=[group])
+            selected_reader = port_settings.select(evidence, extended_reader)
+            self.assertEqual(selected_reader, original)
+            rendered = port_settings.module_for_policy(selected_reader, extended_reader)
+            self.assertTrue(rendered.startswith(old))
+            self.assertEqual(port_settings.render_locked_json_groups(old, prior, extended_reader), rendered)
+        strict = port_settings.module_for_policy(original, dict(prior, json_groups=[direct]))
+        self.assertIn(b"pub(crate) active: bool,", strict)
+        self.assertIn(b'value.as_bool()?', strict)
+        self.assertIn(b'u8::try_from(value.as_u64()?).ok()?', strict)
+        self.assertIn(b'parsed.valid().then_some(parsed)', strict)
+        permissive = port_settings.module_for_policy(original, dict(prior, json_groups=[lenient]))
+        self.assertIn(b"pub(crate) radius: i64,", permissive)
+        self.assertIn(b"radius: i64::from(RADIUS),", permissive)
+        self.assertIn(b"serde_json::Value::as_i64", permissive)
+        self.assertNotIn(b"fn valid(", permissive)
+        for invalid in (
+            dict(direct, deny_unknown=True),
+            dict(direct, fields=[dict(key="radius", source="radius", field="crate")]),
+            dict(direct, fields=[dict(key="radius", source="radius"), dict(key="other", source="radius")]),
+            dict(lenient, fields=[dict(key="radius", source="radius")]),
+            dict(lenient, fields=[dict(key="enabled", source="enabled", **{"as": "i64"})]),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_settings.select(evidence, dict(prior, json_groups=[invalid]))
         self.assertEqual(port_modules.check_settings_extension_policies(prior, first), set())
         self.assertEqual(port_modules.check_settings_extension_policies(first, extended), set())
         for bad in (

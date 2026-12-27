@@ -100,3 +100,40 @@ impl Default for JsonInceptionConfig {
         }
     }
 }
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonMagnetConfig {
+    pub(crate) magnet_range: u8,
+    pub(crate) advanced_magnet_range: u8,
+    pub(crate) filter_slots: usize,
+    pub(crate) advanced_filter_slots: usize,
+    pub(crate) slots_in_row: usize,
+    pub(crate) advanced_slots_in_row: usize,
+}
+
+#[rustfmt::skip]
+impl Default for JsonMagnetConfig {
+    fn default() -> Self {
+        Self {
+            magnet_range: MAGNET_UPGRADE.2,
+            advanced_magnet_range: ADVANCED_MAGNET_UPGRADE.2,
+            filter_slots: MAGNET_UPGRADE.0,
+            advanced_filter_slots: ADVANCED_MAGNET_UPGRADE.0,
+            slots_in_row: MAGNET_UPGRADE.1,
+            advanced_slots_in_row: ADVANCED_MAGNET_UPGRADE.1,
+        }
+    }
+}
+
+#[rustfmt::skip]
+impl JsonMagnetConfig {
+    pub(crate) fn valid(&self) -> bool {
+        (1..=20).contains(&self.magnet_range)
+            && (1..=20).contains(&self.advanced_magnet_range)
+            && (1..=20).contains(&self.filter_slots)
+            && (1..=20).contains(&self.advanced_filter_slots)
+            && (1..=6).contains(&self.slots_in_row)
+            && (1..=6).contains(&self.advanced_slots_in_row)
+    }
+}
