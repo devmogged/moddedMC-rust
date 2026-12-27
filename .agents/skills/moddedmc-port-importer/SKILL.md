@@ -30,7 +30,7 @@ Review work.json and plan.json. For updates use `--against` with the old intake 
 
 ## Prove the result
 
-- Preflight before building with `python -B scripts/mmc_port.py checks MOD '@key' --harness PATH`. Add `--mods-directory KIT` to check dependencies. Review all pages, runner hints and unresolved kits.
+- Preflight before building with `python -B scripts/mmc_port.py checks MOD '@key' --harness PATH`. Add `--mods-directory KIT` to check dependencies. Review all pages, runner hints and unresolved kits. Native preview checks standalone Bot verb names in the current dispatch, including shared steps; arguments and actual results still require the real runner. A changed or unavailable Bot dispatcher cannot authorize a batch.
 - Warm `--profile pack`, package and [run a cohort](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort) from a clean commit. Pass each group's `selection_args` to `--prepare-native OUT` or `--prepare-stock OUT` with exact inputs. Add `--run` to execute. Inspect `--capacity` and `--prune --dry-run`.
 - Reconnect with `--run-cohort PLAN --sha256 DIGEST --status`. Run `python -B scripts/mmc_port.py diagnose PLAN` on failure. Inspect `--results` before `--retry-from`. Change an input or observation before retrying. Isolate stock with `--batch-size 1`, then fully qualify.
 - Test success, refusal, conservation and persistence. Use an [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visible behavior. Distinguish packaged and staged art. Report exact release, artifact, checks and gaps.
