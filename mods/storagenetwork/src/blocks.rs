@@ -146,6 +146,14 @@ fn drawer_facing(yaw: f32) -> Option<&'static str> {
     })
 }
 
+fn non_cable_hardness(role: Role) -> f32 {
+    match role {
+        Role::Cradle => crate::release_block_strengths::CRADLE_HARDNESS,
+        Role::Receiver => crate::release_block_strengths::RECEIVER_HARDNESS,
+        _ => 1.5,
+    }
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     for block in BLOCKS {
         if crate::cable::texture_kind(block.id).is_some() {
@@ -207,7 +215,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 } else {
                     "minecraft:barrel"
                 },
-                hardness: Some(if stone { 0.5 } else { 1.5 }),
+                hardness: Some(non_cable_hardness(block.role)),
                 map_color: None,
             },
         )?;
@@ -271,6 +279,18 @@ fn released_remaining_tile_ids_preserve_the_native_definition_order() {
     ] {
         assert_eq!(BLOCKS[index].id, id);
         assert_eq!(BLOCKS[index].role, role);
+    }
+}
+
+#[test]
+fn released_cradle_and_receiver_strength_arguments_preserve_native_values() {
+    for block in BLOCKS {
+        let previous = if matches!(block.role, Role::Cradle | Role::Receiver) {
+            0.5_f32
+        } else {
+            1.5_f32
+        };
+        assert_eq!(non_cable_hardness(block.role).to_bits(), previous.to_bits());
     }
 }
 

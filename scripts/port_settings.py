@@ -1016,6 +1016,13 @@ def select_forwarded(row, child, schema):
 def select(report, policy, *, proof=None):
     import port_config_fields
 
+    if isinstance(policy, dict) and "json_groups" in policy:
+        prior = {k: v for k, v in policy.items() if k != "json_groups"}
+        check_json_group_extension(prior, policy)
+        chosen = select(report, prior, proof=proof)
+        json_group_fields(chosen, policy)
+        return chosen
+
     if isinstance(policy, dict) and "startup_bindings" in policy:
         chosen = select(report, {k: v for k, v in policy.items() if k != "startup_bindings"}, proof=proof)
         startup_fields(chosen, policy["startup_bindings"])
@@ -1196,6 +1203,396 @@ def rust_setting(field):
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", field).upper()
 
 
+JSON_NATIVE_FIELD = re.compile(r"[a-z][a-z0-9_]{0,63}")
+JSON_KEY = re.compile(r"[a-z][A-Za-z]{0,63}")
+JSON_RESERVED = set("as async await break const continue crate dyn else enum extern false fn for gen if impl in "
+                    "let loop match mod move mut pub ref return self static struct super trait true type unsafe use "
+                    "where while yield abstract become box do final macro override priv try typeof unsized virtual union".split())
+
+
+def json_native_name(key):
+    name = rust_setting(key).lower()
+    first, *rest = name.split("_")
+    if first + "".join(part.capitalize() for part in rest) != key or name in JSON_RESERVED:
+        raise ValueError(f"{key}: ambiguous or reserved JSON field spelling")
+    return name
+
+
+def json_extended_spec(group):
+    """New binding modes are explicit; existing named serde groups retain their wire format."""
+    mode = group["mode"]
+    if (mode not in ("serde", "value_strict", "value_lenient")
+            or mode != "serde" and (not group["copy"] or group["deny_unknown"])):
+        raise ValueError("invalid extended JSON settings reader mode")
+    fields = group["fields"]
+    names, keys, sources = set(), set(), set()
+    for field in fields:
+        if (not isinstance(field, dict) or not {"key", "source"} <= field.keys()
+                <= {"key", "source", "parameter", "field", "as"}
+                or any(not isinstance(field.get(k), str) or not JSON_KEY.fullmatch(field[k])
+                       for k in ("key", "source"))
+                or ("parameter" in field and
+                    (not isinstance(field["parameter"], str) or not JSON_KEY.fullmatch(field["parameter"])))
+                or ("as" in field and (mode != "value_lenient" or field["as"] != "i64"))
+                or ("field" in field and mode == "serde")):
+            raise ValueError("invalid exact JSON binding field")
+        default_name = json_native_name(field["key"])
+        name = field.get("field", default_name)
+        source = (field["source"], field.get("parameter"))
+        if (not isinstance(name, str) or not JSON_NATIVE_FIELD.fullmatch(name)
+                or name in JSON_RESERVED or name in names or field["key"] in keys or source in sources):
+            raise ValueError("duplicate or invalid JSON binding name or source")
+        names.add(name)
+        keys.add(field["key"])
+        sources.add(source)
+    return keys, sources
+
+
+def json_group_specs(policy):
+    """Bounded appended named groups, in the reviewed native field order."""
+    groups = policy.get("json_groups")
+    if not isinstance(groups, list) or not 1 <= len(groups) <= 16:
+        raise ValueError("expected one to sixteen named JSON settings groups")
+    names, selected, sources = set(), set(), set()
+    for group in groups:
+        required = {"name", "fields", "copy", "deny_unknown"}
+        if (not isinstance(group, dict) or group.keys() not in (required, required | {"mode"})
+                or not isinstance(group["name"], str) or not re.fullmatch(r"[A-Z][A-Za-z0-9]{0,47}", group["name"])
+                or group["name"] in names or type(group["copy"]) is not bool
+                or type(group["deny_unknown"]) is not bool):
+            raise ValueError("invalid or duplicate JSON settings group")
+        fields = group["fields"]
+        if not isinstance(fields, list) or not 1 <= len(fields) <= 32:
+            raise ValueError("expected one to thirty-two reviewed JSON binding fields")
+        if "mode" in group:
+            keys, bound = json_extended_spec(group)
+        else:
+            if (any(not isinstance(name, str) or not JSON_KEY.fullmatch(name) for name in fields)
+                    or len(set(fields)) != len(fields)):
+                raise ValueError("expected distinct reviewed JSON scalar names")
+            keys, bound = set(fields), {(name, None) for name in fields}
+        if selected & keys or sources & bound:
+            raise ValueError("expected distinct reviewed JSON scalar names and binding sources")
+        names.add(group["name"])
+        selected.update(keys)
+        sources.update(bound)
+    return groups
+
+def check_json_group_extension(before, after):
+    """Rendering changes no previously reviewed literal or existing native group."""
+    def exact(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    allowed = {"owner", "values", "initializers", "literals", "additional_values", "groups", "forwarded",
+               "additional_forwarded", "catnip_bools", "blocks", "provider", "json_groups"}
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or not isinstance(before.get("owner"), str) or not before["owner"]
+            or before.keys() - allowed or after.keys() - allowed
+            or exact({k: v for k, v in before.items() if k != "json_groups"})
+            != exact({k: v for k, v in after.items() if k != "json_groups"})):
+        raise ValueError("JSON settings extension cannot change existing legacy scalar rules")
+    prior = json_group_specs(before) if "json_groups" in before else []
+    current = json_group_specs(after)
+    if len(current) <= len(prior) or exact(prior) != exact(current[:len(prior)]):
+        raise ValueError("JSON settings extension must append distinct groups")
+    if "provider" in after:
+        # A protected provider receipt may be retained unchanged, but no new JSON
+        # binding may select a provider or forwarded tuple member in that policy.
+        for group in current:
+            if "mode" not in group or any("parameter" in field for field in group["fields"]):
+                raise ValueError("provider-bearing JSON settings require explicit direct scalar bindings")
+    return prior, current
+
+
+def legacy_json_rules(policy):
+    rules = {}
+    additional = policy.get("additional_values", {})
+    if not isinstance(additional, dict):
+        raise ValueError("expected reviewed direct scalar owners")
+    for fields in (policy.get("values", {}), policy.get("initializers", {}),
+                   policy.get("literals", {}), *additional.values()):
+        if not isinstance(fields, dict):
+            raise ValueError("expected reviewed direct scalar rules")
+        for name, rule in fields.items():
+            rules.setdefault(name, []).append(rule)
+    aliases = policy.get("catnip_bools", {})
+    if not isinstance(aliases, dict) or any(not isinstance(name, str) for name in aliases.values()):
+        raise ValueError("expected reviewed Catnip boolean rules")
+    for name in aliases.values():
+        rules.setdefault(name, []).append(["bool"])
+    return rules
+
+
+def json_literal_rule(rule, value):
+    """Match an exact primitive type and the prior reviewed finite unsigned bounds."""
+    if not isinstance(rule, list) or not rule or not isinstance(rule[0], str):
+        raise ValueError("invalid reviewed JSON literal rule")
+    kind, *bounds = rule
+    if not ((kind == "bool" and type(value) is bool and not bounds)
+            or (kind in LIMITS and type(value) is int and len(bounds) == 2
+                and all(type(n) is int for n in bounds)
+                and 0 <= bounds[0] <= value <= bounds[1] <= LIMITS[kind])):
+        raise ValueError("JSON binding needs a reviewed boolean or bounded unsigned literal")
+    return kind, bounds
+
+
+def json_forwarded_profile(policy, source):
+    """Only a directly reviewed primary/independent forwarded tuple, never a provider projection."""
+    if "provider" in policy:
+        raise ValueError("provider JSON tuple projection is not supported")
+    additional = policy.get("additional_forwarded", {})
+    if not isinstance(additional, dict):
+        raise ValueError("invalid reviewed forwarded owners")
+    choices = []
+    for profiles in (policy.get("forwarded", {}), *additional.values()):
+        if not isinstance(profiles, dict):
+            raise ValueError("invalid reviewed forwarded profiles")
+        for child, spec in profiles.items():
+            if (not isinstance(spec, dict) or spec.keys() != {"fields", "parameters"}
+                    or not isinstance(spec["fields"], list)):
+                raise ValueError("invalid reviewed forwarded profile")
+            if source not in spec["fields"]:
+                continue
+            if spec["fields"].count(source) != 1:
+                raise ValueError("ambiguous reviewed tuple source")
+            choices.append((child, spec["parameters"]))
+    if len(choices) != 1 or source in legacy_json_rules(policy):
+        raise ValueError(f"{source}: missing or ambiguous forwarded JSON tuple")
+    child, parameters = choices[0]
+    if (not isinstance(parameters, list) or not 2 <= len(parameters) <= 16
+            or any(not isinstance(p, list) or len(p) != 4
+                   or not isinstance(p[0], str) or not JSON_KEY.fullmatch(p[0])
+                   or not isinstance(p[1], str) or p[1] not in LIMITS
+                   or any(type(n) is not int for n in p[2:])
+                   or not 0 <= p[2] <= p[3] <= LIMITS[p[1]] for p in parameters)
+            or len({p[0] for p in parameters}) != len(parameters)):
+        raise ValueError("JSON tuple needs exact ordered bounded unsigned parameters")
+    return child, parameters
+
+
+def json_extended_fields(chosen, policy, group):
+    rules = legacy_json_rules(policy)
+    fields = []
+    for binding in group["fields"]:
+        source = binding["source"]
+        evidence = chosen.get(source)
+        constant = rust_setting(source)
+        if not evidence or evidence.get("startup") or evidence.get("template_only"):
+            raise ValueError(f"{source}: missing exact prior JSON binding evidence")
+        if "parameter" in binding:
+            child, parameters = json_forwarded_profile(policy, source)
+            keys, kinds = [p[0] for p in parameters], [p[1] for p in parameters]
+            if (evidence.get("group") != child or evidence.get("keys") != keys
+                    or evidence.get("types") != kinds or len(evidence.get("defaults", ())) != len(parameters)
+                    or binding["parameter"] not in keys):
+                raise ValueError(f"{source}: JSON tuple proof, order or parameter changed")
+            for parameter, value in zip(parameters, evidence["defaults"], strict=True):
+                json_literal_rule(parameter[1:], value)
+            index = keys.index(binding["parameter"])
+            kind, bounds = json_literal_rule(parameters[index][1:], evidence["defaults"][index])
+            constant += f".{index}"
+        else:
+            declared = rules.get(source, [])
+            if (evidence.get("group") is not None or len(declared) != 1
+                    or evidence.get("keys") != [source] or len(evidence.get("defaults", ())) != 1):
+                raise ValueError(f"{source}: JSON group needs an exact direct legacy scalar")
+            kind, bounds = json_literal_rule(declared[0], evidence["defaults"][0])
+            if evidence.get("types") != [kind]:
+                raise ValueError(f"{source}: JSON binding scalar type changed")
+        if group["mode"] == "value_lenient":
+            if binding.get("as") == "i64" and kind in ("u8", "u16", "u32"):
+                kind, constant = "i64", f"i64::from({constant})"
+            elif kind != "bool" or "as" in binding:
+                raise ValueError("lenient JSON binding accepts bool or explicit lossless signed widening")
+        elif "as" in binding:
+            raise ValueError("JSON widening requires the explicit lenient reader")
+        fields.append((binding.get("field", json_native_name(binding["key"])),
+                       binding["key"], constant, kind, bounds))
+    return fields
+
+
+def json_extended_module(group, fields):
+    name, mode = "Json" + group["name"], group["mode"]
+    if mode == "serde":
+        traits = "Clone, Copy, serde::Deserialize" if group["copy"] else "serde::Deserialize"
+        deny = ", deny_unknown_fields" if group["deny_unknown"] else ""
+        lines = ["", f"#[derive({traits})]", f'#[serde(default, rename_all = "camelCase"{deny})]']
+    else:
+        lines = ["", "#[derive(Clone, Copy)]"]
+    lines.append(f"pub(crate) struct {name} {{")
+    lines.extend(f"    pub(crate) {field}: {kind}," for field, _, _, kind, _ in fields)
+    lines.extend(("}", "", "#[rustfmt::skip]", f"impl Default for {name} {{",
+                  "    fn default() -> Self {", "        Self {"))
+    lines.extend(f"            {field}: {constant}," for field, _, constant, _, _ in fields)
+    lines.extend(("        }", "    }", "}"))
+    checks = [f"({bounds[0]}..={bounds[1]}).contains(&self.{field})"
+              for field, _, _, _, bounds in fields if bounds]
+    if mode == "serde":
+        if checks:
+            lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{",
+                          "    pub(crate) fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.extend(("    }", "}"))
+        return lines
+    lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{"))
+    if mode == "value_strict":
+        lines.extend(("    pub(crate) fn read_value(value: &serde_json::Value) -> Option<Self> {",
+                      "        let object = value.as_object()?;", "        let defaults = Self::default();",
+                      "        let parsed = Self {"))
+        for field, key, _, kind, _ in fields:
+            read = ("value.as_bool()?" if kind == "bool" else "value.as_u64()?" if kind == "u64"
+                    else f"{kind}::try_from(value.as_u64()?).ok()?")
+            lines.extend((f'            {field}: match object.get("{key}") {{',
+                          f"                None => defaults.{field},",
+                          f"                Some(value) => {read},", "            },"))
+        lines.extend(("        };", "        parsed.valid().then_some(parsed)" if checks else "        Some(parsed)",
+                      "    }"))
+        if checks:
+            lines.extend(("", "    fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.append("    }")
+    else:
+        lines.extend(("    pub(crate) fn read_value(value: &serde_json::Value) -> Self {",
+                      "        let defaults = Self::default();", "        Self {"))
+        for field, key, _, kind, _ in fields:
+            method = "as_bool" if kind == "bool" else "as_i64"
+            lines.append(f'            {field}: value.get("{key}").and_then(serde_json::Value::{method})'
+                         f'.unwrap_or(defaults.{field}),')
+        lines.extend(("        }", "    }"))
+    lines.append("}")
+    return lines
+
+
+def json_group_fields(chosen, policy):
+    """Reuse only already selected literal primary defaults and their exact reviewed bounds."""
+    groups = json_group_specs(policy)
+    rules = legacy_json_rules(policy)
+    result = []
+    for group in groups:
+        if "mode" in group:
+            result.append((group, json_extended_fields(chosen, policy, group)))
+            continue
+        fields = []
+        for source in group["fields"]:
+            evidence, declared = chosen.get(source), rules.get(source, [])
+            if (not evidence or evidence.get("group") is not None or evidence.get("startup")
+                    or evidence.get("template_only") or len(declared) != 1
+                    or evidence.get("keys") != [source] or len(evidence.get("defaults", ())) != 1
+                    or not isinstance(declared[0], list) or not declared[0]):
+                raise ValueError(f"{source}: JSON group needs an existing exact legacy scalar")
+            kind, *bounds = declared[0]
+            if not isinstance(kind, str) or evidence.get("types") != [kind]:
+                raise ValueError(f"{source}: JSON group scalar type changed")
+            value, = evidence["defaults"]
+            if not ((kind == "bool" and type(value) is bool and not bounds)
+                    or (kind in LIMITS and type(value) is int and len(bounds) == 2
+                        and all(type(n) is int for n in bounds)
+                        and 0 <= bounds[0] <= value <= bounds[1] <= LIMITS[kind])):
+                raise ValueError(f"{source}: JSON group needs a reviewed boolean or bounded unsigned scalar")
+            name = rust_setting(source).lower()
+            # Do not invent a native alias: serde camelCase must recover the selected key.
+            first, *rest = name.split("_")
+            if first + "".join(part.capitalize() for part in rest) != source:
+                raise ValueError(f"{source}: ambiguous JSON field spelling")
+            if name in {"as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+                        "extern", "false", "fn", "for", "gen", "if", "impl", "in", "let", "loop", "match",
+                        "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super",
+                        "trait", "true", "type", "unsafe", "use", "where", "while", "yield", "abstract",
+                        "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof",
+                        "unsized", "virtual", "union"}:
+                raise ValueError(f"{source}: reserved JSON field spelling")
+            fields.append((name, rust_setting(source), kind, bounds))
+        result.append((group, fields))
+    return result
+
+
+def json_group_module(chosen, policy):
+    lines = []
+    for group, fields in json_group_fields(chosen, policy):
+        if "mode" in group:
+            lines.extend(json_extended_module(group, fields))
+            continue
+        name = "Json" + group["name"]
+        traits = "Clone, Copy, serde::Deserialize" if group["copy"] else "serde::Deserialize"
+        deny = ", deny_unknown_fields" if group["deny_unknown"] else ""
+        lines.extend(("", f"#[derive({traits})]", f'#[serde(default, rename_all = "camelCase"{deny})]',
+                      f"pub(crate) struct {name} {{"))
+        lines.extend(f"    pub(crate) {field}: {kind}," for field, _, kind, _ in fields)
+        lines.extend(("}", "", "#[rustfmt::skip]", f"impl Default for {name} {{",
+                      "    fn default() -> Self {", "        Self {"))
+        lines.extend(f"            {field}: {constant}," for field, constant, _, _ in fields)
+        lines.extend(("        }", "    }", "}"))
+        checks = [f"({bounds[0]}..={bounds[1]}).contains(&self.{field})"
+                  for field, _, _, bounds in fields if bounds]
+        if checks:
+            lines.extend(("", "#[rustfmt::skip]", f"impl {name} {{",
+                          "    pub(crate) fn valid(&self) -> bool {", "        " + checks[0]))
+            lines.extend("            && " + check for check in checks[1:])
+            lines.extend(("    }", "}"))
+    return lines
+
+
+def render_locked_json_groups(old, before, after):
+    """Render pure native bindings of already locked literals; never extract or infer values."""
+    prior, current = check_json_group_extension(before, after)
+    if (not isinstance(old, bytes) or not old.startswith(
+            b"// Generated by scripts/port_settings.py from reviewed release defaults.\n")
+            or not old.endswith(b"\n")):
+        raise ValueError("expected the exact locked generated settings module")
+    text = old.decode("utf-8")
+    chosen = {}
+    primitive = r"(?:bool|u8|u16|u32|u64|usize)"
+    literal = r"(?:true|false|0|[1-9][0-9]{0,19})"
+
+    def value(kind, raw):
+        if (kind == "bool") != (raw in ("true", "false")):
+            raise ValueError("invalid locked JSON literal type")
+        return raw == "true" if kind == "bool" else int(raw)
+
+    for group in current:
+        for field in group["fields"]:
+            source = field if isinstance(field, str) else field["source"]
+            parameter = None if isinstance(field, str) else field.get("parameter")
+            constant = rust_setting(source)
+            lines = re.findall(rf"(?m)^pub\(crate\) const {constant}\b[^\r\n]*$", text)
+            if len(lines) != 1:
+                raise ValueError(f"{source}: missing or ambiguous locked scalar constant")
+            if parameter is None:
+                match = re.fullmatch(rf"pub\(crate\) const {constant}: ({primitive}) = ({literal});", lines[0])
+                if match is None:
+                    raise ValueError(f"{source}: expected an exact previously generated scalar literal")
+                kind, raw = match.groups()
+                evidence = dict(group=None, keys=[source], types=[kind], defaults=[value(kind, raw)])
+            else:
+                child, parameters = json_forwarded_profile(after, source)
+                match = re.fullmatch(
+                    rf"pub\(crate\) const {constant}: \(({primitive}(?:, {primitive})+)\) = "
+                    rf"\(({literal}(?:, {literal})+)\);", lines[0])
+                if match is None:
+                    raise ValueError(f"{source}: expected an exact previously generated tuple literal")
+                kinds, values = (part.split(", ") for part in match.groups())
+                keys = [p[0] for p in parameters]
+                if len(kinds) != len(values) or kinds != [p[1] for p in parameters]:
+                    raise ValueError(f"{source}: locked tuple arity or type changed")
+                evidence = dict(group=child, keys=keys, types=kinds,
+                                defaults=[value(kind, raw) for kind, raw in zip(kinds, values, strict=True)])
+            if chosen.setdefault(source, evidence) != evidence:
+                raise ValueError(f"{source}: inconsistent retained JSON binding evidence")
+    # This revalidates exact prior/current native key, declared type and reviewed bounds
+    # using the same renderer as normal original-release generation.
+    suffix = ("\n".join(json_group_module(chosen, after)) + "\n").encode()
+    base = old
+    if prior:
+        previous = ("\n".join(json_group_module(chosen, before)) + "\n").encode()
+        if not old.endswith(previous):
+            raise ValueError("locked previous JSON settings group bytes do not reproduce")
+        base = old[:-len(previous)]
+    result = base + suffix
+    if not result.startswith(old) or result == old:
+        raise ValueError("JSON setting rendering must preserve the exact old output prefix")
+    return result
+
+
 def startup_fields(chosen, bindings):
     """Validate field names, scalar conversions and finite tier-array order."""
     reserved = set("as async await become box break const continue crate do dyn else enum extern false final fn "
@@ -1302,7 +1699,7 @@ def startup_toml(chosen):
     return "\n".join(lines) + "\n"
 
 
-def module(chosen, *, startup_bindings=None, startup_template=False):
+def module(chosen, *, startup_bindings=None, startup_template=False, json_policy=None):
     if not startup_template and any(row.get("template_only") for row in chosen.values()):
         raise ValueError("template-only scalars require a startup template")
     lines = ["// Generated by scripts/port_settings.py from reviewed release defaults."]
@@ -1370,7 +1767,15 @@ def module(chosen, *, startup_bindings=None, startup_template=False):
         while '"' + marks in template:
             marks += "#"
         lines.extend(["", f'pub(crate) const STARTUP_DEFAULTS_TOML: &str = r{marks}"{template}"{marks};'])
+    if json_policy is not None:
+        lines.extend(json_group_module(chosen, json_policy))
     return ("\n".join(lines) + "\n").encode()
+
+
+def module_for_policy(chosen, policy):
+    return module(chosen, startup_bindings=policy.get("startup_bindings"),
+                  startup_template=policy.get("startup_template", False),
+                  json_policy=policy if "json_groups" in policy else None)
 
 
 def drafts(report, policy=None):
@@ -1555,8 +1960,7 @@ def main(argv=None):
         elif isinstance(policy, dict) and "provider" in policy:
             proof = provider.load(args.port)
         chosen = select(report, policy, proof=proof)
-        outputs[args.port / OUTPUT] = module(chosen, startup_bindings=policy.get("startup_bindings"),
-                                             startup_template=policy.get("startup_template", False))
+        outputs[args.port / OUTPUT] = module_for_policy(chosen, policy)
         changes = changed_files(outputs, {}, args.write)
         if args.write:
             write_files(changes)

@@ -17,9 +17,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "9c3b70f1ae6d53a616233b0e2ae910e116ad743755a732b0415b05ce09154a71"
+        "settings-rules.json": "4883f645737df2681e8a17d31822930cd7f59bfaf96e2f677aea1efb221839f6"
       },
-      "sha256": "72b143a03999d30484cec70d68587a3f9cd389eb43389ffd1087fc776d06f71c"
+      "sha256": "bbc7f149cebe3529452040251429d38af10493a6142f722fee4c88fd474cde54"
     }
   },
   "package": "create-central-kitchen",

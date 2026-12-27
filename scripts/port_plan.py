@@ -199,6 +199,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, chosen = released_strength_module(entry["jar"], policy, entry["sha256"])
                 row.update(block_strengths=chosen)
+                if products is not None:
+                    products["block_strengths_source"] = chosen
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -331,8 +333,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"),
-                                                startup_template=policy.get("startup_template", False))
+                expected = port_settings.module_for_policy(chosen, policy)
                 if "sections" in policy:
                     owners = sorted({section["owner"] for section in policy["sections"]})
                     row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})

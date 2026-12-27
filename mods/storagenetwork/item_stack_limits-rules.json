@@ -1,0 +1,72 @@
+{
+  "sha256": "e2cc496e00f68a8f9633f7661be81813cb3468534df8a9ec232d23864f4373f2",
+  "namespace": "storagenetwork",
+  "profiles": {
+    "INVENTORY_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "inventory_remote",
+      "field": "INVENTORY_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/remote/ItemRemote",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "com/lothrazar/storagenetwork/item/remote/ItemRemote"
+    },
+    "CRAFTING_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "crafting_remote",
+      "field": "CRAFTING_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/remote/ItemRemote",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "com/lothrazar/storagenetwork/item/remote/ItemRemote"
+    },
+    "PICKER_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "picker_remote",
+      "field": "PICKER_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/ItemPicker",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "net/minecraft/world/item/Item"
+    },
+    "COLLECTOR_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "collector_remote",
+      "field": "COLLECTOR_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/ItemCollector",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "com/lothrazar/storagenetwork/item/ItemCollector"
+    },
+    "BUILDER_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "builder_remote",
+      "field": "BUILDER_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/ItemBuilder",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "net/minecraft/world/item/Item"
+    },
+    "EXPANDED_REMOTE": {
+      "dialect": "neo_received_operand",
+      "owner": "com/lothrazar/storagenetwork/registry/SsnRegistry$Items",
+      "path": "expanded_remote",
+      "field": "EXPANDED_REMOTE",
+      "item_class": "com/lothrazar/storagenetwork/item/remote/ItemRemote",
+      "registry_owner": "com/lothrazar/storagenetwork/registry/SsnRegistry",
+      "registry_field": "ITEMS",
+      "parent": "com/lothrazar/library/item/ItemFlib",
+      "factory_return": "com/lothrazar/storagenetwork/item/remote/ItemRemote"
+    }
+  }
+}
