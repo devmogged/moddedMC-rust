@@ -8,7 +8,7 @@ use crate::{
     stack::Stack,
     topology::{Endpoint, Link, Network, Role, with_storage},
 };
-use moddedmc_api::{content::World, crafting::Crafting};
+use moddedmc_api::{content::{self, World}, crafting::Crafting};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CrafterStep {
@@ -168,6 +168,17 @@ fn stage_link(
     .unwrap_or_default()
 }
 
+/// A differing physical escrow is never admitted to an old registered or
+/// linked transfer route; exact ordinary and Crafter rows keep their old path.
+fn differing_escrow(policy: &Filter, paid: &Stack) -> bool {
+    let process = &policy.process;
+    process.crafting_grid.is_empty()
+        && match process.phase {
+            ProcessPhase::Exporting => policy.patterns.get(process.index),
+            ProcessPhase::Importing => process.outputs.get(process.index),
+        }.is_some_and(|sample| !sample.same_item(paid))
+}
+
 /// Settle the owner's exact sided extraction together with cable custody.
 /// A registered provider may offer less than was requested; only the amount it
 /// actually quotes becomes an escrow item.
@@ -184,7 +195,13 @@ fn stage_item(
         return 0;
     };
     let foreign = cable_world.dimension_id() != store.world.dimension_id();
-    let registered = if let Some(before) = store.registered_snapshot(source) {
+    let provider = store.registered_snapshot(source);
+    if differing_escrow(policy, offer)
+        && (foreign || provider.is_some() || !native_barrel(store, source))
+    {
+        return 0;
+    }
+    let registered = if let Some(before) = provider {
         let planned = if foreign {
             let Ok(count) = u8::try_from(offer.count) else {
                 return 0;
@@ -397,6 +414,155 @@ fn step(store: &Live<'_>, net: &Network, cable: Endpoint, policy: &Filter) -> u3
     }
 }
 
+/// Limit the new differing-component route to a known native Barrel at
+/// both ends, one plain local Link and one actual Processing Cable. The
+/// existing exact-component routes (including registered and remote) stay
+/// unchanged. Do not treat a missing/opaque provider as an empty bank.
+fn block_is(world: World<'_>, position: moddedmc_api::Pos, expected: &str) -> bool {
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[position], &mut state)
+        && state[0] != content::UNLOADED_STATE
+        && content::require().ok().and_then(|api| api.describe_state(state[0]))
+            .is_some_and(|selector| {
+                selector == expected
+                    || selector.strip_prefix(expected).is_some_and(|suffix| suffix.starts_with('['))
+            })
+}
+
+fn native_barrel(store: &Live<'_>, endpoint: Endpoint) -> bool {
+    !endpoint.is_cradle()
+        && store.registered_snapshot(endpoint).is_none()
+        && block_is(store.world, endpoint.target, "minecraft:barrel")
+        && store.slots(endpoint) == Some(27)
+}
+
+fn ordinary_alternate_link(
+    store: &Live<'_>,
+    net: &Network,
+    cable: Endpoint,
+    machine: Endpoint,
+) -> Option<Endpoint> {
+    if net.local.missing_link
+        || !net.remote.is_empty()
+        || store.world.dimension_id() != Some(net.origin.as_str())
+        || net.local.nodes.values().any(|node| {
+            !matches!(node.role, Role::Root | Role::Cable | Role::Link | Role::Process)
+        })
+        || net.local.nodes.values().filter(|node| node.role == Role::Process).count() != 1
+        || !net.local.nodes.get(&cable.cable).is_some_and(|node| node.role == Role::Process)
+    {
+        return None;
+    }
+    let mut links = net.local.links(None);
+    let link = links.next()?;
+    // The existing graph stores Filter::defaults even for an ordinary Link.
+    // Only the actual plain block and its unrestricted default route belong here.
+    let filter = link.filter?;
+    if links.next().is_some()
+        || filter.allowlist
+        || filter.nbt
+        || !filter.patterns.is_empty()
+        || filter.needs_redstone
+        || filter.priority != 0
+        || filter.operation.item.is_some()
+        || !block_is(store.world, link.endpoint.cable, "storagenetwork:storage_kabel")
+        || link.endpoint.target == machine.target
+        || !native_barrel(store, link.endpoint)
+        || !native_barrel(store, machine)
+    {
+        return None;
+    }
+    Some(link.endpoint)
+}
+
+/// Select one whole physical alternate stack. Even two stacks of the same
+/// item ID are held by this narrow route rather than merging unlike components
+/// or distributing a single sample across independent physical variants.
+fn single_alternate<'a>(
+    phase: ProcessPhase,
+    nbt: bool,
+    sample: &Stack,
+    candidates: impl IntoIterator<Item = (u32, &'a Stack)>,
+) -> Option<(u32, &'a Stack)> {
+    let mut matching = candidates.into_iter().filter(|(_, item)| item.id == sample.id);
+    let (slot, item) = matching.next()?;
+    (matching.next().is_none()
+        && item.count >= sample.count
+        && phase.component_alternate(nbt, sample, item))
+        .then_some((slot, item))
+}
+
+fn escrow_alternate_input(
+    store: &Live<'_>,
+    net: &Network,
+    cable: Endpoint,
+    policy: &Filter,
+    sample: &Stack,
+    entries: &[inventory::Entry<'_>],
+) -> Option<u32> {
+    if policy.nbt || policy.process.progress != 0 {
+        return None;
+    }
+    let machine = Endpoint { face: policy.process.input_face, ..cable };
+    let link = ordinary_alternate_link(store, net, cable, machine)?;
+    if entries.iter().any(|entry| entry.dimension.is_some() || entry.endpoint != link) {
+        return None;
+    }
+    let (slot, actual) = single_alternate(
+        ProcessPhase::Exporting,
+        policy.nbt,
+        sample,
+        entries.iter().map(|entry| (entry.slot, &entry.item)),
+    )?;
+    // Quote the actual exact component image, not the ghost sample's NBT.
+    let escrow = Stack::parse(&actual.with_count(sample.count)?)?;
+    if store.quote_take(link, slot, actual, sample.count) != sample.count
+        || !accepts_amount(store, machine, &escrow, sample.count)
+    {
+        return Some(0);
+    }
+    let entry = entries.iter().find(|entry| entry.slot == slot)?;
+    let mut replacement = policy.clone();
+    replacement.process.escrow = Some(escrow);
+    Some(stage_link(store, cable, entry, policy, &mut replacement))
+}
+
+fn escrow_alternate_output(
+    store: &Live<'_>,
+    net: &Network,
+    cable: Endpoint,
+    policy: &Filter,
+    sample: &Stack,
+) -> Option<u32> {
+    if policy.process.progress != 0 {
+        return None;
+    }
+    let machine = Endpoint { face: policy.process.output_face, ..cable };
+    ordinary_alternate_link(store, net, cable, machine)?;
+    let mut candidates = Vec::new();
+    for slot in 0..27 {
+        if let Some(raw) = store.stack(machine, slot) {
+            candidates.push((slot, Stack::parse(&raw)?));
+        }
+    }
+    let (slot, actual) = single_alternate(
+        ProcessPhase::Importing,
+        policy.nbt,
+        sample,
+        candidates.iter().map(|(slot, item)| (*slot, item)),
+    )?;
+    let escrow = Stack::parse(&actual.with_count(sample.count)?)?;
+    if store.quote_take(machine, slot, actual, sample.count) != sample.count
+        || !whole_return_fits(store, net, machine, &escrow, sample.count)
+    {
+        return Some(0);
+    }
+    let mut replacement = policy.clone();
+    replacement.process.escrow = Some(escrow);
+    replacement.process.escrow_source = Some(EscrowSource::new(machine, None));
+    Some(stage_item(store, store.world, cable, policy, &mut replacement, (machine, slot), actual))
+}
+
 fn escrow_input(
     store: &Live<'_>,
     net: &Network,
@@ -407,6 +573,9 @@ fn escrow_input(
     let Some(entries) = inventory::processing_list(store, net) else {
         return 0;
     };
+    if let Some(moved) = escrow_alternate_input(store, net, cable, policy, requested, &entries) {
+        return moved;
+    }
     let machine = Endpoint {
         face: policy.process.input_face,
         ..cable
@@ -443,7 +612,9 @@ fn escrow_input(
     }
     let registered_machine = store.registered_snapshot(machine).is_some();
     for entry in entries {
-        if !policy.matches(&entry.item, requested) || (whole && !entry.item.same_item(requested)) {
+        // A differing component image is only admitted by the explicit
+        // whole-stack native route above, never by an existing foreign route.
+        if !entry.item.same_item(requested) {
             continue;
         }
         let amount = remaining.min(entry.item.count);
@@ -474,6 +645,9 @@ fn escrow_output(
     policy: &Filter,
     output: &Stack,
 ) -> u32 {
+    if let Some(moved) = escrow_alternate_output(store, net, cable, policy, output) {
+        return moved;
+    }
     let machine = Endpoint {
         face: policy.process.output_face,
         ..cable
@@ -512,7 +686,7 @@ fn escrow_output(
         let Some(stack) = Stack::parse(&raw) else {
             continue;
         };
-        if !policy.matches(&stack, output) || (whole && !stack.same_item(output)) {
+        if !stack.same_item(output) {
             continue;
         }
         let amount = remaining.min(stack.count);
@@ -650,6 +824,26 @@ fn deliver_escrow(
     }) else {
         return 0;
     };
+    if !required.same_item(escrow) {
+        // A paid alternate can resume after cold, but never leak into a
+        // changed foreign, registered or multi-Link graph. Keep its exact
+        // escrow until the original ordinary native route is available.
+        let face = match policy.process.phase {
+            ProcessPhase::Exporting => policy.process.input_face,
+            ProcessPhase::Importing => policy.process.output_face,
+        };
+        let machine = Endpoint { face, ..cable };
+        let Some(link) = ordinary_alternate_link(store, net, cable, machine) else {
+            return 0;
+        };
+        let paid_from = match policy.process.phase {
+            ProcessPhase::Exporting => link,
+            ProcessPhase::Importing => machine,
+        };
+        if !source.is_at(paid_from.target, None) || source.face != paid_from.face {
+            return 0;
+        }
+    }
     for link in targets {
         if source.is_at(link.endpoint.target, link.dimension)
             || link.filter.is_some_and(|filter| !filter.allows(escrow))
@@ -684,8 +878,14 @@ struct Delivery<'a> {
 
 fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>) -> u32 {
     let Delivery { target, escrow, .. } = *delivery;
-    if let Some(before) = store.registered_snapshot(target) {
-        let foreign = cable_world.dimension_id() != store.world.dimension_id();
+    let provider = store.registered_snapshot(target);
+    let foreign = cable_world.dimension_id() != store.world.dimension_id();
+    if differing_escrow(delivery.policy, escrow)
+        && (foreign || provider.is_some() || !native_barrel(store, target))
+    {
+        return 0;
+    }
+    if let Some(before) = provider {
         let planned = if foreign {
             registered::put_snapshot(store.world, target, before, escrow, escrow.count)
         } else {
@@ -736,6 +936,45 @@ fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>)
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alternate_selects_only_one_complete_component_bearing_physical_stack()
+        -> Result<(), &'static str> {
+        let stack = |id: &str, count: i32, marker: Option<i32>| -> Result<Stack, &'static str> {
+            let tag = if let Some(marker) = marker {
+                fastnbt::nbt!({"id": id, "count": count,
+                    "components": {"minecraft:custom_data": {"Actual": marker}}})
+            } else {
+                fastnbt::nbt!({"id": id, "count": count})
+            };
+            Stack::parse(&fastnbt::to_bytes(&tag).map_err(|_| "encode")?).ok_or("stack")
+        };
+        let sample = stack("minecraft:iron_ingot", 2, None)?;
+        let marked = stack("minecraft:iron_ingot", 3, Some(7))?;
+        let short = stack("minecraft:iron_ingot", 1, Some(7))?;
+        let different = stack("minecraft:iron_ingot", 2, Some(8))?;
+        let unrelated = stack("minecraft:diamond", 1, Some(9))?;
+        let nonvanilla = stack("storagenetwork:storage_kabel", 2, None)?;
+        let nonvanilla_marked = stack("storagenetwork:storage_kabel", 2, Some(7))?;
+        let chosen = single_alternate(ProcessPhase::Exporting, false, &sample,
+            [(3, &unrelated), (5, &marked)]).ok_or("single alternate")?;
+        assert_eq!(chosen.0, 5);
+        assert!(chosen.1.same_item(&marked) && chosen.1.count == 3);
+        assert!(single_alternate(ProcessPhase::Exporting, true, &sample, [(5, &marked)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &marked)]).is_some());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &short)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &marked), (6, &different)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &short), (6, &short)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &sample), (6, &marked)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &sample, [(5, &sample)]).is_none());
+        assert!(single_alternate(ProcessPhase::Importing, true, &nonvanilla, [(5, &nonvanilla_marked)]).is_none());
+        Ok(())
+    }
 }
 
 impl Delivery<'_> {
