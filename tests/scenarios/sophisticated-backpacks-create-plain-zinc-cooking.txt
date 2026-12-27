@@ -560,12 +560,40 @@ bot expect inventory-within 12 slot 0 minecraft:paper 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
 bot expect inventory-within 12 slot 87 minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+# The exact idle automatic wrapper still updates its private 60-tick retry timers. Hold the actual current upgrades view through a measured full timer interval.
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 60t
+await 45 commands\.tick\.sprint\.report
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bBP_ZINC_AUTO_UPGRADE_TIMER_CUSTODY$ && execute if data entity ZincKeeper Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] unless data entity ZincKeeper Inventory[{Slot:7b}].components."minecraft:custom_data" if data entity ZincKeeper Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] if data entity ZincKeeper Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_AUTO_UPGRADE_TIMER_CUSTODY
+cmd tick unfreeze
+await 12 The game is running normally
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 0 swap-6
 await 15 ^\[bot\] did: inventory-click 0 swap-6$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
 bot expect inventory-within 12 slot 87 minecraft:paper 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:paper 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 await-cmd 20 \bBP_ZINC_AUTO_WRAPPER_RETURNED$ && execute if data entity ZincKeeper Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3611}}}] if data entity ZincKeeper Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity ZincKeeper Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_WRAPPER_RETURNED
 bot inventory-close
 await 15 ^\[bot\] did: inventory-close$

@@ -633,6 +633,28 @@ client assert_result {"pointer":"/slots/0/properties/model","equals":"sophistica
 client read_screen
 client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/87/count","equals":0}
+# Same actual automatic retry interval while the existing upgrades view is open; compare pre/post real container_id in raw, not a guessed ID.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect ^The game time is \d+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_AUTO_UPGRADE_TIMER_CUSTODY
+expect \bBP_ZINC_AUTO_UPGRADE_TIMER_CUSTODY$
 client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
@@ -642,6 +664,9 @@ client assert_result {"pointer":"/slots/87/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/87/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/87/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
 cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3611}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_WRAPPER_RETURNED
 expect \bBP_ZINC_AUTO_WRAPPER_RETURNED$
 client close_screen

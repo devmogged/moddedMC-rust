@@ -87,6 +87,28 @@ fn cooking_member_views_clear(
     })
 }
 
+/// Direct ordinary auto cookers keep one stable upgrade-slot layout while
+/// their private timers change. No new entitlement: the caller proves the
+/// actual direct-main carrier and exact one-bank member image first.
+fn direct_auto_upgrade_timer_view(
+    context: Context,
+    before: &Bag,
+    after: &Bag,
+    direct_main: bool,
+) -> bool {
+    direct_main
+        && context.page == UPGRADES
+        && processing::ordinary_zinc_context(context)
+        && [before, after].into_iter().all(|bag| {
+            processing::ordinary_zinc_bag(bag)
+                && bag
+                    .upgrades
+                    .iter()
+                    .flatten()
+                    .any(|raw| processing::auto_cooking_kind(raw).is_some())
+        })
+}
+
 pub(super) fn tick_cooking(
     world: World<'_>,
     host: &Host,
@@ -225,12 +247,18 @@ pub(super) fn tick_cooking(
     else {
         return 0;
     };
-    // An ordinary placed child's installed cooker changes its private timers
-    // even when idle. Keep this exact upgrades view, its controls and cursor
-    // instead of replacing the whole window after every such tick.
+    // Installed automatic cookers change private timers even when idle.
+    // Retain the existing placed-child seam and the exact direct ordinary
+    // single-auto view; all other contexts retain their original redraw.
+    let fixed_direct_auto = direct_auto_upgrade_timer_view(
+        context,
+        &before_view,
+        &snapshot,
+        members.as_slice() == [id]
+            && carried.is_some_and(|image| direct_main_image(&image.slots, id, tier)),
+    );
     let fixed_cooking_upgrades = context.page == UPGRADES
-        && context.placed.is_some()
-        && context.parent.is_some()
+        && ((context.placed.is_some() && context.parent.is_some()) || fixed_direct_auto)
         && context.guest_holder.is_none()
         && context.link.is_none()
         && linked.is_none()
@@ -317,6 +345,7 @@ pub(super) fn tick_cooking(
                 .with_entity_uuid(world, ctx.owner.uuid, |actual, entity| {
                     actual.id() == world.id()
                         && ctx.owner.matches(entity)
+                        && (!fixed_direct_auto || direct_main_carrier(entity, id, tier))
                         && entity.as_player().is_some_and(|viewer| {
                             host.cursor.get(&viewer, kind, ctx.menu).is_some()
                         })
@@ -384,4 +413,58 @@ pub(super) fn tick_cooking(
         );
     }
     if committed { xp } else { 0 }
+}
+
+#[cfg(test)]
+mod auto_upgrade_timer_tests {
+    use super::*;
+
+    #[test]
+    fn only_direct_ordinary_single_auto_view_gets_timer_stability() -> Result<(), &'static str> {
+        let profile = tier_config::Profile::release(5).ok_or("netherite profile")?;
+        let mut before = Bag::with_profile(5, profile);
+        before.upgrades[0] = marker("sophisticatedbackpacks:auto_smelting_upgrade");
+        let after = before.clone();
+        let context = Context {
+            bag: 1,
+            owner: Owner {
+                entity: 1,
+                uuid: [1; 16],
+            },
+            tier: 5,
+            page: UPGRADES,
+            menu: 1,
+            slots: before.upgrades.len(),
+            inception: false,
+            infinity: 0,
+            admin: false,
+            parent: None,
+            link: None,
+            placed: None,
+            guest_holder: None,
+        };
+        assert!(direct_auto_upgrade_timer_view(context, &before, &after, true));
+        assert!(!direct_auto_upgrade_timer_view(context, &before, &after, false));
+        let restricted = [
+            Context { admin: true, ..context },
+            Context { infinity: 1, ..context },
+            Context { inception: true, ..context },
+            Context { page: 0, ..context },
+            Context { guest_holder: Some(context.owner), ..context },
+        ];
+        for ctx in restricted {
+            assert!(!direct_auto_upgrade_timer_view(ctx, &before, &after, true));
+        }
+        let mut manual = before.clone();
+        manual.upgrades[0] = marker("sophisticatedbackpacks:smelting_upgrade");
+        assert!(!direct_auto_upgrade_timer_view(context, &manual, &manual, true));
+        assert!(!direct_auto_upgrade_timer_view(context, &before, &manual, true));
+        let mut several = before.clone();
+        several.upgrades[1] = marker("sophisticatedbackpacks:pickup_upgrade");
+        assert!(!direct_auto_upgrade_timer_view(context, &several, &several, true));
+        let mut removed = after.clone();
+        removed.upgrades[0] = None;
+        assert!(!direct_auto_upgrade_timer_view(context, &before, &removed, true));
+        Ok(())
+    }
 }
