@@ -300,8 +300,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestC
 expect SSN_RETURN_SHORT_RETAINED$
 client assert_no_render_errors
 client disconnect
-stop
-start
+restart
 completed-clock
 cmd forceload add 1020 1020 1036 1036
 cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_2
@@ -548,8 +547,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestC
 expect SSN_RETURN_SINGLE_PAID$
 client assert_no_render_errors
 client disconnect
-stop
-start
+restart
 completed-clock
 cmd forceload add 1020 1020 1036 1036
 cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_3
