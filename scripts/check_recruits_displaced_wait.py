@@ -15,7 +15,8 @@ SETUP = ROOT / "tests/fixtures/scenario-steps/recruits-specialist-noble.txt"
 HASH = re.compile(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) recruits\.mmc$")
 LOAD = re.compile(r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?moddedmc: loaded recruits 0\.1\.0 from (?:.+[/\\])?recruits\.mmc$")
 SUMMARY = re.compile(r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?moddedmc: loaded 1 mods in .+$")
-FORBIDDEN = re.compile(r"moddedmc: (?:using local |cannot read local asset JAR)|panicked|failed to register|\[bot\] error",
+FORBIDDEN = re.compile(r"moddedmc: (?:using local |cannot read local asset JAR)|panic|duplicate.*uuid|"
+                       r"failed to restore|failed to register|\[bot\] error",
                        re.IGNORECASE)
 REPORT = re.compile(r"\[scenario\] packaged-assets-only: 1 complete normal boots, "
                     r"0 local asset JAR admission/failure lines, log SHA256=([0-9a-fA-F]{64})$")

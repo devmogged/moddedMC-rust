@@ -46,7 +46,7 @@ upkeep, tactical/target or cold-restart behavior is being qualified here.
 Only after an independently authorized exact source/engine/host/bot/package
 qualification with the existing supported isolated offline/no-outbound
 environment (including telemetry and updater controls), use the ordinary
-runner. It must get a fresh owned run path, distinct loopback port, this
+runner. It must get a fresh owned path under `run/`, distinct loopback port, this
 exact seed, one matching `recruits.mmc`, no original asset/JAR retrieval or
 fallback, and the packaged-only flag. If the required runtime/input/config
 is unavailable, stop; do not substitute an old artifact, retry a held scene,
@@ -57,7 +57,7 @@ Example invocation in that future approved environment (choose actual
 verified inputs and a new run path):
 
 ```powershell
-pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/fixtures/recruits-displaced-patrol-wait/scenario.txt -Exe <exact-host> -BotExe <exact-bot> -ModsDirectory <exact-package-dir> -RunDir <fresh-owned-path> -Port <isolated-port> -Seed 1799152104185914547 -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -FailFast -Keep
+pwsh -NoProfile -File scripts/scenario.ps1 -Scenario tests/fixtures/recruits-displaced-patrol-wait/scenario.txt -Exe <exact-host> -BotExe <exact-bot> -ModsDirectory <exact-package-dir> -RunDir run/<fresh-owned-name> -Port <isolated-port> -Seed 1799152104185914547 -RequiredMmcCount 1 -PackagedAssetsOnly -NoCache -FailFast -Keep
 ```
 
 Retain its stdout transcript, full raw scenario log and independently

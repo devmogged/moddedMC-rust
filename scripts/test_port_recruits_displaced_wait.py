@@ -158,6 +158,10 @@ class DisplacedWaitTests(unittest.TestCase):
             check.verify(transcript, raw.replace(b"PWAIT_WAITED", b"PWAIT_FORGED"), PACKAGE)
         with self.assertRaises(ValueError):
             check.verify(transcript.replace("log SHA256=", "log SHA256=0"), raw, PACKAGE)
+        late = raw + b"failed to restore original actor\n"
+        forged = transcript.replace(hashlib.sha256(raw).hexdigest(), hashlib.sha256(late).hexdigest())
+        with self.assertRaises(ValueError):
+            check.verify(forged, late, PACKAGE)
 
 
 if __name__ == "__main__":
