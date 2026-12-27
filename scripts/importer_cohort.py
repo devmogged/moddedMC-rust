@@ -21,6 +21,7 @@ import native_batch as nb
 import port_audit
 import port_capacity
 import port_checks
+import port_stock_inputs
 from port_clients import harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
@@ -432,6 +433,8 @@ def stock_inputs(row, root, revision, names):
 def prepare_companion(root, revision, rig, inputs):
     """Only a new plan can acquire a new Companion digest."""
     _, _, _, _, _, home, pwsh, verified_path = inputs
+    require(port_stock_inputs.wrapper_present(home), "stock wrapper is missing from the offline Gradle cache")
+    port_stock_inputs.verify(home)
     script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
     tracked(root, revision, "scripts/client-companion-artifact.ps1")
     tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.jar")

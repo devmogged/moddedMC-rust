@@ -32,6 +32,20 @@ Use each group's `selection_args` in [cohort preparation](#dispatch-an-admitted-
 
 Use `--limit 1..12` to control the number of hits per section. For `next`, `checks` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
 
+## Recover stock inputs
+
+Check a new machine before queuing work across checkouts. Use the approved isolated Gradle home.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home HOME
+```
+
+The command checks the wrapper marker and launcher, the Minecraft 26.3 client JAR, asset index 34 and every unique indexed object. It reports missing and changed files separately. A missing or changed index leaves the expected object count unknown. The audit records counts only. Stock Companion preparation checks these inputs once before the build.
+
+For authorized private recovery, run `python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --stage-to NEW` locally. Choose a fresh private directory under ignored storage. Staging reads only the pinned game files and publishes the verified subset under `NEW/caches/fabric-loom`. It excludes Gradle configuration, credentials, wrappers and libraries. Keep game files private. Never run the harness against a personal Gradle home.
+
+Provision the pinned wrapper, JDK and dependencies separately. Follow the [offline client checks](CLIENT-HARNESS.md) including `--offline -p client-testkit verifyStockRuntimeArtifacts`. Only a real stock run can qualify gameplay.
+
 ## Reclaim verification scratch space
 
 Use `python -B scripts/port_batch.py --prune --dry-run --json` first. Omit `--dry-run` to remove the listed kinds of disposable payloads. Bytes refer to file lengths. A shared filesystem can free a different amount of space.

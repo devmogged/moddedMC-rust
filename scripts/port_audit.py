@@ -29,14 +29,16 @@ LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", 
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
 MODES_EXTRA = ("prepare-native-run", "prepare-stock-run", "next", "slice", "method", "callers", "checks",
-               "intake", "intake-plan", *PREVIEWS)
+               "intake", "intake-plan", "stock-inputs", *PREVIEWS)
 MEASURES = {
+    "stock-inputs": ("objects_verified", "missing", "changed"),
     "checks": ("selected", "issues", "standalone", "needs_kit", "unchecked_stock_syntax"),
     "plan": ("planned", "drift"),
     "intake-plan": ("planned", "failed", "reduced", "drift", "rejected", "alternatives",
                     "settings_drafts", "settings_fields", "goal_drafts"),
 }
 HINTS = {
+    "stock-inputs": "Run mmc_port.py stock-inputs --gradle-home HOME. Restore the pinned files before a stock build.",
     "linkage": "Inspect the launcher exception and check testkit classes, Companion and dependency versions before rerunning.",
     "client-memory": "Inspect JVM heap and process memory pressure in the failed client run.",
     "disconnect": "Check launcher.log and client exit before interpreting the last step as a gameplay failure.",
@@ -147,6 +149,7 @@ def failure_group(detail, status):
     if "input hash mismatch" in text and "moddedmc-companion-" in text:
         return "companion"
     for group, patterns in (
+        ("stock-inputs", ("stock game inputs incomplete", "offline gradle cache is missing", "stock wrapper is missing")),
         ("client-memory", ("outofmemoryerror",)),
         ("linkage", tuple(name.lower() for name in LINK_ERRORS)),
         ("disconnect", ("client disconnected before replying",)),
@@ -299,6 +302,8 @@ def summarize(files, since, until, *, roots=()):
                     continue
                 try:
                     row = json.loads(raw)
+                    if type(row["at"]) in (float, int) and math.isfinite(row["at"]) and row["at"] >= until:
+                        continue
                     if row["v"] != 1 or not math.isfinite(row["at"]) or not re.fullmatch("[a-f0-9]{32}", row["id"]):
                         raise ValueError
                     key = row["id"]

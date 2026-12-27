@@ -269,6 +269,8 @@ class CapacityTests(unittest.TestCase):
         (repo / "client-testkit/settings.gradle").write_text("// tracked mirror authority\n")
         (repo / "client-testkit/build.gradle").write_text("// tracked runtime verification\n")
         (repo / ".gitignore").write_text("/run\n/cache\n/companion/build\n")
+        # Fixture admission compares exact blobs even when the host enables autocrlf.
+        (repo / ".gitattributes").write_bytes(b"* -text\n")
         for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                                                    "commit", "-qm", "stock-fixtures"]):
             subprocess.run(["git", *args], cwd=repo, check=True)
@@ -295,6 +297,13 @@ class CapacityTests(unittest.TestCase):
             "--pwsh", str(pwsh), "--companion", str(comp),
         ]
         with patch.object(native_batch, "ROOT", repo), patch.object(cohort, "stock_syntax") as syntax:
+            if not sys.platform.startswith("linux"):
+                with patch.object(sys, "stderr") as stderr, self.assertRaises(SystemExit):
+                    cohort.prepare_stock([str(out), *flags])
+                self.assertIn("Linux owned supervisor", str(stderr.write.call_args_list))
+                syntax.assert_not_called()
+                self.assertFalse(out.exists())
+                return
             rc = cohort.prepare_stock([str(out), *flags])
             self.assertEqual(syntax.call_count, 1)
         self.assertEqual(rc, 0)
