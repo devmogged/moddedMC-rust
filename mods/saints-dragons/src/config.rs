@@ -203,6 +203,40 @@ fn dragonlord_jump_velocity_from(root: Option<&Value>) -> f64 {
         .unwrap_or(0.85)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BloodTempestDodge {
+    pub cooldown: u64,
+    pub forward_speed: f64,
+    pub side_back_speed: f64,
+}
+
+pub(crate) fn blood_tempest_dodge() -> Option<BloodTempestDodge> {
+    with_armor_settings("blood_tempest", blood_tempest_dodge_from)
+}
+
+fn blood_tempest_dodge_from(root: Option<&Value>) -> Option<BloodTempestDodge> {
+    if !boolean(root, "bloodTempestDodgeEnabled", true) {
+        return None;
+    }
+    // The released Cloth values clamp configured numbers to their declared bounds.
+    let speed = |key: &str| {
+        root.and_then(|root| root.get(key))
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 100.0))
+            .unwrap_or(4.0)
+    };
+    Some(BloodTempestDodge {
+        cooldown: root
+            .and_then(|root| root.get("bloodTempestDodgeCooldownTicks"))
+            .and_then(Value::as_integer)
+            .map(|v| v.clamp(0, 72000) as u64)
+            .unwrap_or(30),
+        forward_speed: speed("bloodTempestForwardDodgeSpeed"),
+        side_back_speed: speed("bloodTempestSideBackDodgeSpeed"),
+    })
+}
+
 #[derive(Debug, PartialEq)]
 pub struct DragonlordLanding {
     pub minimum_drop: f64,
@@ -328,4 +362,56 @@ fn spawn_settings_from(
     let max = bounded(&format!("{name}MaxGroupSize"), max, 1, 10);
     let min = bounded(&format!("{name}MinGroupSize"), min, 1, 10).min(max);
     (weight > 0).then_some((weight, min, max))
+}
+
+#[cfg(test)]
+mod dodge_settings_tests {
+    use super::*;
+
+    #[test]
+    fn released_defaults_disabled_and_bounded_values() {
+        assert_eq!(
+            blood_tempest_dodge_from(None),
+            Some(BloodTempestDodge {
+                cooldown: 30,
+                forward_speed: 4.0,
+                side_back_speed: 4.0
+            })
+        );
+        let disabled = toml::from_str::<Value>("bloodTempestDodgeEnabled = false").ok();
+        assert_eq!(blood_tempest_dodge_from(disabled.as_ref()), None);
+        let configured = toml::from_str::<Value>(
+            "bloodTempestDodgeCooldownTicks = 6\nbloodTempestForwardDodgeSpeed = 1.25\nbloodTempestSideBackDodgeSpeed = 2"
+        ).ok();
+        assert_eq!(
+            blood_tempest_dodge_from(configured.as_ref()),
+            Some(BloodTempestDodge {
+                cooldown: 6,
+                forward_speed: 1.25,
+                side_back_speed: 2.0
+            })
+        );
+        let bounded = toml::from_str::<Value>(
+            "bloodTempestDodgeCooldownTicks = 80000\nbloodTempestForwardDodgeSpeed = -2\nbloodTempestSideBackDodgeSpeed = 200.0"
+        ).ok();
+        assert_eq!(
+            blood_tempest_dodge_from(bounded.as_ref()),
+            Some(BloodTempestDodge {
+                cooldown: 72000,
+                forward_speed: 0.0,
+                side_back_speed: 100.0
+            })
+        );
+        let malformed = toml::from_str::<Value>(
+            "bloodTempestDodgeCooldownTicks = -4\nbloodTempestForwardDodgeSpeed = nan\nbloodTempestSideBackDodgeSpeed = 'not a number'"
+        ).ok();
+        assert_eq!(
+            blood_tempest_dodge_from(malformed.as_ref()),
+            Some(BloodTempestDodge {
+                cooldown: 0,
+                forward_speed: 4.0,
+                side_back_speed: 4.0
+            })
+        );
+    }
 }

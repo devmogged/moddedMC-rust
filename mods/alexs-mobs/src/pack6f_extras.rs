@@ -130,11 +130,13 @@ fn register_carvers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             &defaults(durable(max, rarity))?,
         )?;
     }
+    let items = items::require().map_err(missing)?;
+    let hide = items.require_hide_from_creative().is_ok();
     for index in 0..=10 {
-        // shortcut: these are inventory-only render pieces in Java; the host
-        // does not support excluding a registered item from the creative tab.
+        // Render-only pieces keep their models and registration but are not
+        // ordinary Creative items on hosts with explicit catalog exclusion.
         let id = format!("alexsmobs:dimensional_carver_shard_{index}");
-        items::require().map_err(missing)?.add_item(
+        items.add_item(
             reg,
             &Item {
                 id: &id,
@@ -143,6 +145,9 @@ fn register_carvers(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/amethyst_shard",
             },
         )?;
+        if hide {
+            items.hide_from_creative(reg, &id)?;
+        }
     }
     Ok(())
 }
@@ -175,13 +180,14 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         },
         &defaults([("minecraft:max_stack_size".into(), Value::Int(1))])?,
     )?;
-    // shortcut: the original hand/inventory models and creative-tab exclusion
-    // need client asset and creative tab support.
+    // The original hand/inventory models still need their separate renderer.
+    let items = items::require().map_err(missing)?;
+    let hide = items.require_hide_from_creative().is_ok();
     for id in [
         "alexsmobs:falconry_glove_inventory",
         "alexsmobs:falconry_glove_hand",
     ] {
-        items::require().map_err(missing)?.add_item(
+        items.add_item(
             reg,
             &Item {
                 id,
@@ -190,6 +196,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
                 model: "minecraft:item/leather",
             },
         )?;
+        if hide {
+            items.hide_from_creative(reg, id)?;
+        }
     }
     items::require_defaults().map_err(missing)?.add_item(
         reg,

@@ -52,6 +52,9 @@ struct State {
     feedings: u8,
     cooldown: u16,
     charging: bool,
+    // Paired with the persisted native charge state, including after state-cache eviction.
+    // As in EntityBison.hasChargedSpeed, only an actual transition sets the base speed.
+    charged_speed_applied: bool,
     animation: Animation,
     frame: u8,
     target: Option<Identity>,
@@ -99,10 +102,17 @@ impl State {
         self.sheared = true;
         self.feedings = 0;
     }
-    fn check_snow(&mut self, snowing: bool, wet: bool) {
+    fn natural_coat_melts(
+        &self,
+        wet: impl FnOnce() -> bool,
+        burning: impl FnOnce() -> bool,
+    ) -> bool {
+        self.snowy && !self.permanent_snow && (wet() || burning())
+    }
+    fn check_snow(&mut self, snowing: bool, melts: bool) {
         self.snow_checked = true;
         if self.snowy {
-            if !self.permanent_snow && (wet || !snowing) {
+            if !self.permanent_snow && (melts || !snowing) {
                 self.snowy = false;
             }
         } else {
@@ -325,8 +335,13 @@ fn strike(world: World<'_>, mob: Entity<'_>, target: Entity<'_>, s: &mut State) 
         mob.id(),
         "minecraft:mob_attack",
         attack_damage(
-            mob.attribute_value("minecraft:attack_damage").unwrap_or(8.) as f32,
-            target.registry_id() == "minecraft:wolf",
+            // EntityBison reads the base, not the value after effects or equipment.
+            mobs::require_lifecycle()
+                .ok()
+                .and_then(|l| l.attribute_base(mob, "minecraft:attack_damage"))
+                .unwrap_or(8.) as f32,
+            mobs::require()
+                .is_ok_and(|m| super::mob_type::logical_kind(m, target) == "minecraft:wolf"),
             charge,
         ),
     );
@@ -582,6 +597,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     };
     let mut s = State::load(mob);
     s.initialize();
+    if mob.age() == Some(1) && s.charged_speed_applied {
+        // The release saves the ordinary attribute but not the charge, target, or
+        // its hasChargedSpeed latch. A freshly spawned actor cannot already have
+        // completed a previous charge-speed write before this first lifecycle tick.
+        s.charging = false;
+        s.charged_speed_applied = false;
+        s.partner = None;
+        s.target = None;
+        s.retaliation = false;
+        s.last_hit = None;
+        s.start(Animation::None);
+        ai.set_target(world, mob, None);
+    }
     mob.set_step_height(1.1);
     if mob.age() == Some(1)
         && let Ok(g) = mob_ai::require_goal_control()
@@ -629,13 +657,19 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     // In 1.22.9 snowTimer is set but never decremented; check once per entity load.
     if !s.snow_checked || mob.age() == Some(1) {
         let snow_pos = if s.snowy { Pos { y: p.y + 1, ..p } } else { p };
-        s.check_snow(snowing_at(world, snow_pos), wet(mob));
+        // Fire is read only when rechecking an existing, naturally accumulated coat.
+        let melts = s.natural_coat_melts(|| wet(mob), || super::burning(mob));
+        s.check_snow(snowing_at(world, snow_pos), melts);
     }
-    let speed = if s.charging { 0.65_f32 as f64 } else { 0.25 };
-    if let (Ok(lifecycle), Ok(health)) = (mobs::require_lifecycle(), mobs::require_health())
-        && lifecycle.attribute_base(mob, "minecraft:movement_speed") != Some(speed)
+    if s.charging != s.charged_speed_applied
+        && let Ok(health) = mobs::require_health()
+        && health.set_attribute(
+            mob,
+            "minecraft:movement_speed",
+            if s.charging { 0.65_f32 as f64 } else { 0.25 },
+        )
     {
-        health.set_attribute(mob, "minecraft:movement_speed", speed);
+        s.charged_speed_applied = s.charging;
     }
     clear_snow(world, mob, &mut s);
     s.advance();
@@ -815,4 +849,45 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         "alexsmobs:bison_hurt",
         "minecraft:entity.cow.step",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[test]
+    fn existing_natural_coat_can_melt_from_wetness_or_positive_fire_ticks() {
+        let mut state = State {
+            snowy: true,
+            ..State::default()
+        };
+        assert!(state.natural_coat_melts(|| true, || panic!("already wet")));
+        assert!(state.natural_coat_melts(|| false, || true));
+        assert!(!state.natural_coat_melts(|| false, || false));
+        state.check_snow(true, false);
+        assert!(state.snowy);
+        state.check_snow(true, true);
+        assert!(!state.snowy);
+        assert!(state.snow_checked);
+        state.snowy = true;
+        state.check_snow(false, false);
+        assert!(!state.snowy);
+    }
+
+    #[test]
+    fn permanent_or_not_yet_accumulated_coats_do_not_query_fire_for_melting() {
+        let mut state = State {
+            snowy: true,
+            permanent_snow: true,
+            ..State::default()
+        };
+        let no_query = || -> bool { panic!("not an existing natural coat") };
+        assert!(!state.natural_coat_melts(no_query, no_query));
+        state.check_snow(false, true);
+        assert!(state.snowy);
+        let mut fresh = State::default();
+        assert!(!fresh.natural_coat_melts(no_query, no_query));
+        fresh.check_snow(true, false);
+        assert!(fresh.snowy);
+    }
 }

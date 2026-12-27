@@ -875,6 +875,7 @@ pub fn debug_snapshot(world: World<'_>, mob: Entity<'_>) -> serde_json::Value {
 }
 // Java persists the remaining entity ticks, so unloading a dragon pauses the timer.
 const VENOM_KEY: &str = "saintsdragons:volitans_venom_neutralized";
+static VENOM_WRITES: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
 
 #[derive(Default, Serialize, Deserialize)]
 struct Neutralized {
@@ -894,8 +895,11 @@ impl Neutralized {
         }
     }
 
-    fn refresh(&mut self, ticks: i32) {
-        self.ticks = self.ticks.max(ticks.max(0));
+    fn refresh(&mut self, ticks: i32) -> bool {
+        let next = self.ticks.max(ticks.max(0));
+        let changed = next != self.ticks;
+        self.ticks = next;
+        changed
     }
 
     fn advance(&mut self) -> bool {
@@ -907,10 +911,45 @@ impl Neutralized {
     }
 }
 
-pub fn neutralize_venom(mob: Entity<'_>, ticks: i32) {
+fn update_neutralization(mob: Entity<'_>, update: impl FnOnce(&mut Neutralized) -> bool) {
+    // A projectile refresh and native entity tick may touch the same actor.
+    // Keep the small saved-state read/modify/write together, not other AI work.
+    let slot = usize::try_from(mob.id().unsigned_abs() & 63).unwrap_or_default();
+    let _guard = VENOM_WRITES[slot]
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let mut state = Neutralized::load(mob);
-    state.refresh(ticks);
-    state.save(mob);
+    if update(&mut state) {
+        state.save(mob);
+    }
+}
+
+pub fn neutralize_venom(mob: Entity<'_>, ticks: i32) {
+    update_neutralization(mob, |state| state.refresh(ticks));
+}
+
+/// One call per alive registered Volitans native entity tick, regardless of AI.
+pub(crate) fn neutralization_tick(_world: World<'_>, mob: Entity<'_>) {
+    update_neutralization(mob, Neutralized::advance);
+}
+
+#[test]
+fn venom_clock_is_one_step_and_refresh_never_shortens_it() {
+    let mut state = Neutralized::default();
+    assert!(!state.advance());
+    assert!(state.refresh(600));
+    for _ in 0..20 {
+        assert!(state.advance());
+    }
+    assert_eq!(state.ticks, 580);
+    assert!(!state.refresh(300));
+    assert!(state.refresh(600));
+    for _ in 0..600 {
+        assert!(state.advance());
+    }
+    assert_eq!(state.ticks, 0);
+    assert!(!state.advance());
+    assert!(!state.refresh(-1));
 }
 
 pub(crate) fn venom_neutralized(mob: Entity<'_>) -> bool {
@@ -4586,10 +4625,6 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
     let regen = crate::dragon_config::extra("volitans", "breath_regen_per_tick", 0.0025) as f32;
     if advance_saved(&mut state, breathing, regen) {
         save(mob, &state);
-    }
-    let mut neutralized = Neutralized::load(mob);
-    if neutralized.advance() {
-        neutralized.save(mob);
     }
     learning::expire(mob);
     // Drop pressed keys and unfinished abilities when the controlling passenger leaves.

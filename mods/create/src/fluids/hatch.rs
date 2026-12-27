@@ -6,13 +6,15 @@ use moddedmc_api::{
     Pos,
     content::EntitySnapshot,
     interaction::{BlockUseResult, UseBlock},
-    player_transactions::{self, BlockEntityEdit},
+    multi_entity_cas::{self, Participant},
+    player_transactions::{self, BlockEntityEdit, SlotEdit},
 };
 
 use super::{
     addon_tanks, basin_tanks::BasinTanks, cei_drain, cei_lantern, cei_printer,
-    flow_runtime::EndpointKind, item_drain, item_fluid, network::FluidHandler,
-    pipe_connection::FluidStack, runtime, smart_tank, spout, tank::TankInventory, tank_runtime,
+    flow_runtime::EndpointKind, hose_pulley, item_drain, item_fluid, mounted_transfer,
+    network::FluidHandler, pipe_connection::FluidStack, runtime, smart_tank, spout,
+    tank::TankInventory, tank_runtime,
 };
 use crate::{
     CONTENT, DIRECTIONS, STACKS, WRENCH,
@@ -87,6 +89,16 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         filter: &filter,
         fill_first: ctx.sneaking,
     };
+    if matches!(kind, EndpointKind::Hose(_))
+        && let Some(result) = use_retracted_hose(ctx, &raw, &hand, &action, target, kind, &old)
+    {
+        return result;
+    }
+    if kind == EndpointKind::Portable
+        && let Some(result) = use_docked_bearing(ctx, &hand, &action, target, &old)
+    {
+        return result;
+    }
     let Some((next, result, infinite)) = action.plan(kind, target, owner, &old) else {
         return if super::basin_tanks::is_container(&input)
             || processing_recipes::current().is_some_and(|r| r.can_fill(&input))
@@ -116,6 +128,139 @@ pub(super) fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     }
 }
 
+fn ordinary_bucket_hand(ctx: &UseBlock<'_>, hand: &Value) -> bool {
+    ctx.with_item
+        && ctx.main_hand
+        && !ctx.sneaking
+        && !ctx.creative
+        && count(hand) == 1
+        && ctx.stack.count() == 1
+        && matches!(
+            item_id(hand),
+            Some("minecraft:bucket" | "minecraft:water_bucket" | "minecraft:lava_bucket")
+        )
+        && ctx.player.is_some_and(|player| {
+            player.may_build()
+                && moddedmc_api::mobs::require()
+                    .ok()
+                    .and_then(|mobs| mobs.game_mode(player))
+                    == Some(0)
+        })
+}
+
+/// This new ordinary Hose branch uses the existing durable held-slot/cell
+/// exchange, but only while its live motion and searches are locked idle.
+/// Active hoses, arbitrary containers and the old modes stay on the former
+/// unsupported path. No world source or moving storage is admitted.
+fn use_retracted_hose(
+    ctx: &UseBlock<'_>,
+    raw: &[u8],
+    hand: &Value,
+    action: &Action<'_>,
+    target: Pos,
+    kind: EndpointKind,
+    old: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if !ordinary_bucket_hand(ctx, hand) {
+        return None;
+    }
+    let committed = crate::with_world(ctx.world, |kinetics| {
+        let (next, result) = action.plan_retracted_hose(ctx.world, kinetics, target, kind, old)?;
+        let block = BlockEntityEdit {
+            position: target,
+            expected: old,
+            replacement: &next,
+        };
+        Some(settle(ctx, raw, hand, &result, Some(block)).unwrap_or(false))
+    });
+    Some(match committed {
+        Some(true) => {
+            ctx.world.update_comparator_output(target);
+            BlockUseResult::Success
+        }
+        Some(false) => BlockUseResult::Fail,
+        None => BlockUseResult::Consume,
+    })
+}
+
+/// A held singleton can exchange through one genuine dock-stalled bearing.
+/// The Hatch and stationary port are read-only native cell participants,
+/// while the detached moving tank image is the only changed owner.
+fn use_docked_bearing(
+    ctx: &UseBlock<'_>,
+    hand: &Value,
+    action: &Action<'_>,
+    target: Pos,
+    port: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if !ordinary_bucket_hand(ctx, hand) {
+        return None;
+    }
+    let player = ctx.player?;
+    let committed = crate::with_world(ctx.world, |kinetics| {
+        let hatch = ctx
+            .world
+            .entity_snapshot(ctx.position)
+            .filter(|snapshot| snapshot.state == ctx.state)?;
+        let filter: Filter = fastnbt::from_bytes(&hatch.nbt).ok()?;
+        if fastnbt::to_value(&filter).ok()? != fastnbt::to_value(action.filter).ok()? {
+            return None;
+        }
+        let slot = player.player_selected_slot().filter(|&slot| slot < 9)?;
+        let held = player.player_inventory_stack(slot)?;
+        if &fastnbt::from_bytes::<Value>(&held).ok()? != hand {
+            return None;
+        }
+        let mut plan = mounted_transfer::prepare_hatch(ctx.world, kinetics, target, port.state)?;
+        let mut tank = plan.tank.clone();
+        let result = action.plan_ordinary_bucket(&mut tank, EndpointKind::Portable)?;
+        let next = plan.complete(target, &tank)?;
+        let output = fastnbt::to_bytes(&result).ok()?;
+        let bearing = kinetics.get_mut(plan.controller)?.bearing.as_mut()?;
+        let committed = multi_entity_cas::require_player().ok()?.compare_player(
+            ctx.world,
+            player,
+            &[SlotEdit {
+                slot,
+                expected: &held,
+                replacement: &output,
+            }],
+            &[
+                Participant {
+                    position: ctx.position,
+                    expected: &hatch,
+                    replacement: &hatch.nbt,
+                },
+                Participant {
+                    position: target,
+                    expected: port,
+                    replacement: &port.nbt,
+                },
+                Participant {
+                    position: plan.controller,
+                    expected: &plan.expected,
+                    replacement: &next,
+                },
+            ],
+            None,
+        );
+        if committed {
+            // The native cell was just paid and saved. Keep the existing
+            // rendering state and publish only its changed body and dock timer.
+            bearing.data = plan.data;
+        }
+        Some(committed)
+    });
+    Some(match committed {
+        Some(true) => {
+            ctx.world.update_comparator_output(target);
+            BlockUseResult::Success
+        }
+        Some(false) => BlockUseResult::Fail,
+        None => BlockUseResult::Consume,
+    })
+}
+
 struct Action<'a> {
     input: &'a Value,
     filter: &'a Filter,
@@ -123,6 +268,73 @@ struct Action<'a> {
 }
 
 impl Action<'_> {
+    fn plan_retracted_hose(
+        &self,
+        world: moddedmc_api::content::World<'_>,
+        kinetics: &crate::kinetics::Kinetics,
+        target: Pos,
+        kind: EndpointKind,
+        old: &EntitySnapshot,
+    ) -> Option<(Vec<u8>, Value)> {
+        let (mut data, mut tank) =
+            hose_pulley::retracted_hatch_buffer(world, kinetics, target, old)?;
+        let result = self.plan_ordinary_bucket(&mut tank, kind)?;
+        data.insert("Tank".to_owned(), tank.content_nbt());
+        Some((fastnbt::to_bytes(&data).ok()?, result))
+    }
+
+    fn plan_ordinary_bucket(&self, tank: &mut TankInventory, kind: EndpointKind) -> Option<Value> {
+        let id = item_id(self.input)?;
+        Some(match id {
+            "minecraft:water_bucket" | "minecraft:lava_bucket" => {
+                let before = tank.amount();
+                let output = self.empty(tank, kind)?;
+                let fluid = tank.fluid()?;
+                if fluid.id != item_drain::bucket_fluid(id)?
+                    || fluid.components.is_some()
+                    || tank.amount().checked_sub(before) != Some(1000)
+                    || !plain_hose_bucket_result(&output, "minecraft:bucket")
+                {
+                    return None;
+                }
+                output
+            }
+            "minecraft:bucket" => {
+                let fluid = tank.fluid()?;
+                let expected = match fluid.id.as_str() {
+                    "minecraft:water" => "minecraft:water_bucket",
+                    "minecraft:lava" => "minecraft:lava_bucket",
+                    _ => return None,
+                };
+                if fluid.amount < 1000 || !self.filter.matches_fluid(fluid) {
+                    return None;
+                }
+                // Keep the existing filling priority, but this ordinary
+                // bucket path does not execute a stochastic assembly result.
+                let recipe_book = processing_recipes::current();
+                let (amount, output) = if let Some((amount, result)) = recipe_book
+                    .as_ref()
+                    .and_then(|book| book.fill(self.input, fluid))
+                    && amount <= fluid.amount
+                {
+                    let processing_recipes::FillingResult::Item(output) = result else {
+                        return None;
+                    };
+                    (amount, output)
+                } else {
+                    item_fluid::fill(self.input, fluid)
+                        .or_else(|| spout::filled_container(id, fluid))?
+                };
+                if amount != 1000 || !plain_hose_bucket_result(&output, expected) {
+                    return None;
+                }
+                tank.drain_any(amount, false)?;
+                output
+            }
+            _ => return None,
+        })
+    }
+
     fn plan(
         &self,
         kind: EndpointKind,
@@ -232,6 +444,16 @@ impl Action<'_> {
     }
 }
 
+/// Only the complete plain vanilla bucket image is in this ordinary path.
+fn plain_hose_bucket_result(output: &Value, expected: &str) -> bool {
+    let Value::Compound(fields) = output else {
+        return false;
+    };
+    fields.len() == 2
+        && matches!(fields.get("id"), Some(Value::String(id)) if id == expected)
+        && fields.get("count") == Some(&Value::Int(1))
+}
+
 fn settle(
     ctx: &UseBlock<'_>,
     before: &[u8],
@@ -257,4 +479,32 @@ fn settle(
             fastnbt::to_bytes(&with_count(&item, total)).ok()
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_hose_requires_complete_plain_bucket_output() {
+        for id in [
+            "minecraft:bucket",
+            "minecraft:water_bucket",
+            "minecraft:lava_bucket",
+        ] {
+            let plain = fastnbt::nbt!({"id": id, "count": 1_i32});
+            assert!(plain_hose_bucket_result(&plain, id));
+            let annotated = fastnbt::nbt!({
+                "id": id, "count": 1_i32,
+                "components": {"minecraft:custom_data": {"Test": 1_i32}}
+            });
+            assert!(!plain_hose_bucket_result(&annotated, id));
+            let extra = fastnbt::nbt!({"id": id, "count": 1_i32, "components": {}});
+            assert!(!plain_hose_bucket_result(&extra, id));
+            let narrow_count = fastnbt::nbt!({"id": id, "count": 1_i8});
+            assert!(!plain_hose_bucket_result(&narrow_count, id));
+            let wrong = fastnbt::nbt!({"id": "minecraft:glass_bottle", "count": 1_i32});
+            assert!(!plain_hose_bucket_result(&wrong, id));
+        }
+    }
 }

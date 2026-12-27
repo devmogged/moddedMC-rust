@@ -2,6 +2,193 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Inspect one mechanic
+
+For an existing port, start from a question about the player's experience. For example, find the Galena Gauntlet return path and the checks already written for it.
+
+```sh
+python -B scripts/mmc_port.py next alexscaves gauntlet
+python -B scripts/mmc_port.py slice alexscaves 'Galena Gauntlet absent' --jar cache/alexscaves-2.0.2.jar
+python -B scripts/mmc_port.py checks alexscaves 'Galena Gauntlet absent'
+python -B scripts/mmc_port.py slice alexscaves --jar cache/alexscaves-2.0.2.jar --owner MagneticWeaponEntity --method m_8119_ --callers
+python -B scripts/mmc_port.py guide 'menu dimensions'
+```
+
+1. `next MOD [TOPIC]` lists unchecked entries in checklist order. Use a crate name, mod ID or exact heading. Use `--all` to include completed rows. A quoted `'@key'` from this output identifies the same heading and label after line moves. A rewritten or duplicate label requires a fresh selection. Record newly discovered mechanics even if the percentage falls.
+2. `slice MOD 'TOPIC'` works without a JAR and even without hook mappings. An exact row adds the end of its notes and its linked scenarios. Multiple hits stay separate. Repeat with a quoted key for one row. A checklist or hook link documents intent. A filename match only suggests where to look. Inspect both successes and gaps before adding tests. Each displayed Native fixture gets a read-only v3 syntax check. A parser refusal can indicate an unsupported runner. No server or game starts.
+3. Add `--jar PATH` for the release digest, comparison with the port lock, likely classes, actual descriptors, local call targets and SDK candidates. Verify a mismatch before treating existing work as applicable. Separate dependency JARs and mixed-release policies need independent inspection. Omit the topic with `--owner CLASS` to inspect a specific internal class name. A unique basename also works.
+4. Use `--method NAME` or quote an exact signature such as `'pay(I)I'` for overloads. The importer shows up to 24 normalized operations, starting at zero. Use `--offset` to continue. This is a static view. Strings are elided, unsupported instructions can appear as `?`, and some bodies with exception handlers are unavailable. The optional `--callers` pass scans the release for incoming references and writers to fields the method reads. It can miss virtual dispatch, reflection and calls from other releases. No incoming edge does not imply unused code.
+5. Check the candidate Rust and SDK file locations. The search uses names, simple receiver types and known Java mappings. It cannot establish Rust type resolution, behavior or parity. Use the existing [generation plan](#plan-a-new-port-or-update) before writing custom code. Keep generated paths under their existing ownership. Bind reviewed handlers and qualify the exact kit.
+
+Read `java.work.helpers_first` before translating a large method. Follow `caller` and `at` back to the selected method (ID 0). Read `needs` in dependency order and review cycles together. A lambda or reference can be stored without being invoked. Branches, writes and nearby operands are instruction locations. Confirm control flow, stack values and the actual target of virtual calls separately. Check `omitted`, `limits` and unresolved or opaque bodies before assuming the picture is complete.
+
+For a long method, pass a topic alongside `--owner` and `--method`. Inspect `java.method.topic_sites` for matching members, then pass an instruction index to `--offset` to focus the operation window and helper search there. Names and nearby writes can suggest a path to inspect. Check the actual branch and earlier returns.
+
+Before building, run `checks MOD '@key'` on the working tree. It uses all explicit checklist and hook links for the row. Add or supply your own exact `--native NAME` or `--stock DIR/NAME` arguments without the extension. Filename guesses never enroll cases. Check every page, `unlinked` lane, issue and omitted case. Missing links call for a coverage review. Add `--mods-directory KIT` for package and dependency checks. A stock case without a declared kit needs an explicit kit before grouping. `setup_leads` points to possible owners of resources used by setup commands. Verify the actual providers before selecting the kit.
+
+The `checks` exit code covers the entire selection, including cases outside the displayed page. Empty selections, fixture errors, missing kits, standalone-only cases and unparsed stock syntax return nonzero. Read `blockers` and `first_issue.offset` even on failure. To keep independent cases moving, rerun their explicit `--native` or `--stock` names without the combined topic. A single valid lane can pass preflight. Check `unlinked` separately for missing coverage. The audit's `check_outcomes.false_success` counts older zero exits with incomplete checks.
+
+Add `--harness PATH` with a trusted local `moddedmc-harness` to parse all selected client fixtures. Check `unchecked_stock_syntax`. The same option on `slice` covers only displayed links and suggestions. Even without `--harness`, stock preflight runs deterministic checks before binary/kit hashing, Companion builds or launches: connected `restart`/`join`, `reconnect` before `join`, bare-integer `cmd tp`/`teleport TestClient` X/Z `+0.5` centering contradicting an immediate `client wait_position` beyond its Euclidean tolerance (reporting every bad pair with exact `.0` fixes), and deterministic Testkit/harness argument bounds (`slot_click`, `slot_drag`, `hotbar_select`, `wait_ticks`, `camera`/`teleport`/`wait_position`/`look_at`, `assert_result`, duplicate `screenshot` names, held-key conflicts, landing arming, and integer block probe coordinates). Direct client verification (`--verify-client`, including `--list-scenarios`) and `--prepare-stock` run these checks before building mods or hashing kits, keeping independent valid fixtures runnable. A `single` case needs its own run, `fresh` needs a new client, and `reuse` still requires warm qualification. Review rig and asset requirements separately.
+
+Use each group's `selection_args` in [cohort preparation](#dispatch-an-admitted-cohort). `--mechanic MOD '@key'` resolves the full linked lane on the clean revision even when the preview spans pages. Mixed groups need separate `--scenario NAME` lists. Compare package sets, authored seeds and boots. For `pwsh-v2` add `--pwsh PATH` to Native preparation and check the full PowerShell script. Only the capsule inputs were inspected. Native Python v3 also admits initial, bounded JSON datapack directories under `tests/fixtures/`, with a tracked `pack.mcmeta`, distinct lowercase destinations, and all tracked regular members frozen into the capsule. Other datapack layouts or late staging and implicit kits still need the ordinary `scenario.ps1` path or revised fixtures. The preview cannot prove gameplay.
+
+Use `--limit 1..12` to control the number of hits per section. For `next`, `checks` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
+
+## Recover stock inputs
+
+Check a new machine before queuing work across checkouts. Use the approved isolated Gradle home.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home HOME
+```
+
+The command checks the wrapper marker and launcher, the Minecraft 26.3 client JAR, asset index 34 and every unique indexed object. It reports missing and changed files separately. A missing or changed index leaves the expected object count unknown. The audit records counts only. Stock Companion preparation checks these inputs once before the build.
+
+For authorized private recovery, run `python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --stage-to NEW` locally. Choose a fresh directory outside a checkout or inside an ignored parent such as `cache/`. Both the temporary copy and the final directory must stay ignored. Staging reads only the pinned game files and publishes the verified subset under `NEW/caches/fabric-loom`. It excludes Gradle configuration, credentials, wrappers and libraries. Keep game files private. Never run the harness against a personal Gradle home.
+
+If the isolated worker has the exact client and index but lacks asset objects, make one reusable set of private parts on the authorized source machine. Choose a fresh ignored directory.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --export-assets cache/private-parts
+```
+
+Each part contains only verified objects ordered by digest, with aliases stored once. Its name is the pinned index SHA-1 followed by `-XX.part`, where `XX` is a two-digit prefix listed under `required_parts` on the worker. Keep these game files private. Transfer only the requested parts over an authorized private channel to local storage on the approved worker. Neither command uploads files or mounts a drive.
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home WORKER_HOME --restore-assets LOCAL_PARTS
+```
+
+The worker derives destinations, lengths and hashes solely from its pinned index. Only missing objects can be installed. The destination needs hard link support for atomic publication. A partial transfer retains verified objects and reports missing or invalid parts. Supply those parts and rerun the command. Investigate any changed object separately. The final check still requires the wrapper and every object. The queue checks these inputs before accepting a qualification chain and the stock runner rechecks before launching. While blocked, submit independent Native plans separately.
+
+Provision the pinned wrapper, JDK and dependencies separately. Follow the [offline client checks](CLIENT-HARNESS.md) including `--offline -p client-testkit verifyStockRuntimeArtifacts`. Only a real stock run can qualify gameplay.
+
+## Reclaim verification scratch space
+
+Use `python -B scripts/port_batch.py --prune --dry-run --json` first. Omit `--dry-run` to remove the listed kinds of disposable payloads. Bytes refer to file lengths. A shared filesystem can free a different amount of space.
+
+Direct server checks drop their per-case package copies after measuring the result. Successful client batches drop disposable runtime data. For older direct batches, pruning only inspects recognized `actions-*` and `client-*` trials with a terminal `results.json`. Keep any failed client world you still need outside the trial before pruning. The original kit, reports, screenshots, scenario logs and generated projects remain. In the separate cohort and scenario directories, `--full` can also remove old completed runs, including evidence beyond `--keep-recent`. Archive the receipts first if you need them.
+
+## Audit importer work
+
+`port_intake.py`, `port_batch.py`, `port_suite.py` and the `next`, `checks` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+
+```sh
+python -B scripts/port_batch.py --audit --hours 2
+python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../wt-encounters --root ../wt-host --root ../wt-importer --root ../wt-pack --root ../wt-stateful
+```
+
+Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. In that checkout, run `python -B scripts/mmc_port.py diagnose PLAN` with the 64-character claim ID or the path to the original cohort JSON. For a file add `--sha256 DIGEST` to verify the reviewed file bytes. To focus on one task add `--task TASK`. Compare the recorded step, previous action and observed replies with the fixture at the recorded revision. Change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+
+For a repeat, pass the plan IDs in `latest` and `compare_with` to `python -B scripts/mmc_port.py diagnose LATEST --compare-with PRIOR`. For separate checkouts add `--root CURRENT --compare-root OTHER` in the order identified by the audit. Use `--compare-task ID` to disambiguate a prior task. The comparison matches the exact failed case and runner family. It reports changed package, executable, seed, fixture and observation fields where recorded. A matching main script can still use different includes. Older stock receipts may lack a fixture digest. Matching step prefixes and missing replies cannot establish an identical failure cause.
+
+The ten highest-cost repeats appear first. `after_first_run_s` sums task durations after the first failure in each group. Concurrent tasks can overlap. The `root` numbers in `latest` and `compare_with` start at 1 in the supplied `--root` order. Compare those two claims with `diagnose PLAN --task TASK` in their respective checkouts. The audit prefers an earlier match on the recorded reason and replies. If it reports `same_reason_no_replies`, inspect the command output or case log before spending another boot. Matching observations do not establish identical inputs or causes. For older logs the audit can recover observations from matching local receipts. A missing or inconsistent receipt leaves the comparison unavailable.
+
+For a failed Native `await-cmd`, look at `conditions` and `marker`. The assistant recovers a long command from its recorded case or included steps only when the original manifest, revision, admitted blob and recorded prefix agree. `also_at` identifies a previous use of the condition. A silent command does not identify which condition failed. For stock assertions, inspect `console` for the command line, boot and number of output lines. `Earlier` observations came from a previous read. The same state may have changed since. Reports still marked failed, pending or unconfirmed require investigation.
+
+When a client disconnects, check `launcher_signal` first. The importer looks for known JVM errors in the last 256 KiB of that run's launcher log. A missing method calls for checking the compiled testkit and dependency versions. For an entity prerequisite failure, compare `requested`, `matches`, `chunk_loaded` and `nearest_cell`. The nearest entity of that type may be a different entity. Check player position, tracking and motion before changing the fixture. Keep the selector and original assertions intact.
+
+`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `plans_with_drift_only` separates completed drift reports. `plans_needing_selection` counts plans with competing builds or baselines, including those with drift. Neither includes rejected inputs, failed groups or reduced peers. `other_nonzero` includes older unexplained previews, usage errors and execution failures. `counts` sums completed planning and preflight observations across calls, including repeat inspections. These counts cannot measure completed mechanics. The audit does not log queries, class names or output from the assistant.
+
+Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
+
+Events include mode, CPU and available memory/disk at launch, exit, timing, cohort revision, plan digest, task ID, observed peak jobs when available, and a fingerprint for a failed step. Keep task IDs descriptive and non-sensitive. Raw arguments, paths, fixture text, replies and environment dumps stay out of the audit log. An unavailable log warns on stderr without changing the command result. Daily files stay local until archived or removed.
+
+## Dispatch an admitted cohort
+
+On one shared host, use the same importer revision and local queue directory across workers. From each checkout, submit independent work immediately. Keep those inputs fixed and continue editing elsewhere. The queue checks formatting without editing files. Use the synchronous formatter explicitly if needed.
+
+```sh
+python -B scripts/mmc_port.py queue submit --lane storage --verify --crates storagenetwork --fast --preflight storagenetwork --native storagenetwork-far-registered-processing
+python -B scripts/mmc_port.py queue submit --lane storage --cohort cache/storage/cohort.json --sha256 REVIEWED_PLAN_SHA
+python -B scripts/mmc_port.py queue results --lane storage --unacked --ack
+python -B scripts/mmc_port.py queue status
+```
+
+Put `--preflight` last, followed by the arguments for `checks`. This runs the selected fixtures' preflight before any Cargo stage on the same ticket. The same option works with synchronous `verify`. For separate jobs, submit the dependent work immediately with `--after JOB_ID`. A failed selection blocks its dependents. Update the queue worker as well as the submitting checkout at a clean checkpoint so the worker can reject stale success receipts from older importers.
+
+Before a new product kit exists, use exact authored package declarations for source preflight and omit `--mods-directory`; stock still requires a trusted `--harness` for syntax. This checks fixture inputs, named packages and setup leads, not the new package bytes or art. After building, prepare the actual cohort with the exact immutable kit and binaries, including dependency and packaged-screen checks. Do not use a stale substitute kit or confuse source preflight with binary qualification, and resolve any missing declaration or parser blocker before verification.
+
+Use the cohort command only for a reviewed draft on a clean revision with the final packages. It replaces the direct launch below. Supply `--after JOB_ID` for each actual dependency, including a pending strict gate. A cancelled or superseded prerequisite blocks that chain. The queue pins plan bytes at submission, reserves port pairs across checkouts and sizes Linux client concurrency from available capacity. Set `MMC_CLIENT_SLOTS` before worker startup to constrain displays. Direct launches outside the queue do their own accounting.
+
+When stock depends on Native, prepare both final plans on the same clean revision and review their exact kits, scenarios and printed SHA-256 values. Both stages must share a package and agree on the server, Bot and all common package hashes. Submit once from that checkout.
+
+    python -B scripts/mmc_port.py queue qualify --lane storage --crates storagenetwork --native cache/native/cohort.json NATIVE_SHA --stock cache/stock/cohort.json STOCK_SHA
+
+The queue commits all tickets together. It runs strict verification of the listed crates, then Native, then stock. A failed or cancelled prerequisite blocks the rest. Omit --crates when strict verification is already covered, or use --after JOB_ID for an existing gate. Submit independent cohorts separately so they can overlap. Keep the reviewed files and checkout fixed. Inspect existing claims before resubmitting. If worker startup fails after submission, use the returned ticket IDs to recover.
+
+Check worker_version and recent_checkouts in queue status against the invoking importer. They compare selected queue and gameplay scripts, including up to twelve checkout paths used in the last two hours as they exist now. Update mismatches at clean checkpoints and let older daemons drain and exit before starting a new one. The window includes submission and dependency counts. A previous worker can report unknown and lack automatic diagnostics.
+
+Queue results include a bounded review summary for passing gameplay claims. Match the revision, packages, receipts and cases to each checklist row before publishing. A missing summary calls for inspecting the original receipt. On failure the worker looks back through 64 failed plans from that checkout for the same runner and case and attempts an automatic comparison. Use diagnose with --compare-with for other claims. Stock marker conditions require a matching fixture digest, command line and marker. They identify checks to inspect, without assigning blame to a particular condition.
+
+Use `last_two_hours.wall_s` to distinguish no submissions in flight, jobs waiting without execution, one running job and overlapping jobs. This covers only this queue. Time before the first submission is reported separately as `unobserved_s`. Failed execution seconds can overlap. Inspect the returned diagnosis before retrying. A successful queue ticket alone never qualifies a mechanic.
+
+For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.
+
+```sh
+python -B scripts/port_batch.py --capacity
+python -B scripts/port_batch.py cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --verify-actions --select 'mechanic:*Geothermal*' --list-scenarios --json
+```
+
+Listing checks package dependencies without building. Check `unlinked` and `client` separately. Missing links and blocked scenarios need attention even if all runnable tests pass. A selector such as `rust:alexscaves/src/formations.rs` works for a changed Rust file.
+
+While editing native Python v3 cases, run `python -B scripts/fast_scenario.py --validate-only tests/scenarios/NAME.txt ...` before building. Supply all edited paths together. This checks syntax and bot selection in expanded steps without requiring a clean tree, kit, port or server. It cannot establish gameplay or package admission. Crash scenarios need the supported PowerShell profile. Initial text-only datapacks can use native Python v3 when each directory contains `pack.mcmeta` and only JSON under `data/`, uses bounded canonical lowercase paths and has a fresh destination before the first boot. The actual Native preparation freezes the complete tracked closure; strict execution copies only those regular files and never overwrites a destination. Other datapack layouts need the ordinary runner.
+
+Strict native `await-cmd` and adjacent stock `cmd`/`expect` preflight reject one impossible literal success matcher: a direct `item replace entity` command naming the same player cannot reply with `Replaced a slot on PLAYER` at the end of the line, because the ordinary response includes ` with [item name]`. Existing unanchored or complete bracketed assertions remain valid for preflight. The check does not infer translated item names, selectors, command success or paid custody.
+
+Before the first native `botstart`, a direct `cmd tick sprint Nt` followed by either observed player-only report matcher cannot receive that report. Strict preflight rejects only those literal adjacent patterns. Wait for the synchronous `The game is sprinting` acknowledgement, then separately verify the requested completed game-time advance with an explicit typed `tick query completed` receipt; an acknowledgement is not evidence that time advanced. Online-bot report assertions remain valid.
+
+For new native arenas, a force-load acknowledgement or elapsed ticks does not prove that each touched chunk is loaded. Before the first setup mutation, use the existing read-only `await-cmd` / `execute if loaded` fence, covering one representative position in each affected chunk (including interior chunks of a rectangle and negative coordinates). Stock server area loading and client-visible `wait_chunks` are separate checks; neither replaces the native server fence.
+
+With a clean, fixed checkout and an exact immutable kit, draft a native batch. Reserve a disjoint range with two ports per case across all worktrees. Use a fresh ignored directory. The command below only prepares files.
+
+```sh
+python -B scripts/port_batch.py --prepare-native cache/geothermal --jar cache/alexscaves-2.0.2.jar --port-dir mods/alexscaves --select 'mechanic:*Geothermal*' --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --port-number 31000
+```
+
+Omit `--port-number` to auto-select a free disjoint port block across active lanes. Alternatively replace the JAR, port and selector with repeated `--scenario NAME` arguments for trusted local fixtures.
+
+For stock-client qualification, use `--prepare-stock` instead of hand-writing `cohort.json` pins and digests. It runs deterministic stock fixture preflight (tracked fixtures, declared `# packages:` kit match, packaged screen art, connected lifecycle, bare-integer `cmd tp` + immediate `client wait_position` centering contradictions, and Testkit/harness parameter contracts) before hashing kit `.mmc`/binary inputs or building Companion, then validates `validate-client`, JDK, Companion, and optional `--linux-natives` / `--headless-audio pulse` flags before writing `cohort.json` and printing the reviewed digest and `--run-cohort` command. A preflight or parser rejection prevents qualification; preflight/parser-only success never counts as gameplay:
+
+```sh
+python -B scripts/port_batch.py --prepare-stock cache/geothermal-stock --scenario caves-geothermal --server /kit/pack-dev --bot /kit/moddedmc-bot --mods-directory /kit/mods --harness /kit/moddedmc-harness --gradle-home /kit/gradle --java /repo/cache/jdk-25.0.5+8/bin/java --pwsh /usr/bin/pwsh --build-companion --headless-audio pulse
+```
+
+For a reviewed stock fixture, an optional leading comment such as `# packages: create.mmc createaddition.mmc refinedstorage.mmc` binds the exact immutable kit at both preparation and execution. Missing or extra packages, duplicate names, malformed declarations, and declarations after a gameplay directive are refused before launch. Fixtures without the comment retain their existing behavior. Never infer package ownership from item namespaces, command strings, or unverified transitive dependencies.
+
+The stock `--batch-size` is an upper bound, not permission to reuse an incompatible client. Authored restart/crash, client-configuration requirements, unsupported lifecycle shapes and commands changing persistent client options (key bindings, subtitles or the static HUD flag) stay in fresh singleton tasks. A client action with an explicit absolute `since_tick`, or an observer of origin log/chat history, the current HUD overlay, or JVM-wide metrics, can only begin a new own-launch group. The actual parser still admits every fixture, and the strict checker authenticates each case's real launcher or warm origin and PID. Use `--batch-size 1` for required fresh-client evidence, or where warm equivalence has not actually been measured for the selected cases.
+
+`--run` automatically prepares the local Companion before pinning it. For a draft, `--build-companion` does the same without starting a game. Both use the launcher's offline Gradle checks, build lock and source fingerprint. A fresh receipt reuses the JAR. A stale or missing one triggers a real offline build. Plain drafts only hash the existing JAR. The optional `--companion` path must name that same launcher output.
+
+If a pinned Companion changes, the launcher rejects it before entering the game. The cohort also checks the inputs again after execution and verifies the actual client receipt. Keep the failed plan for diagnosis, check for other builds in the checkout and prepare a new draft. Never edit the old digest. In `--audit`, `companion` identifies these build or pin failures and `inputs` identifies other kit mismatches.
+
+On shared multi-agent hosts, `--native-slots auto` reserves two cooperative CPU slots per native `pack-dev` + bot worker (e.g. up to 4 concurrent native servers on an 8-CPU host) so concurrent lanes do not starve timing assertions. Batch 3-5 related mechanics in the same crate into one build, pack, and cohort whenever practical. Group cases by exact package set. Each case must explicitly declare the whole kit before boot. Seeds come from tracked fixtures and default to 12345. Repeat `--asset-jar PATH` only for approved original assets. Python v3 checks strict runner compatibility during preparation. Supply `--pwsh /absolute/path/to/pwsh` for a reviewed v2 batch when needed. Unsupported inputs still require the ordinary runner.
+
+Independently review `native.json`, `cohort.json`, the intended cases, revision, ports and pins. The printed file digest identifies the draft. Use the approved digest to run it once. On reconnect use the second command alone.
+
+```sh
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA
+python -B scripts/port_batch.py --run-cohort cache/geothermal/cohort.json --sha256 REVIEWED_PLAN_SHA --status
+```
+
+The same status command shows completed native failures while slower cases finish. A running or unconfirmed claim never authorizes a second launch. Read `first` and `other_failures` for up to eight diagnostics and `unresolved` for the full list of affected cases in a batch. The per-case receipts retain details beyond eight. A missing terminal receipt is unconfirmed. An aggregate stock failure invalidates the batch even if one client interaction passed. Check the named step first, then isolate it with `--batch-size 1` when needed.
+
+For an assertion timeout, compare the fixture source line and previous command with the observed replies. A bot inventory mismatch gives the item and count it actually saw. A terrain timeout with zero visible sections includes the camera state. For a missing entity, check the requested cell, matching carrier count, nearest position and player position. Fix or instrument the cause before another run. Diagnostic retries cannot substitute for qualification of the final artifact.
+
+Status shows the recorded PID, queue time after eligibility, elapsed run time including setup, worker counts, receipts and first failure where available. A recorded PID alone cannot establish liveness. An unconfirmed result needs reconciliation before any retry. Check the original log and change the failing input or environment before preparing another attempt. Work on independent cases while blocked. Record new mechanics as discovered.
+
+The v1 cohort JSON contains `version: 1`, the full reviewed current checkout `revision`, and a finite ordered `tasks` list. Every task has a unique `id`, `kind` and `after` list of prerequisite IDs. Order gives owner priority among eligible work. A blocked branch leaves independent work available.
+
+| kind | Additional fields and effect |
+| --- | --- |
+| `check` | `package`: mod directory; resolves its actual Cargo package and runs only `cargo check --locked -p`. Never a whole-workspace build. |
+| `modules` | `package, release`: check locked importer-generated modules without writing. A file pin is `{"path":"/absolute/file","sha256":"<64 hex>"}`. |
+| `native` | `manifest` file pin, absolute `pwsh` for v1/v2 or `python` for v3, and positive `jobs`. v2 and v3 use `"profile":"importer"`, Java compression, default simulation distance 4 and the authored seed. v3 requires strict boot and normal stop evidence. |
+| `stock` | `scenario` (fixture name relative to tests/client without .txt), `port, rigs` (bool), `harness` file pin, `rig` with approved absolute `gradle_home` and exact `java, pwsh, companion` file pins for the actual offline client, `kit` with the same `server, bot, mods_directory, packages, asset_jars` fields as the Native plan. The Linux stock cohort needs an exact packaged-only kit (empty asset_jars); use the approved offline client/audio environment; the harness owns its X display. The ordinary client harness runs; every reported step and a real client action must pass. Retained package digests and each true pre-ready boot log must match; if the qualified rig pins are unavailable, use the established offline launcher rather than guessing. |
+
+Use disjoint server/adjacent port pairs. Native tasks reclaim successful worlds by default; use optional `keep: true` only for bounded physical diagnosis. Each stock run or scoped offline Cargo job occupies the game budget alone; independent small Native jobs can backfill the measured width. No concurrent codegen by default; `--overlap-modules` allows one light read-only generation check beside Native (never stock or Cargo) **only after measurement**. Once eligible, an earlier stock/check reserves the next full budget; later Native cases cannot starve it. No duplicate semantic case with different port/label/manifest filename in the same cohort. Keep the source checkout fixed until each Native child has written admitted.json, and while any source-dependent stock/check/modules is pending or active. Act autonomously within the owner-approved project scope; no new access or publication is implied. Existing per-case, raw client and per-process logs remain authoritative. Node pass is not a protected ledger closure. Inspect `run/importer-cohorts/<plan identity>/<task>/state.json` for eligible/dispatch/finish times, first failure, and original evidence paths. process.json records the actual child PID/start. No full-workspace checks, mutable live kits, automatic authoring, publication, unconditional retries, credential handling or game jobs while owner storage is mounted. On interruption stop new admissions and finish existing work; on reconnection reconcile actual PIDs and missing terminal receipts before any different plan.
+
+For a new VM, restore only missing exact inputs from an authorized project file source before admitting dependent jobs. A private archive is not a redistributable asset. Reuse source and results via normal authorized checkpoints; Colab disk does not survive replacement. A standard read-only Drive mount can expose the full Drive to notebook code: explicit owner approval, trusted quiet VM, named project files only, SHA/size verified local copies, immediate unmount before any other jobs. A fresh runtime may require Google consent again. Do not mount if all required inputs are already verified.
+
 ## Porting held fluid handlers
 
 Use the SDK's `item_fluid::ItemFluid::first_drain` when the original requests a fluid
@@ -41,6 +228,62 @@ spellings. Do not use that compatibility to widen a different release envelope.
 The output count range, exact chance width, cooking defaults and host validation
 stay with the family. New named adapters should bind these policies rather than
 emitting another parser or hard-coding current ingredients and tag members.
+
+A verified machine policy may opt into `native_result_binding: true` to emit its existing
+native result admission alongside the already reviewed codec. The Create wrapped/flat
+serde result retains its count bounds and rejects a fluid amount for item conversion,
+leaving chance handling to the caller. Charging retains its stricter flat key set, count
+limit and inclusive double chance; Energising retains its independent count range and
+finite positive float chance. These bindings do not validate the live host's registry,
+roll a result, decide energy or consume inputs. The native machine continues to do that.
+For a pure native binding with only protected prior evidence, the explicit
+`--render-locked-machine-results` mode uses a port-only JSON manifest and a verified
+prior protected commit. It requires the complete prior machine rule and output to
+reproduce exactly, permits only the new opt-in, preserves old output bytes as a prefix,
+and verifies all previous raw siblings and the machine's own generated recipe resources.
+It never extracts or opens the original archive, and its receipt explicitly says no
+fresh archive verification. Preview, write, and a no-change check use the same guard;
+the full ordinary original-archive regeneration remains required when verified originals
+become available. Native component/count/chance equality must be checked independently.
+
+An existing singleton typed or legacy JSON machine family may select a named
+`native_envelope_bindings` mode at its root or at a reviewed named profile. These
+are the native structural parsers, not Java serializer-schema inference. Rolling
+keeps its condition evaluation and exact one-array-entry pair; legacy Grinding
+keeps its Fabric-only condition refusal, exact owned fluid and amount field, and
+duration conversion; Printing keeps the broader condition refusal, empty
+NBT and no-component output, count domain and separate caller-owned input
+classification. Typed cooking keeps its singular operands, prior compiled
+registered default, explicit unsigned duration and finite float experience.
+Do not share a mode across differently admitted recipe families unless their
+actual native parser semantics agree. The existing machine still owns ingredient
+compilation, output/registry validation, duration arithmetic, energy and payment.
+
+The separate explicit `--render-locked-native-machine-envelopes` command takes the
+same guarded port-only manifest and protected prior commit. It adds only these
+bindings, reproduces the entire old machine output (including any eligible
+literal root cooking default) before appending, and preserves all earlier raw
+recipe resources and sibling module receipts. The default must already be
+compiled into the verified prior machine code; it cannot be supplied by a new
+policy. Preview, actual write and no-change receipt are retained-only, not fresh
+registration/archive proof. Ordinary pinned archive regeneration and independent
+native equality tests remain necessary; neither generation mode proves gameplay.
+
+For any guarded retained binding, add `--receipt-patch` together with `--json`
+when a separate reviewer needs the actual generated bytes. The same preview and
+write report now includes a reversible byte splice for each selected changed
+Rust output and module lock only: port-relative path, raw before/after SHA256
+and length, byte offset, and base64-encoded removed and inserted bytes. Compare the exact
+tracked before bytes, apply the splice and verify the exact after digest; its
+inverse must recover the original. Rust must preserve its full prior prefix;
+the prior and new lock must both be canonical, with only the selected module
+row changed, so the splice cannot span unrelated lock formatting or siblings.
+The total changed bytes are bounded at 64 KiB across the entire manifest; an
+oversized optional receipt is rejected before publication. The no-change report
+has empty patch lists, the default
+report is unchanged, and the original write/readback and protected input guards
+still apply. Preview status 1 for actual planned changes is unchanged. No raw
+rules, sibling data, archive content or fresh proof are added to the receipt.
 
 Machine rules can own the native recipes for a reviewed namespace and set of serializers
 under `fluid_recipes`. The current three releases generate 42 packaged recipes: Create's
@@ -86,6 +329,28 @@ forbidden neighbors; Simple Storage Network retains exact block names, independe
 of its separate facade wildcard patterns. Generated defaults replace only those
 initial literals. A port still owns configuration overrides, the live tag lookup,
 authority, and the refusal/payment order.
+
+## Queue a local mod pack
+
+```sh
+python -B scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python -B scripts/mmc_port.py pack cache/queue --view review
+python -B scripts/mmc_port.py pack cache/queue --view dependencies
+python -B scripts/mmc_port.py pack cache/queue --view shared
+python -B scripts/mmc_port.py pack cache/queue --view drift
+python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update --plan
+python -B scripts/mmc_port.py pack cache/update --view updates
+```
+
+Repeat `--local` for individual JARs or flat directories. Use a fresh output path under `cache/`. Local intake works offline. It hashes each input and publishes an independent verified copy under `cache/port-jars/local` on a filesystem supporting hard links. Use `--locked cache/queue/intake.lock.json` to replay the pins. Avoid copying release inputs into each worker checkout.
+
+Read `work.json` before distributing the listed batches. Each batch covers new or changed releases within importer limits. Resolve rejected inputs, alternate builds and shared libraries explicitly. Loaders, missing dependencies, cycles, nested archives and client scope are review leads. The ordering uses declared IDs and aliases and does not resolve version constraints. Check version, redistribution rights and actual dependencies separately. A successful intake can include rejected archives.
+
+Use `--view review` to find rejected files, competing builds, shared libraries, removals, bundle warnings and blocked releases. Use `--view dependencies` to group unresolved references by loader, ID and reason, ordered by affected releases. Both read local `work.json` even without `--plan`. Up to three candidate providers are shown from the first level of declared Fabric or JarJar bundles. Check the full release records for omitted candidates and `bundle_issues`. Check the outer release pin, loader, side, nested descriptor and version before acting. A name match never clears the dependency or queues a nested port. Older reports with `bundled_index: false` need a fresh intake for these leads.
+
+Add `--plan` to any local, Modrinth or locked intake to run the full static planner on each group of new and changed releases. It verifies both sides of updates and writes `plan.json` plus the full reports in `plans/`. No port files change. Exit 1 can mean drift, rejected archives, unresolved alternatives or incomplete analysis. Check the intake and plan reports. Use `--view failures` and `--view splits` to find failed groups. Results with `reduced` used a smaller peer set after a failure. Fix the cause and recheck the original group before relying on peer-dependent results.
+
+Use `mmc_port.py pack OUT [QUERY]` to filter by port or digest. The `shared` view ranks repeated gaps and SDK candidates by distinct port, excluding reduced groups. The `updates` view gives counts of affected handlers and suggests linked Native and stock checks. Inspect the full plan for omitted cases, warnings, changed classes and skipped bindings. Use `--limit` and `--offset` to page through matches. These reports reflect the workspace and releases at planning time. They cannot establish parity.
 
 ## Prepare releases from Modrinth
 
@@ -197,8 +462,69 @@ and policy inputs, creates only missing outputs, refuses any local edit or
 already adopted family, and does **not** write `module-lock.json`. Review the
 initial files/native adopters before the separate matching adoption.
 Families that require different explicitly pinned archives are staged
-separately. Existing locked generators still use the normal update,
-`--against` and `--regenerate` paths below.
+separately. For the same new family in several independent ports, a JSON
+manifest of exact `{port, jar, sha256}` entries can use the same initial
+writer. The currently reviewed batch input closures are
+`block_defaults`, `block_shapes`, `block_strengths`, `item_stack_limits` and `machine`; other families still use one explicit port.
+SHA-256 is mandatory for each archive, even when a port has a receipt;
+batch writes remain directly under `mods/`.
+
+The optional `block_strengths-rules.json` and generated `src/release_block_strengths.rs` select exact release-primary class hashes and literal `Properties.strength(F/FF)` arguments in fresh constructor properties or direct static Identifier-to-properties helpers. Reviewed helper consumers and forwarding constructors keep the native adopter's owner relationship explicit. The output contains only selected f32 strength bits; it does not infer inherited material, resistance when unselected, map color, sound, tool tags or external superclass behavior. The existing review-only material probe and ordinary block generation are unchanged.
+
+A locked literal-strength policy can append new reviewed bindings and their exact class hashes on the same primary release with `--modules --extend-block-strengths <prior-full-commit>`. The existing tracked rules, previous class pins, rendered argument proof and complete output must reproduce first; old bindings cannot change or retire. The selected module and receipt update only after every sibling output and input is checked, including a batch manifest. This is literal argument authority, not a change to native gameplay or inherited material.
+
+```sh
+python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 1
+python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 3 --write
+```
+
+The batch reports each exact generated file SHA-256 in input order. Compare
+the required preview and write reports to confirm identical generated bytes.
+Workers only prepare independent inputs; physical shared archives run
+serially. One parent rechecks all pinned sources and observed inputs and
+creates only missing files after every analysis has passed. No receipt is
+written. Adopt each reviewed port separately using the existing command.
+Existing locked generators still use the normal update, `--against` and
+`--regenerate` paths below.
+
+`block_shapes` binds specific released static final `VoxelShape` fields to
+an exact initializer, literal six-double `Block.box` call (or a verified
+same-class operand-for-operand helper), and an exact block shape getter
+that returns each chosen field unchanged. The rules pin the complete
+normalized initializer and consumer method digests. Select `pixels` for integral
+`ShapeBox` coordinates or `collision` for normalized `CollisionBox`
+coordinates, including bounded fractional pixels. The generator does not infer shape selectors, rotations,
+compound geometry or different collision/outline behavior. Review the
+native adopter against its existing bit-exact coordinates before locking
+this family; a changed source or selector requires review. Exclude other
+mod archives and ambiguous or shadowed dependencies.
+
+Existing primary startup defaults can grow without hand-writing generated
+Rust or replacing a reviewed lock. For the additive scalar case, use
+`--modules --extend-settings PRIOR_COMMIT` with the full commit containing
+the exact prior tracked settings rules. On an unchanged primary release,
+the generator first reproduces the old rule's selected field proofs and its
+locked output bytes. A flat TOML policy can add explicitly selected scalar
+paths and types; a multi-owner policy can append independent TOML scalar
+sections, retaining the earlier section order, selected fields and typed
+startup bindings.
+Provider-dependent policies, templates, retired fields and edits to any old
+rule are not this path. The parent verifies the old field projection, new
+selected names, all observed inputs and sibling receipts before writing.
+For example, the Caves and Create settings additions use this exact prior
+tracked-rules commit and a pinned manifest for the affected ports. Replace
+the example hash with the exact reviewed prior commit for another scope:
+
+```sh
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings 272f011c368bc002b681294279c9d684a1946c43 --json -j 1
+python scripts/port_batch.py cache/same-releases.json --modules --extend-settings 272f011c368bc002b681294279c9d684a1946c43 --json -j 3 --write
+python scripts/port_batch.py cache/same-releases.json --modules --json -j 3
+```
+
+The manifest has ordinary `{port, jar}` entries; the existing lock pins the
+primary archive. Review actual generated values and unchanged native
+consumers. A generated default does not by itself add live configuration
+behavior or establish any other gameplay parity.
 
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
@@ -279,6 +605,8 @@ Wire the generated table into the native fluid and item registries, then run the
 
 ## Generate release settings and verify saved slots
 
+For an unconfigured release, `port_batch.py JAR --plan --port-dir mods/demo --json` includes `settings.suggestions` and `settings.review` when the survey finds candidate settings. Existing policies exclude already selected fields from the plan. Run `python -B scripts/port_settings.py JAR --draft` for the independent survey. Add a quoted owner after `--draft` for one proposed policy. Add `--toml` only when its verified startup paths share a spec. Check the consumers, merge reviewed fields into `settings-rules.json` and exercise the generated module. Drafts alone never write a policy or qualify a mechanic.
+
 Inspect a Forge or NeoForge release on JDK 25+. The first command prints the digest, owners, constructor descriptors, assignments, config keys, bounds and refusals. The JDK reads class files without loading the mod.
 
 ```sh
@@ -296,9 +624,13 @@ Use `additional_values` when the release splits final settings across several bu
 
 Use `startup_scalars` to generate the exact section path, key, default and bounds together. The generated Rust bindings replace the matching startup parser inputs, as in [Crafts & Additions](../mods/createaddition/settings-rules.json), [New Age](../mods/create-new-age/settings-rules.json) and [Simple Storage Network](../mods/storagenetwork/settings-rules.json). The reader follows balanced Forge/NeoForge builder sections in a straight-line builder constructor or static initializer. A private initializer helper must have one direct call and no seen re-entry or method handle. For [Small Ships](../mods/small-ships/settings-rules.json), the same pass follows separate Server and Client builder locals through their own helper and final spec, proving the exact nested keys. Boxed literal defaults without authored bounds do not acquire invented limits; sections touched by a separate unresolved setting factory stay opaque. The reader checks single writers and refuses computed keys; it does not prove reflection or external mutation. Literal lists can coexist with scalar bindings without generating their policies. Keep custom fallbacks, warnings and saved data handling in the native port. An original setting no gameplay code reads need not have a native binding.
 
-For TOML-backed ports, add `"startup_reader": "toml"` beside `startup_scalars` and depend on [the shared reader](../shared/startup-settings). Generated bindings then read their exact nested table, key, default and numeric bounds directly. `binding.or_default(&table)` silently rejects invalid values; `binding.read(&table)` distinguishes malformed values from missing ones so the port can warn. Only use the floating-point `clamped` reader for a consumer that intentionally saturates its configured override. JSON, non-scalar lists, file failure and reload behavior remain port-owned. A JSON reader can still use the generated scalar's default and `accepts(value)` for the same authored bounds, without changing its file format or policy on invalid input.
+For TOML-backed ports, add `"startup_reader": "toml"` beside `startup_scalars` and depend on [the shared reader](../shared/startup-settings). Generated bindings then read their exact nested table, key, default and numeric bounds directly. `binding.or_default(&table)` silently rejects invalid values; `binding.read(&table)` distinguishes malformed values from missing ones so the port can warn. Only use the floating-point `clamped` reader for a consumer that intentionally saturates its configured override. JSON file handling and reset scope, non-scalar lists, file failure and reload behavior remain port-owned. A JSON reader can still use the generated scalar's default and `accepts(value)` for the same authored bounds, without changing its file format or policy on invalid input.
 
 Use a top-level `startup_bindings` map to generate the actual native settings struct, default and TOML decoder together. Each field names a selected scalar (or an ordered list of same-type tier scalars) and its reviewed native type. Missing, reused, or mixed sources and unchecked narrowing are rejected. Create, Crafts & Additions and New Age consume these generated structs. For Create's Fluid Tank, the constructor must assign each literal to its own final setting through Catnip's embedded, verified integer range, and the owning section must return a literal name. The native fluid manager still applies the bucket-to-mB conversion, native representability limit and multiblock rules; addon tank families keep their own settings.
+
+A port with an existing native serde JSON object can opt in to `json_groups`: an ordered list of named groups, each with an exact list of already selected legacy scalar names and explicit boolean `copy` and `deny_unknown` options. This generates `Json<Name>` with the unchanged camel-case keys, serde defaults and, for unsigned scalars, a separate `valid()` check using the originally reviewed bounds. An explicit extended group adds `mode` plus reviewed field objects naming `key` and `source`: `serde` retains direct serde field admission and can project a named parameter of an exact prior forward-constructor tuple (all tuple types, order, values and bounds must already be selected); `value_strict` reads the existing JSON Value object, inherits missing typed fields and rejects malformed or out-of-bounds values; `value_lenient` independently defaults malformed fields and can explicitly widen a prior u8/u16/u32 default to i64 for an existing signed input and caller-owned clamp. Only Value readers may name an exact existing native field alias. The owning Rust reader still decides whether to reset a single group or the complete file, warns or refuses registration, and controls reload, outer JSON handling and clamp behavior. Keep unproved options, provider tuple projections and unreviewed custom value decoders handwritten; this does not claim Java JSON behavior. Add only new groups with the existing `--modules --extend-settings PRIOR_COMMIT` guard for applicable primary-only policies, which regenerates the old exact scalar proof/output from the unchanged primary release, preserves the old output bytes as a prefix and verifies ordinary full regeneration. These groups are consumed by existing native readers; do not mark gameplay complete from binding generation alone.
+
+For a pure native binding render when the original archives are not present, the separate first option `--render-locked-json-settings` accepts a JSON manifest containing only exact `{"port":"mods/demo"}` entries, a verified full `--prior-commit` on the locally fetched protected main and current HEAD, and optional `--json` / `--write`. It is not an archive-scan fallback. The prior tracked rules, generated Rust and module lock are read by exact un-replaced Git blob identity; the selected old raw rule and output must match the locked digests. Only new named groups over already compiled unique bool/unsigned literal constants or exact reviewed forwarded tuple members and unchanged reviewed bounds may be rendered, with the old Rust bytes as a prefix. An already locked optional `settings-provider.json` is permitted only as an exact immutable same-family sibling: its old Git bytes, raw digest, provider identity and group names must match, its lock row is unchanged, and every new JSON field selects a direct prior scalar only, never any provider or forwarded tuple. All other recorded sibling rules, outputs and resources remain byte-identical; any retained supported display projection must reproduce its exact old digest as well. All ports preflight before the parent publishes only the settings output and lock, accepting only a complete exact old or rendered pair. Re-run this same render-only mode for a no-change check. Its explicit receipt reports retained evidence (including any unchanged provider receipt digest), never fresh release extraction or sibling archive qualification. The separate full original-archive generation, with its original provider proof where applicable, must still reproduce these exact bytes when the verified originals become available.
 
 For an upgrade configured through a shared library, inspect `forwarded` in
 the scan. It records the constructor, any local factory, the label and the
@@ -378,6 +710,8 @@ For `groups`, a profile constructor must receive the builder, a literal label an
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
 
+For Forge, preserve the literal key and section path in the draft. Spaces, aliases and a dot inside a quoted key can distinguish settings. For Cloth AutoConfig, the draft pins the `@Config` name and the declared primitive types of supported public mutable instance fields on a `ConfigData` class. These are direct constructor defaults. Check actual registration, side, consumers and runtime overrides before adopting them. A bundled library can include example settings that the mod never reads.
+
 For mutable Zeta `@Config` booleans and integers, select `literals` on a [reviewed class](../mods/quark/settings-rules.json). The reader requires a direct assignment in the static initializer or a single no-argument constructor. It also checks for conflicting writes and setter handles elsewhere in the JAR. The numeric limits here come from the Rust consumer, not an inferred Java UI range. This does not cover runtime overrides, reflection or separate dependencies.
 
 To check a vanilla item use, start with the [sponge fixture](../tests/fixtures/quark-water-sponge.toml). Its `[use_item]` describes the marked stack, aim, hand slot (0–8 or -106 for offhand) and disabled controls. Supply the before and after states in `[[cells]]` and the disabled files beside the fixture. The generator reuses the survival hand debit and world checks across a normal restart and all three transfer fault points. Use it only for a journaled one-item placement without a return item.
@@ -439,6 +773,31 @@ retain those lifecycle decisions and must verify paying/support-loss cases
 in-game. Inspect `block_support` in the plan for the exact source method
 and selected rule; use `--modules --adopt support` on the first exact release.
 
+### Bind complete native boolean state order
+
+A previously verified primary `block_defaults-rules.json` can select
+`native_boolean_variants` for a binding that already proves every property and
+emits its literal boolean constants. Each selected binding names `rows` or
+`rows_and_selector`. The property list defines the existing native registration
+order; each field enumerates its reviewed default first and its complement second.
+The generated ordered rows pair the exact boolean tuple with the complete property
+string. The optional direct selector uses the same rows for placement values without
+reconstructing a string or reordering any properties. Alex's Caves' Abyssal Altar,
+Gobthumper and Nuclear Siren, Create's Depot and Refined Storage's Interface use
+these rows. Native registration still owns physical/model variants, state IDs and
+transitions, placement signals, water, and the conditions for accepting a state.
+Previously unselected forms retain their existing native fallbacks.
+
+When only these bindings are added to an existing primary locked policy, the
+explicit `--render-locked-boolean-variants` uses a port-only JSON manifest and
+full verified protected prior commit. It appends rows to the exact old generated
+bytes using only the existing proved constants; the prior lock, all raw siblings
+and all previous property/domain bindings must match. Preview, write and the
+no-change check use the same guard. Its receipt explicitly does not claim fresh
+archive verification; ordinary regeneration from the verified original is still
+required when that input is available. Check the complete native order/selector
+and physical model equality independently, without crediting new gameplay.
+
 ### Generate released entity traits
 
 Use `entity_traits-rules.json` to select registered logical IDs and released
@@ -458,6 +817,20 @@ ice breaking and shield fittings. Refresh the family with `--modules`; use
 Use `machine_owners-rules.json` to select the release namespace, registration class and exact block-entity fields. The importer follows each constructor or direct factory through `validBlocks` to the registered block holders. The generated `release_machine_owners.rs` keeps their physical IDs in release order, including all three Energiser tiers that share one Java constructor.
 
 Use the generated IDs for native registration and routing, then adopt with `--modules --adopt machine_owners` and the pinned archive. This selects an owner, not a tick, recipe or capability implementation. Computed holders and unresolved dependency registries stay in review.
+
+An optional `native_registration_unions` object maps names ending in `_NATIVE_IDS` to an explicit ordered list of whole previously selected machine groups or their emitted capability aliases. The renderer concatenates every member in each resolved physical array, rejects repeated physical IDs and unknown or ambiguous sources, and appends static references to the unchanged generated arrays. Names and order belong to the native caller; an ordinary owner group is not evidence of a released capability or tick subscription. Easy Villagers uses different active-tick, automation, utility and all-station sets, Simple Storage Network preserves its existing hopper-admission set, and Create Crafts & Additions preserves the ordered wire IDs and the connector subset. These are exactly the existing native routes, not additional owners.
+
+Where the original archive is not presently available, a separate explicit parent-only binding step may render the same projection from the protected prior primary Registrate/deferred owner arrays, provided the exact prior tracked policy, compiled output, complete lock and every locked sibling still match. It does not recover factory or provider bodies, relax ordinary archive verification, or change any existing rule other than adding this named projection:
+
+```sh
+python -B scripts/port_batch.py --render-locked-native-machine-owner-unions <port-only-manifest> --prior-commit <verified-full-protected-commit> --json
+# After the exact two-path-per-port preview and review:
+python -B scripts/port_batch.py --render-locked-native-machine-owner-unions <port-only-manifest> --prior-commit <verified-full-protected-commit> --json --write
+```
+
+The manifest contains only each exact `port` path. The report explicitly records `fresh_archive_verified: false`. Repeating the render must report no changes; run the selected generated raw-lock preflight, scoped Rust checks and native registration equality tests. A later ordinary release pass must generate identical bytes from fresh verified primary factory evidence, including the same ordered union selection. Do not hand-edit generated arrays or lock digests, claim new gameplay, or use this as a fallback for changed or unproved release fields.
+
+For existing locked owner groups on the same primary release, append the reviewed fields to the policy and run `--modules --extend-machine-owners <prior-full-commit>` against the exact pinned archive (or batch manifest). This reproduces the exact previous tracked rules, released group proof and generated bytes before permitting the new groups, rejects overlapping physical IDs or changed registration/capability rules, and publishes only the selected module and receipt after all ports verify. An ordinary release update that changes an existing owner group stays in review. This is source ownership, not new machine logic or gameplay evidence.
 
 Set `"registration": "deferred"` for loader-owned Forge or NeoForge suppliers. The
 pass verifies the literal namespace on the correct block and block-entity
@@ -929,6 +1302,8 @@ python scripts/port_pack.py cache/alexscaves-2.0.2.jar --creatures mods/alexscav
 
 Use a joint trial for up to 32 releases that belong in the same pack. Give unrelated releases or alternate versions their own [isolated trials](#generate-and-test-a-batch-of-native-projects). The same input formats and native dependency trust rules apply. Supply the same trusted dependencies on later runs. Generated items, block items and spawn eggs can satisfy another generated port's direct ingredient references. When a release produces no native package, the tool recomputes loader conditions without it. Duplicate Java IDs and conflicting registry IDs stop the trial.
 
+Budget shared finite resources across the intended pack, not per isolated port: stock block and display carriers, state IDs, item-model slots and packet sizes. The required safety policy ([#3571](https://github.com/devmogged/moddedMC-rust/issues/3571)) is that every fallback is bounded and reported explicitly, never creates a fallback object per placed block, and never depends on mod load order. This is a target, not a current guarantee: the [host allocator](../engine/moddedmc-host/src/content.rs) can still warn and fall back to placed-block display entities on stock carrier overflow, and its separate display aliases can exhaust. The existing [full native boot guard](../scripts/perf-suite.ps1) rejects both warnings and unexpected server diagnostics; it is not an exact static all-pack demand budget or proof that allocation is independent of load order. Keep the actual combined registration inputs and their receipts, and treat unresolved exhaustion as a blocker even if each port passed alone.
+
 Both batch tools accept repeated `--creatures` arguments. Pass a reviewed
 `entity-rules.json` file, or pass its directory to include the reviewed
 `goal-rules.json`, `goal-adapters.json`, `sound-rules.json` and `egg-rules.json` there too.
@@ -1004,6 +1379,29 @@ python scripts/port_art.py --port mods/quark --served path/to/server/cache/modde
 To build ports with their original art in one step, run
 `python scripts/pack_original_art.py [crate ...]`. It reads the releases from
 `cache/port-jars`. Run it only with the rights holders' permission.
+
+For a native package that has already passed its build, the same script can
+publish a **new local immutable static-visual copy** without relinking Rust.
+Supply a reviewed JSON plan in an ignored directory and its SHA-256 to exactly
+one of `--visual-seed-plan PLAN --plan-sha256 SHA` or
+`--visual-stage-plan PLAN --plan-sha256 SHA`. The common fields are
+`package` (existing .mmc pin), `output` (new absolute .mmc path),
+`sources` (approved original .jar pins) and `vanilla` (zero or one
+existing client .jar pin, names only). Every pin is `{"path":"/absolute/file","sha256":"..."}`.
+
+Seed mode accepts explicit archive-member `seeds` for static blockstates,
+models, textures and simple item definitions whose only model is
+`minecraft:model` with a direct model identifier. It follows their selected
+references; custom item renderers, tints and conditional models require separate
+review. Stage mode instead
+requires the actual `port_art.py` output as `stage` (.zip pin), its unchanged
+JSON stdout as `receipt` (.json pin), the exact clean producer `port` path,
+its full Git `revision`, the same `models` list and `screens` boolean.
+It reproduces that typed stage, including reviewed GUI composition, and
+checks every member against the actual original inputs before copying.
+Neither mode changes an existing package, selects audio, or proves gameplay.
+Use the fresh result's whole hash for the next packaged-only cohort; keep
+the plans, original archives and resulting packages private.
 
 Build the native library before packaging. Run the [isolated client](CLIENT-HARNESS.md) with that package and any required dependencies before the last command. Supply the exact ZIP from the run. For [the totem check](../tests/client/quark-totem-curios.txt), include Curios. Keep both staged art and the resulting packages local. Always review asset permissions separately.
 
@@ -1132,6 +1530,26 @@ conditional constructors, reassignment, computed sizes and nonempty fillers.
 The resulting Rust constants can size the actual storage and the slots offered
 to automation. Slot roles, menu geometry and save migration remain separate.
 
+A proved `device_slots` layout may also opt into `native_screen_slots`, mapping its
+existing name to `fixed_storage`, `fixed_caller_role`, or `paged_storage`.
+These emit typed `native_screen::Slot` adapters from the existing compiled
+geometry, not a new screen resource, menu permission or inventory size. Toolbox
+uses only its eight visible compartment fronts; the other 24 physical stacks
+are untouched. The Nuclear Furnace supplies its existing input/result role
+callback. Small Ships keeps the six player origins, row bounds and all partial
+holds from one through 54 slots; invalid counts still refuse a layout. The
+caller owns its screen ID, state, textures, active page, access and settlement.
+The ordinary archive path still proves the actual backings, visible slots and
+player coordinates. With exact protected prior evidence and no original
+archive, `--render-locked-native-screen-slots` takes the existing guarded
+port-only manifest and prior commit, permits only the new mode selection,
+rechecks the canonical prior device declaration, appends the native adapters,
+and preserves all prior raw sibling evidence. Preview, write and no-change
+receipts remain retained-only, including the optional exact byte patch; actual
+three-owner native slot/role/partial-page equality and eventual ordinary pinned
+archive regeneration remain independent. No new screen behavior or art is
+qualified by generation alone.
+
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native
 chest `rows` and the native `slots` in release order. Run `--emit-menus`
@@ -1192,6 +1610,25 @@ older Caves Furnace uses `ContainerHelper`'s byte-indexed items. The shared nati
 retains exact saved stacks, numbered slots, and existing ordered-bank holes. Recipes,
 world snapshots and payment remain with each machine.
 
+The optional `fixed_saved_banks` list selects existing saved-bank names, using the
+same proved physical constructor widths that the policy already links to each bank.
+The emitted typed bank binds both facts: its reader and writer accept exactly the
+release-derived array capacity, instead of independently choosing a width or accepting
+an arbitrary inventory slice. It delegates to the existing wire codec without a
+new runtime admission or storage operation. The Caves Furnace retains its old
+missing/malformed indexed-list default, Create's Millstone retains handler rows
+and size, and New Age's fuel acceptor retains its ordered holes and malformed refusal.
+Unbound existing callers keep their original dynamic adapters.
+
+For already protected layout evidence, `--render-locked-saved-banks` uses the same
+explicit port-only manifest and full protected prior revision guard as other retained
+bindings. It admits only a new fixed-bank selection, verifies the exact previous
+bank and width declarations and unchanged raw sibling receipts, then appends native
+type bindings without extracting archives or changing prior generated bytes.
+The retained receipt is not fresh archive verification. The ordinary future verified
+archive regeneration must emit exactly the same result, and each real native bank's
+complete read/write semantics must be checked independently.
+
 For a new binding use `port_layouts.py --write` to create the file, review its callers and use `--modules --adopt layouts --write` on the same release. Keep the behavior, input routing and storage logic handwritten. [Catalogue panels](MOD-ABI.md#searchable-catalogue-panels-moddedmccatalogue_panel-v1) can display a grid larger than the physical menu. [Test its last rows and restart](../tests/client/storagenetwork-catalogue.txt).
 
 `--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.
@@ -1247,6 +1684,25 @@ quarter turns, and shares one transform table across identically shaped palettes
 weighted choices, UV locking and non-cardinal rotation remain unsupported. An explicit `exclude` list can
 remove unrelated IDs matched by a wildcard; every excluded ID must exist. The block still owns placement,
 network power, payment and selecting the canonical state. Original artwork stays local.
+
+For existing complete posed rules, an opt-in `native_pose_rows` object names
+native registration arrays. Each group lists its existing `patterns`, the exact
+complete selector `order`, and the native `face` axis (`facing` or `direction`).
+An optional `flag` names the existing complete false/true axis. Generated rows
+carry the native face index, optional Boolean and prior canonical selector;
+the release pose lookup, shapes and legacy selectors remain separate. This
+replaces repeated property construction without inferring native-only axes,
+rotations, placement, registration fallback or transitions.
+
+When only protected prior model evidence is available, the explicit
+`--render-locked-native-pose-rows <port-only-manifest> --prior-commit <full-protected-commit>`
+mode appends those rows from the exact prior generated pose tables. All prior
+selectors and resource bytes, sibling receipts and the old Rust output prefix
+remain exact. Preview, write and no-change verification report
+`fresh_archive_verified:false`; this is retained native binding evidence, not
+a new archive extraction or an art admission. Ordinary fresh archive
+generation must produce the same output when the verified original is
+available. Check the actual native registration order and pose equality.
 
 Run `--port mods/NAME --write` to create `src/release_models.rs`. This step
 also traces model parents and textures in the release alone. These selector
@@ -1943,6 +2399,8 @@ No extra libraries are enabled automatically.
 
 Each case gets a fresh world and an isolated 26.3 client through the harness.
 Run from the build gate with the client prerequisites in [Client harness](CLIENT-HARNESS.md).
+Declare `# pack-screen: namespace:layout` in fixtures that require a specific Companion inventory screen. Repeat for additional screens. With an explicit kit, `mmc_port.py checks` and packaged stock admission inspect the screen catalog, background and atlas paths before launch. Missing textures can leave an ordinary container with working slots but no scroll handler. Keep the real screen and interaction assertions.
+
 Checks use packaged art by default. Use `--release-art` for local inspection with
 release assets and the host's local fallback search enabled. That run does not
 prove the packages contain the artwork. The server still runs the native mods.
@@ -1967,6 +2425,10 @@ python scripts/port_batch.py cache/releases.json --verify-items target/mods --se
 ```
 
 Use `--verify-items` to check existing ports, including handwritten code. A disposable console command looks up each recognized ID in the running server. For simple constructors it also checks the effective stack limit, food properties and other supported components. A missing ID leaves its dependent checks unavailable. The report distinguishes a registration check alone (`registered only`) from a property check (`match`). A custom constructor can pass registration with all gameplay still unverified.
+
+For an already native item with an explicitly reviewed literal `Item.Properties.stacksTo` input, `item_stack_limits-rules.json` selects the exact primary release SHA-256, namespace, registration owner and field/ID, not the numeric limit. The bounded reader follows a direct Forge vanilla Item supplier, the admitted Create Registrate item/property transformer, or a Fabric direct ordinary/creative registration pair through the exact constructors and named identifier/holder bindings. It rejects repeated/computed property setters, unsupported callback/property chains, conditional or ambiguous registration, changed source and external API shadows. A reviewed NeoForge identifier factory may also pass fresh ID-bound Properties to the exact received constructor for one literal `stacksTo` update sent to an expressly external superclass; the external parent is not executed or inferred. The generated `src/release_item_stack_limits.rs` contains requested literal input constants, not inferred effective item behavior or a new registration. Native callers keep their existing item semantics (including unrelated IDs with their own defaults). Generate new reviewed bytes with the existing `--initial-modules item_stack_limits` exact pinned primary release or manifest, review and write, then `--modules --adopt item_stack_limits` for the same primary; ordinary full modules verification preserves all previously adopted rows. Scope equivalence and real relevant gameplay separately; no old green replays merely because an identical numeric input is now generated.
+
+For existing primary-locked item stack operands, a reviewed `native_bindings` list names only previously selected profiles to emit exact registered-ID lookup rows. A paired Fabric profile contributes both its exact ordinary and creative ID; unknown IDs return `None` so the native caller preserves its own existing fallback. The explicit `--render-locked-native-stack-limits` port-only manifest mode uses the full verified prior protected Git commit, exact unchanged existing literal policy and output, and all raw locked siblings. It appends ID-to-constant bindings without changing numeric operands or registration. Preview, write and no-change are separate from ordinary archive qualification; the output records `fresh_archive_verified: false` and ordinary extraction must reproduce the same bytes when the exact original is available. No inherited external item behavior, stack admission or gameplay is inferred; validate native equivalence separately.
 
 Inspect `cache/port-trials/items-*/results.json` for each ID, expected values, skip reasons and package hashes. Check conditional integrations, internal IDs and release pins before changing the port. Unknown registration schemes can leave a release with no entries. Use the generated Survival trial to exercise a new module and dedicated gameplay scenarios for interactions.
 
@@ -2072,7 +2534,7 @@ An installed port keeps its own crop code. Run `port_suite.py --verify-installed
 
 The project and pack suites read NeoForge's `compostables` and `furnace_fuels` item data maps. They attach the supported entries to the owning generated items and block items. See `item_maps` and `review` in the evidence and `compostables` and `fuels` in the summary. Villager-only behavior, conditional values, unregistered items and fuel times outside the saved furnace range need review.
 
-The three-port furnace policy in [Create](../mods/create/maps-rules.json), [Crafts & Additions](../mods/createaddition/maps-rules.json) and [Alex's Caves](../mods/alexscaves/maps-rules.json) selects the actual fuel authority, not a shared number guessed from an item name. A direct NeoForge data map, a final registered item's constant Forge method (or a block item delegating with the same stack and recipe), and direct additive membership in the original Forge 47 vanilla wood tags are distinct sources. The last uses [1.20.1's furnace table](https://github.com/MCFireworkDev/MinecraftDeobfuscated-Mojang/blob/39cf080c749058613d9456c53ccdbe74111345ef/minecraft/src/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java#L112-L174) via [Forge's vanilla fallback](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/ForgeHooks.java#L1042-L1060). It excludes nonflammable members. The compiled profiles describe the selected release's default membership, not arbitrary changes to item tags on a running server. Refuse unknown registration factories, conditional tags and unsupported values. `held_above_u16` must match exactly the declared fuels above the native furnace's 65,535-tick limit: the importer never turns an infinite-like fuel into a smaller one. The native measurement reads the signed NBT image of the same sixteen bits.
+The three-port furnace policy in [Create](../mods/create/maps-rules.json), [Crafts & Additions](../mods/createaddition/maps-rules.json) and [Alex's Caves](../mods/alexscaves/maps-rules.json) selects the actual fuel authority, not a shared number guessed from an item name. A direct NeoForge data map, a final registered item's constant Forge method (or a block item delegating with the same stack and recipe), and direct additive membership in the original Forge 47 vanilla wood tags are distinct sources. The last uses [1.20.1's furnace table](https://github.com/MCFireworkDev/MinecraftDeobfuscated-Mojang/blob/39cf080c749058613d9456c53ccdbe74111345ef/minecraft/src/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java#L112-L174) via [Forge's vanilla fallback](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/ForgeHooks.java#L1042-L1060). It excludes nonflammable members. The compiled profiles describe the selected release's default membership, not arbitrary changes to item tags on a running server. Refuse unknown registration factories, conditional tags and unsupported values. `held_above_u16` and `admitted_above_u16` partition the exact reviewed fuels above 65,535 ticks. The latter requires full signed-Int native duration and persistence through 2,147,483,647; the importer never substitutes a smaller duration. Native measurements keep the old unsigned Short image for smaller fuels and read the exact Int for longer ones.
 
 For a handwritten port, add a reviewed `maps-rules.json` as in [Farmer's Delight](../mods/farmersdelight/maps-rules.json). List standalone fuels in `item_fuels`. Block fuels must have block states in the release. Only list tags with known, complete membership in this installation. The reader expands direct entries from the release's own tag and applies removals after additions. A different pack may extend that tag. Review its contents again on changes.
 
@@ -2081,6 +2543,23 @@ python scripts/port_item_maps.py cache/FarmersDelight.jar --port mods/farmersdel
 ```
 
 Review the output, then use `--write` without the scenario argument to create `src/release_item_maps.rs`. Call the generated `start` and `register` functions when present, registering after all subjects. Merge `item_fuel(id)` into standalone item defaults under `minecraft:cooking_fuel` at registration. Use `fastnbt` for fuel components. Adopt the reviewed module with [`--modules --adopt maps`](#update-generated-modules-inside-a-handwritten-port) for updates. Removed or reclassified entries require review.
+
+For a reviewed standalone item fuel registration, opt in with
+`"native_item_fuel_defaults": true` to generate the exact native cooking-fuel
+component and optional carrier-default NBT encoding. A known item returns its
+existing signed Int burn time; an unknown item returns no patch, so each caller
+keeps its own ordinary fallback or required-item refusal. The caller still
+chooses the carrier and retains its other components. Block fuel and compost
+registration stay unchanged.
+
+The distinct port-only manifest mode
+`--render-locked-native-item-fuel-defaults <manifest> --prior-commit <full-protected-commit>`
+can render these wire helpers from exact protected prior item fuel operands,
+with unchanged prior rule body, Rust output prefix and locked siblings.
+Preview, write and no-change reports explicitly state `fresh_archive_verified:false`.
+No new fuel value, archive qualification or behavior is inferred. Ordinary
+generation from the verified original must reproduce the same bytes; compare
+existing native component and carrier-default semantics.
 
 Run the generated scenario against a fresh native build. It checks hopper debits, composter acceptance, guaranteed successes, furnace burn times and exclusions. A first item always raises an empty composter, so this cannot measure random success rates. The [Survival check](../tests/scenarios/farmersdelight-item-maps.txt) covers a player deposit and finishing a smelt across restart.
 
@@ -2604,7 +3083,7 @@ Each `--sample PLACED_ID X Y Z` scans a 32-block cube from its minimum corner on
 
 ## Import underground ores
 
-`port_batch.py --plan` follows NeoForge underground ore additions through the placed feature and the configured feature. The JSON plan lists the original and native paths, output block IDs, absolute height range and local file status for supported entries. It reports unsupported selectors, placement steps and configurations for review.
+`port_batch.py --plan` traces NeoForge underground ore modifiers through placed/configured features. Reports give source/native paths, output IDs, local status, absolute `heights` or `height_anchor: "above_bottom"` with `height_offsets`. Unsupported selectors, placements or configs need review.
 
 For a native port with the output blocks already registered, inspect a selected group first.
 
@@ -2614,7 +3093,7 @@ python scripts/port_ores.py cache/release.jar --port mods/legendary-monsters --s
 
 Add `--write` to install the group or `--check` to fail on pending files or review entries. For an update, include `--against cache/previous.jar`. The importer checks all three files even if the modifier did not change. It writes configured features under `worldgen/feature`, the engine's name for the registry. A conflicting local edit, missing link, retired addition or changed output stops the selected group. No file is deleted.
 
-Supported placements use a count or rarity, in-square spread, a uniform absolute height range and a biome filter. Pass `--placement-filter create:config_filter` only when the matching native filter is registered. The importer preserves this filter in the data. Check native output IDs, replacement blocks or tags, other mods' overrides and any enabling config separately.
+Placements need count/rarity, in-square spread, absolute constant or uniform/trapezoid same-anchor heights (absolute or above-bottom offsets -32000..32000), and biome filter. Use `--placement-filter create:config_filter` only for the registered native filter; staged filter stays unchanged. Review native IDs, substrates/tags, mod overrides and enabling config.
 
 Test fresh chunks on a fixed seed. Check the target and a different dimension, then save and reload. The [End ore scenario](../tests/scenarios/legendary-monsters-end-ores.txt) compares each deposit's positions across restart. Existing generated chunks keep their terrain.
 
@@ -2895,9 +3374,42 @@ explicit fields onto an existing item/placement. Storage packing, Toolbox invent
 Controller energy remain separate native operations. Placement is enabled only after
 checking the original block entity's item-component reader, not inferred from loot alone.
 
-To regenerate native tool properties for an adopted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
+To regenerate standalone native tool properties for an unreceipted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Receipt-owned native armor output instead uses `--modules` so its selected lock row remains consistent. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
 
 The same `--tools` pass can generate exact armor defaults. The `armor` policy names the release-local field for an old material constructor or a deferred vanilla material. The `armor_pieces` policy selects actual item IDs and follows each configured piece's registered slot, material, constructor and matching defaults. The compiler accepts primitive and boxed slot arrays, checks that both durability and protection reach the selected equipment slot, and preserves the float values and original equip cue. Unknown factory branches and equipment slots stay out; user overrides, repair policy, special effects and assets remain owned by the port. Alex's Caves 2.0.2 adopts all six materials, Create 6.0.10 consumes its Cardboard and Copper definitions (including the existing Copper Backtank enchantability), and Epic Knights 10.18 uses the stable NeoForge 26.1.2 release for all 70 humanoid pieces. The Epic resource preparer uses the same generated slots for worn models and recipe eligibility. The [native](../tests/scenarios/released-armor-materials.txt) and [stock Java](../tests/client/released-armor-materials.txt) fixtures equip pieces from all three ports together and check wear and cold reload.
+
+The optional `native_armor_components` policy binds the native component encoder
+to the same released material or configured-piece facts, including explicit
+modifier identity (logical item, logical item/attribute, or vanilla armor slot),
+zero-defense/empty-list admission and damage initialization. The caller retains
+exact runtime/configured amounts, durability, repair, display overrides, special
+attributes and item/asset identity. The selected `tool` module is receipt-owned;
+existing standalone tool policies are not promoted by ordinary planning.
+
+The first retained-only adoption is restricted to the exact three standalone
+rule/output blobs from the protected, previously archive-regenerated
+[armor proof #4662](https://github.com/devmogged/moddedMC-rust/pull/4662).
+The current protected main and source must retain those exact prior blobs and
+primary archive pins. Create and Alex's Caves retain every existing lock row;
+Epic Knights has no prior module lock, so its exact protected stock-kit primary
+pin and package are required before making its first canonical receipt.
+The reviewed policy pins the full compiled proof commit and both raw digests.
+Use the existing port-only manifest (exact three port paths, no archive):
+
+```sh
+python -B scripts/port_batch.py --render-locked-native-armor-components <port-only-manifest> --prior-commit <verified-full-protected-commit> --json
+# Review the exact two-path-per-port preview, then:
+python -B scripts/port_batch.py --render-locked-native-armor-components <port-only-manifest> --prior-commit <verified-full-protected-commit> --json --write
+```
+
+Repeat for a no-change receipt. A missing prior lock is not an exact old byte
+pair; do not use `--receipt-patch` for the initial three-port adoption. The
+result records no fresh archive proof, and later ordinary `--modules` with
+the exact primary archive must emit the identical native encoder. Require the
+selected raw generated-lock guard, scoped strict checks and all three real
+native full-component NBT equivalence tests; registration/equipment gameplay
+and fresh original extraction remain separate.
+
 
 Adopt the `comparator` module when the block's exact release reads a multiblock controller and scales its current storage into an analogue redstone level. The Create 6.0.10 and Crafts & Additions 1.7.2 profiles require the same controller, zero fallback, capacity/amount storage, and single-precision division before widening into Create's clamped double helper. Use `--modules --adopt comparator` with the corresponding JAR and the reviewed `comparator-rules.json`. Sophisticated Storage takes the primary tank instead and uses wide integer multiplication and division rather than the Create helper. Its gameplay and settings JARs differ; compare the generated code with `python scripts/port_blocks.py GAMEPLAY.jar --comparator mods/sophisticated-storage/comparator-gameplay.json --check mods/sophisticated-storage/src/release_comparators.rs`. The projection is generated; each native port still owns the live controller and world invalidation.
 
@@ -2945,3 +3457,20 @@ Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to
 Run `python scripts/port_blocks.py <local-gameplay-jar> --placement mods/<port>/placement-rules.json --check mods/<port>/src/release_placement.rs`. Without `--check` it prints the generated Rust. These selectors belong to the gameplay release, not to an unrelated configuration-source lock.
 
 A selected property must receive the original look direction and inversion, directly or through the selected placement argument. Limited Barrel has both a horizontal property and a separately derived vertical enum. Backpack retains its own actual hand, placement authorization and inventory. Refined Storage's selected Manager must declare the actual orientation implementation; its pitch cutoffs, named directions and Wrench successors come from that implementation and its original switch tables. Unrecognized delegates, ambiguous fields and other switch handlers fail rather than becoming guessed placements. This does not generate physical models, payments or the remainder of a block's placement method.
+
+
+## Fast multi-worker inner loop (Linux / WSL)
+
+`--capacity` reports available CPU, memory and disk and the estimated widths before contention. Independent release scans, eligible module work, read-only suite generation, native batches and importer tests default to automatic sizing. A paired method comparison keeps its shared reader. Live action and client checks and suite writes default to one worker. Use `-j auto` to opt in on the batch and suite commands. A numeric `MMC_PORT_JOBS` opts those commands into automatic sharing with that upper bound. A command-line `-j` takes precedence and an explicit number overrides sizing. Cohorts use their own slot options.
+
+Automatic sizing respects CPU affinity and Linux cgroup v2 limits. Working sets in `scripts/port_capacity.py` are estimates. A foreground worker can always proceed. Linux processes sharing a user and temporary directory borrow spare CPU slots with nonblocking file locks. Native batches and test modules reassess capacity after completions. Other programs and manually sized runs may still compete for resources. Automatic cohort dispatch keeps the reviewed job count as a ceiling. An explicit `--native-slots N` must fit every task's requested width.
+
+Automatic client parallelism uses existing `MMC_CLIENT_SLOTS` on Linux, defaulting to one. For reviewed cohorts, `--stock-slots N` opts into multiple displays and measured overlap with Native tasks. Each qualified case needs its own complete gameplay, retained report and package boot logs; an earlier case's launcher log does not prove a reused client. Warm reuse needs separately qualified per-case launch authority and fresh equivalence. Direct `--warm-client` / `MMC_PORT_WARM_CLIENT=1` multi-case runs retain diagnostics only and return nonzero rather than report a qualified warm pass; singular fresh cases keep their existing authority. For Linux without audio hardware, use the explicit owned [PulseAudio software playback mode](CLIENT-HARNESS.md) on independent fresh stock cases. It checks the live JVM stream without recording. The pinned Linux native mirror is likewise explicit.
+
+- Set `MMC_PORT_CARGO_PROFILE=dev-pack` for fast incremental mod builds (`opt-level = 1`, `debug = false`, `codegen-units = 256`).
+- `port_trial` automatically dispatches `pack-mod.ps1` and `scenario.ps1` to `scripts/pack_mod.py` and `scripts/fast_scenario.py` (set `MMC_PORT_USE_PWSH=1` to opt out) and batches multi-crate workspace mod builds into a single parallel `cargo build`.
+- Reviewed app workspace builds sharing an explicit external `CARGO_TARGET_DIR` with profile `pack` guard the dependency-free SDK source identity before building. Identical SDK source and relevant workspace inputs across worktrees retain warm artifacts; a missing or changed source receipt invalidates only `moddedmc-api` in the pack profile, not the target or server. The packer and workspace trial batch use the same effective Cargo environment, including optional fast-linker flags. Cargo's own per-unit fingerprints continue to handle requested features and compiler flag changes; flag-only environment differences do not cause an extra cross-worktree SDK clean, but the invocation reports a separate hashed build context. For an explicit Cargo sequence, run `python3 -B scripts/pack_mod.py --guard-shared-sdk-cache --profile pack` from the selected app worktree before the first scoped Cargo command, inside the existing sole shared writer. This guard uses the caller's environment without injecting fast-linker flags; if desired, set the same explicit `RUSTFLAGS` for both it and the subsequent Cargo commands. The receipt is not an artifact or gameplay proof. Local targets, other profiles, isolated trial manifests and `--no-build` remain unchanged; unguarded concurrent writers and other stale crates are outside this scope.
+- When composing a clean selected app checkout from already-qualified source donors, check the direct tracked compile-time test fixtures before the first scoped strict Cargo command, in the same existing sole writer. For example, `python3 -B scripts/pack_mod.py -c create -c createaddition -c create-new-age --check-test-fixture-includes` (use only the crates actually selected). This reads the selected Git HEAD's tracked Rust sources in the normal crate source/test/example/bench/build paths and reports each recognized simple quoted `include_bytes!` or `include_str!` path into `tests/fixtures`, its source and line, Git blob and byte digest. Missing, untracked, linked, nonregular or changed tracked bytes fail before Cargo; restore the exact selected donor's missing tracked fixture as part of source composition, never synthesize or auto-copy it. The JSON reports unsupported macro arguments separately; this is not a complete Rust macro, feature, indirect source or Cargo dependency closure, not a test result, and does not replace normal scoped strict/unit checks. It requires exact checkout bytes and does not mutate source, caches, targets or packages. The same selected preflight reads existing tracked `module-lock.json` records and checks the declared generated Rust and raw policy digests using the existing LF-normalized lock digest, not a new archive, resource or partial-projection check. Optional absent or untracked locks are not declarations in the selected commit; an explicitly missing or mismatched locked Rust or rule fails. Other families are reported as excluded. If formatting changed a generated output, use its existing exact emitter and lock refresh before Cargo, never change the digest by hand. Default packing, isolated manifests and `--no-build` are unchanged.
+- Run server scenarios directly with `python3 scripts/fast_scenario.py -j 4 <scenarios...>` and importer unit tests with `python3 scripts/run_port_tests.py -j 8`.
+- Set `MMC_PORT_JOBS=4` for up to four shared workers in `scripts/port_suite.py` and `scripts/port_batch.py --verify-actions` / `--verify-client`. Use `-j 4` for a manual width on a dedicated machine.
+- For real-client runs on Linux, set `MMC_CLIENT_SLOTS=4` and `MMC_CLIENT_GRADLE_DAEMON=1`, and use `moddedmc-harness client-batch <s1> <s2> ...` to reuse one warm Minecraft 26.3 client JVM across compatible scenarios.

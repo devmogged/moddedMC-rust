@@ -1,0 +1,379 @@
+# Future stock #618 moving-view actor re-pair acceptance, not an ordinary scenario.
+# Use -Seed 618 -ViewDistance 3 -SimulationDistance 3, exact qualified host/bot, capture enabled.
+# Both observed actor chunks stay explicitly forced through each boot. No chunk-eviction assertion.
+# No NBT serialization between settle and terminal capture, no actor replacement on cold boot.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart watch_a
+await 45 ^\[bot\] joined as watch_a at .+$
+cmd gamemode spectator watch_a
+botstart watch_b
+await 45 ^\[bot\] joined as watch_b at .+$
+cmd gamemode spectator watch_b
+cmd tp watch_a 1138.5 307 1026.5
+cmd tp watch_b 1138.5 307 1026.5
+cmd forceload add 1136 1024
+cmd forceload add 1024 1024
+cmd forceload add 1248 1024
+await-cmd 30 ^Seed: \[618\]$ && execute in minecraft:overworld run seed
+await-cmd 30 ^.*\bTRACK618_WARM_READY$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @a[name=watch_a,gamemode=spectator,x=1138.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1138.5,y=307,z=1026.5,distance=..1] run say TRACK618_WARM_READY
+cmd tick freeze
+await 10 The game is frozen
+cmd fill 1136 299 1024 1151 299 1039 minecraft:stone
+cmd fill 1136 300 1024 1151 305 1039 minecraft:air
+cmd setblock 1137 300 1025 minecraft:gold_block
+cmd fill 1024 299 1024 1039 299 1039 minecraft:stone
+cmd fill 1024 300 1024 1039 305 1039 minecraft:air
+cmd setblock 1025 300 1025 minecraft:emerald_block
+cmd fill 1248 299 1024 1263 299 1039 minecraft:stone
+cmd fill 1248 300 1024 1263 305 1039 minecraft:air
+cmd setblock 1249 300 1025 minecraft:lapis_block
+await-cmd 30 ^.*\bTRACK618_GEOMETRY$ && execute if block 1137 300 1025 minecraft:gold_block if block 1025 300 1025 minecraft:emerald_block if block 1249 300 1025 minecraft:lapis_block if block 1032 299 1032 minecraft:stone if block 1032 300 1032 minecraft:air if block 1035 299 1032 minecraft:stone if block 1035 300 1032 minecraft:air if block 1256 299 1032 minecraft:stone if block 1256 300 1032 minecraft:air if block 1259 299 1032 minecraft:stone if block 1259 300 1032 minecraft:air run say TRACK618_GEOMETRY
+cmd summon minecraft:item 1032.5 302 1032.5 {UUID:[I;618,1,0,1],Tags:["t618_w_item"],Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Tracker618:1}}},PickupDelay:32767s}
+cmd summon minecraft:experience_orb 1035.5 302 1032.5 {UUID:[I;618,1,0,2],Tags:["t618_w_orb"],Motion:[0.0d,0.0d,0.0d],Value:7s,Count:1}
+cmd summon minecraft:item 1256.5 302 1032.5 {UUID:[I;618,2,0,1],Tags:["t618_e_item"],Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Tracker618:2}}},PickupDelay:32767s}
+cmd summon minecraft:experience_orb 1259.5 302 1032.5 {UUID:[I;618,2,0,2],Tags:["t618_e_orb"],Motion:[0.0d,0.0d,0.0d],Value:3s,Count:1}
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 160t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_WARM_REST$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Tracker618:1}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:7s,Count:1}] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Tracker618:2}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:3s,Count:1}] run say TRACK618_WARM_REST
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 120t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_park$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1138.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1138.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_park
+botselect watch_a
+bot expect block-within 30 1137 300 1025 minecraft:gold_block
+await 35 ^\[bot\] expect block ok 1137 300 1025 gold_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_park"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_park$
+botselect watch_b
+bot expect block-within 30 1137 300 1025 minecraft:gold_block
+await 35 ^\[bot\] expect block ok 1137 300 1025 gold_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_park"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_park$
+cmd tp watch_a 1026.5 307 1026.5
+cmd tp watch_b 1026.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_west$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_west
+botselect watch_a
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_west$
+botselect watch_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_west$
+cmd tp watch_a 1250.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_a_east$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_a_east
+botselect watch_a
+bot expect block-within 30 1249 300 1025 minecraft:lapis_block
+await 35 ^\[bot\] expect block ok 1249 300 1025 lapis_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_a_east"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_a_east$
+botselect watch_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_a_east"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_a_east$
+cmd tp watch_a 1026.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_a_west$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_a_west
+botselect watch_a
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_a_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_a_west$
+botselect watch_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_a_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_a_west$
+cmd tp watch_b 1250.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_b_east$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_b_east
+botselect watch_a
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_b_east"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_b_east$
+botselect watch_b
+bot expect block-within 30 1249 300 1025 minecraft:lapis_block
+await 35 ^\[bot\] expect block ok 1249 300 1025 lapis_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_b_east"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_b_east$
+cmd tp watch_a 1250.5 307 1026.5
+cmd tp watch_b 1026.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_watch_a_watch_b_swap$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=watch_a,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] if entity @a[name=watch_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_watch_a_watch_b_swap
+botselect watch_a
+bot expect block-within 30 1249 300 1025 minecraft:lapis_block
+await 35 ^\[bot\] expect block ok 1249 300 1025 lapis_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+cmd tellraw watch_a {"text":"tracker618_probe_watch_a_swap"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_a_swap$
+botselect watch_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw watch_b {"text":"tracker618_probe_watch_b_swap"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_watch_b_swap$
+cmd tellraw watch_a {"text":"moddedmc_harness_packet_fence_1"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_1$
+cmd tellraw watch_b {"text":"moddedmc_harness_packet_fence_1"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_1$
+await-cmd 30 ^.*\bTRACK618_WARM_FINAL$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Tracker618:1}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:7s,Count:1}] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Tracker618:2}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:3s,Count:1}] run say TRACK618_WARM_FINAL
+cmd save-all flush
+botselect watch_a
+bot quit
+await 15 watch_a left the game
+botselect watch_b
+bot quit
+await 15 watch_b left the game
+stop
+# Cold: only original saved actors; no summon, reposition or NBT repair.
+start
+cmd gamerule minecraft:spawn_mobs false
+botstart cold_a
+await 45 ^\[bot\] joined as cold_a at .+$
+cmd gamemode spectator cold_a
+botstart cold_b
+await 45 ^\[bot\] joined as cold_b at .+$
+cmd gamemode spectator cold_b
+cmd tp cold_a 1026.5 307 1026.5
+cmd tp cold_b 1250.5 307 1026.5
+cmd forceload add 1136 1024
+cmd forceload add 1024 1024
+cmd forceload add 1248 1024
+await-cmd 30 ^Seed: \[618\]$ && execute in minecraft:overworld run seed
+await-cmd 30 ^.*\bTRACK618_COLD_READY$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if block 1137 300 1025 minecraft:gold_block if block 1025 300 1025 minecraft:emerald_block if block 1249 300 1025 minecraft:lapis_block if block 1032 299 1032 minecraft:stone if block 1032 300 1032 minecraft:air if block 1035 299 1032 minecraft:stone if block 1035 300 1032 minecraft:air if block 1256 299 1032 minecraft:stone if block 1256 300 1032 minecraft:air if block 1259 299 1032 minecraft:stone if block 1259 300 1032 minecraft:air if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=cold_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=cold_b,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] run say TRACK618_COLD_READY
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 160t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_COLD_REST$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Tracker618:1}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:7s,Count:1}] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Tracker618:2}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:3s,Count:1}] run say TRACK618_COLD_REST
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 120t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_cold_a_cold_b_start$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=cold_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=cold_b,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] run say TRACK618_cold_a_cold_b_start
+botselect cold_a
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw cold_a {"text":"tracker618_probe_cold_a_start"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_a_start$
+botselect cold_b
+bot expect block-within 30 1249 300 1025 minecraft:lapis_block
+await 35 ^\[bot\] expect block ok 1249 300 1025 lapis_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+cmd tellraw cold_b {"text":"tracker618_probe_cold_b_start"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_b_start$
+cmd tp cold_a 1250.5 307 1026.5
+cmd tp cold_b 1026.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_cold_a_cold_b_swap$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=cold_a,gamemode=spectator,x=1250.5,y=307,z=1026.5,distance=..1] if entity @a[name=cold_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_cold_a_cold_b_swap
+botselect cold_a
+bot expect block-within 30 1249 300 1025 minecraft:lapis_block
+await 35 ^\[bot\] expect block ok 1249 300 1025 lapis_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+cmd tellraw cold_a {"text":"tracker618_probe_cold_a_swap"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_a_swap$
+botselect cold_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw cold_b {"text":"tracker618_probe_cold_b_swap"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_b_swap$
+cmd tp cold_a 1026.5 307 1026.5
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+cmd tick sprint 20t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
+await-cmd 10 ^The game time is [0-9]+ tick\(s\)$ && execute in minecraft:overworld run time query gametime
+await-cmd 30 ^.*\bTRACK618_cold_a_cold_b_a_west$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1] if entity @a[name=cold_a,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] if entity @a[name=cold_b,gamemode=spectator,x=1026.5,y=307,z=1026.5,distance=..1] run say TRACK618_cold_a_cold_b_a_west
+botselect cold_a
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw cold_a {"text":"tracker618_probe_cold_a_a_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_a_a_west$
+botselect cold_b
+bot expect block-within 30 1025 300 1025 minecraft:emerald_block
+await 35 ^\[bot\] expect block ok 1025 300 1025 emerald_block$
+bot expect entity-within 15 minecraft:item near 1032.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:item near 1032\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1035.5 300 1032.5 within 1.5 count 1
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1035\.5 300 1032\.5 within 1\.5 count 1 \(1 visible\)$
+bot expect entity-within 15 minecraft:item near 1256.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:item near 1256\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+bot expect entity-within 15 minecraft:experience_orb near 1259.5 300 1032.5 within 1.5 count 0
+await 20 ^\[bot\] expect entity ok minecraft:experience_orb near 1259\.5 300 1032\.5 within 1\.5 count 0 \(0 visible\)$
+cmd tellraw cold_b {"text":"tracker618_probe_cold_b_a_west"}
+await 10 ^\[bot\] chat: [ -~]{0,96}tracker618_probe_cold_b_a_west$
+cmd tellraw cold_a {"text":"moddedmc_harness_packet_fence_1"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_1$
+cmd tellraw cold_b {"text":"moddedmc_harness_packet_fence_1"}
+await 15 ^\[bot\] moddedmc_harness_packet_fence_1$
+await-cmd 30 ^.*\bTRACK618_COLD_FINAL$ && execute if loaded 1137 300 1025 if loaded 1025 300 1025 if loaded 1249 300 1025 if entity @e[type=minecraft:item,tag=t618_w_item,x=1032.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_data":{Tracker618:1}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_w_orb,x=1035.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,1,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:7s,Count:1}] if entity @e[type=minecraft:item,tag=t618_e_item,x=1256.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,1],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Item:{id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{Tracker618:2}}},PickupDelay:32767s}] if entity @e[type=minecraft:experience_orb,tag=t618_e_orb,x=1259.5,y=300,z=1032.5,distance=..1,limit=1,nbt={UUID:[I;618,2,0,2],OnGround:1b,Motion:[0.0d,0.0d,0.0d],Value:3s,Count:1}] run say TRACK618_COLD_FINAL
+cmd save-all flush
+botselect cold_a
+bot quit
+await 15 cold_a left the game
+botselect cold_b
+bot quit
+await 15 cold_b left the game
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error|moddedmc: loaded \S+ \S+ from|moddedmc: loaded [1-9]\d* mods in|moddedmc: (?:using local |cannot read local asset JAR)

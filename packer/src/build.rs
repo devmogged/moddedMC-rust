@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     catalog::{self, Catalog},
+    git_source::StagedSources,
     manifest::{self, Kind, ModSpec, Resolved, hex},
 };
 
@@ -23,6 +24,7 @@ pub struct Options {
     pub profile: String,
     pub force: bool,
     pub public_index: Option<PublicIndex>,
+    pub git_source_dir: Option<PathBuf>,
 }
 
 pub struct PublicIndex {
@@ -122,6 +124,16 @@ pub fn build(options: &Options) -> Result<(), String> {
         .as_ref()
         .map(|_| read_abi_version(&repo))
         .transpose()?;
+    let mut staged_git = if options.git_source_dir.is_some()
+        && pack
+            .mods
+            .values()
+            .any(|spec| matches!(spec, ModSpec::Git { .. }))
+    {
+        Some(StagedSources::new()?)
+    } else {
+        None
+    };
     let mut budget = catalog::MAX_HELD_BYTES;
     let mut mods = pack
         .mods
@@ -146,6 +158,11 @@ pub fn build(options: &Options) -> Result<(), String> {
                     })
                 });
                 return inspected.map_err(|p| format!("{id} {version}: {}", p.message()));
+            }
+            if let (Some(stage), Some(source), ModSpec::Git { git, rev }) =
+                (&mut staged_git, &options.git_source_dir, spec)
+            {
+                return stage.resolve(source, id, git, rev, &declarations);
             }
             manifest::resolve(&base, id, spec, &declarations)
         })
@@ -227,8 +244,15 @@ pub fn build(options: &Options) -> Result<(), String> {
                     lib,
                     dependencies,
                 } => {
-                    let library =
-                        build_drop_in(&m.path, &host, &platform, &options.profile, package, lib)?;
+                    let library = build_drop_in(
+                        &m.path,
+                        &host,
+                        &platform,
+                        &options.profile,
+                        package,
+                        lib,
+                        matches!(pack.mods.get(&m.id), Some(ModSpec::Git { .. })),
+                    )?;
                     write_mmc(
                         abi,
                         &mods_dir.join(format!("{}.mmc", m.id)),
@@ -449,6 +473,10 @@ fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &st
         let _ = writeln!(text, "version = {:?}", m.version);
         let _ = writeln!(text, "kind = {:?}", "drop-in");
         let _ = writeln!(text, "sha256 = {:?}", m.hash);
+        if let Some(ModSpec::Git { git, rev }) = pack.mods.get(&m.id) {
+            let _ = writeln!(text, "git = {git:?}");
+            let _ = writeln!(text, "rev = {rev:?}");
+        }
         if let Kind::DropIn { dependencies, .. } | Kind::HeldPackage { dependencies, .. } = &m.kind
             && !dependencies.is_empty()
         {
@@ -515,8 +543,13 @@ fn build_drop_in(
     profile: &str,
     package: &str,
     lib: &str,
+    locked: bool,
 ) -> Result<PathBuf, String> {
     let mut command = cargo(dir, host, platform);
+    if locked {
+        command.args(["--locked", "--package", package]);
+        command.env("CARGO_TARGET_DIR", dir.join("target"));
+    }
     command
         .args([
             "--profile",
@@ -534,14 +567,79 @@ fn build_drop_in(
         return Err(format!("building {package} failed ({})", output.status));
     }
     let file = format!("{}{lib}.{}", platform.lib_prefix, platform.lib_ext);
-    String::from_utf8_lossy(&output.stdout)
+    let manifest = if locked {
+        Some(
+            dir.join("Cargo.toml")
+                .canonicalize()
+                .map_err(|e| format!("can't locate selected mod manifest: {e}"))?,
+        )
+    } else {
+        None
+    };
+    let cargo_output = String::from_utf8_lossy(&output.stdout);
+    let candidates = cargo_output
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter(|message| message["reason"] == "compiler-artifact")
+        .filter(|message| {
+            manifest.as_ref().is_none_or(|expected| {
+                message["manifest_path"]
+                    .as_str()
+                    .and_then(|p| Path::new(p).canonicalize().ok())
+                    .as_ref()
+                    == Some(expected)
+            })
+        })
         .filter_map(|message| message["filenames"].as_array().cloned())
         .flatten()
         .filter_map(|name| name.as_str().map(PathBuf::from))
-        .find(|path| path.file_name().is_some_and(|name| name == file.as_str()))
+        .filter(|path| path.file_name().is_some_and(|name| name == file.as_str()));
+    if !locked {
+        return candidates
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"));
+    }
+    selected_git_library(dir, candidates, package, &file)
+}
+
+/// The locked crate's compiler artifact must actually be a unique regular file inside
+/// the build-owned target directory. Do not trust a reported basename alone.
+fn selected_git_library(
+    source: &Path,
+    candidates: impl Iterator<Item = PathBuf>,
+    package: &str,
+    file: &str,
+) -> Result<PathBuf, String> {
+    let source = source.canonicalize().map_err(|e| e.to_string())?;
+    let expected = source.join("target");
+    let target = expected.canonicalize().map_err(|e| e.to_string())?;
+    if target != expected || !fs::symlink_metadata(&expected).is_ok_and(|m| m.is_dir()) {
+        return Err(format!(
+            "{package}: the Git build target directory is not isolated"
+        ));
+    }
+    let mut found = BTreeSet::new();
+    for candidate in candidates {
+        let actual = candidate.canonicalize().map_err(|e| e.to_string())?;
+        if !actual.starts_with(&target)
+            || !fs::symlink_metadata(&candidate).is_ok_and(|m| m.is_file())
+            || !actual.is_file()
+        {
+            return Err(format!(
+                "{package}: Cargo reported a non-regular or external Git library"
+            ));
+        }
+        found.insert(actual);
+    }
+    if found.len() != 1 {
+        return Err(format!(
+            "{package}: Cargo did not report one unique staged {file}"
+        ));
+    }
+    found
+        .into_iter()
+        .next()
         .ok_or_else(|| format!("{package} built, but Cargo reported no {file}"))
 }
 
@@ -674,6 +772,123 @@ mod public_preflight_tests {
     }
 
     #[test]
+    fn git_library_must_be_unique_regular_and_inside_the_staged_target() {
+        let (_holder, repo, _) = crate::git_source::tests::fixture();
+        let root = repo.parent().unwrap();
+        let target = root.join("target");
+        fs::create_dir_all(target.join("release")).unwrap();
+        let inside = target.join("release/libfixture.so");
+        let outside = root.join("libfixture.so");
+        fs::write(&inside, b"fixture").unwrap();
+        fs::write(&outside, b"unrelated").unwrap();
+        assert_eq!(
+            selected_git_library(
+                root,
+                [inside.clone()].into_iter(),
+                "fixture",
+                "libfixture.so"
+            )
+            .unwrap(),
+            inside.canonicalize().unwrap()
+        );
+        assert!(
+            selected_git_library(root, [outside].into_iter(), "fixture", "libfixture.so").is_err()
+        );
+        let second = target.join("libfixture.so");
+        fs::write(&second, b"other").unwrap();
+        assert!(
+            selected_git_library(
+                root,
+                [inside.clone(), second].into_iter(),
+                "fixture",
+                "libfixture.so"
+            )
+            .is_err()
+        );
+        #[cfg(unix)]
+        {
+            let symlink = target.join("release/link.so");
+            std::os::unix::fs::symlink(&inside, &symlink).unwrap();
+            assert!(
+                selected_git_library(root, [symlink].into_iter(), "fixture", "libfixture.so")
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn selected_git_crate_builds_and_packages_its_exact_committed_source() {
+        use crate::git_source::tests::{ID, URL, fixture};
+        let (_holder, repo, rev) = fixture();
+        let root = repo.parent().unwrap();
+        let mut stage = StagedSources::new().unwrap();
+        std::fs::write(repo.join("src/lib.rs"), b"invalid mutable worktree").unwrap();
+        let resolved = stage
+            .resolve(root, ID, URL, &rev, &BTreeMap::new())
+            .unwrap();
+        let Kind::DropIn {
+            package,
+            lib,
+            dependencies,
+        } = &resolved.kind
+        else {
+            panic!("expected resolved Git crate");
+        };
+        // Compile only the tiny, dependency-free pinned synthetic crate; no server,
+        // external Git fetch, media or mod code is needed for this packaging control.
+        fs::create_dir(root.join("engine")).unwrap();
+        let host = host_triple(root).unwrap();
+        let platform = Platform::new(&host).unwrap();
+        let library = build_drop_in(
+            &resolved.path,
+            &host,
+            &platform,
+            "release",
+            package,
+            lib,
+            true,
+        )
+        .unwrap();
+        assert!(library.is_file());
+        let out = root.join("fixture.mmc");
+        write_mmc(1, &out, &resolved, &platform, &library, dependencies).unwrap();
+        let mut archive = zip::ZipArchive::new(fs::File::open(out).unwrap()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_reader(archive.by_name("mod.json").unwrap()).unwrap();
+        assert_eq!(manifest["id"], ID);
+        assert_eq!(manifest["version"], "1.2.3");
+        assert_eq!(
+            archive.by_name(&platform.mmc_entry()).unwrap().size(),
+            fs::metadata(library).unwrap().len()
+        );
+        let mut data = String::new();
+        use std::io::Read as _;
+        archive
+            .by_name("data/fixture.txt")
+            .unwrap()
+            .read_to_string(&mut data)
+            .unwrap();
+        assert_eq!(data, "pinned synthetic data");
+        let pack: manifest::Pack = toml::from_str(&format!(
+            r#"
+[pack]
+id = "git-fixture"
+name = "Git fixture"
+version = "1"
+[mods]
+fixture-mod = {{ git = {URL:?}, rev = {rev:?} }}
+[targets]
+local = {host:?}
+"#
+        ))
+        .unwrap();
+        let lock = lock_text(&pack, &[resolved], root, "release");
+        assert!(lock.contains(&format!("git = {URL:?}")));
+        assert!(lock.contains(&format!("rev = {rev:?}")));
+        assert!(lock.contains("sha256 = "));
+    }
+
+    #[test]
     fn failed_public_preflight_leaves_existing_package_outputs_unchanged() {
         let serial = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -746,6 +961,7 @@ sha256 = "{}"
                 targets: Vec::new(),
                 profile: "pack".into(),
                 force: false,
+                git_source_dir: None,
                 public_index: Some(PublicIndex {
                     directory: staged.clone(),
                     trusted_sha256: pin,

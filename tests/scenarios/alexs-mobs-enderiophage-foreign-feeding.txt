@@ -1,0 +1,43 @@
+# On ticks 15 and 16 of real mounted feeding, only the genuine Enderman should
+# receive blindness. All three mounts have one HP, exercising the original
+# low-health bite branch without depending on armor, damage or prior AI targeting.
+mods target/mods/alexs-mobs.mmc target/mods/alexscaves.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode creative tester
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 150 1028 if loaded 1046 150 1028
+cmd tp tester 1030 153 1027
+cmd fill 1024 149 1024 1055 149 1039 minecraft:stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd summon minecraft:enderman 1027 150 1028 {Tags:["TrueEnderman"],NoAI:1b,PersistenceRequired:1b,Health:1f}
+cmd summon alexscaves:watcher 1033 150 1028 {Tags:["Watcher"],NoAI:1b,PersistenceRequired:1b,Health:1f}
+cmd summon minecraft:cow 1042 150 1028 {Tags:["StockCow"],NoAI:1b,PersistenceRequired:1b,Health:1f}
+cmd summon alexsmobs:enderiophage 1028 150 1028 {Tags:["Phage","FromEnder"],NoAI:0b,PersistenceRequired:1b}
+cmd summon alexsmobs:enderiophage 1034 150 1028 {Tags:["Phage","FromForeign"],NoAI:0b,PersistenceRequired:1b}
+cmd summon alexsmobs:enderiophage 1043 150 1028 {Tags:["Phage","FromCow"],NoAI:0b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:enderman,tag=TrueEnderman] if entity @e[type=alexscaves:watcher,tag=Watcher] if entity @e[type=minecraft:cow,tag=StockCow]
+await-cmd 10 ^Test passed\. Count: 3$ && execute if entity @e[type=alexsmobs:enderiophage,tag=Phage,nbt={Health:20f}]
+cmd execute as @e[tag=Phage] run attribute @s minecraft:armor base set 0
+cmd ride @e[tag=FromEnder,limit=1] mount @e[tag=TrueEnderman,limit=1]
+cmd ride @e[tag=FromForeign,limit=1] mount @e[tag=Watcher,limit=1]
+cmd ride @e[tag=FromCow,limit=1] mount @e[tag=StockCow,limit=1]
+await-cmd 8 ^Test passed && execute as @e[tag=FromEnder] on vehicle if entity @s[type=minecraft:enderman,tag=TrueEnderman]
+await-cmd 8 ^Test passed && execute as @e[tag=FromForeign] on vehicle if entity @s[type=alexscaves:watcher,tag=Watcher]
+await-cmd 8 ^Test passed && execute as @e[tag=FromCow] on vehicle if entity @s[type=minecraft:cow,tag=StockCow]
+await-cmd 8 ^Test passed && execute if entity @e[tag=TrueEnderman,nbt={Health:1f}] if entity @e[tag=Watcher,nbt={Health:1f}] if entity @e[tag=StockCow,nbt={Health:1f}]
+cmd tick sprint 15t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[tag=TrueEnderman] unless entity @e[tag=TrueEnderman,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 8 following entity data: 1f$ && data get entity @e[tag=Watcher,limit=1] Health
+cmd tick sprint 1t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[tag=TrueEnderman,nbt={active_effects:[{id:"minecraft:blindness"}]}] if entity @e[tag=StockCow] unless entity @e[tag=StockCow,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+await-cmd 8 following entity data: 1f$ && data get entity @e[tag=Watcher,limit=1] Health
+await-cmd 8 ^Test passed && execute if entity @e[type=alexscaves:watcher,tag=Watcher] unless entity @e[tag=Watcher,nbt={active_effects:[{id:"minecraft:blindness"}]}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

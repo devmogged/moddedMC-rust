@@ -6,7 +6,8 @@ expect moddedmc: loaded legendary-monsters
 botstart hunter
 await 10 \[bot\] joined as hunter
 cmd tp hunter 1025.5 105 1025.5
-wait 3
+await 20 \[bot\] teleported to .*1025\.5.*1025\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1022 104 1022 if loaded 1030 104 1022 if loaded 1022 104 1030 if loaded 1030 104 1030
 cmd gamerule minecraft:spawn_mobs false
 cmd fill 1022 104 1022 1030 104 1030 minecraft:stone
 cmd fill 1022 105 1022 1030 110 1030 minecraft:air
@@ -21,6 +22,11 @@ await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legend
 bot hotbar 0
 bot use 1025 104 1027 up
 await-cmd 5 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
+await-cmd 8 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}}]
+cmd tag @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}},limit=1] add catalog_dune
+await 8 Added tag 'catalog_dune'
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=catalog_dune,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}}]
+await-cmd 15 ^Iron Golem has the following entity data: \[I; *-?[0-9]+, *-?[0-9]+, *-?[0-9]+, *-?[0-9]+\]$ && data get entity @e[type=minecraft:iron_golem,tag=catalog_dune,limit=1] UUID
 await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:dune_sentinel_spawn_egg 0
 # Freeze mob movement while checking the spawn point. A live Guardian can
 # leave this radius before the server processes the first selector.
@@ -34,17 +40,22 @@ bot hotbar 4
 bot use 1025 104 1023 up
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0
 await-cmd 5 ^Test passed$ && execute positioned 1025.5 105 1023.5 unless entity @e[distance=..1,type=!minecraft:player]
+cmd save-all flush
+await 20 Saved the game
 bot quit
 stop
 start
 botstart hunter
 await 10 \[bot\] joined as hunter
-await-cmd 8 following entity data: "legendary_monsters:dune_sentinel" && data get entity @e[x=1025.5,y=105,z=1027.5,distance=..2,type=minecraft:iron_golem,limit=1] data.moddedmc.mob
+# Dune Sentinel has ordinary movement goals; persistence is the same tagged
+# registered actor and UUID, not the original two-block spawn radius.
+await-cmd 15 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=catalog_dune,nbt={data:{moddedmc:{mob:"legendary_monsters:dune_sentinel"}}}]
+await-cmd 15 ^Iron Golem has the following entity data: \[I; *-?[0-9]+, *-?[0-9]+, *-?[0-9]+, *-?[0-9]+\]$ && data get entity @e[type=minecraft:iron_golem,tag=catalog_dune,limit=1] UUID
 await-cmd 5 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
 await-cmd 5 ^No items were found on player hunter$ && clear hunter legendary_monsters:ancient_guardian_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:endersent_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:skeloraptor_spawn_egg 0
 await-cmd 5 ^Found 1 matching item\(s\) on player hunter$ && clear hunter legendary_monsters:the_obliterator_spawn_egg 0
-reject (?i)panic|panicked|\[bot\] error:|Unknown item
 bot quit
 stop
+reject-log (?i)panic|panicked|\[bot\] error:|Unknown item|BlockOutOfReach

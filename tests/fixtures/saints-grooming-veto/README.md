@@ -1,0 +1,3 @@
+# Isolated grooming veto fixture
+
+This fixture is not part of the release host. Copy `example.rs` into `engine/packs/dev/examples/saints_grooming_veto.rs` in an isolated checkout, build that example on the exact engine/API inputs (`cargo build --locked --profile pack -p pack-dev --example saints_grooming_veto`, from `engine`), then run `tests/scenarios/saints-dragons-grooming-veto.txt` with that executable and the matching protocol bot. The first emerald is vetoed only in the test pen after the diamond publication. Never enable this observer in a normal server. The ordinary stock package has no test plugin.

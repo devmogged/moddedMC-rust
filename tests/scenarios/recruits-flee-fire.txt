@@ -1,0 +1,99 @@
+# -Seed 1799152104185914547
+# Recruits 1.15.2 FleeFire: leave a held post for exposed fire or lava, then
+# resume the same order. No other recruit or hostile entity is needed.
+mods target\mods\recruits.mmc
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+cmd difficulty peaceful
+cmd fill 1020 101 1020 1036 108 1036 minecraft:air
+cmd fill 1020 99 1020 1036 100 1036 minecraft:stone
+cmd fill 1025 100 1023 1025 100 1026 minecraft:netherrack
+await 15 ^Successfully filled 4 block\(s\)$
+cmd setblock 1025 101 1028 recruits:recruit_block
+await 20 Changed the block
+botstart alice
+await 20 \[bot\] joined as alice
+bot physics manual
+await 10 \[bot\] did: physics manual
+cmd op alice
+cmd gamemode survival alice
+cmd tp alice 1026.5 101 1025.5
+cmd summon minecraft:villager 1026.5 101 1026.5 {NoAI:1b,Age:0}
+cmd item replace entity alice hotbar.0 with minecraft:emerald 4
+wait 1
+bot hotbar 0
+bot use 1025 101 1028
+await 20 Recruited a recruits:recruit for 4 (minecraft:emerald|emeralds)
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:recruit"}}},limit=1] add fire_guard
+await 10 Added tag 'fire_guard'
+cmd data get entity @e[tag=fire_guard,limit=1] UUID
+await 12 entity data: \[I;
+bot cmd recruits hold-here
+await 15 Order hold-here: updated 1/1
+cmd tp alice 1033.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+# A solid cap hides the lava. The guard should stay at the post.
+cmd fill 1025 99 1023 1025 99 1026 minecraft:lava
+await 15 ^Successfully filled 4 block\(s\)$
+cmd tick freeze
+await 15 The game is frozen
+cmd summon minecraft:item 1020.5 101.1 1033.5 {Item:{id:"minecraft:stick",count:1},Age:0s,PickupDelay:32767s,Tags:["fire_clock"]}
+await-cmd 10 has the following entity data: 0s$ && data get entity @e[tag=fire_clock,limit=1] Age
+cmd tick step 50
+await-cmd 20 has the following entity data: 50s$ && data get entity @e[tag=fire_clock,limit=1] Age
+cmd kill @e[tag=fire_clock]
+cmd tick unfreeze
+cmd execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+await 10 ^Test passed\. Count: 1$
+# The strip is west of the post. Require actual movement to the east.
+cmd fill 1025 99 1023 1025 99 1026 minecraft:stone
+await 15 ^Successfully filled 4 block\(s\)$
+cmd fill 1025 101 1023 1025 101 1026 minecraft:fire[age=7]
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+cmd fill 1025 101 1023 1025 101 1026 minecraft:air
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+expect moddedmc: loaded recruits
+cmd forceload add 1020 1020 1036 1036
+await-cmd 45 ^Test passed$ && execute if loaded 1020 101 1020 if loaded 1020 101 1036 if loaded 1036 101 1020 if loaded 1036 101 1036
+botstart alice
+await 20 \[bot\] joined as alice
+cmd data get entity @e[tag=fire_guard,limit=1] UUID
+await 12 entity data: \[I;
+cmd tp alice 1033.5 101 1025.5
+await-cmd 45 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+# A lava trench one block below the recruit's feet is exposed from above.
+cmd fill 1025 100 1023 1025 100 1026 minecraft:lava
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1026.5 101 1025.5 if entity @e[tag=fire_guard,distance=..1]
+# Switch to follow, then expose the trench between the guard and a nearby
+# owner. The guard must move away before returning to the owner, not to
+# the old post. Use the opposite side of the arena for the final check.
+cmd tp alice 1024.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1024.5 101 1025.5 if entity @a[name=alice,distance=..0.5]
+bot cmd recruits follow
+await 15 Order follow: updated 1/1
+cmd fill 1025 100 1023 1025 100 1026 minecraft:lava
+await 15 ^Successfully filled 4 block\(s\)$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=fire_guard,x=1028,y=100,z=1020,dx=7,dy=3,dz=15]
+cmd fill 1025 100 1023 1025 100 1026 minecraft:stone
+await 15 ^Successfully filled 4 block\(s\)$
+cmd tp alice 1020.5 101 1025.5
+await-cmd 30 ^Test passed\. Count: 1$ && execute positioned 1020.5 101 1025.5 if entity @e[tag=fire_guard,distance=..3]
+bot cmd recruits status
+await 15 Your 1 loaded recruits
+bot quit
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error
+stop

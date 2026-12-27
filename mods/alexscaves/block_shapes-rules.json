@@ -1,0 +1,89 @@
+{
+  "bindings": {
+    "tube_straight": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "STRAIGHT_SHAPE"
+      ],
+      "initializer": "3f968401f5efea2408664f532a30262845985e1019bdb8f7c0487589e5b91d98",
+      "factory": [
+        "net/minecraft/world/level/block/Block",
+        "m_49796_"
+      ],
+      "consumer": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "m_5940_",
+        "3537d665a1c6c089068e74a3d02a4a5173fc56b988f3dda6c077282f7938eddf"
+      ],
+      "encoding": "collision"
+    },
+    "tube_turn_east": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "SHAPE_TURN_EAST"
+      ],
+      "initializer": "3f968401f5efea2408664f532a30262845985e1019bdb8f7c0487589e5b91d98",
+      "factory": [
+        "net/minecraft/world/level/block/Block",
+        "m_49796_"
+      ],
+      "consumer": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "m_5940_",
+        "3537d665a1c6c089068e74a3d02a4a5173fc56b988f3dda6c077282f7938eddf"
+      ],
+      "encoding": "collision"
+    },
+    "tube_turn_north": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "SHAPE_TURN_NORTH"
+      ],
+      "initializer": "3f968401f5efea2408664f532a30262845985e1019bdb8f7c0487589e5b91d98",
+      "factory": [
+        "net/minecraft/world/level/block/Block",
+        "m_49796_"
+      ],
+      "consumer": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "m_5940_",
+        "3537d665a1c6c089068e74a3d02a4a5173fc56b988f3dda6c077282f7938eddf"
+      ],
+      "encoding": "collision"
+    },
+    "tube_turn_south": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "SHAPE_TURN_SOUTH"
+      ],
+      "initializer": "3f968401f5efea2408664f532a30262845985e1019bdb8f7c0487589e5b91d98",
+      "factory": [
+        "net/minecraft/world/level/block/Block",
+        "m_49796_"
+      ],
+      "consumer": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "m_5940_",
+        "3537d665a1c6c089068e74a3d02a4a5173fc56b988f3dda6c077282f7938eddf"
+      ],
+      "encoding": "collision"
+    },
+    "tube_turn_west": {
+      "field": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "SHAPE_TURN_WEST"
+      ],
+      "initializer": "3f968401f5efea2408664f532a30262845985e1019bdb8f7c0487589e5b91d98",
+      "factory": [
+        "net/minecraft/world/level/block/Block",
+        "m_49796_"
+      ],
+      "consumer": [
+        "com/github/alexmodguy/alexscaves/server/block/TubeWormBlock",
+        "m_5940_",
+        "3537d665a1c6c089068e74a3d02a4a5173fc56b988f3dda6c077282f7938eddf"
+      ],
+      "encoding": "collision"
+    }
+  }
+}

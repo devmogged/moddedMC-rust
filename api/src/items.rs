@@ -124,6 +124,22 @@ pub fn require_defaults_with_removals() -> Result<ItemDefaultsWithRemovals, Inte
     unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(ItemDefaultsWithRemovals)
 }
 
+/// Registered-drink finish policy: fixed potion contents and completion-time use statistic. Does not change custody.
+#[derive(Clone, Copy)]
+pub struct FixedPotionFinish(&'static abi::ItemDefaultsV1FixedPotion);
+
+pub fn require_fixed_potion_finish() -> Result<FixedPotionFinish, InterfaceUnavailable> {
+    // SAFETY: require the full extended size; old hosts are refused.
+    unsafe { require_interface(abi::ITEM_DEFAULTS, 1) }.map(FixedPotionFinish)
+}
+
+impl FixedPotionFinish {
+    pub fn register(self, reg: &mut Registry<'_>, item: &str) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registration and item ID are borrowed only for this call.
+        RegistrationError::from_code(unsafe { (self.0.fixed_potion)(reg.reg, s(item)) })
+    }
+}
+
 impl ItemDefaultsWithRemovals {
     /// Register a standalone item with explicit default overrides and removals.
     pub fn add_item(
@@ -310,6 +326,15 @@ pub struct ItemWearGauge<'a> {
     pub offset: u16,
 }
 
+/// Read-only charge presentation using a typed long in synchronized custom data.
+/// Register only when the consumer's energy requirement is enabled.
+pub struct ItemEnergyGauge<'a> {
+    pub data_key: &'a str,
+    pub capacity: i64,
+    /// Optional localization key accepting stored, capacity and percentage arguments.
+    pub tooltip_key: &'a str,
+}
+
 impl Item<'_> {
     fn definition(&self) -> abi::ContentItemDefinition {
         abi::ContentItemDefinition {
@@ -409,6 +434,69 @@ impl Items {
         // SAFETY: the field is size-checked and the definition is borrowed for this call.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).item_wear_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Check for the optional long energy presentation tail before registration.
+    pub fn require_item_energy_gauge(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Always show a charge bar while a valid long amount is present (missing is zero).
+    /// Does not make the stack damageable or alter any authoritative energy value.
+    pub fn item_energy_gauge(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        gauge: &ItemEnergyGauge<'_>,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, item_energy_gauge))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let definition = abi::ItemEnergyGaugeDefinition {
+            data_key: s(gauge.data_key),
+            capacity: gauge.capacity,
+            tooltip_key: s(gauge.tooltip_key),
+        };
+        // SAFETY: the complete table field is checked and all descriptors are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).item_energy_gauge).read())(reg.reg, s(item), &definition)
+        })
+    }
+
+    /// Check whether the host supports explicit Creative catalog exclusion.
+    pub fn require_hide_from_creative(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: abi::ITEMS,
+                version: 1,
+            })
+    }
+
+    /// Keep a standalone item staged by this registrar out of the Server Mods
+    /// Creative catalog, even if its plain or component-variant entry is listed.
+    /// Registration, models, ordinary item access and commands remain unchanged.
+    pub fn hide_from_creative(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::ItemsV1, hide_from_creative))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table field is size checked and both arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).hide_from_creative).read())(reg.reg, s(item))
         })
     }
 

@@ -329,14 +329,17 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
             };
             if target.kind & abi::ENTITY_PLAYER == 0
                 && !skips_flee
-                && (matches!(roar, Roar::LargeKaiju) || ai.remember_attacker(victim, None))
-            {
-                if matches!(roar, Roar::LargeKaiju) {
-                    // Direct target and paths can clear on vanilla mobs too.
-                    // The remembered-attacker SDK call presently covers logical mobs only.
-                    ai.remember_attacker(victim, None);
+                && match roar {
+                    Roar::Tremorsaurus => ai.remember_attacker(victim, None),
+                    Roar::LargeKaiju => ai.clear_retaliation(victim),
                 }
-                goals.set_target(world, victim, None);
+            {
+                if matches!(roar, Roar::LargeKaiju) && mobs.kind(victim).is_none() {
+                    // Ordinary native mobs have no managed logical target.
+                    ai.set_target(world, victim, None);
+                } else {
+                    goals.set_target(world, victim, None);
+                }
                 if target.on_ground {
                     let jitter = || match roar {
                         Roar::Tremorsaurus => (world.random_double().unwrap_or(0.5) - 0.5) * 0.1,

@@ -8,6 +8,7 @@ import re
 import struct
 from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
+from functools import partial
 from pathlib import Path
 
 import port_actions
@@ -50,7 +51,24 @@ BODY_EFFECTS = {
         "moddedmc:interaction.add_exhaustion",
     "net/minecraft/server/level/ServerPlayer.causeFoodExhaustion(F)V":
         "moddedmc:interaction.add_exhaustion",
+    # An exact clear-fire call is a candidate for the existing set-on-fire SDK
+    # with zero ticks. Do not assume all "fire" or named mod methods mean that.
+    "net/minecraft/world/entity/Entity.clearFire()V": "moddedmc:mobs.set_on_fire",
+    "net/minecraft/world/entity/LivingEntity.clearFire()V": "moddedmc:mobs.set_on_fire",
+    "net/minecraft/world/entity/player/Player.clearFire()V": "moddedmc:mobs.set_on_fire",
+    "net/minecraft/server/level/ServerPlayer.clearFire()V": "moddedmc:mobs.set_on_fire",
+    # 1.20.1 intermediary ServerPlayer.clearFire invocation observed in a release.
+    "net/minecraft/class_3222.method_5646()V": "moddedmc:mobs.set_on_fire",
+    # Exact native stack drop and durability calls: context remains a candidate.
+    "net/minecraft/class_1297.method_5775(Lnet/minecraft/class_1799;)Lnet/minecraft/class_1542;":
+        "moddedmc:item_stacks.spawn",
+    "net/minecraft/class_1799.method_7956(ILnet/minecraft/class_1309;Ljava/util/function/Consumer;)V":
+        "moddedmc:item_stacks.damage",
 }
+EFFECT_MARKERS = tuple(sorted({call.partition(".")[2].split("(", 1)[0].encode()
+                               for call in BODY_EFFECTS}))
+MAX_EFFECT_NODES = 16_384
+MAX_EFFECT_EDGES = 65_536
 
 
 def corpus_entries(path, directory):
@@ -216,6 +234,66 @@ def bind_item_rays(row):
             entry["operations"] = ["moddedmc:native_item_use.on_use"]
 
 
+def static_callback_ref(hint):
+    """A reader-proven exact static method handle; a hint alone is not proof."""
+    if not symbol(hint) or not hint.startswith("L"):
+        return None
+    owner, sep, signature = hint[1:].partition(";")
+    if (not sep or not owner or signature.startswith("<") or "(" not in signature
+            or ")" not in signature):
+        return None
+    return owner + "." + signature
+
+
+def record_effect_access(row, owner, annotations, result):
+    """Retain only exact references within this archive and registered SDK hints.
+
+    Scanned leaf classes may have no hook annotations; this is not a new hook.
+    """
+    access = result.pop("effect_access", {})
+    virtual = result.pop("effect_virtual", {})
+    final = result.pop("effect_final", {})
+    if owner in row.get("effect_shadowed", ()):
+        if access or virtual:
+            row["review"].append(f"{owner}: versioned shadow of a helper-effect class")
+        return
+    if result.pop("effect_truncated", False) and not row.get("_effect_truncated"):
+        row["review"].append("truncated release helper-effect graph")
+        row["_effect_truncated"] = True
+    if not access and not virtual:
+        return
+    if row.get("_effect_truncated"):
+        return
+    by_method = {method["method"]: method.get("annotations", []) for method in result["methods"]}
+    graph = row.setdefault("_effect_access", {})
+    final_methods = row.setdefault("_effect_final", {})
+    for method in sorted(access.keys() | virtual.keys()):
+        refs, candidates = access.get(method, []), virtual.get(method, [])
+        if (not symbol(method) or len(refs) + len(candidates) > 64
+                or not all(map(symbol, (*refs, *candidates)))):
+            # Incomplete nodes never provide a helper path.
+            continue
+        exact = sorted({ref for ref in refs if ref in BODY_EFFECTS
+                        or ref.partition(".")[0] in row["owners"]})
+        local_virtual = sorted({ref for ref in candidates if ref.partition(".")[0] in row["owners"]})
+        count = len(exact) + len(local_virtual)
+        if not count:
+            continue
+        if len(graph) >= MAX_EFFECT_NODES or row.get("_effect_edges", 0) + count > MAX_EFFECT_EDGES:
+            if not row.get("_effect_truncated"):
+                row["review"].append("truncated release helper-effect graph")
+                row["_effect_truncated"] = True
+            break
+        site = owner + "." + method
+        graph[site] = dict(
+            refs=exact, virtual_refs=local_virtual, owner=owner,
+            client_only=client_only(owner, annotations + by_method.get(method, []), row["sides"]),
+        )
+        if final.get(method) in {"final_class", "final_method"}:
+            final_methods[site] = final[method]
+        row["_effect_edges"] = row.get("_effect_edges", 0) + count
+
+
 def record(row, path, result):
     if result.get("review"):
         row["review"].append(f"{path}: unsupported class or annotation")
@@ -247,6 +325,7 @@ def record(row, path, result):
         row["modules"][owner] = module
     if result.get("config"):
         row["config"][owner] = result["config"]
+    record_effect_access(row, owner, annotations, result)
     mixin = next((a for a in annotations if a["@"] == MIXIN + "Mixin;"), None)
     # Do not expand a class-level annotation across arbitrarily many methods.
     if mixin and len(json.dumps(mixin)) * len(result["methods"]) > 2 << 20:
@@ -296,6 +375,7 @@ def record(row, path, result):
                                          client_only=client or bool(owners) and all(map(client_target, owners))))
             elif annotation["@"].startswith((MIXIN + "injection/", EXTRAS + "injector/")):
                 row["review"].append(f"{owner}.{signature}: unsupported {kind}")
+        proven_static = {tuple(item) for item in method.get("listener_effects", [])}
         for call, event, handle in method.get("listeners", []):
             fabric = call.startswith("net/fabricmc/fabric/api/event/Event.")
             target = event if fabric else class_id(event)
@@ -307,6 +387,19 @@ def record(row, path, result):
             row["hooks"].append(dict(site, kind="listener", targets=[target] if target else [],
                                      call=call, callback_hint=handle, evidence=evidence if target else None,
                                      client_only=client or client_target(target)))
+            if target and (call, event, handle) in proven_static:
+                callback = static_callback_ref(handle)
+                if callback and callback.partition(".")[0] in row["owners"]:
+                    key = owner + "." + signature
+                    group = row.setdefault("_listener_effect_access", {}).setdefault(key, [])
+                    if len(group) < 32 and row.get("_listener_effect_count", 0) < MAX_EFFECT_NODES:
+                        group.append(dict(target=target, callback=callback, hint=handle,
+                                          client_only=client or client_target(target)))
+                        row["_listener_effect_count"] = row.get("_listener_effect_count", 0) + 1
+                    else:
+                        if not row.get("_effect_truncated"):
+                            row["review"].append("truncated release helper-effect graph")
+                        row["_effect_truncated"] = True
         for call, count in method.get("registrations", {}).items():
             if symbol(call):
                 row["registrations"].append(dict(site, call=call, count=count))
@@ -316,19 +409,39 @@ def record(row, path, result):
         row["review"].append(f"{owner}: no recognized mixin method")
 
 
+class _RowVisitor:
+    __slots__ = ("batch", "row")
+
+    def __init__(self, batch, row):
+        self.batch = batch
+        self.row = row
+
+    def wants_release_member(self, kind, name):
+        return kind in {"class", "mixin"}
+
+    def __call__(self, kind, name, raw):
+        self.batch.visit(self.row, kind, name, raw)
+
+
 class Batch:
     def __init__(self, trace=False, overrides=()):
         self.trace = trace
         self.overrides = overrides
-        self.markers = MARKERS + tuple(sorted({target.partition(".")[0].encode() for target in overrides}))
+        self.markers = MARKERS + EFFECT_MARKERS + tuple(sorted({target.partition(".")[0].encode() for target in overrides}))
+        self._mc_markers = tuple(m for m in self.markers if b"net/minecraft/" in m)
+        self._other_markers = tuple(m for m in self.markers if b"net/minecraft/" not in m)
         self.frames = bytearray()
         self.pending = []
 
     def visit(self, row, kind, name, raw):
         if kind == "mixin":
             config(row, name, raw)
-        if kind != "class" or (not self.trace and not any(src in raw for src in self.markers)):
+        if kind != "class":
             return
+        if not self.trace:
+            if not (any(src in raw for src in self._other_markers)
+                    or (b"net/minecraft/" in raw and any(src in raw for src in self._mc_markers))):
+                return
         if name.startswith("META-INF/"):
             row["review"].append(f"{name}: versioned or embedded class")
             return
@@ -339,10 +452,22 @@ class Batch:
         self.frames.extend(raw)
         self.pending.append((row, name))
 
+    def merge(self, other):
+        if not other.pending:
+            return
+        limit = MAX_FRAMES // 8 if self.trace else MAX_FRAMES
+        if self.pending and len(self.frames) + len(other.frames) > limit:
+            self.finish()
+        self.frames.extend(other.frames)
+        self.pending.extend(other.pending)
+        other.frames.clear()
+        other.pending.clear()
+
     def finish(self):
         if not self.pending:
             return
         lines = read_classes("ReadPortHooks", self.frames, *SPEC_SCALARS, *self.overrides,
+                             "helper-effects", *(f"effect:{ref}" for ref in sorted(BODY_EFFECTS)),
                              *(["trace"] if self.trace else []))
         for (row, name), line in zip(self.pending, lines, strict=True):
             row["raw"].append((name, json.loads(line)))
@@ -361,7 +486,7 @@ def aliases():
     return mapping
 
 
-def scan(entries, trace=()):
+def scan(entries, trace=(), *, draft_settings=False, include_members=False):
     contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
     batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
@@ -371,22 +496,55 @@ def scan(entries, trace=()):
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
         row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
                    modules={}, config={}, links={}, edges=0)
-        release = Release(entry["jar"], lambda *args: batch.visit(row, *args))
+        visit = _RowVisitor(batch, row)
+        if draft_settings and not (Path(port) / "settings-rules.json").exists():
+            import port_settings
+            release, row["settings"] = port_settings.survey(entry["jar"], visit)
+        else:
+            release = Release.visit_members(entry["jar"], visit)
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))
         row["sha256"] = release.sha256
+        if include_members:
+            row["members"] = release.hashes
         row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
         row["classes"] = len(row["owners"])
+        # A version-specific class can invalidate a base final declaration.
+        # Do not derive exact helper paths through that owner from this archive.
+        row["effect_shadowed"] = {name.split("/", 3)[-1] for name in row["owners"]
+                                  if name.startswith("META-INF/versions/") and name.count("/") >= 3}
         row["nested"] = sorted(name for kind, name in release.hashes if kind == "nested")
         row["loaders"] = sorted({LOADERS[name] for _, name in release.hashes if name in LOADERS})
         rows.append(row)
     for batch in batches:
         batch.finish()
+    return _finalize_rows(rows)
+
+
+def _init_row(entry):
+    port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
+    return dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
+                modules={}, config={}, links={}, edges=0)
+
+
+def _populate_row_metadata(row, release, *, include_members=False):
+    row["sha256"] = release.sha256
+    if include_members:
+        row["members"] = release.hashes
+    row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
+    row["classes"] = len(row["owners"])
+    row["effect_shadowed"] = {name.split("/", 3)[-1] for name in row["owners"]
+                              if name.startswith("META-INF/versions/") and name.count("/") >= 3}
+    row["nested"] = sorted(name for kind, name in release.hashes if kind == "nested")
+    row["loaders"] = sorted({LOADERS[name] for _, name in release.hashes if name in LOADERS})
+
+
+def _finalize_rows(rows):
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
-        del row["sides"], row["owners"], row["edges"]
+        del row["sides"], row["owners"], row["edges"], row["effect_shadowed"]
     return rows
 
 
@@ -977,6 +1135,98 @@ def bind_settings(row):
             entry["settings_reads"] = reads
 
 
+def trace_helper_effects(graph, row, start, *, callback=False, finals=None):
+    """One deterministic shortest path through retained exact nodes, or incomplete.
+
+    The ordinary reader selects classes by hook/effect markers. A helper-only
+    class with no marker can be unobserved; a missing path is not a negative.
+    """
+    finals = finals or {}
+    initial = (start,) if callback else ()
+    pending = deque([(start, initial, ())])
+    visited = {start}
+    found = {}
+    partial = False
+    while pending:
+        method, via, dispatch = pending.popleft()
+        edges = [(ref, False) for ref in graph[method]["refs"]]
+        edges.extend((ref, True) for ref in graph[method].get("virtual_refs", ()))
+        for ref, virtual in edges:
+            proof = finals.get(ref) if virtual else None
+            if virtual and proof not in {"final_class", "final_method"}:
+                continue
+            if operation := BODY_EFFECTS.get(ref):
+                if via:
+                    result = dict(via=list(via), call=ref)
+                    if dispatch:
+                        result["final_dispatch"] = [dict(method=target, proof=kind) for target, kind in dispatch]
+                    found.setdefault(operation, result)
+                continue
+            helper = graph.get(ref)
+            if helper is None or ref in visited:
+                continue
+            if (helper["client_only"]
+                    or module_default(row.get("modules", {}).get(helper["owner"]))
+                    in {"client_only", "disabled", "ambiguous"}):
+                continue
+            if len(via) - int(callback) >= 3 or len(visited) >= 32:
+                partial = True
+                continue
+            visited.add(ref)
+            pending.append((ref, (*via, ref), (*dispatch, (ref, proof)) if virtual else dispatch))
+    return dict(sorted(found.items())), partial
+
+
+def bind_helper_effects(row):
+    """Static candidate evidence, not a new hook or a live scenario result.
+
+    Registration method paths and each adjacent static callback are reported
+    separately. A missing path is not evidence that an effect is absent.
+    """
+    graph = row.pop("_effect_access", {})
+    finals = row.pop("_effect_final", {})
+    listeners = row.pop("_listener_effect_access", {})
+    truncated = row.pop("_effect_truncated", False)
+    row.pop("_effect_edges", None)
+    row.pop("_listener_effect_count", None)
+    if not graph:
+        return
+    hooks = defaultdict(list)
+    for hook in row["hooks"]:
+        hooks[port_actions.key(hook)].append(hook)
+    for site, entry in row["triage"].items():
+        if (entry["activity"] in {"client_only", "disabled", "ambiguous", "load"}
+                or any(hook.get("truncated_calls") for hook in hooks[site])):
+            continue
+        if site in graph and not graph[site]["client_only"]:
+            found, partial = trace_helper_effects(graph, row, site, finals=finals)
+            if partial or (truncated and found):
+                entry["effect_helper_review"] = "incomplete"
+            # A recorded exact path is still a candidate even when another
+            # branch was omitted. Never claim that traversal was exhaustive.
+            if found:
+                entry["effect_helper_paths"] = found
+                entry["effect_candidates"] = sorted(set(entry.get("effect_candidates", ())) | found.keys())
+        seen = set()
+        for callback in sorted(listeners.get(site, []), key=lambda item: (item["target"], item["callback"])):
+            target, name = callback["target"], callback["callback"]
+            if (target, name) in seen:
+                continue
+            seen.add((target, name))
+            helper = graph.get(name)
+            if (callback["client_only"] or not helper or helper["client_only"]
+                    or module_default(row.get("modules", {}).get(helper["owner"]))
+                    in {"client_only", "disabled", "ambiguous"}):
+                continue
+            found, partial = trace_helper_effects(graph, row, name, callback=True, finals=finals)
+            if found:
+                result = dict(target=target, callback=name, hint=callback["hint"],
+                              sdk=sorted(found), paths=found, evidence="candidate_only")
+                if partial or truncated:
+                    result["helper_review"] = "incomplete"
+                entry.setdefault("listener_effects", []).append(result)
+
+
 def triage_counts(row):
     return dict(sorted(Counter(f"{v['activity']}/{v['evidence']}"
                                for v in row.get("triage", {}).values()).items()))
@@ -1005,16 +1255,24 @@ def select(rows, patterns):
     def matches(row, hook):
         targets = hook["targets"]
         site = port_actions.key(hook)
+        info = row.get("triage", {}).get(site, {})
+        effects = list(info.get("effect_candidates", ()))
+        if hook.get("kind") == "listener":
+            for callback in info.get("listener_effects", ()):
+                if callback["target"] in targets and callback["hint"] == hook.get("callback_hint"):
+                    effects.extend(callback["sdk"])
         local = reviewed.get((row["port"], site), ())
         hits = {p for p in linked if any(fnmatchcase(name, p) for name in local)}
         if hits:
             matched.update(hits)
             return True
         if operation := ray_operation(row, site):
-            return any(fnmatchcase(name, p) for name in (row["port"], hook["owner"], site, *targets, operation)
+            return any(fnmatchcase(name, p)
+                       for name in (row["port"], hook["owner"], site, *targets, operation, *effects)
                        for p in patterns)
         names = [row["port"], hook["owner"], site, *targets]
         names.extend(mapping[t]["candidate"] for t in targets if t in mapping)
+        names.extend(effects)
         return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
 
     for row in rows:
@@ -1031,13 +1289,18 @@ def select(rows, patterns):
         raise ValueError(f"no reviewed handler matches {sorted(missing)}")
 
 
-def report(entries, patterns=(), comparisons=None):
-    trace = {i for i, entry in enumerate(comparisons or [])
-             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
-    current = scan(entries, trace)
-    before = [i for i, row in enumerate(current) if "against" in row]
-    previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
-                    {j for j, i in enumerate(before) if i in trace})
+def report(entries, patterns=(), comparisons=None, *, draft_settings=False, preloaded=None):
+    if preloaded is not None:
+        current_raw, previous_raw, before = preloaded
+        current = _finalize_rows(current_raw)
+        previous = _finalize_rows(previous_raw)
+    else:
+        trace = {i for i, entry in enumerate(comparisons or [])
+                 if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+        current = scan(entries, trace, draft_settings=draft_settings)
+        before = [i for i, row in enumerate(current) if "against" in row]
+        previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
+                        {j for j, i in enumerate(before) if i in trace})
     for row in current:
         port_actions.bind(row)
     mapping = aliases()
@@ -1045,6 +1308,7 @@ def report(entries, patterns=(), comparisons=None):
         row["triage"] = triage(row, mapping)
         bind_item_rays(row)
         bind_settings(row)
+        bind_helper_effects(row)
     if patterns:
         select(current + previous, patterns)
     for i, old in zip(before, previous, strict=True):

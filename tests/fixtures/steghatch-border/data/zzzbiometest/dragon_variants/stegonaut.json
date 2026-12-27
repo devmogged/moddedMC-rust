@@ -1,0 +1,30 @@
+{
+  "dragon": "saintsdragons:stegonaut",
+  "variants": [
+    {
+      "id": "saintsdragons:default",
+      "name": "default",
+      "weight": 0
+    },
+    {
+      "id": "zzzbiometest:cave",
+      "name": "cave",
+      "weight": 1,
+      "allowed_biomes": {
+        "biome": [
+          "minecraft:lush_caves"
+        ]
+      }
+    },
+    {
+      "id": "zzzbiometest:plain",
+      "name": "plain",
+      "weight": 1,
+      "allowed_biomes": {
+        "biome": [
+          "minecraft:plains"
+        ]
+      }
+    }
+  ]
+}

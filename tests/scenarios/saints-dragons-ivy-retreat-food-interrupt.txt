@@ -1,0 +1,200 @@
+# Saint's Dragons 0.9.88, IvyCombatBrain.clear and cancelPassiveUse.
+# Run a paid food control, then interrupt the same
+# committed action before debit. Seed ownership and reproducible starting health only.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 40 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+await 10 Set minecraft:overworld to 6000
+cmd tp tester 1025.5 100 1028.5
+cmd forceload add 1012 1012 1044 1044
+await-cmd 45 ^Test passed && execute if loaded 1012 100 1012 if loaded 1012 100 1044 if loaded 1044 100 1012 if loaded 1044 100 1044
+cmd fill 1012 99 1012 1044 99 1044 minecraft:bedrock
+await 30 Successfully filled|No blocks were filled
+cmd fill 1012 100 1012 1044 111 1044 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tick freeze
+await 10 The game is frozen
+# Fixed offline identity, verified before using the serialized ownership record.
+await-cmd 10 following entity data: \[I; -578668020, -1186318689, -1395204654, -2015160306\] && data get entity tester UUID
+
+# Control: the same action pays once and heals 8 HP after removing the attacker.
+cmd saintsdragons spawn ivy_oleander 1017 100 1020
+await 20 saintsdragons:ivy_oleander: spawned
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},x=1017.5,y=100,z=1020.5,distance=..2,limit=1] add ivy_food_control
+await 10 Added tag
+cmd data modify entity @e[tag=ivy_food_control,limit=1] data.moddedmc.state set value [B;1b,0b,0b,-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b]
+await 10 Modified entity data of Villager
+cmd item replace entity tester hotbar.1 with minecraft:cooked_chicken
+await 10 Replaced a slot on tester with \[Cooked Chicken\]
+cmd tp @e[tag=ivy_food_control,limit=1] 1017.5 100 1020.5
+await 10 Teleported Villager
+cmd tp tester 1017.5 100 1022.5 180 0
+await 15 \[bot\] teleported to
+bot expect entity-within 15 minecraft:villager near 1017.5 100 1020.5 within 1 count 1
+await 16 \[bot\] expect entity ok minecraft:villager
+bot use-entity villager 1017.5 100 1020.5 main
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+await 15 \[bot\] dialog: .*Can I check your inventory
+bot click-label Can I check your inventory?
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 9 air 0$
+bot expect inventory-within 10 slot 64 minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok slot 64 cooked_chicken 1$
+bot inventory-click 64 left
+bot expect inventory-within 10 cursor minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok cursor cooked_chicken 1$
+bot inventory-click 9 left
+bot expect inventory-within 10 slot 9 minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok slot 9 cooked_chicken 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if entity @e[tag=ivy_food_control,nbt={OnGround:1b}]
+cmd summon minecraft:cow 1025.5 100 1020.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ivy_food_control_cow"]}
+await 10 Summoned new Cow
+cmd data merge entity @e[tag=ivy_food_control,limit=1] {Health:12f}
+await 10 Modified entity data of Villager
+cmd damage @e[tag=ivy_food_control,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_food_control_cow,limit=1]
+await 10 Applied 1 damage to Villager
+cmd tick sprint 12t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 11(?:\.0)?f$ && data get entity @e[tag=ivy_food_control,limit=1] Health
+await-cmd 10 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_food_control,limit=1] as @e[type=minecraft:item_display,distance=..4,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd kill @e[tag=ivy_food_control_cow,limit=1]
+await 10 Killed Cow
+cmd tick sprint 52t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 19(?:\.0)?f$ && data get entity @e[tag=ivy_food_control,limit=1] Health
+cmd tp @e[tag=ivy_food_control,limit=1] 1017.5 100 1020.5
+await 10 Teleported Villager
+cmd tp tester 1017.5 100 1022.5 180 0
+await 15 \[bot\] teleported to
+bot expect entity-within 15 minecraft:villager near 1017.5 100 1020.5 within 1 count 1
+await 16 \[bot\] expect entity ok minecraft:villager
+bot use-entity villager 1017.5 100 1020.5 main
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+await 15 \[bot\] dialog: .*Can I check your inventory
+bot click-label Can I check your inventory?
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 9 air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd data merge entity @e[tag=ivy_food_control,limit=1] {NoAI:1b}
+await 10 Modified entity data of Villager
+
+# Interrupted: a real lethal hit arrives after the retreat started but before the debit.
+# A recruited Ivy below 12 HP can start urgent food recovery without the
+# stance wind-up, but native activation and clip publication can take longer.
+# Require the active clip at T12. Its former debit is due no later than T54.
+# Down for three ticks and heal on T16 (29 or 30 rise ticks remain); inspect
+# T55. The earliest fresh passive debit is T59 (T45 rise end + 14).
+# Freeze throughout; wall-clock polling never advances the game.
+cmd saintsdragons spawn ivy_oleander 1032 100 1034
+await 20 saintsdragons:ivy_oleander: spawned
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},x=1032.5,y=100,z=1034.5,distance=..2,limit=1] add ivy_food_interrupted
+await 10 Added tag
+cmd data modify entity @e[tag=ivy_food_interrupted,limit=1] data.moddedmc.state set value [B;1b,0b,0b,-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b]
+await 10 Modified entity data of Villager
+cmd item replace entity tester hotbar.1 with minecraft:cooked_chicken
+await 10 Replaced a slot on tester with \[Cooked Chicken\]
+cmd tp @e[tag=ivy_food_interrupted,limit=1] 1032.5 100 1034.5
+await 10 Teleported Villager
+cmd tp tester 1032.5 100 1036.5 180 0
+await 15 \[bot\] teleported to
+bot expect entity-within 15 minecraft:villager near 1032.5 100 1034.5 within 1 count 1
+await 16 \[bot\] expect entity ok minecraft:villager
+bot use-entity villager 1032.5 100 1034.5 main
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+await 15 \[bot\] dialog: .*Can I check your inventory
+bot click-label Can I check your inventory?
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 10 slot 9 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 9 air 0$
+bot expect inventory-within 10 slot 64 minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok slot 64 cooked_chicken 1$
+bot inventory-click 64 left
+bot expect inventory-within 10 cursor minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok cursor cooked_chicken 1$
+bot inventory-click 9 left
+bot expect inventory-within 10 slot 9 minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok slot 9 cooked_chicken 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 ^Test passed && execute if entity @e[tag=ivy_food_interrupted,nbt={OnGround:1b}]
+cmd summon minecraft:cow 1040.5 100 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ivy_food_interrupted_cow"]}
+await 10 Summoned new Cow
+cmd data merge entity @e[tag=ivy_food_interrupted,limit=1] {Health:12f}
+await 10 Modified entity data of Villager
+cmd damage @e[tag=ivy_food_interrupted,limit=1] 1 minecraft:mob_attack by @e[tag=ivy_food_interrupted_cow,limit=1]
+await 10 Applied 1 damage to Villager
+cmd tick sprint 12t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 11(?:\.0)?f$ && data get entity @e[tag=ivy_food_interrupted,limit=1] Health
+await-cmd 10 following entity data: "ivy_oleander\.animation\.orthodox_retreat_to_eat" && execute at @e[tag=ivy_food_interrupted,limit=1] as @e[type=minecraft:item_display,distance=..4,limit=1,nbt={item:{id:"saintsdragons:ivy_oleander_display"}}] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd kill @e[tag=ivy_food_interrupted_cow,limit=1]
+await 10 Killed Cow
+cmd damage @e[tag=ivy_food_interrupted,limit=1] 100 minecraft:generic
+cmd tick sprint 3t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 1(?:\.0)?f$ && data get entity @e[tag=ivy_food_interrupted,limit=1] Health
+await-cmd 10 following entity data: 1b$ && data get entity @e[tag=ivy_food_interrupted,limit=1] data."saintsdragons:ivy_downed".Downed
+await-cmd 10 following entity data: 0b$ && data get entity @e[tag=ivy_food_interrupted,limit=1] data."saintsdragons:ivy_downed".HitPending
+cmd effect give @e[tag=ivy_food_interrupted,limit=1] minecraft:instant_health 1 0 true
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=ivy_food_interrupted,limit=1] Health
+await-cmd 10 following entity data: (?:29|30)$ && data get entity @e[tag=ivy_food_interrupted,limit=1] data."saintsdragons:ivy_downed".Arise
+cmd tick sprint 39t
+await 90 commands\.tick\.sprint\.report
+await-cmd 10 following entity data: 0$ && data get entity @e[tag=ivy_food_interrupted,limit=1] data."saintsdragons:ivy_downed".Arise
+await-cmd 10 following entity data: 7(?:\.0)?f$ && data get entity @e[tag=ivy_food_interrupted,limit=1] Health
+cmd tp @e[tag=ivy_food_interrupted,limit=1] 1032.5 100 1034.5
+await 10 Teleported Villager
+cmd tp tester 1032.5 100 1036.5 180 0
+await 15 \[bot\] teleported to
+bot expect entity-within 15 minecraft:villager near 1032.5 100 1034.5 within 1 count 1
+await 16 \[bot\] expect entity ok minecraft:villager
+bot use-entity villager 1032.5 100 1034.5 main
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+await 15 \[bot\] dialog: .*Can I check your inventory
+bot click-label Can I check your inventory?
+await 15 \[bot\] dialog: .*Ivy the Merchant
+bot click-match saintsdragons:ivy/ /0
+bot expect inventory-within 10 menu 72
+await 12 \[bot\] expect inventory ok menu 72$
+bot expect inventory-within 10 slot 9 minecraft:cooked_chicken 1
+await 12 \[bot\] expect inventory ok slot 9 cooked_chicken 1$
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tick unfreeze
+await 10 The game is running normally
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

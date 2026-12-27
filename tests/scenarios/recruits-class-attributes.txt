@@ -1,0 +1,86 @@
+# Recruits 1.15.2 (d9df864d), class attribute suppliers: add attack speed at its base of 4 and entity interaction range at 0.
+# This covers fresh registered summons only. It is not a stock-client reach, attack-rate, hiring, or cold-restart test.
+mods target\mods\recruits.mmc
+start frozen
+cmd forceload add 0 0 15 15
+await-cmd 30 ^Test passed && execute if loaded 4 152 4
+cmd summon minecraft:villager 14.5 152 14.5 {NoAI:1b,Tags:["ordinary_profile_control"]}
+await 15 Summoned new Villager
+cmd attribute @e[type=minecraft:villager,tag=ordinary_profile_control,limit=1] minecraft:attack_speed base get
+await 10 Entity Villager has no attribute Attack Speed
+cmd attribute @e[type=minecraft:villager,tag=ordinary_profile_control,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 3(?:\.0+)?$
+cmd summon recruits:recruit 2.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_recruit"]}
+await 15 Summoned new recruits:recruit$
+cmd attribute @e[type=recruits:recruit,tag=profile_recruit,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:recruit,tag=profile_recruit,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:recruit_shieldman 5.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_recruit_shieldman"]}
+await 15 Summoned new recruits:recruit_shieldman$
+cmd attribute @e[type=recruits:recruit_shieldman,tag=profile_recruit_shieldman,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:recruit_shieldman,tag=profile_recruit_shieldman,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:bowman 8.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_bowman"]}
+await 15 Summoned new recruits:bowman$
+cmd attribute @e[type=recruits:bowman,tag=profile_bowman,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:bowman,tag=profile_bowman,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:crossbowman 11.5 152 2.5 {PersistenceRequired:1b,Tags:["profile_crossbowman"]}
+await 15 Summoned new recruits:crossbowman$
+cmd attribute @e[type=recruits:crossbowman,tag=profile_crossbowman,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:crossbowman,tag=profile_crossbowman,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:horseman 2.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_horseman"]}
+await 15 Summoned new recruits:horseman$
+cmd attribute @e[type=recruits:horseman,tag=profile_horseman,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:horseman,tag=profile_horseman,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:nomad 5.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_nomad"]}
+await 15 Summoned new recruits:nomad$
+cmd attribute @e[type=recruits:nomad,tag=profile_nomad,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:nomad,tag=profile_nomad,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:messenger 8.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_messenger"]}
+await 15 Summoned new recruits:messenger$
+cmd attribute @e[type=recruits:messenger,tag=profile_messenger,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:messenger,tag=profile_messenger,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:scout 11.5 152 5.5 {PersistenceRequired:1b,Tags:["profile_scout"]}
+await 15 Summoned new recruits:scout$
+cmd attribute @e[type=recruits:scout,tag=profile_scout,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:scout,tag=profile_scout,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:patrol_leader 2.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_patrol_leader"]}
+await 15 Summoned new recruits:patrol_leader$
+cmd attribute @e[type=recruits:patrol_leader,tag=profile_patrol_leader,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:patrol_leader,tag=profile_patrol_leader,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:captain 5.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_captain"]}
+await 15 Summoned new recruits:captain$
+cmd attribute @e[type=recruits:captain,tag=profile_captain,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:captain,tag=profile_captain,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:villager_noble 8.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_villager_noble"]}
+await 15 Summoned new recruits:villager_noble$
+cmd attribute @e[type=recruits:villager_noble,tag=profile_villager_noble,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:villager_noble,tag=profile_villager_noble,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+cmd summon recruits:siege_engineer 11.5 152 8.5 {PersistenceRequired:1b,Tags:["profile_siege_engineer"]}
+await 15 Summoned new recruits:siege_engineer$
+cmd attribute @e[type=recruits:siege_engineer,tag=profile_siege_engineer,limit=1] minecraft:attack_speed base get
+await 10 The base value of attribute Attack Speed.*is 4(?:\.0+)?$
+cmd attribute @e[type=recruits:siege_engineer,tag=profile_siege_engineer,limit=1] minecraft:entity_interaction_range base get
+await 10 The base value of attribute Entity Interaction Range.*is 0(?:\.0+)?$
+reject-log (?i)panicked|duplicate.*uuid
+stop

@@ -379,7 +379,9 @@ impl std::ops::Deref for MappedCard {
 impl MappedCard {
     pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
         let stack = Stack::parse(bytes)?;
-        if stack.id != "refinedstorage:pattern" || stack.count != 1 {
+        if stack.id != "refinedstorage:pattern"
+            || stack.count != u32::from(crate::release_layouts::PATTERN_SLOT_LIMIT)
+        {
             return None;
         }
         let Value::Compound(components) = stack.key.get("components")? else {

@@ -7,8 +7,8 @@ use fastnbt::IntArray;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{
-        Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, UNLOADED,
-        UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS, World,
+        Block, BlockMaterial, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
+        UNLOADED, UNLOADED_STATE, UPDATE_ALL, UPDATE_CLIENTS, World,
     },
     effects::SOUND_BLOCKS,
     entities::{ENTITY_SNEAKING, Entity},
@@ -30,6 +30,7 @@ struct Species {
     name: &'static str,
     path: &'static str,
     display: &'static str,
+    map_color: &'static str,
     ticks: u32,
     shape: ShapeBox,
     juvenile: (f32, f64, f64),
@@ -42,6 +43,7 @@ const SPECIES: &[Species] = &[
         name: "ignivorus",
         path: "ignivorus_egg",
         display: "Ignivorus Egg",
+        map_color: "color_red",
         ticks: 36_000,
         shape: ShapeBox {
             min: [3, 0, 3],
@@ -55,6 +57,7 @@ const SPECIES: &[Species] = &[
         name: "stegonaut",
         path: "stegonaut_egg",
         display: "Stegonaut Egg",
+        map_color: "terracotta_brown",
         ticks: 30_000,
         shape: ShapeBox {
             min: [3, 0, 3],
@@ -68,6 +71,7 @@ const SPECIES: &[Species] = &[
         name: "varasuchus",
         path: "varasuchus_egg",
         display: "Varasuchus Egg",
+        map_color: "color_black",
         ticks: 24_000,
         shape: ShapeBox {
             min: [4, 0, 4],
@@ -81,6 +85,7 @@ const SPECIES: &[Species] = &[
         name: "atroxiia",
         path: "atroxiia_egg",
         display: "Atroxiia Egg",
+        map_color: "color_light_blue",
         ticks: 24_000,
         shape: ShapeBox {
             min: [5, 0, 5],
@@ -94,6 +99,7 @@ const SPECIES: &[Species] = &[
         name: "volitans",
         path: "volitans_egg",
         display: "Volitans Egg",
+        map_color: "color_light_blue",
         ticks: 18_000,
         shape: ShapeBox {
             min: [4, 0, 4],
@@ -107,6 +113,7 @@ const SPECIES: &[Species] = &[
         name: "cindervane",
         path: "cindervane_egg",
         display: "Cindervane Egg",
+        map_color: "color_orange",
         ticks: 12_000,
         shape: ShapeBox {
             min: [3, 0, 3],
@@ -120,6 +127,7 @@ const SPECIES: &[Species] = &[
         name: "raevyx",
         path: "raevyx_egg",
         display: "Raevyx Egg",
+        map_color: "color_black",
         ticks: 18_000,
         shape: ShapeBox {
             min: [3, 0, 3],
@@ -293,6 +301,17 @@ pub fn register(
                 },
             },
             (species.name == "volitans").then_some(crate::place_block),
+        )?;
+        // ModBlocks: 0.5 hardness/resistance, METAL sound and no tool requirement.
+        // Keep the waterlogged state and the clutch collision boxes independent.
+        content.set_block_material(
+            registry,
+            &id,
+            &BlockMaterial {
+                template: "minecraft:turtle_egg",
+                hardness: None,
+                map_color: Some(species.map_color),
+            },
         )?;
         for (index, state) in properties.iter().enumerate() {
             let selector = format!("{id}[{state}]");

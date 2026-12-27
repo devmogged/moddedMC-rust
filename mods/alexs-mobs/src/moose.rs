@@ -153,8 +153,12 @@ fn identity(mob: Entity<'_>) -> Option<Identity> {
     Some((mob.id(), mobs::require().ok()?.uuid(mob)?))
 }
 fn predator(e: Entity<'_>) -> bool {
-    e.registry_id() == "minecraft:wolf"
-        || mobs::require().is_ok_and(|m| m.kind(e) == Some(super::pack6a::ORCA))
+    mobs::require().is_ok_and(|m| {
+        matches!(
+            super::mob_type::logical_kind(m, e),
+            "minecraft:wolf" | super::pack6a::ORCA
+        )
+    })
 }
 fn attack_damage(base: f32, antlered: bool, predator: bool) -> f32 {
     if predator {
@@ -658,17 +662,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         };
     }
     s.snow_ticks = s.snow_ticks.saturating_sub(1);
-    if s.snow_ticks == 0 {
+    if s.snow_ticks == 0 || mob.age() == Some(1) {
         s.snow_ticks = 200 + random(400) as u32;
         if s.snowy {
             if !s.permanent_snow {
                 s.snowy = false;
             } // Source's server-side condition is unconditional.
         } else {
-            // shortcut: cold biome and sky exposure substitute for native position-dependent snowfall.
-            let p = position(v.position);
-            s.snowy=world.weather_state().is_some_and(|w|w.raining) && world.can_see_sky(p)
-                && world.in_biome(p,"#forge:is_snowy|minecraft:snowy_plains|minecraft:ice_spikes|minecraft:snowy_taiga|minecraft:grove|minecraft:snowy_slopes|minecraft:frozen_peaks|minecraft:jagged_peaks")==Some(true);
+            // EntityGrizzlyBear.isSnowingAt also checks the heightmap and
+            // the biome's temperature at the animal's actual elevation.
+            s.snowy = world.snowing_at(position(v.position)) == Some(true);
         }
     }
     s.save(mob);
@@ -757,6 +760,7 @@ fn death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 pub fn require() -> Result<(), InterfaceUnavailable> {
+    content::require()?.require_extension(content::WorldExtension::LocalSnow)?;
     entities::require()?.require_extension(entities::EntitiesExtension::IncomingDamage)?;
     entities::require()?.require_extension(entities::EntitiesExtension::PlayerInventory)?;
     mobs::require_loot()?.require_select_default()?;

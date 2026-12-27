@@ -29,7 +29,7 @@ pub struct Meta {
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum ModSpec {
     /// A crate on disk: a drop-in mod (cdylib).
     Path { path: PathBuf },
@@ -155,8 +155,8 @@ pub fn resolve(
                 path,
             })
         }
-        ModSpec::Git { git, rev } => Err(format!(
-            "{id}: git sources ({git} at {rev}) aren't supported yet; check it out and use {{ path = \"...\" }}"
+        ModSpec::Git { .. } => Err(format!(
+            "{id}: stage the exact Git checkout and supply --git-source-dir"
         )),
         ModSpec::Published { version, source } if source == "mods" => Err(format!(
             "{id} {version}: stage the exact public release and supply --public-index-dir and --public-index-sha256"
@@ -167,7 +167,11 @@ pub fn resolve(
     }
 }
 
-fn resolve_crate(id: &str, dir: &Path, declarations: &ModDependencies) -> Result<Resolved, String> {
+pub(crate) fn resolve_crate(
+    id: &str,
+    dir: &Path,
+    declarations: &ModDependencies,
+) -> Result<Resolved, String> {
     let manifest = dir.join("Cargo.toml");
     let text = fs::read_to_string(&manifest)
         .map_err(|e| format!("{id}: can't read {}: {e}", manifest.display()))?;
@@ -567,6 +571,7 @@ mod public_index_tests {
             profile: "pack".into(),
             targets: Vec::new(),
             force: false,
+            git_source_dir: None,
             public_index: Some(crate::build::PublicIndex {
                 directory: root.join("staged"),
                 trusted_sha256: hex(&Sha256::digest(index)),
@@ -665,6 +670,7 @@ mod public_index_tests {
             targets: Vec::new(),
             profile: "pack".into(),
             force: false,
+            git_source_dir: None,
             public_index: Some(crate::build::PublicIndex {
                 directory: root.join("staged"),
                 trusted_sha256: hex(&Sha256::digest(

@@ -25,8 +25,6 @@ const DIRECTIONS: [(usize, i32); 4] = [
     (1, PLAYER_INPUT_BACKWARD),
     (3, PLAYER_INPUT_RIGHT),
 ];
-const DODGE_SPEED: f64 = 4.0;
-const DODGE_COOLDOWN: u64 = 30;
 const DODGE_IFRAMES: u64 = 8;
 const TAP_WINDOW: u64 = 4;
 
@@ -34,6 +32,14 @@ fn pressed_directions(pressed: i32) -> impl Iterator<Item = usize> {
     DIRECTIONS
         .into_iter()
         .filter_map(move |(direction, key)| (pressed & key != 0).then_some(direction))
+}
+
+/// The two input sources share one observed edge per direction and server tick.
+/// A consumed double tap cannot become a new first tap via a duplicate packet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct DodgeTap {
+    pending: Option<u64>,
+    last_edge: Option<u64>,
 }
 
 #[derive(Default)]
@@ -45,12 +51,29 @@ struct Movement {
     peak: Option<f64>,
     flight: bool,
     boost_until: u64,
-    taps: [Option<u64>; 4],
+    taps: [DodgeTap; 4],
     dodge_until: u64,
     immune_until: u64,
 }
 
 impl Movement {
+    fn clear_disabled_dodge(&mut self) {
+        self.taps = [DodgeTap::default(); 4];
+        self.dodge_until = 0;
+        self.immune_until = 0;
+    }
+
+    fn dodge_settings(&mut self, tempest: bool) -> Option<crate::config::BloodTempestDodge> {
+        let settings = crate::config::blood_tempest_dodge();
+        if settings.is_none() {
+            self.clear_disabled_dodge();
+        } else if !tempest {
+            self.taps = [DodgeTap::default(); 4];
+            self.immune_until = 0;
+        }
+        settings
+    }
+
     fn record_jump(&mut self, y: f64) {
         self.used_midair_jump = true;
         self.peak = Some(y);
@@ -106,7 +129,12 @@ fn jump_velocity(mut velocity: [f64; 3], jump: f64) -> [f64; 3] {
     velocity
 }
 
-fn dodge_velocity(yaw: f32, direction: usize, y: f64) -> [f64; 3] {
+fn dodge_velocity(
+    yaw: f32,
+    direction: usize,
+    y: f64,
+    settings: crate::config::BloodTempestDodge,
+) -> [f64; 3] {
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let [x, z] = match direction {
         0 => [-sin, cos],
@@ -114,18 +142,27 @@ fn dodge_velocity(yaw: f32, direction: usize, y: f64) -> [f64; 3] {
         2 => [cos, sin],
         _ => [-cos, -sin],
     };
-    [x * DODGE_SPEED, y, z * DODGE_SPEED]
+    let speed = if direction == 0 {
+        settings.forward_speed
+    } else {
+        settings.side_back_speed
+    };
+    [x * speed, y, z * speed]
 }
 
-fn double_tap(last: &mut Option<u64>, now: u64) -> bool {
-    if *last == Some(now) {
+fn double_tap(tap: &mut DodgeTap, now: u64) -> bool {
+    if tap.last_edge == Some(now) {
         return false;
     }
-    if last.is_some_and(|then| now.saturating_sub(then) <= TAP_WINDOW) {
-        *last = None;
+    tap.last_edge = Some(now);
+    if tap
+        .pending
+        .is_some_and(|then| now > then && now - then <= TAP_WINDOW)
+    {
+        tap.pending = None;
         true
     } else {
-        *last = Some(now);
+        tap.pending = Some(now);
         false
     }
 }
@@ -197,12 +234,16 @@ fn try_dodge(
     state: &mut Movement,
     direction: usize,
     now: u64,
+    settings: crate::config::BloodTempestDodge,
 ) {
     if double_tap(&mut state.taps[direction], now)
         && now >= state.dodge_until
-        && motion(player, dodge_velocity(view.yaw, direction, view.motion[1]))
+        && motion(
+            player,
+            dodge_velocity(view.yaw, direction, view.motion[1], settings),
+        )
     {
-        state.dodge_until = now + DODGE_COOLDOWN;
+        state.dodge_until = now.saturating_add(settings.cooldown);
         state.immune_until = now + DODGE_IFRAMES;
         if let Some(effects) = crate::EFFECTS.get() {
             effects.player_afterimage(world, player.id(), 0, view.position, view.position);
@@ -260,10 +301,7 @@ pub fn tick(world: World<'_>, now: u64) {
                 stop_flight(player, s);
                 s.reset_jump();
             }
-            if !tempest {
-                s.taps = [None; 4];
-                s.immune_until = 0;
-            }
+            let dodge = s.dodge_settings(tempest);
             if player.flags() & ENTITY_ALIVE == 0 {
                 stop_flight(player, s);
                 states.remove(&id);
@@ -293,12 +331,14 @@ pub fn tick(world: World<'_>, now: u64) {
                 }
             }
             s.airborne = can_move && !view.on_ground;
-            if tempest && can_move && player.player_fall_flying() == Some(false) {
+            if let Some(settings) =
+                dodge.filter(|_| tempest && can_move && player.player_fall_flying() == Some(false))
+            {
                 for direction in pressed_directions(pressed) {
-                    try_dodge(world, player, view, s, direction, now);
+                    try_dodge(world, player, view, s, direction, now, settings);
                 }
             } else {
-                s.taps = [None; 4];
+                s.taps = [DodgeTap::default(); 4];
             }
             drop(states);
             if landing {
@@ -350,7 +390,9 @@ pub fn action(world: World<'_>, player: Entity<'_>, id: &str) {
             "saintsdragons:blood_tempest_right" => 3,
             _ => return,
         };
-        try_dodge(world, player, view, s, direction, now);
+        if let Some(settings) = s.dodge_settings(true) {
+            try_dodge(world, player, view, s, direction, now, settings);
+        }
     }
 }
 
@@ -645,6 +687,7 @@ pub fn dodge_blocks(player: Entity<'_>, damage_type: &str) -> bool {
         "minecraft:out_of_world" | "minecraft:generic_kill"
     );
     !bypasses
+        && crate::config::blood_tempest_dodge().is_some()
         && MOVEMENT
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -713,5 +756,73 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     crate::effect_actors::fissure(world, player, at);
     if let Some(effects) = crate::EFFECTS.get() {
         effects.camera_impulse(world, player.id(), at, 36.0, 2.25, 16);
+    }
+}
+
+#[cfg(test)]
+mod dodge_settings_tests {
+    use super::*;
+    use crate::config::BloodTempestDodge;
+
+    #[test]
+    fn forward_and_other_directions_use_independent_settings() {
+        let settings = BloodTempestDodge {
+            cooldown: 0,
+            forward_speed: 1.25,
+            side_back_speed: 0.5,
+        };
+        assert_eq!(dodge_velocity(0.0, 0, -0.25, settings), [-0.0, -0.25, 1.25]);
+        assert_eq!(dodge_velocity(0.0, 1, -0.25, settings), [0.0, -0.25, -0.5]);
+        assert_eq!(dodge_velocity(0.0, 2, -0.25, settings), [0.5, -0.25, 0.0]);
+        assert_eq!(dodge_velocity(0.0, 3, -0.25, settings), [-0.5, -0.25, -0.0]);
+    }
+
+    #[test]
+    fn duplicate_on_the_consumed_tick_cannot_start_an_extra_zero_cooldown_dodge() {
+        let mut tap = DodgeTap::default();
+        assert!(!double_tap(&mut tap, 10));
+        assert!(!double_tap(&mut tap, 10));
+        assert!(double_tap(&mut tap, 11));
+        assert!(!double_tap(&mut tap, 11));
+        assert!(!double_tap(&mut tap, 12));
+        assert!(!double_tap(&mut tap, 12));
+        assert!(double_tap(&mut tap, 13));
+
+        // A distinct direction retains its own edges. An expired pending edge
+        // cannot activate a dodge even if a second input arrives subsequently.
+        let mut other = DodgeTap::default();
+        assert!(!double_tap(&mut other, 12));
+        assert!(double_tap(&mut other, 13));
+        assert!(!double_tap(&mut tap, 20));
+        assert!(!double_tap(&mut tap, 25));
+        assert!(double_tap(&mut tap, 26));
+    }
+
+    #[test]
+    fn disabled_dodge_does_not_clear_other_armor_movement() {
+        let mut state = Movement {
+            keys: PLAYER_INPUT_JUMP | PLAYER_INPUT_FORWARD,
+            last_seen: 4,
+            airborne: true,
+            used_midair_jump: true,
+            peak: Some(20.0),
+            flight: true,
+            boost_until: 80,
+            taps: [DodgeTap {
+                pending: Some(3),
+                last_edge: Some(3),
+            }; 4],
+            dodge_until: 33,
+            immune_until: 11,
+        };
+        state.clear_disabled_dodge();
+        assert_eq!(state.taps, [DodgeTap::default(); 4]);
+        assert_eq!(state.dodge_until, 0);
+        assert_eq!(state.immune_until, 0);
+        assert_eq!(state.keys, PLAYER_INPUT_JUMP | PLAYER_INPUT_FORWARD);
+        assert_eq!(state.last_seen, 4);
+        assert!(state.airborne && state.used_midair_jump && state.flight);
+        assert_eq!(state.peak, Some(20.0));
+        assert_eq!(state.boost_until, 80);
     }
 }

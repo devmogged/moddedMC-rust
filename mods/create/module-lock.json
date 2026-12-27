@@ -4,6 +4,20 @@
     "create"
   ],
   "modules": {
+    "block_defaults": {
+      "path": "src/release_block_defaults.rs",
+      "rules": {
+        "block_defaults-rules.json": "8160b770da146a7d17da2955711d438daf78c6c8c5ca463018728e1b41ef6fb6"
+      },
+      "sha256": "b1a8cd804252ded9734125b81ecf75f61746a4756347806e1edfd35d5be80dca"
+    },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "2579e3bb940bd37317a9aecd1379f699db63b55f123d24e4e102a30d66c2fb0d"
+      },
+      "sha256": "6586bfe7caf7d2bf05bb3662e7decf08a1eaa7e3273f5bee8a58f1a20981d61c"
+    },
     "comparator": {
       "path": "src/release_comparators.rs",
       "rules": {
@@ -43,12 +57,19 @@
       },
       "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
     },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "38b16a59dc622bfa0b5c7b288d0ff80b6e716544e7814c11cd1425cc1216a2af"
+      },
+      "sha256": "b60c01872e07f89cc56b63d961032466b5c412d8997e28e80a6a302396708c87"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "4502ceb8e667c1e5026725399f5cf068a851af8ab489f957a25097fda3044dd8"
+        "layouts-rules.json": "393d8aff4dd62006ac202e59bfede0f4304ccd6261b5bca6b5a56580779b24f6"
       },
-      "sha256": "166fa4361c6102ef3ad40235770c0957c95eb489f704ed8aed8bc74233696514"
+      "sha256": "972c8352bd6bc9ce7ea2b2bd97e9b72b9f18ad71cae4f7451d68d4cc6cc77d7b"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -75,23 +96,23 @@
         "resources/data/create/recipe/mixing/tea.json": "85cee4ae31c28ee6ee3660726786e3f63b77e9fbca80155f39c1f2d8294dca79"
       },
       "rules": {
-        "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
+        "machine-rules.json": "6185a91b690a8dd78ce13789b516cb6ac966415b830a58f33a549e854a4e78b7"
       },
-      "sha256": "1f69aad6c97b86cfd9bd7dd250d3c60804656b51275f3f714c6c6336e4a56b08"
+      "sha256": "c1a74a2ca7c46ca89ddadabf505df817b04fc5eb8e99c599d7977585b918f3f3"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "741c1684c8d7dbc3b6a071569d692994a7d968573e11c904ca4410ba623063dc"
+        "machine_owners-rules.json": "d8fdf8e4604777b104693f6432c084ad757e00397b3f1f9c22092d65f32d53ec"
       },
-      "sha256": "cc62d2c0f17b1da4fb2dfb78b937f159ed1f8d419e952714b27c449bc4dce1d6"
+      "sha256": "1a258c5f584442c60dbe03cdfaf321fd0f6b1e1372b0af8978b08e120f670fd4"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {
-        "maps-rules.json": "1147a047a6f881c421a75979493903db27ce33ca1b2b0900108987dbb579cbfb"
+        "maps-rules.json": "ec28ff52f9c769d3305087e26aa0bffd7fc37ee81f702cbcc58ce9bf52080e4f"
       },
-      "sha256": "632abff35d3aae769683fd92236033673f5c0808490952da823430d8125f2e69"
+      "sha256": "0ed3fe5d7781f9c807634890c9d63354c7bb280ed546e96fc6af85f1ff26ae40"
     },
     "material": {
       "path": "src/release_materials.rs",
@@ -120,9 +141,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "9292656790cf8e82eabe5b443a38c6e96b028a6c9373f74e7080cb886e42f4a8"
+        "persisted-rules.json": "ffa9c9174532ac82ed22d8d1c3201e52d90a0fe0157a776dda218050a08d64c2"
       },
-      "sha256": "cf99df552f067220711d13895e49d10521abaddf189f8bf1a2e92c38abdcccad"
+      "sha256": "51690c315fffc24b568a4e7b4dff01f9d1e95100ef37e8230d8da94defd21dcf"
     },
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
@@ -134,9 +155,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "203343497a644ba5395ee173ead980e2df05aa49ebce1d72c9544a4c490c2ade"
+        "settings-rules.json": "a747b97aa5d108800823c7a9af9d5575778ac5f406ec890500d84bc0250dd116"
       },
-      "sha256": "d7959e0065f5af4ad6f3e82f7edaf5aa774d1d91d754691e564553c26b886fbe"
+      "sha256": "18d13fe5ee480f555eb22629fa28013762c80803118e5916ad47dc1566fe3768"
     },
     "stress": {
       "path": "src/release_stress.rs",
@@ -151,6 +172,13 @@
         "support-rules.json": "01b10ee1d64168b5c650e9645a08d322f10445a72f979ba3eef836bb10bf2ebb"
       },
       "sha256": "bbdca2a1ff09f30c9120a5ddb0cb1d0f4209879b3fedaa72d1a56956738faced"
+    },
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "b8babcb81a8af33c61039510c62d193b0412f2c607c7b6f544df66985eefe5a0"
+      },
+      "sha256": "5442be3be67d7fa0ee85e2abea63565f19a44baeb9bac81f3dfc563988736c1a"
     }
   },
   "package": "create",

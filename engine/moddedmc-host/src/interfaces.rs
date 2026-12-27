@@ -220,6 +220,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::ARROW_AMMO).cast()
         }
+        (abi::SEEDED_BLOCK_BIOME, 1) => ptr::from_ref(&crate::content::SEEDED_BLOCK_BIOME).cast(),
         (abi::BLOCK_WORLD, 1) => ptr::from_ref(&crate::content::WORLD).cast(),
         (abi::BLOCK_SELECTION_SHAPE, 1) => {
             ptr::from_ref(&crate::content::BLOCK_SELECTION_SHAPE).cast()
@@ -367,6 +368,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::containers::mixed::MACHINE_NATIVE_ITEM_PLACEMENT).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 23) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V23).cast()
         }
         (abi::NATIVE_INVENTORY_TRANSFER, 22) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V22).cast()
@@ -550,6 +554,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::interaction::ARMOR_STAND_CHEST_SWAP).cast()
         }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
+        (abi::PLAYER_LOCALE, 1) => ptr::from_ref(&native::PLAYER_LOCALE).cast(),
         (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
             native::request_pre_world();
@@ -587,6 +592,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()
         }
+        (abi::NAMED_ACTOR_PRESENTATION, 1) => {
+            ptr::from_ref(&crate::mob_presentation::NAMED_ACTOR_TABLE).cast()
+        }
         (abi::NAMED_PROJECTILES, 3) => {
             native::request_pre_world();
             ptr::from_ref(&crate::native_entity::NAMED_ACTORS).cast()
@@ -620,6 +628,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
         (abi::BORROWED_CAMERA, 1) => ptr::from_ref(&crate::remote_view::BORROWED_CAMERA).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
+        (abi::DELAYED_ITEM_DROP, 1) => ptr::from_ref(&crate::stacks::DELAYED_ITEM_DROP).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
         (abi::CARRIED_ITEM_TICKS, 1) => {
@@ -771,6 +780,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::STACK_TEXT, 1) => ptr::from_ref(&crate::text_localization::STACK_TABLE).cast(),
         (abi::TEXT_LOCALIZATION, 1) => ptr::from_ref(&crate::text_localization::TABLE).cast(),
+        (abi::LIVING_FIRE_STATE, 1) => ptr::from_ref(&crate::entities::LIVING_FIRE_STATE).cast(),
+        (abi::LIVING_AREA_EFFECTS, 1) => {
+            ptr::from_ref(&crate::entities::LIVING_AREA_EFFECTS).cast()
+        }
         (abi::MOB_AI, 1) => ptr::from_ref(&crate::mob_ai::MOB_AI).cast(),
         (abi::MOB_GOALS, 1) => ptr::from_ref(&crate::mob_ai::REGISTERED_GOALS).cast(),
         (abi::MOB_GOALS, 2) => ptr::from_ref(&crate::mob_ai::TIMED_GOALS).cast(),
@@ -986,7 +999,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::TAGS, 1) => ptr::from_ref(&crate::tags::TAGS).cast(),
         (abi::ENCHANTMENTS, 1) => ptr::from_ref(&crate::enchantments::ENCHANTMENTS).cast(),
         (abi::BLOCK_DISPLAYS, 1) => ptr::from_ref(&crate::block_displays::BLOCK_DISPLAYS).cast(),
+        (abi::VANILLA_TARGET_MELEE, 1) => crate::mobs::vanilla_target_melee_table(),
+        (abi::TARGET_PRIMARY_MELEE, 1) => crate::mobs::target_primary_melee_table(),
         (abi::INTERACTION, 1) => ptr::from_ref(&crate::interaction::INTERACTION).cast(),
+        (abi::TIMED_USE_ANIMATION, 1) => ptr::from_ref(&crate::content::TIMED_USE_ANIMATION).cast(),
         (abi::PLAYER_SWING, 1) => ptr::from_ref(&crate::interaction::PLAYER_SWING).cast(),
         (abi::STACK_DATA_CAPACITY, 1) => {
             static STACK_DATA_CAPACITY: abi::StackDataCapacityV1 = abi::StackDataCapacityV1 {
@@ -1388,6 +1404,26 @@ const fn terrain_byte(slot: RegionSlot<pumpkin_world::chunk::format::TerrainInfo
     byte
 }
 
+async fn region_bytes(
+    level: &pumpkin_world::level::Level,
+    region: Vector2<i32>,
+    metadata: bool,
+) -> [u8; 1024] {
+    // A failed open can retain unloaded writes. Metadata observes those
+    // writes. The legacy read still reports unknown until disk is readable.
+    if metadata {
+        level
+            .region_chunk_info(region)
+            .await
+            .map(|slot| terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
+    } else {
+        level
+            .region_chunk_statuses(region)
+            .await
+            .map(|slot| status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
+    }
+}
+
 fn query_region(
     name: &str,
     x: i32,
@@ -1422,18 +1458,7 @@ fn query_region(
     };
     server.spawn_task(async move {
         let region = Vector2::new(x, z);
-        // A failed open can retain unloaded writes. Metadata observes those
-        // writes; the legacy read still reports unknown until disk is readable.
-        completion.status =
-            Some(if metadata {
-                level.region_chunk_info(region).await.map(|slot| {
-                    terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known))
-                })
-            } else {
-                level.region_chunk_statuses(region).await.map(|slot| {
-                    status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known))
-                })
-            });
+        completion.status = Some(region_bytes(&level, region, metadata).await);
         drop(completion);
     });
     drop(gate);
@@ -3162,9 +3187,79 @@ unsafe extern "C" fn failure(source: *const c_void, message: Str) {
 
 #[cfg(test)]
 mod region_tests {
-    use super::{RegionSlot, abi, status_byte, terrain_byte};
+    use super::{RegionSlot, Vector2, abi, region_bytes, status_byte, terrain_byte};
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::{TerrainInfo, TerrainSource};
+
+    #[test]
+    fn failed_region_open_retains_unloaded_terrain_until_retry() -> std::io::Result<()> {
+        use pumpkin_config::{chunk::ChunkConfig, world::LevelConfig};
+        use pumpkin_data::dimension::Dimension;
+        use pumpkin_world::{
+            chunk::{
+                ChunkData,
+                io::{FileIO, converter::RegionFormat, region_chunk_index},
+            },
+            level::Level,
+        };
+        use std::sync::atomic::Ordering;
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let dir = tempfile::tempdir()?;
+        let config = LevelConfig {
+            chunk: ChunkConfig::Pump,
+            ..LevelConfig::default()
+        };
+        let open =
+            || Level::from_root_folder(&config, dir.path().to_owned(), 7526, Dimension::OVERWORLD);
+        runtime.block_on(async {
+            let level = open()?;
+            let region = Vector2::new(-1, 1);
+            let pos = Vector2::new(-2, 35);
+            let index = region_chunk_index(pos);
+            let path = level
+                .level_folder
+                .region_folder
+                .join(RegionFormat::Pump.file_name(region));
+
+            // Block the real region file without depending on file permissions.
+            std::fs::create_dir_all(&path)?;
+            let chunk = ChunkData::empty_sync(pos.x, pos.y);
+            chunk.dirty.store(true, Ordering::Relaxed);
+            assert!(
+                level
+                    .chunk_saver
+                    .save_chunks(&level.level_folder, vec![(pos, chunk)])
+                    .await
+                    .is_err()
+            );
+            let mut expected = [abi::REGION_STATUS_UNKNOWN; 1024];
+            assert_eq!(region_bytes(&level, region, false).await, expected);
+            expected[index] = abi::REGION_STATUS_FULL | abi::REGION_IN_MEMORY;
+            assert_eq!(region_bytes(&level, region, true).await, expected);
+            assert_eq!(level.loaded_chunk_count(), 0);
+
+            std::fs::remove_dir(&path)?;
+            level
+                .chunk_saver
+                .flush_all()
+                .await
+                .map_err(std::io::Error::other)?;
+            drop(level);
+            assert!(path.is_file());
+            let reopened = open()?;
+            expected.fill(abi::REGION_STATUS_EMPTY);
+            expected[index] =
+                abi::REGION_STATUS_FULL | abi::REGION_PUMP | abi::REGION_CURRENT_VERSION;
+            assert_eq!(region_bytes(&reopened, region, true).await, expected);
+            expected[index] = abi::REGION_STATUS_FULL;
+            assert_eq!(region_bytes(&reopened, region, false).await, expected);
+            assert_eq!(reopened.loaded_chunk_count(), 0);
+            Ok(())
+        })
+    }
 
     #[test]
     fn metadata_does_not_change_legacy_status_bytes() {

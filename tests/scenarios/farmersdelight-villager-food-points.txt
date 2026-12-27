@@ -1,0 +1,53 @@
+# Villagers pay twelve food points before searching for a bed. No beds in this test.
+# Two identical short pens keep the pairs in range of each other, but not the other pair.
+mods target\mods\farmersdelight.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set 1000
+cmd forceload add 1024 1024
+await-cmd 20 ^Test passed && execute if loaded 1027 299 1027
+cmd fill 1025 299 1026 1028 302 1028 minecraft:stone hollow
+cmd fill 1035 299 1026 1038 302 1028 minecraft:stone hollow
+botstart tester
+await-all 45 \[bot\] joined as tester && INFO tester joined the game
+cmd op tester
+cmd gamemode spectator tester
+cmd tp tester 1030.5 304 1027.5
+await 15 \[bot\] teleported to .*1030\.5.*1027\.5
+cmd summon minecraft:villager 1026.5 300 1027.5 {Tags:["fd_rice_adult"],PersistenceRequired:1b,Age:0,FoodLevel:0,Inventory:[{id:"farmersdelight:rice_panicle",count:1},{id:"farmersdelight:rice",count:6}]}
+cmd summon minecraft:villager 1027.5 300 1027.5 {Tags:["fd_crop_adult"],PersistenceRequired:1b,Age:0,FoodLevel:0,Inventory:[{id:"farmersdelight:cabbage_seeds",count:1},{id:"farmersdelight:cabbage",count:4},{id:"farmersdelight:tomato",count:4},{id:"farmersdelight:onion",count:4}]}
+cmd summon minecraft:villager 1036.5 300 1027.5 {Tags:["fd_below"],PersistenceRequired:1b,Age:0,FoodLevel:0,Inventory:[{id:"farmersdelight:tomato_seeds",count:3},{id:"farmersdelight:rice",count:5},{id:"minecraft:carrot",count:1}]}
+cmd summon minecraft:villager 1037.5 300 1027.5 {Tags:["fd_control"],PersistenceRequired:1b,Age:0,FoodLevel:0,Inventory:[{id:"minecraft:bread",count:3}]}
+await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice",count:6}] if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}]
+await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:cabbage",count:4}] if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:tomato",count:4}] if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:onion",count:4}]
+await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:rice",count:5}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"minecraft:carrot",count:1}] if data entity @e[tag=fd_control,limit=1] Inventory[{id:"minecraft:bread",count:3}]
+cmd tick sprint 1000t
+await 65 \[bot\].*commands\.tick\.sprint\.report
+cmd data get entity @e[tag=fd_rice_adult,limit=1] Inventory
+cmd data get entity @e[tag=fd_crop_adult,limit=1] Inventory
+cmd data get entity @e[tag=fd_below,limit=1] Inventory
+cmd data get entity @e[tag=fd_control,limit=1] Inventory
+# Exactly twelve for each eligible adult: lose every food item, keep each non-food pickup.
+await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}] unless data entity @e[tag=fd_rice_adult,limit=1] Inventory[1]
+await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:cabbage_seeds",count:1}] unless data entity @e[tag=fd_crop_adult,limit=1] Inventory[1]
+await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_rice_adult,limit=1] FoodLevel
+await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_crop_adult,limit=1] FoodLevel
+# Eleven points on one side are not enough. Neither side should have consumed anything.
+await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:rice",count:5}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"minecraft:carrot",count:1}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:tomato_seeds",count:3}] if data entity @e[tag=fd_control,limit=1] Inventory[{id:"minecraft:bread",count:3}]
+bot quit
+stop
+
+# The spent and below-threshold inventories remain exact on a fresh boot.
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed && execute if entity @e[tag=fd_rice_adult,limit=1] if entity @e[tag=fd_crop_adult,limit=1] if entity @e[tag=fd_below,limit=1] if entity @e[tag=fd_control,limit=1]
+await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_rice_adult,limit=1] Inventory[{id:"farmersdelight:rice_panicle",count:1}] unless data entity @e[tag=fd_rice_adult,limit=1] Inventory[1]
+await-cmd 8 ^Test passed && execute if data entity @e[tag=fd_crop_adult,limit=1] Inventory[{id:"farmersdelight:cabbage_seeds",count:1}] unless data entity @e[tag=fd_crop_adult,limit=1] Inventory[1]
+await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_rice_adult,limit=1] FoodLevel
+await-cmd 6 entity data: 0$ && data get entity @e[tag=fd_crop_adult,limit=1] FoodLevel
+await-cmd 6 ^Test passed && execute if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:rice",count:5}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"minecraft:carrot",count:1}] if data entity @e[tag=fd_below,limit=1] Inventory[{id:"farmersdelight:tomato_seeds",count:3}] if data entity @e[tag=fd_control,limit=1] Inventory[{id:"minecraft:bread",count:3}]
+stop
+reject-log (?i)panicked|\btrapped\b|failed to register|\[bot\] error

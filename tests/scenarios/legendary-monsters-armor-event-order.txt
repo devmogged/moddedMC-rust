@@ -1,0 +1,79 @@
+# Distinguish Pre damage from the per-player armor tick. Exact Legendary
+# Monsters 2.2.4: neither chest piece is a ModArmorItem, so neither can
+# use the gated pre-damage branch. Both have unconditional worn tick cures.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+botstart smith
+await 20 \[bot\] joined as smith
+cmd gamemode creative smith
+cmd tp smith 1024.5 160 1024.5
+await 20 \[bot\] teleported to .*1024\.5.*1024\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1020 159 1020 if loaded 1030 159 1020 if loaded 1020 159 1030 if loaded 1030 159 1030
+cmd fill 1020 159 1020 1030 159 1030 minecraft:stone
+cmd fill 1020 160 1020 1030 166 1030 minecraft:air
+cmd gamemode survival smith
+cmd tick freeze
+await 10 The game is frozen
+cmd tick sprint 30t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd tick freeze
+# Carrying a chest piece is not wearing it.
+cmd item replace entity smith hotbar.0 with legendary_monsters:mossy_chestplate
+cmd effect give smith minecraft:poison 121
+cmd tick sprint 2t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 5 following entity data: (19|20)f$ && data get entity smith Health
+cmd effect clear smith minecraft:poison
+cmd item replace entity smith armor.chest with legendary_monsters:mossy_chestplate
+# /tick freeze stops world callbacks but players can still tick. Reapply
+# and use a hit larger than a poison pulse to avoid its hurt cooldown.
+cmd effect give smith minecraft:poison 121
+cmd damage smith 3 minecraft:generic
+await 8 Applied 3 damage to smith
+await-cmd 5 following entity data: 1[67](?:[.][0-9]+)?f$ && data get entity smith Health
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+# Reapply immediately. One of two consecutive ticks must be outside
+# any five-tick trail cadence, regardless of the current player age.
+cmd effect give smith minecraft:poison 121
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:night_vision"}]}]
+cmd tick sprint 15t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd item replace entity smith armor.chest with legendary_monsters:withered_ribcage
+cmd effect give smith minecraft:wither 119
+cmd effect give smith minecraft:poison 121
+cmd damage smith 3 minecraft:generic
+await 8 Applied 3 damage to smith
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:wither"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:wither"}]}] if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:night_vision"}]}]
+cmd effect clear smith
+cmd tick sprint 15t
+await 20 \[bot\].*commands.tick.sprint.report
+# The helmet really does remove levitation during the damage callback.
+cmd item replace entity smith armor.head with legendary_monsters:shulker_helmet
+cmd effect give smith minecraft:levitation 120
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:levitation"}]}]
+cmd damage smith 3 minecraft:generic
+await 8 Applied 3 damage to smith
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:levitation"}]}]
+cmd effect give smith minecraft:levitation 120
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt={active_effects:[{id:"minecraft:levitation"}]}]
+cmd tick sprint 1t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 5 ^Test passed && execute if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:levitation"}]}] if entity @a[name=smith,nbt=!{active_effects:[{id:"minecraft:night_vision"}]}]
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|Unknown item

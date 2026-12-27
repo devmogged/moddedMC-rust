@@ -16,7 +16,7 @@ use moddedmc_api::{
 
 use crate::release_saved_fields::gobthumper::SavedFields;
 
-pub(crate) const ID: &str = "alexscaves:gobthumper";
+pub(crate) const ID: &str = crate::release_machine_owners::GOBTHUMPER[0];
 use crate::gum_worm::ID as WORM;
 const IMPENETRABLE: &str = "alexscaves:gum_worm_blocks_digging";
 const LURE: &str = "alexscaves:gobthumper_lure";

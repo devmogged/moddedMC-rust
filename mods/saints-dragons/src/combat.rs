@@ -477,7 +477,7 @@ pub fn damage_accepted(
         crate::ivy::damage_accepted(world, mob);
     }
     if is_dragon(kind) {
-        remember_successful_attacker(world, mob);
+        remember_successful_attacker(world, mob, kind == crate::CINDERVANE);
         crate::family::damage_accepted(world, mob);
         crate::roost::wake(mob, false, 600);
     }
@@ -512,7 +512,7 @@ pub(crate) fn projectile_owner_in_world(world: World<'_>, projectile: Entity<'_>
     }
 }
 
-fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
+fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>, cindervane: bool) {
     let (Some(ai), Some(entities), Some(mobs)) = (MOB_AI.get(), ENTITIES.get(), MOBS.get()) else {
         return;
     };
@@ -530,6 +530,9 @@ fn remember_successful_attacker(world: World<'_>, mob: Entity<'_>) {
             crate::advancements::award(attacker, "encounter_dragon", "encounter_dragon");
         }
         mobs.remember_attacker(mob, attacker);
+        if cindervane {
+            crate::recovery::accepted_living_hit(mob);
+        }
         true
     };
     for id in [causing, direct] {
@@ -1258,6 +1261,16 @@ pub fn fire_active(mob: Entity<'_>) -> bool {
 
 pub fn suppress_fire(mob: Entity<'_>) {
     with_combat(mob, |c| c.abilities.suppress_fire());
+}
+
+/// Read only an already active combat state; do not create an idle brain.
+pub(crate) fn recovery_ability_active(mob: Entity<'_>) -> bool {
+    COMBAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .is_some_and(|c| c.abilities.busy() || c.abilities.fire_active())
 }
 
 pub fn active_attack(mob: Entity<'_>) -> Option<Attack> {

@@ -13,12 +13,14 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{LOADED, MOVED_STATE_CHANGED, UNLOADED},
     container_loot::{self, ContainerLoot},
+    containers::{self, MixedItemTransfer},
     content::{Block, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     effects::{self, Effects},
     entities::{self, Entities, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, Cursor, Managed, ManagedChange, ManagedSlots, Validity},
-    item_input::{Offer, Take},
+    item_input::{self, HopperTransfer, Offer, Take},
+    multi_entity_cas::Participant,
     stacks::{self, ItemStacks},
 };
 use rand::Rng;
@@ -55,6 +57,7 @@ const ACCESS: [Access; SIZE] = [Access {
 
 struct Host {
     menus: Managed,
+    automation: MixedItemTransfer,
     cursor: Cursor,
     stacks: ItemStacks,
     effects: Effects,
@@ -174,11 +177,13 @@ fn images(slots: &Slots) -> Option<Vec<Option<Vec<u8>>>> {
 pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_durable_checkpoint()?;
     inventory_menu::require_before_slots()?;
+    item_input::require()?.require_hopper_transfer()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::Players)?;
     let _ = HOST.set(Host {
         menus: inventory_menu::require_managed()?,
+        automation: containers::require_ticking_mixed_item_transfer()?,
         cursor: inventory_menu::require_cursor()?,
         stacks: stacks::require()?,
         effects: effects::require()?,
@@ -518,10 +523,30 @@ fn commit(
     before: &EntitySnapshot,
     data: Saved,
     slots: &Slots,
+    transfer: Option<&HopperTransfer<'_>>,
 ) -> Option<()> {
     let bytes = data.encode(slots)?;
+    let automation = HOST.get()?.automation;
     refresh_slots(world, pos, before, slots, || {
-        world.compare_entity(pos, before, &bytes)
+        let Some(request) = transfer else {
+            return world.compare_entity(pos, before, &bytes);
+        };
+        // The menu revision and comparator change only if both exact inventories commit.
+        automation.compare_at(
+            world,
+            request.hopper,
+            containers::NO_FACE,
+            request.hopper_slot,
+            request.hopper_state,
+            request.expected,
+            request.item,
+            request.output_slot.is_some(),
+            &[Participant {
+                position: pos,
+                expected: before,
+                replacement: &bytes,
+            }],
+        )
     })
 }
 
@@ -547,7 +572,7 @@ fn refresh_slots(
     Some(())
 }
 
-pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
+pub(super) fn receive(offer: Offer<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<u32> {
     storage_id(offer.state)?;
     let host = HOST.get()?;
     let before = offer.world.entity_snapshot(offer.position)?;
@@ -576,12 +601,12 @@ pub(super) fn receive(offer: Offer<'_>) -> Option<u32> {
         }
         let count = slots[slot].as_ref().map_or(1, |stack| stack.count + 1);
         slots[slot] = Some(item.with_count(count));
-        commit(offer.world, offer.position, &before, data, &slots)?;
+        commit(offer.world, offer.position, &before, data, &slots, transfer)?;
     }
     Some(1)
 }
 
-pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
+pub(super) fn extract(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
     storage_id(take.state)?;
     let before = take.world.entity_snapshot(take.position)?;
     if before.state != take.state {
@@ -590,13 +615,16 @@ pub(super) fn extract(take: Take<'_>) -> Option<Vec<u8>> {
     let (data, mut slots) = Saved::decode(&before.nbt)?;
     let slot = slots.get_mut(take.slot as usize)?;
     let current = slot.as_ref()?;
-    if let Some(expected) = take.expected
-        && !current.same_item(&Stack::read(expected)?)
-    {
+    let extracted = current.clone().with_count(1).bytes()?;
+    // Hoppers inspect candidates before checking destination capacity and
+    // event cancellation. Only the second call supplies the selected item.
+    let Some(expected) = take.expected else {
+        return Some(extracted);
+    };
+    if !current.same_item(&Stack::read(expected)?) {
         return None;
     }
-    let extracted = current.clone().with_count(1).bytes()?;
     *slot = (current.count > 1).then(|| current.clone().with_count(current.count - 1));
-    commit(take.world, take.position, &before, data, &slots)?;
+    commit(take.world, take.position, &before, data, &slots, transfer)?;
     Some(extracted)
 }

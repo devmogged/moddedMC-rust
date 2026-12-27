@@ -1,0 +1,10 @@
+[worldroot_tools]
+worldrootSwordAttackDamage = 8.0
+worldrootSwordAttackSpeed = 1.6
+worldrootDragonDamageMultiplier = 2.0
+
+[dragonlord]
+dragonlordIgnivorusDamageMultiplier = 2.5
+
+[blood_tempest]
+bloodTempestRaevyxDamageMultiplier = 3.5

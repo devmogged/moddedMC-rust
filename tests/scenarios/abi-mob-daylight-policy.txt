@@ -1,0 +1,66 @@
+# Actual registered logical sunlight controls, plus ordinary lava on the opt-out.
+# Supply the existing abi_mob_policies fixture .mmc via -ModsDirectory.
+start
+await 15 abi_mob_policies ready
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear 100000
+cmd time set midnight
+await 5 Game rule advance_time is now set to false
+await-cmd 6 ^Timeline minecraft:day is at 18000 tick\(s\)$ && time query daytime
+cmd forceload add 2992 2992 3023 3023
+await-cmd 20 ^Test passed && execute if loaded 3000 175 3000
+cmd fill 2998 174 2998 3015 174 3011 minecraft:stone
+await 15 Successfully filled
+cmd fill 2998 175 2998 3015 180 3011 minecraft:air
+cmd summon abi_mob_policies:sun_safe 3000.5 175 3000.5 {Tags:["night_safe"],CustomName:"NightSafe",NoAI:1b,PersistenceRequired:1b}
+cmd summon abi_mob_policies:sun_burns 3003.5 175 3000.5 {Tags:["night_burn"],CustomName:"NightBurn",NoAI:1b,PersistenceRequired:1b}
+cmd summon minecraft:skeleton 3006.5 175 3000.5 {Tags:["night_vanilla"],CustomName:"NightVanilla",NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=night_safe,nbt={data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}]
+await-cmd 10 ^Test passed && execute if entity @e[tag=night_burn,nbt={data:{moddedmc:{mob:"abi_mob_policies:sun_burns"}}}]
+# Remove any randomly assigned helmet before testing exposure.
+cmd item replace entity @e[tag=night_safe,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=night_burn,limit=1] armor.head with minecraft:air
+cmd item replace entity @e[tag=night_vanilla,limit=1] armor.head with minecraft:air
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_safe,limit=1] equipment.head
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_burn,limit=1] equipment.head
+await-cmd 5 ^Found no elements matching equipment(?:\.head)?$ && data get entity @e[tag=night_vanilla,limit=1] equipment.head
+# With the same open sky and terrain, neither configuration nor vanilla burns at midnight.
+wait 6
+await-cmd 5 NightSafe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=night_safe,limit=1] Fire
+await-cmd 5 NightBurn has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=night_burn,limit=1] Fire
+await-cmd 5 NightVanilla has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=night_vanilla,limit=1] Fire
+await-cmd 5 NightSafe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=night_safe,limit=1] Health
+await-cmd 5 NightBurn has the following entity data: 20(\.0)?f$ && data get entity @e[tag=night_burn,limit=1] Health
+await-cmd 5 NightVanilla has the following entity data: 20(\.0)?f$ && data get entity @e[tag=night_vanilla,limit=1] Health
+# Only change the time; observe a configured-to-burn husk and ordinary skeleton both ignite.
+cmd time set noon
+await-cmd 6 ^Timeline minecraft:day is at 6000 tick\(s\)$ && time query daytime
+await-cmd 20 NightBurn has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=night_burn,limit=1] Fire
+await-cmd 20 NightVanilla has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=night_vanilla,limit=1] Fire
+wait 2
+await-cmd 5 NightSafe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=night_safe,limit=1] Fire
+await-cmd 5 NightSafe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=night_safe,limit=1] Health
+# Separate freshly summoned logical opt-out, at midnight in a contained source cell.
+cmd time set midnight
+await-cmd 6 ^Timeline minecraft:day is at 18000 tick\(s\)$ && time query daytime
+cmd setblock 3011 175 3006 minecraft:stone
+cmd setblock 3013 175 3006 minecraft:stone
+cmd setblock 3012 175 3005 minecraft:stone
+cmd setblock 3012 175 3007 minecraft:stone
+cmd summon abi_mob_policies:sun_safe 3012.5 175 3006.5 {Tags:["lava_safe"],CustomName:"LavaSafe",NoAI:1b,PersistenceRequired:1b}
+await-cmd 10 ^Test passed && execute if entity @e[tag=lava_safe,nbt={data:{moddedmc:{mob:"abi_mob_policies:sun_safe"}}}]
+await-cmd 5 LavaSafe has the following entity data: (0|-[0-9]+)s$ && data get entity @e[tag=lava_safe,limit=1] Fire
+await-cmd 5 LavaSafe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=lava_safe,limit=1] Health
+cmd setblock 3012 175 3006 minecraft:lava[level=0]
+await-cmd 5 ^Test passed && execute if block 3012 175 3006 minecraft:lava[level=0]
+await-cmd 8 LavaSafe has the following entity data: [1-9][0-9]*s$ && data get entity @e[tag=lava_safe,limit=1] Fire
+await-cmd 8 LavaSafe has the following entity data: (1[0-6]|[1-9])(\.0)?f$ && data get entity @e[tag=lava_safe,limit=1] Health
+# Removing lava must not retroactively change the independent noon control.
+cmd setblock 3012 175 3006 minecraft:air
+await-cmd 5 ^Test passed && execute if block 3012 175 3006 minecraft:air
+await-cmd 5 NightSafe has the following entity data: 20(\.0)?f$ && data get entity @e[tag=night_safe,limit=1] Health
+stop
+reject-log (?i)panicked at|\btrapped\b|failed to register

@@ -46,7 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class Companion implements ClientModInitializer {
-    private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
+    static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     // Keep most of configuration's 30-second timeout available to download and reload the ZIP.
     private static final long INCREMENTAL_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(8);
     private static volatile Session session;
@@ -81,6 +81,7 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, List<BlockTintSource>> modelTints = Map.of();
         private volatile Map<Identifier, Map<Integer, ModelTints.Tint>> itemModelTints = Map.of();
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
+        private volatile Map<Identifier, ItemEnergyGauges.Gauge> itemEnergyGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
         private Session(Protocol.Offer offer, GamePackFetch gamePack, int archiveBytes) {
@@ -312,6 +313,11 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.carrierShapes.nonOccluding(state);
     }
 
+    public static boolean opaqueLeafCarrier(BlockState state) {
+        var current = session;
+        return current != null && current.carrierShapes.opaqueLeaf(state);
+    }
+
     public static boolean darkCarrier(BlockState state) {
         var current = session;
         return current != null && current.carrierShapes.darkCarriers().contains(state);
@@ -392,6 +398,12 @@ public final class Companion implements ClientModInitializer {
         var current = session;
         var id = stack.get(DataComponents.ITEM_MODEL);
         return current == null || id == null ? null : current.itemGauges.get(id);
+    }
+
+    public static ItemEnergyGauges.Gauge itemEnergyGauge(ItemStack stack) {
+        var current = session;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        return current == null || id == null ? null : current.itemEnergyGauges.get(id);
     }
 
     static MeasurementTools.Tool measurementTool(Identifier id) {
@@ -522,10 +534,11 @@ public final class Companion implements ClientModInitializer {
         current.modelTints = ModelTints.load(local);
         current.itemModelTints = ModelTints.loadItems(local);
         current.itemGauges = ItemGauges.load(local);
+        current.itemEnergyGauges = ItemEnergyGauges.load(local);
         current.measurementTools = MeasurementTools.load(local);
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state) {
         var current = session;
         return current == null ? null : current.blockSounds.states().get(state);
     }
@@ -550,7 +563,7 @@ public final class Companion implements ClientModInitializer {
         return true;
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
         var current = session;
         return current == null ? null : current.blockSounds.at(state, pos);
     }

@@ -15,7 +15,8 @@
     "measure": {
       "name": "charge",
       "missing": "required",
-      "expose_key": true
+      "expose_key": true,
+      "optional_read": true
     }
   }
 }

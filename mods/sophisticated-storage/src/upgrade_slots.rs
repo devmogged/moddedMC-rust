@@ -186,6 +186,20 @@ pub(crate) fn count(storage: &Storage, data: &Compound) -> usize {
     effective(configured(storage), data)
 }
 
+/// The configured or explicitly saved physical slot declaration, without
+/// recovering a larger count from the occupied list. New workstation
+/// compression authority must never originate from that recovery heuristic.
+pub(crate) fn declared_upgrade_count(storage: &Storage, data: &Compound) -> Option<usize> {
+    let configured = configured(storage);
+    match data.get(KEY) {
+        None => Some(configured),
+        Some(Value::Byte(count)) if (0..=MAX as i8).contains(count) => {
+            Some(configured.max(*count as usize))
+        }
+        _ => None,
+    }
+}
+
 fn save(data: &mut Compound, count: usize) -> bool {
     let value = Value::Byte(count as i8);
     if data.get(KEY) == Some(&value) {
@@ -198,7 +212,16 @@ fn save(data: &mut Compound, count: usize) -> bool {
 pub(crate) fn remember(storage: &Storage, data: &mut Compound) -> bool {
     let count = count(storage, data);
     let inventory = inventory_count(storage, data);
-    save(data, count) | save_inventory(storage, data, inventory)
+    // Do not turn an unproven new workstation/compression slot into a
+    // declared slot merely by loading the cell or reconstructing Inventory.
+    // Older compatible upgrade lists retain their original recovery rule.
+    let undeclared_workstation = crate::compression::has_mode(data)
+        && crate::compression::has_workstation_upgrades(data)
+        && declared_upgrade_count(storage, data).is_none_or(|bound| {
+            !crate::compression::paid_workstation_slots(data, bound)
+                || stack_upgrades::read_slots(data, bound).is_none()
+        });
+    (!undeclared_workstation && save(data, count)) | save_inventory(storage, data, inventory)
 }
 
 pub(crate) fn join(storage: &Storage, left: &Compound, right: &mut Compound) -> bool {

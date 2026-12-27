@@ -1,0 +1,7 @@
+# Called once after each observed clock tick, while the world remains frozen.
+await-cmd 10 ^Test passed && execute as @e[tag=follow_guard,limit=1] at @s if entity @a[name=alice,distance=12..33] if block ~ ~-1 ~ minecraft:stone
+cmd data get entity @e[tag=follow_guard,limit=1] Pos
+await 10 Villager has the following entity data: \[
+cmd data get entity @e[tag=follow_guard,limit=1] Rotation
+await 10 Villager has the following entity data: \[
+cmd execute as @e[tag=follow_guard,x_rotation=-10..-0.75,limit=1] run tag @s add looked_up

@@ -19,6 +19,73 @@ pub use abi::{
     SET_YAW,
 };
 
+/// Exact native fire state of a living actor, independent of its registered kind.
+#[derive(Clone, Copy)]
+pub struct LivingFireState(&'static abi::LivingFireStateV1);
+
+pub fn require_living_fire_state() -> Result<LivingFireState, InterfaceUnavailable> {
+    // SAFETY: this standalone name/version describes the full-sized table.
+    unsafe { crate::require_interface(abi::LIVING_FIRE_STATE, 1) }.map(LivingFireState)
+}
+
+impl LivingFireState {
+    /// Includes positive remaining fire ticks even for a fire-immune actor.
+    pub fn burning(self, entity: Entity<'_>) -> Option<bool> {
+        // SAFETY: the entity is borrowed for this synchronous read.
+        match unsafe { (self.0.burning)(entity.raw()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+}
+
+/// A finite-radius pulse attached to a current actor, not an unbounded world query.
+#[derive(Clone, Copy)]
+pub struct LivingAreaEffects(&'static abi::LivingAreaEffectsV1);
+
+pub fn require_living_area_effects() -> Result<LivingAreaEffects, InterfaceUnavailable> {
+    // SAFETY: this name and version describe the entire table.
+    unsafe { crate::require_interface(abi::LIVING_AREA_EFFECTS, 1) }.map(LivingAreaEffects)
+}
+
+impl LivingAreaEffects {
+    /// Returns false before any effect is sent for a rejected request. Normal
+    /// individual effect immunity and vanilla replacement policies still apply.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply(
+        self,
+        emitter: Entity<'_>,
+        expansion: [f64; 3],
+        names: &[&str],
+        duration: i32,
+        amplifier: u8,
+        ambient: bool,
+        visible: bool,
+    ) -> bool {
+        if !(1..=abi::MAX_LIVING_AREA_EFFECTS).contains(&names.len()) {
+            return false;
+        }
+        let mut raw = [abi::Str::EMPTY; abi::MAX_LIVING_AREA_EFFECTS];
+        for (slot, name) in raw.iter_mut().zip(names) {
+            *slot = abi::Str::from(*name);
+        }
+        // SAFETY: the emitter, ID bytes and descriptor array stay live for this call.
+        unsafe {
+            (self.0.apply)(
+                emitter.raw(),
+                abi::Vec3(expansion),
+                raw.as_ptr(),
+                names.len(),
+                duration,
+                amplifier,
+                ambient,
+                visible,
+            )
+        }
+    }
+}
+
 /// Native transient movement multiplier, normally used from entity-inside callbacks.
 #[derive(Clone, Copy)]
 pub struct StuckMovement(&'static abi::StuckMovementV1);
@@ -176,6 +243,7 @@ pub enum EntitiesExtension {
     Senses,
     ItemDestroyed,
     MobGeometry,
+    JuvenileGeometry,
     GlobalLookup,
     IncomingDamage,
     CollisionBox,
@@ -238,6 +306,10 @@ const MAX_QUERY: usize = 256;
 #[derive(Clone, Copy)]
 pub struct Entities(InterfacePrefix<abi::EntitiesV1>);
 
+/// Capability issued only while registering an owned juvenile body.
+#[derive(Clone, Copy)]
+pub struct RegisteredJuvenile(u64);
+
 /// Copied observation of a vanilla game event; source identity survives despawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameEventObservation {
@@ -271,6 +343,7 @@ static DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 static ANY_DAMAGE_ACCEPTED: OnceLock<DamageAccepted> = OnceLock::new();
 type DamageObserved = fn(World<'_>, Entity<'_>, &str, f32);
 static DAMAGE_OBSERVED: OnceLock<DamageObserved> = OnceLock::new();
+static INCOMING_DAMAGE_OBSERVER: OnceLock<DamageObserved> = OnceLock::new();
 type HurtCooldown = fn(World<'_>, Entity<'_>, &str) -> bool;
 static HURT_COOLDOWN: OnceLock<HurtCooldown> = OnceLock::new();
 
@@ -456,6 +529,55 @@ impl Entities {
         // SAFETY: registration is borrowed, and the appended field is size checked.
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).on_hurt_cooldown).read())(reg.reg, hurt_cooldown)
+        })
+    }
+
+    /// Check the independent incoming-damage observer suffix before registering.
+    pub fn require_incoming_damage(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_incoming_damage))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:entities.on_incoming_damage",
+                version: 1,
+            })
+    }
+
+    /// Observe actual admitted incoming living damage, after native immunity and before
+    /// shield, mitigation or hurt cooldown. This does not veto or change the hit.
+    /// `mob_ai::damage_source()` supplies the exact direct and causing IDs for this call.
+    pub fn on_incoming_damage(
+        self,
+        reg: &mut Registry<'_>,
+        callback: DamageObserved,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::EntitiesV1, on_incoming_damage))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        INCOMING_DAMAGE_OBSERVER
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        unsafe extern "C" fn dispatch(
+            world: abi::WorldRef,
+            target: abi::EntityRef,
+            damage: abi::Str,
+            amount: f32,
+        ) {
+            guard("incoming living damage", (), || {
+                if let (Some(world), Some(target), Some(callback)) = (
+                    World::borrowed(world),
+                    Entity::borrowed(target),
+                    INCOMING_DAMAGE_OBSERVER.get(),
+                ) {
+                    // SAFETY: the host borrows the damage ID for this native callback.
+                    callback(world, target, unsafe { damage.str() }, amount);
+                }
+            });
+        }
+        // SAFETY: the optional member is size checked and registration is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_incoming_damage).read())(reg.reg, dispatch)
         })
     }
 
@@ -669,6 +791,60 @@ impl Entities {
             )
         })
     }
+    /// Set uniform juvenile proportions for an already-staged logical mob, and obtain its
+    /// fixed-age offspring capability. A failed module registration cannot publish offspring.
+    pub fn register_juvenile_geometry(
+        self,
+        registry: &mut Registry<'_>,
+        kind: &str,
+        scale: f32,
+    ) -> Result<RegisteredJuvenile, RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::EntitiesV1,
+                spawn_registered_juvenile
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        let mut token = 0;
+        // SAFETY: the size-checked field receives borrowed registration, kind and output.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_juvenile_geometry).read())(
+                registry.reg,
+                abi::Str::new(kind.as_bytes()),
+                scale,
+                &raw mut token,
+            )
+        })?;
+        if token == 0 {
+            return Err(RegistrationError::InvalidDefinition);
+        }
+        Ok(RegisteredJuvenile(token))
+    }
+
+    /// Spawn a persistent newborn of the exact committed logical body with its juvenile
+    /// geometry already applied. This does not expose arbitrary age or type mutation.
+    pub fn spawn_juvenile(
+        self,
+        world: World<'_>,
+        juvenile: RegisteredJuvenile,
+        position: [f64; 3],
+    ) -> Option<i32> {
+        let api = self.0.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            spawn_registered_juvenile
+        ))?;
+        // SAFETY: the size-checked field receives the borrowed world and opaque capability.
+        let id = unsafe {
+            ((&raw const (*api).spawn_registered_juvenile).read())(
+                world.raw(),
+                juvenile.0,
+                abi::Vec3(position),
+            )
+        };
+        (id >= 0).then_some(id)
+    }
+
     /// Read recent events in the listener's range. Save the returned cursor for the next poll.
     pub fn game_events(
         self,
@@ -779,6 +955,10 @@ impl Entities {
             EntitiesExtension::MobGeometry => (
                 std::mem::offset_of!(abi::EntitiesV1, eye_height),
                 "moddedmc:entities.mob_geometry",
+            ),
+            EntitiesExtension::JuvenileGeometry => (
+                std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile),
+                "moddedmc:entities.juvenile_geometry",
             ),
             EntitiesExtension::GlobalLookup => (
                 std::mem::offset_of!(abi::EntitiesV1, with_entity_uuid),
@@ -2889,5 +3069,40 @@ impl DimensionDestinations {
             dimension: String::from_utf8(dimension).ok()?,
             position,
         })
+    }
+}
+
+#[cfg(test)]
+mod juvenile_geometry_prefix_tests {
+    use super::{Entities, EntitiesExtension, InterfacePrefix, abi};
+
+    #[test]
+    fn juvenile_registration_requires_the_complete_new_suffix() {
+        let old = std::mem::offset_of!(abi::EntitiesV1, register_juvenile_geometry);
+        let full = std::mem::offset_of!(abi::EntitiesV1, spawn_registered_juvenile)
+            + std::mem::size_of::<usize>();
+        let api = |size| {
+            Entities(InterfacePrefix {
+                ptr: std::ptr::null(),
+                size,
+            })
+        };
+        for size in [old, old + std::mem::size_of::<usize>(), full - 1] {
+            assert!(
+                api(size)
+                    .require_extension(EntitiesExtension::FireImmunity)
+                    .is_ok()
+            );
+            assert!(
+                api(size)
+                    .require_extension(EntitiesExtension::JuvenileGeometry)
+                    .is_err()
+            );
+        }
+        assert!(
+            api(full)
+                .require_extension(EntitiesExtension::JuvenileGeometry)
+                .is_ok()
+        );
     }
 }

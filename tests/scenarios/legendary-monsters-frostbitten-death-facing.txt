@@ -1,0 +1,82 @@
+# Legendary Monsters 2.2.4: two real egg-spawned Frostbitten Golems and a different actor with the same carrier.
+# Frozen server checkpoints observe only entity yaw and pitch, not client head/body interpolation or pixels.
+mods target/mods/legendary-monsters.mmc
+start
+expect moddedmc: loaded legendary-monsters
+cmd gamerule minecraft:spawn_mobs false
+botstart keeper
+await 15 \[bot\] joined as keeper
+cmd gamemode creative keeper
+cmd tp keeper 1025.5 105 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*1023\.5
+await-cmd 30 ^Test passed$ && execute if loaded 1019 104 1019 if loaded 1031 104 1031
+cmd fill 1019 104 1019 1031 104 1031 minecraft:stone
+cmd fill 1019 105 1019 1031 113 1031 minecraft:air
+bot hotbar 0
+cmd item replace entity keeper hotbar.0 with legendary_monsters:frostbitten_golem_spawn_egg
+await-cmd 10 ^Found 1 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:frostbitten_golem_spawn_egg 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+bot use 1025 104 1025 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}]
+cmd tag @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}] add frost180
+cmd tag @e[tag=frost180,limit=1] add facing_sample
+cmd data merge entity @e[tag=frost180,limit=1] {NoAI:1b}
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=frost180,limit=1] NoAI
+cmd tp @e[tag=frost180,limit=1] 1020.5 105 1028.5
+cmd item replace entity keeper hotbar.0 with legendary_monsters:frostbitten_golem_spawn_egg
+await-cmd 10 ^Found 1 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:frostbitten_golem_spawn_egg 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+bot use 1025 104 1025 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}]
+cmd tag @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:frostbitten_golem"}}}] add frost90
+cmd tag @e[tag=frost90,limit=1] add facing_sample
+cmd data merge entity @e[tag=frost90,limit=1] {NoAI:1b}
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=frost90,limit=1] NoAI
+cmd tp @e[tag=frost90,limit=1] 1022.5 105 1028.5
+cmd item replace entity keeper hotbar.0 with legendary_monsters:ancient_guardian_spawn_egg
+await-cmd 10 ^Found 1 matching item\(s\) on player keeper$ && clear keeper legendary_monsters:ancient_guardian_spawn_egg 0
+bot expect inventory-within 8 slot 36 minecraft:iron_golem_spawn_egg 1
+await 12 \[bot\] expect inventory ok slot 36 iron_golem_spawn_egg 1
+bot use 1025 104 1025 up
+await-cmd 10 ^Test passed[.] Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}]
+cmd tag @e[type=minecraft:iron_golem,tag=!facing_sample,nbt={data:{moddedmc:{mob:"legendary_monsters:ancient_guardian"}}}] add guardian180
+cmd tag @e[tag=guardian180,limit=1] add facing_sample
+cmd data merge entity @e[tag=guardian180,limit=1] {NoAI:1b}
+await-cmd 5 following entity data: 1b$ && data get entity @e[tag=guardian180,limit=1] NoAI
+cmd tp @e[tag=guardian180,limit=1] 1024.5 105 1028.5
+cmd tick freeze
+cmd summon minecraft:pig 1029.5 105 1029.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,Tags:["turn_clock"]}
+cmd effect give @e[tag=turn_clock,limit=1] minecraft:glowing 10 0 true
+await-cmd 8 following entity data: 200$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
+cmd tp @e[tag=frost180,limit=1] 1020.5 105 1028.5 180 0
+await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
+cmd tp @e[tag=frost90,limit=1] 1022.5 105 1028.5 90 15
+await-cmd 8 following entity data: \[90(?:[.]0)?f, 15(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
+cmd tp @e[tag=guardian180,limit=1] 1024.5 105 1028.5 180 0
+await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
+cmd damage @e[tag=frost180,limit=1] 10000 minecraft:out_of_world
+await-cmd 8 following entity data: 0f$ && data get entity @e[tag=frost180,limit=1] Health
+cmd damage @e[tag=frost90,limit=1] 10000 minecraft:out_of_world
+await-cmd 8 following entity data: 0f$ && data get entity @e[tag=frost90,limit=1] Health
+cmd damage @e[tag=guardian180,limit=1] 10000 minecraft:out_of_world
+await-cmd 8 following entity data: 0f$ && data get entity @e[tag=guardian180,limit=1] Health
+cmd tick sprint 1t
+await-cmd 8 following entity data: 199$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
+await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
+cmd tick sprint 4t
+await-cmd 8 following entity data: 195$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
+await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
+cmd tick sprint 7t
+await-cmd 8 following entity data: 188$ && data get entity @e[tag=turn_clock,limit=1] active_effects[0].duration
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost180,limit=1] Rotation
+await-cmd 8 following entity data: \[-?0(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=frost90,limit=1] Rotation
+await-cmd 8 following entity data: \[-?180(?:[.]0)?f, -?0(?:[.]0)?f\]$ && data get entity @e[tag=guardian180,limit=1] Rotation
+reject-log (?i)panicked|failed to register|\[bot\] error:
+bot quit
+stop

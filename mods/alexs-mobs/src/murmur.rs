@@ -37,27 +37,7 @@ fn item_target_veto(_: World<'_>, mob: Entity<'_>, candidate: Entity<'_>, _: u32
         .ok()
         .and_then(|m| m.kind(mob))
         .unwrap_or_else(|| mob.registry_id());
-    // Custom mobs may use a carrier outside the native arthropod tag.
-    let arthropod = if kind.starts_with("alexsmobs:") {
-        matches!(
-            kind,
-            "alexsmobs:endergrade"
-                | "alexsmobs:crimson_mosquito"
-                | "alexsmobs:centipede_head"
-                | "alexsmobs:centipede_body"
-                | "alexsmobs:centipede_tail"
-                | "alexsmobs:cockroach"
-                | "alexsmobs:mantis_shrimp"
-                | "alexsmobs:lobster"
-                | "alexsmobs:leafcutter_ant"
-                | "alexsmobs:tarantula_hawk"
-                | "alexsmobs:triops"
-                | "alexsmobs:fly"
-                | "alexsmobs:warped_mosco"
-        )
-    } else {
-        mob.is_arthropod() == Some(true)
-    };
+    let arthropod = super::mob_type::arthropod(kind, mob);
     if arthropod
         && effects::require()
             .is_ok_and(|fx| fx.has_effect(candidate, super::brewing::BUG_PHEROMONES) == Some(true))

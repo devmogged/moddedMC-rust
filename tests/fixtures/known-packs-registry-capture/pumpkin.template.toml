@@ -1,0 +1,58 @@
+# Copy only into a newly created owned RunDir after replacing the single fixed port token.
+seed = "23410"
+allow_flight = true
+initial_enabled_packs = ["vanilla", "file/knownpacks-base"]
+initial_disabled_packs = ["file/knownpacks-overlay"]
+
+[telemetry]
+enabled = false
+
+[update_checker]
+enabled = false
+notify_ops_on_join = false
+
+[networking.java]
+enabled = true
+address = "127.0.0.1:__PORT__"
+online_mode = false
+encryption = false
+view_distance = 4
+simulation_distance = 4
+max_players = 4
+
+[networking.java.compression]
+enabled = true
+
+[networking.java.authentication]
+enabled = false
+
+[networking.java.authentication.textures]
+enabled = false
+
+[networking.bedrock]
+enabled = false
+online_mode = false
+
+[networking.bedrock.authentication]
+enabled = false
+
+[networking.proxy]
+enabled = false
+
+[networking.lan_broadcast]
+enabled = false
+
+[networking.query]
+enabled = false
+
+[networking.management]
+enabled = false
+
+[resource_pack.java]
+enabled = false
+
+[resource_pack.bedrock]
+enabled = false
+
+[server_links]
+enabled = false

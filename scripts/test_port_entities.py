@@ -18,6 +18,30 @@ from port_test_fixture import JavaFixture
 
 
 class LogicalEntityTraitsTest(unittest.TestCase):
+    def test_registry_default_never_enables_implicit_attribute_bindings(self):
+        builder = entities.ATTR_BUILDER
+        owner = entities.ATTR + "Attributes"
+        descriptor = "Lnet/minecraft/core/Holder;"
+        opening = ("INVOKESTATIC", entities.ENTITY + "LivingEntity", "createLivingAttributes", entities.CREATE)
+        def field(name):
+            return ("GETSTATIC", owner, name, descriptor)
+        default = ("INVOKEVIRTUAL", builder, "add", f"({descriptor})L{builder};")
+        literal = ("INVOKEVIRTUAL", builder, "add", f"({descriptor}D)L{builder};")
+        speed, interaction = field("ATTACK_SPEED"), field("ENTITY_INTERACTION_RANGE")
+        seq = [opening, interaction, ("DOUBLE", "0"), literal, speed, default, ("ARETURN",)]
+        with self.assertRaises(entities.SourceAttributes) as raised:
+            entities.attributes(seq)
+        self.assertEqual(raised.exception.values, {"minecraft:entity_interaction_range": 0})
+        self.assertEqual(raised.exception.registry_defaults, ["minecraft:attack_speed"])
+        for tail in ([speed, default], [speed, ("DOUBLE", "4"), literal],
+                     [field("UNKNOWN"), default], [speed, ("INVOKEVIRTUAL", builder, "guess", default[3])]):
+            with self.subTest(tail=tail):
+                with self.assertRaises(ValueError) as invalid:
+                    entities.attributes(seq[:-1] + tail + [("ARETURN",)])
+                self.assertNotIsInstance(invalid.exception, entities.SourceAttributes)
+        self.assertEqual(entities.attributes([opening, speed, ("DOUBLE", "4"), literal, ("ARETURN",)]),
+                         {"minecraft:attack_speed": 4})
+
     def test_an_interface_on_a_tamable_body_is_not_a_spawn_category(self):
         marker = "net/minecraft/world/entity/monster/Enemy"
         animal = "net/minecraft/world/entity/TamableAnimal"
@@ -416,6 +440,37 @@ class EntityTest(JavaFixture):
         report = json.loads(output.getvalue())
         self.assertEqual(report["factory_review"], json.loads(json.dumps(catalog["factory_review"])))
         self.assertEqual(report["selected"], {})
+
+    def test_default_declarations_are_source_evidence_not_native_values(self):
+        source = dict(SOURCES)
+        source[ATTR + "Attributes"] = source[ATTR + "Attributes"].replace(
+            "MAX_HEALTH;", "MAX_HEALTH, ATTACK_SPEED, ENTITY_INTERACTION_RANGE, UNKNOWN;")
+        source[ATTR + "AttributeSupplier"] = source[ATTR + "AttributeSupplier"].replace(
+            "public AttributeSupplier build()",
+            "public Builder add(net.minecraft.core.Holder key) { return this; } "
+            "public Builder custom(net.minecraft.core.Holder key) { return this; } public AttributeSupplier build()")
+        for expression, valid, explicit in (
+                ("add(Attributes.ENTITY_INTERACTION_RANGE, 0).add(Attributes.ATTACK_SPEED)", True,
+                 {"minecraft:entity_interaction_range": 0}),
+                ("add(Attributes.ATTACK_SPEED)", True, {}),
+                ("add(Attributes.ATTACK_SPEED).add(Attributes.ATTACK_SPEED, 4)", False, {}),
+                ("add(Attributes.ATTACK_SPEED, 4).add(Attributes.ATTACK_SPEED)", False, {}),
+                ("add(Attributes.ATTACK_SPEED).add(Attributes.ATTACK_SPEED)", False, {}),
+                ("add(Attributes.ATTACK_SPEED).add(Attributes.UNKNOWN)", False, {}),
+                ("custom(Attributes.ATTACK_SPEED)", False, {})):
+            source["demo/Release"] = SOURCES["demo/Release"].replace(
+                "add(Attributes.MAX_HEALTH, Math.random())", expression)
+            with self.subTest(expression=expression):
+                _, catalog = entities.scan(self.jar(source=source))
+                self.assertNotIn("demo:fragile", catalog["supported"])
+                row = catalog.get("factory_review", {}).get("demo:fragile")
+                if valid:
+                    self.assertEqual(row["source_registry_defaults"], ["minecraft:attack_speed"])
+                    self.assertEqual(row["source_attributes"], explicit)
+                    self.assertNotIn("attributes", row)
+                    self.assertIn("registry defaults need review", catalog["review"]["demo:fragile"])
+                else:
+                    self.assertIsNone(row)
 
     def test_no_factory_review_for_incomplete_or_ambiguous_attribute_proof(self):
         source = dict(SOURCES)

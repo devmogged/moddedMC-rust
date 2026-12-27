@@ -1,0 +1,5 @@
+# Actual 1200 world-tick window: six configured 200-tick checks if enabled.
+cmd tick sprint 1200t
+await 240 commands\.tick\.sprint\.report
+await-cmd 15 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 15 STEGO_CONFIG_NEGATIVE_AFTER$ && execute if entity @a[name=gateqa,gamemode=creative,x=1028.5,y=80.5,z=1028.5,distance=..0.24] if score #ticks sd_edge_ticks >= #until sd_edge_ticks if score #escaped sd_edge_ticks matches 0 if score #seen sd_edge_ticks matches 0 unless entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"}}},x=1028,y=80,z=1028,distance=..96] run say STEGO_CONFIG_NEGATIVE_AFTER

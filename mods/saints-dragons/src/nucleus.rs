@@ -6,7 +6,7 @@ use std::{
 
 use fastnbt::Value;
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
+    Pos, RegistrationError, Registry, block_light,
     content::{
         Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, UNLOADED, UNLOADED_STATE,
         UPDATE_ALL, World,
@@ -128,6 +128,7 @@ static LAST_USED: LazyLock<Mutex<HashMap<[i8; 16], u64>>> = LazyLock::new(Mutex:
 static LOOT: OnceLock<MobLoot> = OnceLock::new();
 
 pub fn require() -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    block_light::require()?;
     let _ = LOOT.set(mobs::require_loot()?);
     Ok(())
 }
@@ -136,12 +137,7 @@ static STATE_IDS: OnceLock<(u32, u32)> = OnceLock::new();
 static NUCLEI: LazyLock<Mutex<HashMap<usize, HashSet<Pos>>>> = LazyLock::new(Mutex::default);
 static HAS_NUCLEI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn register(
-    content: Content,
-    items: ItemDefaults,
-    reg: &mut Registry<'_>,
-) -> Result<(), RegistrationError> {
-    let original = cfg!(feature = "original-assets");
+fn block_states(original: bool) -> [State<'static>; 2] {
     let model = if original {
         "saintsdragons:block/draconian_nucleus"
     } else {
@@ -157,6 +153,39 @@ pub fn register(
         orientation: [0.0, 0.0, 0.0, 1.0],
         shape: SHAPE,
     };
+    [
+        state("harvestable=false", "minecraft:bedrock"),
+        state("harvestable=true", "minecraft:obsidian"),
+    ]
+}
+
+// ModBlocks.DRACONIAN_NUCLEUS emits level eight for every state.
+// Use the actual registered selectors so neither saved carrier changes.
+fn register_light(
+    states: &[State<'_>],
+    mut set: impl FnMut(&str, u8) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    for state in states {
+        set(&format!("{BLOCK}[{}]", state.properties), 8)?;
+    }
+    Ok(())
+}
+
+// ModBlocks.DRACONIAN_NUCLEUS uses COLOR_PURPLE for both states.
+fn register_map_color(
+    states: &[State<'_>],
+    set: impl FnMut(&str, &str) -> Result<(), RegistrationError>,
+) -> Result<(), RegistrationError> {
+    crate::blocks::register_state_map_colors(BLOCK, states, "color_purple", set)
+}
+
+pub fn register(
+    content: Content,
+    items: ItemDefaults,
+    reg: &mut Registry<'_>,
+) -> Result<(), RegistrationError> {
+    let original = cfg!(feature = "original-assets");
+    let states = block_states(original);
     content.add_block(
         reg,
         &Block {
@@ -168,13 +197,17 @@ pub fn register(
             } else {
                 "minecraft:block/obsidian"
             },
-            states: &[
-                state("harvestable=false", "minecraft:bedrock"),
-                state("harvestable=true", "minecraft:obsidian"),
-            ],
+            states: &states,
         },
         None,
     )?;
+    let light = block_light::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    register_light(&states, |selector, level| {
+        light.set_emission(reg, selector, level)
+    })?;
+    register_map_color(&states, |selector, color| {
+        content.set_state_map_color(reg, selector, color)
+    })?;
     let components = HashMap::from([
         ("minecraft:max_stack_size", Value::Int(1)),
         (
@@ -726,6 +759,28 @@ fn award_near(world: World<'_>, pos: Pos, advancement: &str) {
     }
 }
 
+// A persisted encounter member UUID alone does not grant custody of the
+// currently resolved entity. Only a registered swarm actor linked to this
+// exact nucleus may be discarded during controller cancellation.
+fn discard_owned_member(
+    kind: Option<&str>,
+    actual_uuid: Option<[u8; 16]>,
+    expected_uuid: [u8; 16],
+    origin: Pos,
+    saved_link: impl FnOnce() -> Option<Vec<u8>>,
+    discard: impl FnOnce() -> bool,
+) -> bool {
+    let swarm_kind = kind
+        .and_then(|kind| kind.strip_prefix("saintsdragons:"))
+        .is_some_and(|kind| swarm::MEMBERS.iter().any(|(name, _)| *name == kind));
+    if !swarm_kind || actual_uuid != Some(expected_uuid) {
+        return false;
+    }
+    saved_link()
+        .and_then(|bytes| fastnbt::from_bytes::<Link>(&bytes).ok())
+        .is_some_and(|link| link.position == [origin.x, origin.y, origin.z] && discard())
+}
+
 fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bool {
     let (Some(view), Some(mobs), Some(entities)) = (player.view(), MOBS.get(), ENTITIES.get())
     else {
@@ -757,8 +812,18 @@ fn change_encounters(world: World<'_>, player: Entity<'_>, sneaking: bool) -> bo
             continue;
         }
         for member in data.members.drain(..) {
-            if let Some(id) = mobs.by_uuid(world, &member.map(|byte| byte as u8)) {
-                entities.with_entity(world, id, |mob| mob.discard());
+            let uuid = member.map(|byte| byte as u8);
+            if let Some(id) = mobs.by_uuid(world, &uuid) {
+                entities.with_entity(world, id, |mob| {
+                    discard_owned_member(
+                        mobs.kind(mob),
+                        mobs.uuid(mob),
+                        uuid,
+                        *pos,
+                        || mob.data(ENCOUNTER),
+                        || mob.discard(),
+                    )
+                });
             }
         }
         stop_display(world, *pos);
@@ -854,5 +919,192 @@ fn controller_block_result(activated: Option<bool>) -> UseResult {
         None => UseResult::Pass,
         Some(true) => UseResult::Success,
         Some(false) => UseResult::Fail,
+    }
+}
+
+#[cfg(test)]
+mod light_tests {
+    use super::*;
+
+    #[test]
+    fn both_actual_nucleus_states_register_eight_without_replacing_carriers() {
+        for original in [false, true] {
+            let states = block_states(original);
+            assert_eq!(
+                states.each_ref().map(|s| (s.properties, s.physical)),
+                [
+                    ("harvestable=false", "minecraft:bedrock"),
+                    ("harvestable=true", "minecraft:obsidian"),
+                ]
+            );
+            let mut calls = Vec::new();
+            assert_eq!(
+                register_light(&states, |selector, level| {
+                    calls.push((selector.to_owned(), level));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            assert_eq!(
+                calls,
+                [
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=false]".to_owned(),
+                        8
+                    ),
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=true]".to_owned(),
+                        8
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn both_actual_nucleus_state_selectors_register_purple_map_color() {
+        for original in [false, true] {
+            let states = block_states(original);
+            let mut calls = Vec::new();
+            assert_eq!(
+                register_map_color(&states, |selector, color| {
+                    calls.push((selector.to_owned(), color.to_owned()));
+                    Ok(())
+                }),
+                Ok(())
+            );
+            assert_eq!(
+                calls,
+                [
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=false]".to_owned(),
+                        "color_purple".to_owned()
+                    ),
+                    (
+                        "saintsdragons:draconian_nucleus[harvestable=true]".to_owned(),
+                        "color_purple".to_owned()
+                    ),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn native_light_registration_errors_propagate_without_silent_fallback() {
+        let states = block_states(false);
+        let mut calls = 0;
+        assert_eq!(
+            register_light(&states, |_, _| {
+                calls += 1;
+                Err(RegistrationError::InvalidDefinition)
+            }),
+            Err(RegistrationError::InvalidDefinition)
+        );
+        assert_eq!(calls, 1);
+
+        calls = 0;
+        assert_eq!(
+            register_light(&states, |_, _| {
+                calls += 1;
+                if calls == 2 {
+                    Err(RegistrationError::DuplicateId)
+                } else {
+                    Ok(())
+                }
+            }),
+            Err(RegistrationError::DuplicateId)
+        );
+        assert_eq!(calls, 2);
+    }
+}
+
+#[cfg(test)]
+mod cancellation_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    const UUID: [u8; 16] = [0xa5; 16];
+    const ORIGIN: Pos = Pos { x: 4, y: 67, z: -8 };
+
+    fn link_at(pos: Pos) -> Vec<u8> {
+        fastnbt::to_bytes(&Link {
+            position: [pos.x, pos.y, pos.z],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn foreign_kind_and_stale_uuid_never_read_link_or_discard() {
+        for (kind, actual_uuid) in [
+            (None, Some(UUID)),
+            (Some("minecraft:zombie"), Some(UUID)),
+            (Some("saintsdragons:cindervane"), Some(UUID)),
+            (Some("fixture:latcher"), Some(UUID)),
+            (Some("saintsdragons:latcher"), None),
+            (Some("saintsdragons:latcher"), Some([0x5a; 16])),
+        ] {
+            let reads = Cell::new(0);
+            let discards = Cell::new(0);
+            assert!(!discard_owned_member(
+                kind,
+                actual_uuid,
+                UUID,
+                ORIGIN,
+                || {
+                    reads.set(reads.get() + 1);
+                    Some(link_at(ORIGIN))
+                },
+                || {
+                    discards.set(discards.get() + 1);
+                    true
+                },
+            ));
+            assert_eq!((reads.get(), discards.get()), (0, 0));
+        }
+    }
+
+    #[test]
+    fn same_kind_without_exact_origin_link_is_not_discarded() {
+        for saved in [
+            None,
+            Some(b"not nbt".to_vec()),
+            Some(link_at(Pos { x: 5, ..ORIGIN })),
+            Some(link_at(Pos { y: 68, ..ORIGIN })),
+            Some(link_at(Pos { z: -9, ..ORIGIN })),
+        ] {
+            assert!(!discard_owned_member(
+                Some("saintsdragons:latcher"),
+                Some(UUID),
+                UUID,
+                ORIGIN,
+                || saved,
+                || panic!("unowned actor discarded"),
+            ));
+        }
+    }
+
+    #[test]
+    fn exact_swarm_members_are_discarded_once_and_refusal_is_preserved() {
+        for (member, _) in swarm::MEMBERS {
+            let kind = format!("saintsdragons:{member}");
+            for native_result in [false, true] {
+                let discards = Cell::new(0);
+                assert_eq!(
+                    discard_owned_member(
+                        Some(&kind),
+                        Some(UUID),
+                        UUID,
+                        ORIGIN,
+                        || Some(link_at(ORIGIN)),
+                        || {
+                            discards.set(discards.get() + 1);
+                            native_result
+                        },
+                    ),
+                    native_result
+                );
+                assert_eq!(discards.get(), 1);
+            }
+        }
     }
 }

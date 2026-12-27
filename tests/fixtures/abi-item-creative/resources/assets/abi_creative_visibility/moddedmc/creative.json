@@ -1,0 +1,20 @@
+[
+  "visible",
+  "hidden",
+  {
+    "item": "hidden",
+    "components": {
+      "minecraft:custom_data": {
+        "creative_probe": 13
+      }
+    }
+  },
+  {
+    "item": "visible",
+    "components": {
+      "minecraft:custom_data": {
+        "creative_probe": 17
+      }
+    }
+  }
+]

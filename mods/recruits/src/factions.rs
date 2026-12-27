@@ -17,6 +17,8 @@ use std::{
 type PlayerId = [u8; 16];
 const BASE: u64 = 3000;
 const SCREEN: u64 = BASE + 21;
+// +22 is the menu-only join approval. Keep both existing action tags stable.
+const EMBARGO_FACTION: u64 = 23;
 const MENU: &str = "recruits:faction/";
 static DATA: OnceLock<SavedData> = OnceLock::new();
 static KEY: OnceLock<Key> = OnceLock::new();
@@ -384,6 +386,22 @@ impl Factions {
         Ok(())
     }
 
+    /// MessageAddEmbargoFaction adds each current member's UUID, even offline.
+    /// This is not a standing rule against future members of the target faction.
+    fn embargo_faction(&mut self, leader: PlayerId, target: &str) -> Result<(), &'static str> {
+        let id = self.leader_team(leader)?;
+        let team = self.teams.get(target).ok_or("Unknown faction")?;
+        let players = self.embargoes.entry(id).or_default();
+        let mut seen: BTreeSet<_> = players.iter().copied().collect();
+        players.extend(
+            team.members
+                .iter()
+                .map(|member| member.uuid)
+                .filter(|uuid| seen.insert(*uuid)),
+        );
+        Ok(())
+    }
+
     /// Recruitment combat policy follows directed diplomacy; treaties protect both sides.
     pub fn can_harm(
         &self,
@@ -735,6 +753,21 @@ pub(crate) fn register(
         argument: Argument::Literal,
         tag: Some(SCREEN),
     });
+    let parent = nodes.len() as u32;
+    nodes.extend([
+        Node {
+            parent: None,
+            name: "embargo-faction",
+            argument: Argument::Literal,
+            tag: None,
+        },
+        Node {
+            parent: Some(parent),
+            name: "faction",
+            argument: Argument::String,
+            tag: Some(BASE + EMBARGO_FACTION),
+        },
+    ]);
     commands.add(
         reg,
         "recruits-faction",
@@ -1287,6 +1320,10 @@ fn execute_action(
                     state.set_embargo(uuid, target.ok_or("Player unavailable")?.uuid, tag == BASE + 17)?;
                     "Embargo updated"
                 }
+                EMBARGO_FACTION => {
+                    state.embargo_faction(uuid, arg.ok_or("Missing faction")?)?;
+                    "Current faction members embargoed"
+                }
                 _ => return Err("Unknown faction command"),
             };
             let new = serde_json::to_vec(&state).map_err(|_| "Could not encode faction data")?;
@@ -1436,6 +1473,10 @@ fn show_screen(player: &Player<'_>, screen: &str) -> bool {
                                     format_args!("relation/{argument}/{value}"),
                                 ));
                             }
+                            buttons.push(button(
+                                "Embargo current members",
+                                format_args!("embargo/{}/{argument}", menu_id(own)),
+                            ));
                             if factions
                                 .treaty_offers
                                 .get(own)
@@ -1646,8 +1687,16 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
     else {
         return;
     };
+    let mut embargo_source = None;
     let id = match action {
         "join" | "accept" | "reject" => faction_id(argument),
+        "embargo" => {
+            let Some((source, target)) = argument.split_once('/') else {
+                return;
+            };
+            embargo_source = faction_id(source);
+            faction_id(target)
+        }
         "relation" | "approve" => argument
             .rsplit_once('/')
             .and_then(|(faction, _)| faction_id(faction)),
@@ -1738,6 +1787,14 @@ pub(crate) fn menu_click(player: &Player<'_>, action: &str) {
                 },
             )
         }
+        "embargo" if embargo_source.is_some() && id.is_some() => (
+            BASE + EMBARGO_FACTION,
+            ActionArgs {
+                arg: id.as_deref(),
+                expected_faction: embargo_source.as_deref(),
+                ..ActionArgs::default()
+            },
+        ),
         "approve" => {
             let Some(requested) = argument
                 .rsplit_once('/')
@@ -2050,5 +2107,46 @@ pub(crate) fn admin_command(tag: u64, cmd: Command<'_>, commands: Commands) -> i
             cmd.reply(error);
             0
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(n: u8) -> Member {
+        Member {
+            uuid: [n; 16],
+            name: format!("Player{n}"),
+        }
+    }
+
+    #[test]
+    fn embargo_snapshots_the_roster_not_the_faction_id() {
+        let mut state = Factions::default();
+        state.create("red", member(1)).unwrap();
+        state.create("blue", member(2)).unwrap();
+        state.add("blue", member(3), 0).unwrap();
+        state.add("red", member(4), 0).unwrap();
+        state.set_embargo([1; 16], [5; 16], true).unwrap();
+        state.set_embargo([2; 16], [1; 16], true).unwrap();
+        let old = serde_json::to_vec(&state).unwrap();
+        assert!(state.embargo_faction([4; 16], "blue").is_err());
+        assert!(state.embargo_faction([1; 16], "missing").is_err());
+        assert_eq!(serde_json::to_vec(&state).unwrap(), old);
+
+        state.embargo_faction([1; 16], "blue").unwrap();
+        state.embargo_faction([1; 16], "blue").unwrap();
+        state.leave([3; 16]).unwrap();
+        state.add("blue", member(6), 0).unwrap();
+        let mut restored = decode(Some(&serde_json::to_vec(&state).unwrap())).unwrap();
+        assert_eq!(restored.embargoes["red"].len(), 3);
+        assert!(restored.embargoed("red", [3; 16]));
+        assert!(!restored.embargoed("red", [6; 16]));
+        restored.set_embargo([1; 16], [2; 16], false).unwrap();
+        assert!(!restored.embargoed("red", [2; 16]));
+        assert!(restored.embargoed("red", [3; 16]));
+        assert!(restored.embargoed("red", [5; 16]));
+        assert!(restored.embargoed("blue", [1; 16]));
     }
 }

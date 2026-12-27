@@ -21,7 +21,7 @@ await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 # Unaffected control: Instant Health I heals four points.
 cmd effect give chemist minecraft:instant_health 1 0 true
-await 5 Applied effect Instant Health to chemist
+await 5 Applied 1 effect\(s\) to chemist
 await-cmd 5 following entity data: 14f$ && data get entity chemist Health
 cmd effect give chemist minecraft:instant_health 1 4 true
 await-cmd 5 following entity data: 20f$ && data get entity chemist Health
@@ -32,7 +32,7 @@ cmd damage chemist 10 minecraft:generic
 await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 cmd effect give chemist minecraft:instant_health 1 0 true
-await 5 Applied effect Instant Health to chemist
+await 5 Applied 1 effect\(s\) to chemist
 wait 2
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 # Establish a fresh damaged, irradiated player for each source. In particular,
@@ -47,7 +47,7 @@ cmd damage chemist 10 minecraft:generic
 await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 cmd effect give chemist minecraft:regeneration 5 2 true
-await 5 Applied effect Regeneration to chemist
+await 5 Applied 1 effect\(s\) to chemist
 wait 3
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 cmd effect clear chemist
@@ -99,14 +99,14 @@ cmd damage chemist 10 minecraft:generic
 await 5 Applied 10 damage to chemist
 await-cmd 5 following entity data: 10f$ && data get entity chemist Health
 cmd effect give chemist minecraft:instant_health 1 0 true
-await 5 Applied effect Instant Health to chemist
+await 5 Applied 1 effect\(s\) to chemist
 await-cmd 5 following entity data: 14f$ && data get entity chemist Health
 # Ordinary mobs are included in the veto (not only players or logical mobs).
 cmd summon minecraft:cow 1032.5 105 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["radiation_cow"],Health:5.0f,active_effects:[{id:"alexscaves:irradiated",duration:1800,show_icon:1b}]}
 await-cmd 5 following entity data: 5f$ && data get entity @e[tag=radiation_cow,limit=1] Health
 await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_cow,limit=1] active_effects
 cmd effect give @e[tag=radiation_cow,limit=1] minecraft:instant_health 1 0 true
-await 5 Applied effect Instant Health to Cow
+await 5 Applied 1 effect\(s\) to Cow
 wait 2
 await-cmd 5 following entity data: 5f$ && data get entity @e[tag=radiation_cow,limit=1] Health
 # Raycat's logical registry ID is resistant even though its carrier is a cat.
@@ -118,7 +118,7 @@ cmd data merge entity @e[type=minecraft:cat,nbt={data:{moddedmc:{mob:"alexscaves
 await-cmd 5 following entity data: 10f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
 await-cmd 5 alexscaves:irradiated && data get entity @e[tag=radiation_raycat,limit=1] active_effects
 cmd effect give @e[tag=radiation_raycat,limit=1] minecraft:instant_health 1 0 true
-await 5 Applied effect Instant Health to Cat
+await 5 Applied 1 effect\(s\) to Cat
 await-cmd 5 following entity data: 14f$ && data get entity @e[tag=radiation_raycat,limit=1] Health
 # The released IrradiatedEffect skips radiation damage on Raycat itself.
 cmd effect clear @e[tag=radiation_raycat,limit=1]

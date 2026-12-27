@@ -150,6 +150,61 @@ class SuiteTest(unittest.TestCase):
         self.assertIn("demo/tags/item/extra.json", run("YYY", "NYY"))
         self.assertEqual(run("TYU", "UYR")[path], "unresolved ingredient tag")
 
+    def test_required_leaf_is_not_excused_by_an_optional_occurrence(self):
+        jar = self.archive("overlapping-tags.jar", {
+            "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"]),
+            "data/demo/tags/item/parts.json": {"values": [
+                "minecraft:stone", "#demo:required", {"id": "#demo:optional", "required": False}]},
+            "data/demo/tags/item/required.json": {"values": ["minecraft:paper"]},
+            "data/demo/tags/item/optional.json": {"values": [
+                {"id": "minecraft:paper", "required": False},
+                {"id": "other:bonus", "required": False}]},
+        })
+        report, trial = self.generate(jar)
+        self.assertFalse(report["ingredient_review"])
+        variants = {c["variation"]["choice"]: c for c in report["recipes"] if c["variation"]}
+        self.assertEqual(set(variants), {"minecraft:stone", "minecraft:paper", "other:bonus"})
+        self.assertNotIn("optional", variants["minecraft:paper"]["variation"])
+        self.assertTrue(variants["other:bonus"]["variation"]["optional"])
+
+        # A genuine optional absence can be excused, but the same evidence
+        # from an optional occurrence does not make a required witness optional.
+        missing = {"minecraft:paper", "other:bonus"}
+        recipe_codes = "".join(
+            "U" if c["variation"] and c["variation"]["choice"] in missing else "Y"
+            for c in report["recipes"])
+        tag_codes = "".join("Y" if group[0]["member"] == "minecraft:stone"
+                            else "R" if group[0]["member"].startswith("#")
+                            else "U" for group in trial.checks["tags"])
+        log = f"  ok: port_recipes 0 {recipe_codes}\n  ok: port_tags 0 {tag_codes}\n"
+        issues = port_suite.discrepancies(report, trial.checks, log)
+        self.assertEqual(variants["minecraft:paper"]["status"], "unknown input")
+        self.assertEqual(variants["other:bonus"]["status"], "optional absent")
+        self.assertEqual(issues["demo/recipe/parts.json"], "unknown input")
+        self.assertEqual(issues["demo/tags/item/required.json"], "unknown member")
+
+    def test_required_provenance_does_not_change_explicit_union_tag_branches(self):
+        # The same ID appears with two requirements in the authored local
+        # tags. Intentionally optional synthetic union tag branches still
+        # retain their independent unresolved-tag witness.
+        from types import SimpleNamespace
+
+        source = SimpleNamespace(data={
+            "demo/tags/item/first.json": ({"values": ["other:part", {
+                "id": "other:part", "required": False}]}, b""),
+            "demo/tags/item/second.json": ({"values": [
+                {"id": "other:part", "required": False},
+                {"id": "other:bonus", "required": False}]}, b""),
+        }, issues={})
+        spec = "#demo:first,#demo:second"
+        flags, review = {}, []
+        choices = dict(port_project.matcher.ingredient_choices(
+            (spec,), source, "demo/recipe/parts.json", review, live_optional=flags,
+            union_options={frozenset(spec.split(","))}))
+        self.assertFalse(review)
+        self.assertEqual(set(choices[spec]), {"#demo:first", "#demo:second", "other:part", "other:bonus"})
+        self.assertEqual(flags[spec], {"#demo:first", "#demo:second", "other:bonus"})
+
     def test_external_groups_use_the_live_tag_and_keep_local_examples(self):
         jar = self.archive("external.jar", {
             "data/demo/recipe/parts.json": dict(CRAFT, ingredients=["#demo:parts"]),

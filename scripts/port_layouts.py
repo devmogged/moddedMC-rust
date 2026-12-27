@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import port_menu_slots
-from port_classfile import dense_array_rows, owner_method_items, straight_line
+from port_classfile import dense_array_rows, method_parameters, owner_method_items, parameter_slots, straight_line
 from port_items import Registrations, method_groups
 from port_jar import MAX_MEMBER, Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -39,9 +39,9 @@ def screen(methods, owner):
     raise ValueError(f"{owner}: expected a single screen constructor with literal width and height")
 
 
-def enum_entries(methods, rule):
+def enum_entries(methods, rule, *, table_factory=Table):
     owner = rule["owner"]
-    table = Table(dict(owner_method_items(methods, owner)))
+    table = table_factory(dict(owner_method_items(methods, owner)))
     desc = f"L{owner};"
     if table.parents.get(owner) != "java/lang/Enum":
         raise ValueError(f"{owner}: expected an enum")
@@ -125,6 +125,8 @@ SMART_CONTAINER = "com/simibubi/create/foundation/blockEntity/ItemHandlerContain
 SYNCED_BE = "com/simibubi/create/foundation/blockEntity/SyncedBlockEntity"
 HANDLER = "net/neoforged/neoforge/items/ItemStackHandler"
 HANDLER_IFACE = "net/neoforged/neoforge/items/IItemHandlerModifiable"
+HANDLER_VIEW = "net/neoforged/neoforge/items/IItemHandler"
+MC_SIMPLE_CONTAINER = "net/minecraft/world/SimpleContainer"
 RS_ROOT = "com/refinedmods/refinedstorage/"
 RS_CONTAINER = RS_ROOT + "common/api/support/resource/ResourceContainer"
 RS_RESOURCE = RS_ROOT + "api/resource/ResourceAmount"
@@ -193,13 +195,25 @@ def logical_empty_list_width(methods, rule):
     body = one_constructor(methods, owner)
     # The logical getContainerSize contract is fixed even though this owner
     # deliberately replaces its backing NonNullList during load/setItems.
-    getter = methods.get((owner, "getContainerSize", "()I"), [])
+    # Selected logical contracts use one complete mapped or Forge SRG 1.20.1
+    # alias tuple. Never combine an allocation from one mapping with another
+    # getter, or accept an ambiguous same-owner declaration.
+    aliases = {
+        "getContainerSize": ("EMPTY", "withSize"),
+        "m_6643_": ("f_41583_", "m_122780_"),
+    }
+    getters = [(name, methods[owner, name, "()I"]) for name in aliases
+               if (owner, name, "()I") in methods]
+    if len(getters) != 1:
+        raise ValueError(f"{owner}: expected one literal logical container size")
+    name, getter = getters[0]
     if len(getter) != 3 or getter[:1] != [("INSTANCE",)] or getter[-1:] != [("IRETURN",)]:
         raise ValueError(f"{owner}: expected literal logical container size")
     logical = bounded_width(getter[1])
+    empty, allocate = aliases[name]
     dest = ("PUTFIELD", owner, field, f"L{MC_LIST};")
-    tail = [("GETSTATIC", MC_ITEM, "EMPTY", f"L{MC_ITEM};"),
-            ("INVOKESTATIC", MC_LIST, "withSize", f"(ILjava/lang/Object;)L{MC_LIST};")]
+    tail = [("GETSTATIC", MC_ITEM, empty, f"L{MC_ITEM};"),
+            ("INVOKESTATIC", MC_LIST, allocate, f"(ILjava/lang/Object;)L{MC_LIST};")]
     allocated = unique_width_assignment(body, dest, [("LOAD", "0")], tail)
     if allocated != logical:
         raise ValueError(f"{owner}: constructor and logical inventory size differ")
@@ -408,15 +422,19 @@ def width_rules(raw):
                     or not all(isinstance(part, str) for part in field)
                     or not re.fullmatch(r"[\w$]+(?:/[\w$]+)+", field[0])
                     or not re.fullmatch(r"[\w$]+", field[1])
-                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list", "logical_empty_list")
-                    or set(rule) != ({"field", "kind", "delegate"} if kind == "forwarded_container" else {"field", "kind"})):
+                    or kind not in ("item_handler", "forwarded_container", "fixed_empty_list", "logical_empty_list",
+                                    "anonymous_item_handler")
+                    or set(rule) != ({"field", "kind", "delegate"} if kind in {
+                        "forwarded_container", "anonymous_item_handler"} else {"field", "kind"})):
                 raise ValueError("invalid physical inventory field")
             if tuple(field) in destinations:
                 raise ValueError("duplicate physical inventory field")
             destinations.add(tuple(field))
-            if kind == "forwarded_container" and (not isinstance(rule["delegate"], str)
-                    or not re.fullmatch(re.escape(field[0]) + r"\$[\w$]+", rule["delegate"])):
-                raise ValueError("inventory delegate must be nested in the reviewed owner")
+            if kind in {"forwarded_container", "anonymous_item_handler"}:
+                suffix = r"\$[1-9][0-9]*" if kind == "anonymous_item_handler" else r"\$[\w$]+"
+                if (not isinstance(rule["delegate"], str)
+                        or not re.fullmatch(re.escape(field[0]) + suffix, rule["delegate"])):
+                    raise ValueError("inventory delegate must be nested in the reviewed owner")
             continue
         if (not {"methods", "constructor"} <= rule.keys()
                 or rule.keys() - {"methods", "constructor", "store"}):
@@ -501,9 +519,256 @@ def assigned_width(methods, rule):
     return int(body[i][1])
 
 
+def anonymous_item_handler_width(methods, rule):
+    """Prove an owned anonymous NeoForge handler's original constructor width.
+
+    The enclosing object and captured reference arguments may occur around the
+    literal int. Only direct forwarding to the real external ItemStackHandler
+    constructor is admitted. This does not infer a dynamic resize/save policy.
+    """
+    owner, field = rule["field"]
+    delegate = rule["delegate"]
+
+    def constructor(cls):
+        choices = [(key[2], body) for key, body in owner_method_items(methods, cls, "<init>")]
+        if len(choices) != 1 or not straight_constructor(choices[0][1]):
+            raise ValueError(f"{cls}: expected one straight-line anonymous inventory constructor")
+        desc, body = choices[0]
+        params = method_parameters(desc)
+        if params is None or not desc.endswith(")V"):
+            raise ValueError(f"{cls}: invalid inventory constructor descriptor")
+        return desc, params, body
+
+    owner_desc, owner_params, body = constructor(owner)
+    desc, params, forward = constructor(delegate)
+    if (not direct_parent(methods, delegate, HANDLER)
+            or not 2 <= len(params) <= 4 or params[0] != f"L{owner};"
+            or params.count("I") != 1
+            or any(kind != "I" and not kind.startswith("L") for kind in params)):
+        raise ValueError("anonymous inventory delegate is not a direct bounded ItemStackHandler")
+    # The selected owner field, not another nearby constructor literal, is
+    # the actual inventory. Preserve the identity of its receiver.
+    def one_field_write(cls, member):
+        # The existing settings view includes mutable declarations and exact
+        # writes/constant-pool setter handles even outside recognized methods.
+        writes = methods.get((cls, "<writes>", "-"), ())
+        return (writes.count(member) == 1 and sum(
+            op[0] in {"PUTFIELD", "SETTER"} and op[1:3] == member[1:3] for op in writes
+        ) == 1)
+
+    store = ("PUTFIELD", owner, field, f"L{HANDLER};")
+    declared_owner = methods.get((owner, "<fields>", "-"), ())
+    if (not any((kind, field, store[3]) in declared_owner for kind in ("INSTANCE", "MUTABLE"))
+            or not one_field_write(owner, store)
+            or sum(op[:3] == store[:3] for op in body) != 1 or body.count(store) != 1
+            or any(op[:2] in {("STORE", "0"), ("INC", "0")} for op in body)
+            or any(op[:3] == store[:3] for key, ops in owner_method_items(methods, owner)
+                   if key[1] not in {"<init>", "<writes>"} for op in ops)):
+        raise ValueError("anonymous inventory owning field or receiver changed")
+    end = body.index(store)
+    call = ("INVOKESPECIAL", delegate, "<init>", desc)
+    start = end - 1 - len(params)
+    if (start < 3 or body[end-1] != call or body.count(call) != 1
+            or body[start-3:start] != [("LOAD", "0"), ("NEW", delegate), ("DUP",)]
+            or body[start] != ("LOAD", "0")):
+        raise ValueError("anonymous inventory is not allocated on the reviewed owner")
+    caller_locals = dict(zip(map(str, parameter_slots(owner_params, 1)), owner_params, strict=True))
+    literal = params.index("I")
+    for kind, op in zip(params[1:], body[start+1:end-1], strict=True):
+        if kind == "I":
+            width = bounded_width(op)
+        elif (len(op) != 2 or op[0] != "LOAD" or caller_locals.get(op[1]) != kind
+                or any(previous[:2] in {("STORE", op[1]), ("INC", op[1])}
+                       for previous in body[:start])):
+            raise ValueError("anonymous inventory capture is not an unchanged constructor reference")
+    slots = list(map(str, parameter_slots(params, 1)))
+    super_call = [("LOAD", "0"), ("LOAD", slots[literal]),
+                  ("INVOKESPECIAL", HANDLER, "<init>", "(I)V")]
+    captures = {slot: kind for slot, kind in zip(slots, params, strict=True) if kind != "I"}
+    declared = methods.get((delegate, "<fields>", "-"), ())
+    seen = set()
+    null_check = [("DUP",), ("INVOKESTATIC", "java/util/Objects", "requireNonNull",
+                            "(Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",)]
+    # javac may null-check and discard an otherwise unused enclosing object.
+    # It leaves the operand stack exactly as it found it and the caller passed
+    # the real non-null owner (LOAD 0), not another captured reference.
+    discard_enclosing = [("LOAD", slots[0]), *null_check, ("POP",)]
+    pc, calls = 1, 0
+    while pc < len(forward) - 1:
+        if forward[pc:pc+len(discard_enclosing)] == discard_enclosing:
+            if (calls or slots[0] not in captures
+                    or any(op[1] == "this$0" for op in declared)):
+                raise ValueError("anonymous inventory enclosing guard is not an unused original reference")
+            del captures[slots[0]]
+            pc += len(discard_enclosing)
+            continue
+        if forward[pc:pc+3] == super_call:
+            calls += 1
+            pc += 3
+            continue
+        if pc + 2 >= len(forward) - 1:
+            raise ValueError("incomplete anonymous inventory delegation")
+        receiver, value = forward[pc:pc+2]
+        member_at = pc + 2
+        guarded_enclosing = forward[member_at:member_at+3] == null_check
+        if guarded_enclosing:
+            # The newer JVM compiler null-checks the enclosing object and
+            # leaves the original reference for its synthetic this$0 field.
+            member_at += 3
+        if member_at >= len(forward) - 1:
+            raise ValueError("incomplete anonymous inventory delegation")
+        member = forward[member_at]
+        if (receiver != ("LOAD", "0") or len(value) != 2 or value[0] != "LOAD"
+                or len(member) != 4 or member[:2] != ("PUTFIELD", delegate)
+                or captures.get(value[1]) != member[3]
+                or ("INSTANCE", member[2], member[3]) not in declared
+                or not one_field_write(delegate, member)
+                or member[2] in seen
+                or guarded_enclosing and (value[1] != slots[0] or member[2] != "this$0")):
+            raise ValueError("anonymous inventory delegate does not forward the original literal")
+        seen.add(member[2])
+        del captures[value[1]]
+        pc = member_at + 1
+    if calls != 1 or pc != len(forward) - 1:
+        raise ValueError("anonymous inventory must forward its one literal exactly once")
+    return width
+
+
+def inventory_limit_rules(raw):
+    """Reviewed physical handler/container with a fixed direct maximum stack getter."""
+    if not isinstance(raw, dict) or len(raw) > 24:
+        raise ValueError("expected bounded inventory limit rules")
+    destinations = set()
+    for name, rule in raw.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                or not isinstance(rule, dict) or rule.get("kind") not in ("handler", "container")):
+            raise ValueError("invalid inventory limit rule")
+        kind = rule["kind"]
+        keys = {"kind", "owner", "concrete", "field", "constructor"}
+        if set(rule) != (keys | {"lineage"} if kind == "container" else keys):
+            raise ValueError("expected an exact physical inventory limit witness")
+        owner, concrete, field, constructor = (rule[k] for k in ("owner", "concrete", "field", "constructor"))
+        if (not class_name(owner) or not class_name(concrete)
+                or not isinstance(field, list) or len(field) != 3
+                or not class_name(field[0]) or field[0] in {owner, concrete}
+                or not isinstance(field[1], str) or not re.fullmatch(r"[\w$]+", field[1])
+                or not isinstance(field[2], str)
+                or field[2] not in {f"L{owner};", f"L{concrete};", f"L{HANDLER};"}
+                or not isinstance(constructor, list) or len(constructor) != 2
+                or not isinstance(constructor[0], str) or not constructor[0].endswith(")V")
+                or method_parameters(constructor[0]) is None
+                or not isinstance(constructor[1], str) or not re.fullmatch(r"[0-9a-f]{64}", constructor[1])):
+            raise ValueError("invalid physical inventory limit owner or constructor")
+        if tuple(field[:2]) in destinations:
+            raise ValueError("duplicate physical inventory limit field")
+        destinations.add(tuple(field[:2]))
+        if kind == "handler":
+            if concrete != owner:
+                raise ValueError("inventory handler limit requires its actual concrete owner")
+        else:
+            lineage = rule["lineage"]
+            if (field[2] == f"L{HANDLER};" or not isinstance(lineage, list) or len(lineage) > 3
+                    or not all(class_name(cls) for cls in lineage)
+                    or len(set(lineage)) != len(lineage)
+                    or set(lineage) & {owner, concrete, field[0], MC_SIMPLE_CONTAINER}
+                    or concrete != owner and not re.fullmatch(re.escape(field[0]) + r"\$[1-9][0-9]*", concrete)):
+                raise ValueError("invalid fixed container ancestry or concrete inventory")
+    return raw
+
+
+def inventory_limit_sources(rule):
+    return list(dict.fromkeys([rule["owner"], rule["concrete"], rule["field"][0], *rule.get("lineage", [])]))
+
+
+def inventory_limit(methods, rule):
+    """Require a typed physical inventory, exact assigned construction, and no dynamic getter."""
+    owner, concrete, field = (rule[k] for k in ("owner", "concrete", "field"))
+    caller, member, field_type = field
+    store = ("PUTFIELD", *field)
+    desc, proof = rule["constructor"]
+    body = methods.get((caller, "<init>", desc), ())
+    if (not body or body[0] != ("INSTANCE",)
+            or hashlib.sha256(json.dumps(body, separators=(",", ":")).encode()).hexdigest() != proof):
+        raise ValueError("review changed physical inventory limit constructor")
+    fields = methods.get((caller, "<fields>", "-"), ())
+    writes = methods.get((caller, "<writes>", "-"), ())
+    if (not any((kind, member, field_type) in fields for kind in ("INSTANCE", "MUTABLE"))
+            or writes.count(store) != 1
+            or sum(op[0] in {"PUTFIELD", "SETTER"} and op[1:3] == store[1:3] for op in writes) != 1
+            or body.count(store) != 1
+            or any(op[:2] in {("STORE", "0"), ("INC", "0")} for op in body)):
+        raise ValueError("inventory limit field is not one exact physical assignment")
+    allocation = ("NEW", concrete)
+    end = body.index(store)
+    if (body.count(allocation) != 1 or end < 3
+            or body[end-1][:3] != ("INVOKESPECIAL", concrete, "<init>")
+            or len(body[end-1]) != 4
+            or (concrete, "<init>", body[end-1][3]) not in methods):
+        raise ValueError("inventory limit is not assigned from the actual concrete constructor")
+    start = body.index(allocation)
+    if (start < 1 or start + 2 >= end or body[start-1] != ("LOAD", "0")
+            or body[start+1] != ("DUP",) or not straight_line(body[1:end+1])):
+        raise ValueError("inventory limit allocation does not preserve its owning receiver")
+    # The actual field allocation forwards only its own enclosing instance,
+    # bounded literal sizes and (for the vanilla container) its live level
+    # supplier. Do not accept a matching NEW/PUTFIELD with manipulated operands.
+    params = method_parameters(body[end-1][3])
+    if params is None:
+        raise ValueError("invalid physical inventory limit allocation descriptor")
+    arguments = body[start+2:end-1]
+    at = 0
+    for param in params:
+        if at >= len(arguments):
+            raise ValueError("incomplete physical inventory limit constructor arguments")
+        arg = arguments[at]
+        if param == f"L{caller};" and arg == ("LOAD", "0"):
+            at += 1
+        elif param == "I":
+            bounded_width(arg)
+            at += 1
+        elif param == "Ljava/util/function/Supplier;" and rule["kind"] == "container":
+            supplier = ("LAMBDA", "get", f"(L{caller};)Ljava/util/function/Supplier;",
+                        "VIRTUAL", "net/minecraft/world/level/block/entity/BlockEntity",
+                        "getLevel", "()Lnet/minecraft/world/level/Level;")
+            if arguments[at:at+2] != [("LOAD", "0"), supplier]:
+                raise ValueError("inventory level supplier is not the actual block entity")
+            at += 2
+        else:
+            raise ValueError("unreviewed physical inventory limit constructor argument")
+    if at != len(arguments):
+        raise ValueError("unexpected physical inventory limit constructor operands")
+    if rule["kind"] == "handler":
+        interfaces = methods.get((owner, "<type>", "java/lang/Object"), ())
+        if (not direct_parent(methods, owner, HANDLER)
+                and not (direct_parent(methods, owner, "java/lang/Object")
+                         and any(("IMPLEMENTS", kind) in interfaces for kind in (HANDLER_VIEW, HANDLER_IFACE)))):
+            raise ValueError("inventory limit is not a native item handler")
+        getters = [("getSlotLimit", "(I)I")]
+    else:
+        lineage = rule["lineage"]
+        if not all(direct_parent(methods, child, parent) for child, parent in
+                   zip([owner, *lineage], [*lineage, MC_SIMPLE_CONTAINER], strict=True)):
+            raise ValueError("inventory limit is not a native container")
+        getters = [("getMaxStackSize", "()I"), ("getMaxStackSize", f"(L{MC_ITEM};)I")]
+        if concrete != owner and (not direct_parent(methods, concrete, owner)
+                                  or any((concrete, name, desc) in methods for name, desc in getters)):
+            raise ValueError("inventory limit concrete container overrides the reviewed getter")
+    values = []
+    for name, desc in getters:
+        code = methods.get((owner, name, desc), ())
+        if len(code) != 3 or code[0] != ("INSTANCE",) or code[-1] != ("IRETURN",):
+            raise ValueError("review dynamic inventory limit")
+        values.append(bounded_width(code[1]))
+    if len(set(values)) != 1 or values[0] > 99:
+        raise ValueError("review differing inventory limit getters")
+    return values[0]
+
+
 def constructor_width(methods, rule):
-    """Extract only a terminal int constructor operand with unchanged consumer path."""
+    """Extract only a reviewed literal constructor operand with unchanged consumer path."""
     kind = rule.get("kind")
+    if kind == "anonymous_item_handler":
+        return anonymous_item_handler_width(methods, rule)
     if kind == "smart_inventory_pair":
         return smart_inventory_pair_width(methods, rule)
     if kind == "resource_array_pair":
@@ -1157,8 +1422,259 @@ def value_box_target(methods, rule, library):
     faces = box_side_rule(methods.get((transform,"isSideActive",BOX_SIDE),[]),field,False)
     return dict(faces=faces,radial=south,delta=delta,radius=library[1])
 
+def fixed_saved_bank_rules(policy, widths, banks):
+    """Bind only existing proved key/wire/width pairs, not new source fields."""
+    if "fixed_saved_banks" not in policy:
+        return {}
+    names = policy["fixed_saved_banks"]
+    if (not isinstance(names, list) or not 1 <= len(names) <= 24
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                   or name not in banks for name in names)
+            or len(set(names)) != len(names)):
+        raise ValueError("expected unique fixed bindings of prior saved banks")
+    kinds = {"item_handler", "fixed_empty_list", "forwarded_container"}
+    if any(banks[name] not in widths or widths[banks[name]].get("kind") not in kinds for name in names):
+        raise ValueError("fixed saved bank requires a proved physical constructor field")
+    return {name: banks[name] for name in sorted(names)}
+
+
+def fixed_saved_bank_lines(bindings):
+    if not bindings:
+        return []
+    lines = ["", "use moddedmc_processing_results::banks::FixedSavedItemBank;"]
+    for name, width in sorted(bindings.items()):
+        lines.extend((f"pub(crate) const {name}_FIXED: FixedSavedItemBank<{width}> =",
+                      f"    {name}.fixed();"))
+    return lines
+
+
+def saved_bank_line(name, bank):
+    declaration = f"pub(crate) const {name}: SavedItemBank ="
+    value = f'SavedItemBank::{bank["layout"]}("{bank["key"]}");'
+    return declaration + (" " if len(declaration)+len(value)<100 else "\n    ") + value
+
+
+def render_locked_fixed_saved_banks(raw, before, after):
+    """Append native width bindings solely from an immutable prior layout output."""
+    if (not isinstance(before, dict) or not isinstance(after, dict) or "fixed_saved_banks" in before
+            or {key: value for key, value in after.items() if key != "fixed_saved_banks"} != before):
+        raise ValueError("retained fixed saved banks may only add the binding selection")
+    widths = width_rules(before.get("constructor_widths", {}))
+    banks = before.get("saved_banks", {})
+    if (not isinstance(banks, dict)
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                   or not isinstance(width, str) or width not in widths for name, width in banks.items())
+            or len(set(banks.values())) != len(banks)):
+        raise ValueError("invalid retained saved bank policy")
+    fixed = fixed_saved_bank_rules(after, widths, banks)
+    if not fixed:
+        raise ValueError("retained rendering requires a new fixed saved bank selection")
+    text = raw.decode("utf-8")
+    if (not text.startswith("// Generated by scripts/port_layouts.py from reviewed release screens.\n")
+            or not text.endswith("\n") or "\r" in text
+            or "FixedSavedItemBank" in text or any(name + "_FIXED" in text for name in fixed)):
+        raise ValueError("retained layout output must be the prior unbound generated Rust")
+    for name, width in fixed.items():
+        layout = {"item_handler": "handler", "fixed_empty_list": "vanilla_slots",
+                  "forwarded_container": "ordered"}[widths[width]["kind"]]
+        bank = re.findall(rf'^pub\(crate\) const {name}: SavedItemBank =\s+'
+                          rf'SavedItemBank::{layout}\("([A-Za-z][A-Za-z0-9_]{{0,63}})"\);$',
+                          text, re.MULTILINE)
+        count = re.findall(rf"^pub\(crate\) const {width}: usize = ([1-9][0-9]{{0,2}});$", text,
+                           re.MULTILINE)
+        if (len(bank) != 1 or len(count) != 1 or not 1 <= int(count[0]) <= 127
+                or layout == "vanilla_slots" and bank[0] != "Items"
+                or text.count(f"const {name}: ") != 1 or text.count(f"const {width}: ") != 1
+                or text.count(saved_bank_line(name, {"layout": layout, "key": bank[0]}) + "\n") != 1):
+            raise ValueError(f"{name}: retained physical width or wire declaration differs")
+    return raw + ("\n".join(fixed_saved_bank_lines(fixed)) + "\n").encode()
+
+
+def native_screen_slot_rules(policy, devices):
+    """Bind only existing physical device geometry to explicit native role adapters."""
+    if "native_screen_slots" not in policy:
+        return {}
+    bindings = policy["native_screen_slots"]
+    if (not isinstance(bindings, dict) or not 1 <= len(bindings) <= 32
+            or any(not isinstance(name, str) or name not in devices
+                   or not isinstance(mode, str)
+                   or mode not in {"fixed_storage", "fixed_caller_role", "paged_storage"}
+                   or (mode == "paged_storage") != ("page_data" in devices[name])
+                   for name, mode in bindings.items())):
+        raise ValueError("expected native screen bindings of proved fixed or paged device slots")
+    return dict(sorted(bindings.items()))
+
+
+def native_screen_device(rule, device):
+    """Recheck the visible physical subset and the unchanged player inventory grid."""
+    if not isinstance(device, dict):
+        raise ValueError("expected retained native screen geometry")
+
+    def coord(value):
+        return type(value) is int and 0 <= value < 512
+
+    def player_cells(origin):
+        if (not isinstance(origin, list) or len(origin) != 3
+                or not all(coord(v) for v in origin)):
+            raise ValueError("invalid retained player inventory origin")
+        x, y, hotbar = origin
+        return [(x + 18 * (i % 9), y + 18 * (i // 9)) for i in range(27)] + [
+            (x + 18 * i, hotbar) for i in range(9)]
+
+    def geometry(cells):
+        if any(not coord(x) or not coord(y) or any(
+                abs(x - a) < 16 and abs(y - b) < 16 for a, b in cells[:i])
+                for i, (x, y) in enumerate(cells)):
+            raise ValueError("overlapping or out-of-bounds native screen geometry")
+
+    if "page_data" in rule:
+        if (device.keys() != {"grid", "inventory"} or not isinstance(device["grid"], list)
+                or len(device["grid"]) != 4 or not all(coord(v) for v in device["grid"])
+                or not isinstance(device["inventory"], list) or len(device["inventory"]) != 6):
+            raise ValueError("invalid retained six-row native screen grid")
+        x, y, dx, dy = device["grid"]
+        if dx < 16 or dy < 16:
+            raise ValueError("invalid retained native screen grid stride")
+        for rows, origin in enumerate(device["inventory"], 1):
+            geometry([(x + dx * (i % 9), y + dy * (i // 9)) for i in range(rows * 9)]
+                     + player_cells(origin))
+    else:
+        cells = device.get("slots")
+        allowed = {i for _, offset, count in rule["banks"] if offset is not None
+                   for i in range(offset, offset + count)}
+        if (device.keys() != {"slots", "inventory"} or not isinstance(cells, list)
+                or not 1 <= len(cells) <= len(allowed)
+                or any(not isinstance(row, list) or len(row) != 3 or type(row[0]) is not int
+                       or row[0] not in allowed or not all(coord(v) for v in row[1:])
+                       for row in cells)
+                or [row[0] for row in cells] != sorted({row[0] for row in cells})):
+            raise ValueError("invalid retained visible native screen bank indices")
+        geometry([(x, y) for _, x, y in cells] + player_cells(device["inventory"]))
+
+
+def device_slot_lines(name, device):
+    """Keep the original compiled layout declarations byte-identical."""
+    if "grid" in device:
+        x, y, dx, dy = device["grid"]
+        lines = [f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = ["]
+        lines.extend(f"    {v}," for v in device["inventory"])
+        lines.append("];")
+        lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
+                      f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
+        return lines
+    rows = device["slots"]
+    lines = [f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};",
+             f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = ["]
+    lines.extend(f"    ({i}, {x}, {y})," for i, x, y in rows)
+    lines.append("];")
+    return lines
+
+
+def retained_screen_device(text, name, rule):
+    """Recover the exact old canonical device declaration, not a new layout."""
+    lines = text.splitlines()
+    prefix = f"pub(crate) const {name}_PLAYER: "
+    starts = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+    try:
+        if len(starts) != 1:
+            raise ValueError("ambiguous player declaration")
+        start = starts[0]
+        if "page_data" in rule:
+            if (lines[start] != prefix + "[[u16; 3]; 6] = ["
+                    or text.count(f"fn {name.lower()}_slot(") != 1):
+                raise ValueError("ambiguous page declaration")
+            player = [json.loads(line.strip()[:-1]) for line in lines[start + 1:start + 7]]
+            match = re.fullmatch(
+                r"    \(([0-9]{1,3}) \+ u16::from\(i % 9\) \* ([0-9]{1,3}), "
+                r"([0-9]{1,3}) \+ u16::from\(i / 9\) \* ([0-9]{1,3})\)",
+                lines[start + 9])
+            if match is None:
+                raise ValueError("missing prior grid")
+            x, dx, y, dy = map(int, match.groups())
+            device = {"grid": [x, y, dx, dy], "inventory": player}
+        else:
+            head = prefix + "[u16; 3] = "
+            if (not lines[start].startswith(head) or not lines[start].endswith(";")
+                    or text.count(f"const {name}_SLOTS: ") != 1):
+                raise ValueError("ambiguous fixed declaration")
+            player = json.loads(lines[start][len(head):-1])
+            count = re.fullmatch(rf"pub\(crate\) const {name}_SLOTS: \[\(u8, u16, u16\); ([1-9][0-9]?)\] = \[",
+                                 lines[start + 1])
+            if count is None or not 1 <= int(count[1]) <= 54:
+                raise ValueError("missing prior visible rows")
+            slots = []
+            for line in lines[start + 2:start + 2 + int(count[1])]:
+                row = re.fullmatch(r"    \(([0-9]{1,3}), ([0-9]{1,3}), ([0-9]{1,3})\),", line)
+                if row is None:
+                    raise ValueError("malformed prior visible row")
+                slots.append(list(map(int, row.groups())))
+            device = {"slots": slots, "inventory": player}
+        native_screen_device(rule, device)
+        expected = device_slot_lines(name, device)
+        if lines[start:start + len(expected)] != expected:
+            raise ValueError("device declaration is not the prior canonical emitter output")
+    except (ValueError, IndexError, TypeError) as error:
+        raise ValueError(f"{name}: invalid retained native screen declaration: {error}") from error
+    return device
+
+
+def native_screen_slot_lines(bindings, devices):
+    if not bindings:
+        return []
+    lines = ["", "use moddedmc_api::native_screen::{Role, Slot};"]
+    if "fixed_storage" in bindings.values():
+        lines.extend(("", "const fn native_screen_storage_row(row: (u8, u16, u16)) -> Slot {",
+                      "    Slot {", "        index: row.0,", "        role: Role::Storage,",
+                      "        x: row.1,", "        y: row.2,", "    }", "}"))
+    for name, mode in sorted(bindings.items()):
+        lines.append("")
+        if mode == "fixed_storage":
+            lines.append(f"pub(crate) const {name}_NATIVE_SLOTS: [Slot; {name}_SLOTS.len()] = [")
+            lines.extend(f"    native_screen_storage_row({name}_SLOTS[{i}]),"
+                         for i in range(len(devices[name]["slots"])))
+            lines.append("];")
+        elif mode == "fixed_caller_role":
+            lines.extend((
+                f"pub(crate) fn {name.lower()}_native_slots(role: impl Fn(u8) -> Role) -> [Slot; {name}_SLOTS.len()] {{",
+                f"    {name}_SLOTS.map(|(index, x, y)| Slot {{",
+                "        index,", "        role: role(index),", "        x,", "        y,", "    })", "}",
+            ))
+        else:
+            lines.extend((
+                f"pub(crate) fn {name.lower()}_native_slots(count: usize) -> Option<([u16; 3], Vec<Slot>)> {{",
+                "    let rows = count.div_ceil(9);",
+                f"    let &inventory = {name}_PLAYER.get(rows.checked_sub(1)?)?;",
+                "    let slots = (0..count as u8)", "        .map(|index| {",
+                f"            let (x, y) = {name.lower()}_slot(index);",
+                "            Slot {", "                index,", "                role: Role::Storage,",
+                "                x,", "                y,", "            }", "        })", "        .collect();",
+                "    Some((inventory, slots))", "}",
+            ))
+    return lines
+
+
+def render_locked_native_screen_slots(raw, before, after):
+    """Append reviewed native adapters from the exact prior retained layout output."""
+    key = "native_screen_slots"
+    if (not isinstance(before, dict) or not isinstance(after, dict) or key in before or key not in after
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {k: v for k, v in after.items() if k != key}, sort_keys=True)):
+        raise ValueError("retained native screen slots may only add adapter selection")
+    rules = port_menu_slots.physical_rules(before.get("device_slots", {}))
+    bindings = native_screen_slot_rules(after, rules)
+    text = raw.decode("utf-8")
+    if (not text.startswith("// Generated by scripts/port_layouts.py from reviewed release screens.\n")
+            or not text.endswith("\n") or "\r" in text or "native_screen::{Role, Slot}" in text
+            or "native_screen_storage_row" in text
+            or any(name + "_NATIVE_SLOTS" in text or name.lower() + "_native_slots(" in text
+                   for name in bindings)):
+        raise ValueError("retained native screen output must be the prior unbound Rust declaration")
+    devices = {name: retained_screen_device(text, name, rules[name]) for name in bindings}
+    return raw + ("\n".join(native_screen_slot_lines(bindings, devices)) + "\n").encode()
+
+
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "value_box_targets", "value_box_library"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "inventory_limits", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "fixed_saved_banks", "native_screen_slots", "value_box_targets", "value_box_library"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
@@ -1166,6 +1682,7 @@ def select(jar, policy, expected=None):
         raise ValueError("expected screen groups and a list of watched classes")
     owners = [cls for group in fixed.values() for cls in group]
     devices = port_menu_slots.physical_rules(policy.get("device_slots", {}))
+    native_screens = native_screen_slot_rules(policy, devices)
     for rule in devices.values():
         owners.extend([rule["entry"][0], *rule["classes"]])
     menus = port_menu_slots.rules(policy.get("menus", {}))
@@ -1206,11 +1723,15 @@ def select(jar, policy, expected=None):
         if row["transform"] != CENTER_BOX:
             owners.append(row["transform"])
     names = list(fixed) + list(boards) + [name + suffix for name in devices for suffix in ("_SLOTS", "_PLAYER")]
+    names.extend(name + "_NATIVE_SLOTS" for name, mode in native_screens.items() if mode == "fixed_storage")
     names.extend(hit_boxes)
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
     owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
-    paired_kinds = {"smart_inventory_pair", "resource_array_pair", "logical_empty_list"}
+    limits = inventory_limit_rules(policy.get("inventory_limits", {}))
+    names.extend(limits)
+    owners.extend(cls for rule in limits.values() for cls in inventory_limit_sources(rule))
+    paired_kinds = {"smart_inventory_pair", "resource_array_pair", "logical_empty_list", "anonymous_item_handler"}
     persisted_banks = policy.get("saved_banks", {})
     if (not isinstance(persisted_banks, dict)
             or any(not isinstance(k, str) or k not in widths or widths[k].get("kind") in paired_kinds
@@ -1218,6 +1739,8 @@ def select(jar, policy, expected=None):
             or len(set(persisted_banks.values())) != len(persisted_banks)):
         raise ValueError("expected saved banks bound to distinct proved constructor fields")
     names.extend(persisted_banks)
+    fixed_banks = fixed_saved_bank_rules(policy, widths, persisted_banks)
+    names.extend(name + "_FIXED" for name in fixed_banks)
     machines = policy.get("machine_ports", {})
     if not isinstance(machines, dict):
         raise ValueError("expected named machine ports")
@@ -1280,10 +1803,19 @@ def select(jar, policy, expected=None):
     selected = {cls + ".class" for cls in owners}
     watched = {cls + ".class" for cls in watch}
     watched.update(rule["owner"] + ".class" for rule in handlers.values())
+    watched.update(cls + ".class" for rule in limits.values() for cls in inventory_limit_sources(rule))
     watched.update(rule[role] + ".class" for rule in menus.values()
                    for role in ("menu", "screen", "inventory", "ghost", "widget") if role in rule)
     reg = Registrations()
     reg.markers = (b"",)
+    # Selected anonymous widths and actual inventory-limit owners need
+    # non-final declarations and complete write/constant-pool setter evidence.
+    # Keep the ordinary and device-slot dialects unchanged for old witnesses.
+    field_classes = {cls + ".class" for rule in widths.values()
+                     if rule.get("kind") == "anonymous_item_handler" for cls in width_sources(rule)}
+    field_classes.update(rule["field"][0] + ".class" for rule in limits.values())
+    field_reg = Registrations()
+    field_reg.markers = (b"",)
 
     def visit(kind, name, raw):
         nonlocal atlas
@@ -1302,6 +1834,8 @@ def select(jar, policy, expected=None):
             if name.startswith(nested):
                 watched.add(name)
             reg(kind, name, raw)
+        if name in field_classes:
+            field_reg(kind, name, raw)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
@@ -1313,10 +1847,15 @@ def select(jar, policy, expected=None):
     external = set()
     if "logical_empty_list" in width_kinds:
         external.update((MC_LIST, MC_ITEM, MC_RANDOM_CONTAINER))
-    if "smart_inventory_pair" in width_kinds:
+    if width_kinds & {"smart_inventory_pair", "anonymous_item_handler"}:
         external.update((HANDLER, HANDLER_IFACE))
     if "resource_array_pair" in width_kinds:
         external.add(MC_ITEM)
+    if any(rule["kind"] == "handler" for rule in limits.values()):
+        external.update((HANDLER, HANDLER_IFACE, HANDLER_VIEW, "java/lang/Object"))
+    if any(rule["kind"] == "container" for rule in limits.values()):
+        external.update((MC_ITEM, MC_SIMPLE_CONTAINER, "net/minecraft/world/level/block/entity/BlockEntity",
+                         "net/minecraft/world/level/Level", "java/util/function/Supplier"))
     if external:
         for kind, path in release.hashes:
             if kind == "class" and path.endswith(".class"):
@@ -1332,6 +1871,16 @@ def select(jar, policy, expected=None):
     # suffices even when an existing width pass and a device share their classes.
     methods = ({key: [("NEWARRAY",) if op == ("INT_ARRAY",) else op for op in body]
                 for key,body in typed.items()} if int_arrays else typed)
+    if field_classes:
+        declarations = next(method_groups([field_reg], "--settings"))
+        methods = dict(methods)
+        for path in field_classes:
+            owner = path[:-6]
+            for name in ("<fields>", "<writes>"):
+                key = (owner, name, "-")
+                if key not in declarations:
+                    raise ValueError(f"{owner}: missing anonymous inventory field authority")
+                methods[key] = declarations[key]
     sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
     for name, group in fixed.items():
         dims = [screen(methods, owner) for owner in group]
@@ -1353,9 +1902,15 @@ def select(jar, policy, expected=None):
         result["saved_banks"] = {
             name: saved_bank(methods, widths[key]) for name, key in sorted(persisted_banks.items())
         }
+    if fixed_banks:
+        result["fixed_saved_banks"] = fixed_banks
     if devices:
         result["device_slots"] = {name: port_menu_slots.physical_layout(typed, rule)
                                   for name,rule in sorted(devices.items())}
+    if native_screens:
+        for name in native_screens:
+            native_screen_device(devices[name], result["device_slots"][name])
+        result["native_screen_slots"] = native_screens
     if boards:
         result["scroll_boards"] = {name: scroll_spec(methods, rule) for name,rule in sorted(boards.items())}
     if hit_boxes:
@@ -1365,6 +1920,10 @@ def select(jar, policy, expected=None):
     if widths:
         result["constructor_widths"] = {
             key: constructor_width(methods, rule) for key, rule in sorted(widths.items())
+        }
+    if limits:
+        result["inventory_limits"] = {
+            key: inventory_limit(methods, rule) for key, rule in sorted(limits.items())
         }
     if handlers:
         result["handlers"] = {key: fixed_handler(methods, **rule) for key, rule in sorted(handlers.items())}
@@ -1386,10 +1945,20 @@ def check_update(old, new):
         raise ValueError("review changed constructor width before migrating inventories")
     if old.get("machine_ports") != new.get("machine_ports"):
         raise ValueError("review changed machine sidedness, bank or item admission")
+    fixed_banks = old.get("fixed_saved_banks", {})
+    if fixed_banks != new.get("fixed_saved_banks", {}):
+        raise ValueError("review changed fixed saved inventory bindings")
+    if any(old.get("saved_banks", {}).get(name) != new.get("saved_banks", {}).get(name)
+           for name in fixed_banks):
+        raise ValueError("review changed selected saved inventory keys or wire layouts")
     if old.get("handlers") != new.get("handlers"):
         raise ValueError("review changed inventory capacity or slot limit")
+    if old.get("inventory_limits") != new.get("inventory_limits"):
+        raise ValueError("review changed fixed physical inventory limits")
     if old.get("device_slots") != new.get("device_slots"):
         raise ValueError("review changed physical device slots and player inventory")
+    if old.get("native_screen_slots") != new.get("native_screen_slots"):
+        raise ValueError("review changed native screen slot bindings")
     if old.get("menus") != new.get("menus"):
         raise ValueError("review changed release menu slots")
     for field in ("sizes", "watched"):
@@ -1428,19 +1997,7 @@ def module(chosen):
     for name, dims in sorted(chosen["sizes"].items()):
         lines.append(f"pub(crate) const {name}: [u16; {len(dims)}] = {dims};")
     for name, device in sorted(chosen.get("device_slots", {}).items()):
-        if "grid" in device:
-            x,y,dx,dy = device["grid"]
-            lines.append(f"pub(crate) const {name}_PLAYER: [[u16; 3]; 6] = [")
-            lines.extend(f"    {v}," for v in device["inventory"])
-            lines.append("];")
-            lines.extend([f"pub(crate) fn {name.lower()}_slot(i: u8) -> (u16, u16) {{",
-                          f"    ({x} + u16::from(i % 9) * {dx}, {y} + u16::from(i / 9) * {dy})", "}"])
-            continue
-        rows = device["slots"]
-        lines.append(f"pub(crate) const {name}_PLAYER: [u16; 3] = {device['inventory']};")
-        lines.append(f"pub(crate) const {name}_SLOTS: [(u8, u16, u16); {len(rows)}] = [")
-        lines.extend(f"    ({i}, {x}, {y})," for i,x,y in rows)
-        lines.append("];")
+        lines.extend(device_slot_lines(name, device))
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")
@@ -1458,11 +2015,13 @@ def module(chosen):
         if "tag" in row:
             lines.append(f'pub(crate) const {name}_ITEM_TAG: &str = "{row["tag"]}";')
     for name, bank in sorted(chosen.get("saved_banks", {}).items()):
-        type_decl = f"pub(crate) const {name}: SavedItemBank ="
-        value = f'SavedItemBank::{bank["layout"]}("{bank["key"]}");'
-        lines.append(type_decl + (" " if len(type_decl)+len(value)<100 else "\n    ") + value)
+        lines.append(saved_bank_line(name, bank))
     for name, width in sorted(chosen.get("constructor_widths", {}).items()):
         lines.append(f"pub(crate) const {name}: usize = {width};")
+    for name, limit in sorted(chosen.get("inventory_limits", {}).items()):
+        lines.append(f"pub(crate) const {name}: u8 = {limit};")
+    lines.extend(fixed_saved_bank_lines(chosen.get("fixed_saved_banks", {})))
+    lines.extend(native_screen_slot_lines(chosen.get("native_screen_slots", {}), chosen.get("device_slots", {})))
     return ("\n".join(lines) + "\n").encode()
 
 

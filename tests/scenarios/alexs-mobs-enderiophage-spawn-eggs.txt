@@ -1,0 +1,125 @@
+# One real Survival player uses ordinary eggs in the three dimensions. An authored
+# NoAI egg and a normally summoned mob keep their prior behavior. Read only the
+# persisted numeric variant; these checks do not inspect textures or rendering.
+mods target/mods/alexs-mobs.mmc
+start
+botstart tester
+await 35 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+
+# EggOverworld
+cmd execute in minecraft:overworld run forceload add 1024 1024
+await-cmd 30 ^Test passed && execute in minecraft:overworld if loaded 1027 100 1028
+cmd execute in minecraft:overworld run fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd execute in minecraft:overworld run fill 1024 100 1024 1039 106 1039 minecraft:air
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1025.5
+await-cmd 15 ^Test passed && execute in minecraft:overworld positioned 1026.5 100 1025.5 if entity @e[type=minecraft:player,name=tester,distance=..3]
+cmd tick freeze
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_enderiophage 2
+bot hotbar 0
+wait 0.5
+bot use 1027 99 1025 up
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:overworld positioned 1027 100 1025 if entity @e[type=alexsmobs:enderiophage,distance=..4]
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd execute in minecraft:overworld positioned 1027 100 1025 run tag @e[type=alexsmobs:enderiophage,distance=..4,sort=nearest,limit=1] add EggOverworld
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 49b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=EggOverworld,limit=1] data.moddedmc.state
+# The player will leave this dimension before the single shared restart.
+cmd execute in minecraft:overworld run data merge entity @e[type=alexsmobs:enderiophage,tag=EggOverworld,limit=1] {PersistenceRequired:1b}
+
+# EggAuthored
+cmd execute in minecraft:overworld run forceload add 1072 1072
+await-cmd 30 ^Test passed && execute in minecraft:overworld if loaded 1075 100 1076
+cmd execute in minecraft:overworld run fill 1072 99 1072 1087 99 1087 minecraft:stone
+cmd execute in minecraft:overworld run fill 1072 100 1072 1087 106 1087 minecraft:air
+cmd execute in minecraft:overworld run tp tester 1074.5 100 1073.5
+await-cmd 15 ^Test passed && execute in minecraft:overworld positioned 1074.5 100 1073.5 if entity @e[type=minecraft:player,name=tester,distance=..3]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_enderiophage[minecraft:entity_data={id:"minecraft:husk",NoAI:1b,PersistenceRequired:1b,CustomName:{text:"Authored Egg",color:"aqua"}}] 2
+bot hotbar 0
+wait 0.5
+bot use 1075 99 1073 up
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:overworld positioned 1075 100 1073 if entity @e[type=alexsmobs:enderiophage,distance=..4]
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd execute in minecraft:overworld positioned 1075 100 1073 run tag @e[type=alexsmobs:enderiophage,distance=..4,sort=nearest,limit=1] add EggAuthored
+await-cmd 8 following entity data: 1b$ && data get entity @e[type=alexsmobs:enderiophage,tag=EggAuthored,limit=1] NoAI
+await-cmd 8 Authored Egg && data get entity @e[type=alexsmobs:enderiophage,tag=EggAuthored,limit=1] CustomName
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 10 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=EggAuthored,limit=1] data.moddedmc.state
+
+# CommandPhage
+cmd execute in minecraft:overworld run forceload add 1120 1120
+await-cmd 30 ^Test passed && execute in minecraft:overworld if loaded 1123 100 1124
+cmd execute in minecraft:overworld run fill 1120 99 1120 1135 99 1135 minecraft:stone
+cmd execute in minecraft:overworld run fill 1120 100 1120 1135 106 1135 minecraft:air
+cmd execute in minecraft:overworld run tp tester 1122.5 100 1121.5
+await-cmd 15 ^Test passed && execute in minecraft:overworld positioned 1122.5 100 1121.5 if entity @e[type=minecraft:player,name=tester,distance=..3]
+cmd execute in minecraft:overworld run summon alexsmobs:enderiophage 1123.5 100 1121.5 {PersistenceRequired:1b,Tags:["CommandPhage"]}
+await-cmd 8 ^Test passed && execute if entity @e[type=alexsmobs:enderiophage,tag=CommandPhage,limit=1]
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=CommandPhage,limit=1] data.moddedmc.state
+
+# EggNether
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed && execute in minecraft:the_nether if loaded 1027 100 1028
+cmd execute in minecraft:the_nether run fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 100 1024 1039 106 1039 minecraft:air
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1025.5
+await-cmd 15 ^Test passed && execute in minecraft:the_nether positioned 1026.5 100 1025.5 if entity @e[type=minecraft:player,name=tester,distance=..3]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_enderiophage 2
+bot hotbar 0
+wait 0.5
+bot use 1027 99 1025 up
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:the_nether positioned 1027 100 1025 if entity @e[type=alexsmobs:enderiophage,distance=..4]
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd execute in minecraft:the_nether positioned 1027 100 1025 run tag @e[type=alexsmobs:enderiophage,distance=..4,sort=nearest,limit=1] add EggNether
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 50b, 44b && execute in minecraft:the_nether run data get entity @e[type=alexsmobs:enderiophage,tag=EggNether,limit=1] data.moddedmc.state
+# The player will leave this dimension before the single shared restart.
+cmd execute in minecraft:the_nether run data merge entity @e[type=alexsmobs:enderiophage,tag=EggNether,limit=1] {PersistenceRequired:1b}
+
+# EggEnd
+cmd execute in minecraft:the_end run forceload add 1024 1024
+await-cmd 30 ^Test passed && execute in minecraft:the_end if loaded 1027 100 1028
+cmd execute in minecraft:the_end run fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd execute in minecraft:the_end run fill 1024 100 1024 1039 106 1039 minecraft:air
+cmd execute in minecraft:the_end run tp tester 1026.5 100 1025.5
+await-cmd 15 ^Test passed && execute in minecraft:the_end positioned 1026.5 100 1025.5 if entity @e[type=minecraft:player,name=tester,distance=..3]
+cmd item replace entity tester hotbar.0 with alexsmobs:spawn_egg_enderiophage 2
+bot hotbar 0
+wait 0.5
+bot use 1027 99 1025 up
+await-cmd 10 ^Test passed\. Count: 1$ && execute in minecraft:the_end positioned 1027 100 1025 if entity @e[type=alexsmobs:enderiophage,distance=..4]
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+cmd execute in minecraft:the_end positioned 1027 100 1025 run tag @e[type=alexsmobs:enderiophage,distance=..4,sort=nearest,limit=1] add EggEnd
+cmd tick sprint 8t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:the_end run data get entity @e[type=alexsmobs:enderiophage,tag=EggEnd,limit=1] data.moddedmc.state
+# The player will leave this dimension before the single shared restart.
+cmd execute in minecraft:the_end run data merge entity @e[type=alexsmobs:enderiophage,tag=EggEnd,limit=1] {PersistenceRequired:1b}
+
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+botstart tester
+await 35 \[bot\] joined as tester
+cmd execute in minecraft:overworld run forceload add 1024 1024
+await-cmd 15 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 49b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=EggOverworld,limit=1] data.moddedmc.state
+cmd execute in minecraft:overworld run forceload add 1072 1072
+await-cmd 10 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=EggAuthored,limit=1] data.moddedmc.state
+cmd execute in minecraft:overworld run forceload add 1120 1120
+await-cmd 15 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:overworld run data get entity @e[type=alexsmobs:enderiophage,tag=CommandPhage,limit=1] data.moddedmc.state
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 15 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 50b, 44b && execute in minecraft:the_nether run data get entity @e[type=alexsmobs:enderiophage,tag=EggNether,limit=1] data.moddedmc.state
+cmd execute in minecraft:the_end run forceload add 1024 1024
+await-cmd 15 34b, 118b, 97b, 114b, 105b, 97b, 110b, 116b, 34b, 58b, 48b, 44b && execute in minecraft:the_end run data get entity @e[type=alexsmobs:enderiophage,tag=EggEnd,limit=1] data.moddedmc.state
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:0b}].count
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

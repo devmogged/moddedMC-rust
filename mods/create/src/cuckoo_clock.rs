@@ -15,8 +15,8 @@ use crate::{
     steam_engine::{compose, rotate_vector, spin},
 };
 
-pub(crate) const ID: &str = "create:cuckoo_clock";
-const MYSTERIOUS: &str = "create:mysterious_cuckoo_clock";
+pub(crate) const ID: &str = crate::release_machine_owners::CUCKOO_CLOCK[0];
+const MYSTERIOUS: &str = crate::release_machine_owners::CUCKOO_CLOCK[1];
 const SURPRISE_FRAME: u8 = 50;
 
 const fn block_id(mysterious: bool) -> &'static str {

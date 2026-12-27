@@ -19,7 +19,7 @@ use pumpkin_core::{
         EntityBase,
         player::{
             Player, install_block_attack_start_hook, install_brewed_potion_hook,
-            install_player_pre_attack_hook,
+            install_entity_reach_from_blocks_hook, install_player_pre_attack_hook,
         },
     },
     item::{
@@ -127,6 +127,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     entity_use_hit,
     on_player_melee_action: melee_admission::register,
     settle_growth_at_use_ray,
+    register_entity_reach_from_blocks,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -177,6 +178,7 @@ pub struct PreActions {
     melee_admission: Option<abi::PlayerMeleeActionFn>,
     block_attack_start: Option<abi::BlockAttackStartFn>,
     pre_use_ray: Option<abi::PreUseRayFn>,
+    entity_reach_from_blocks: Option<String>,
     pub(crate) native_item_uses: Vec<(u16, abi::NativeItemUseFn)>,
     pub(crate) stack_interactions: Vec<crate::stack_interactions::Rule>,
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
@@ -193,6 +195,7 @@ pub struct PreActions {
 }
 
 static MINED_LOOT: RwLock<BTreeMap<String, abi::PlayerMinedLootFn>> = RwLock::new(BTreeMap::new());
+static ENTITY_REACH_FROM_BLOCKS: crate::native::HookList<String> = crate::native::HookList::new();
 
 static ENTITY_BLOCK_PLACEMENTS: crate::native::HookList<abi::EntityBlockPlacementFn> =
     crate::native::HookList::new();
@@ -209,6 +212,75 @@ static RECIPE_PERMISSIONS: crate::native::HookList<abi::RecipePermissionFn> =
     crate::native::HookList::new();
 static EXPLOSION_RESISTANCE_CALLBACKS: crate::native::HookList<abi::ExplosionResistanceFn> =
     crate::native::HookList::new();
+
+unsafe extern "C" fn register_entity_reach_from_blocks(reg: abi::Reg, item: Str) -> i32 {
+    // SAFETY: reg is the active registration, and the item string is borrowed.
+    let staging = unsafe { crate::native::staging(reg) };
+    // SAFETY: the ABI borrows the item identifier for this registration call.
+    let item = unsafe { item.str() };
+    // Only the exact item created by this registration may be admitted.
+    if !staging.content_item_index.contains_key(item) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    let slot = &mut staging.pre_actions.entity_reach_from_blocks;
+    if slot.is_some() {
+        return abi::code::DUPLICATE_ID;
+    }
+    *slot = Some(item.into());
+    abi::code::OK
+}
+
+fn within_block_reach(distance_squared: f64, block_reach: f64, visible: bool) -> bool {
+    let reach = if visible {
+        block_reach
+    } else {
+        block_reach - 3.0
+    };
+    let bound = reach * reach;
+    distance_squared.is_finite()
+        && bound.is_finite()
+        && distance_squared >= 0.0
+        && reach > 0.0
+        && distance_squared <= bound
+}
+
+fn dispatch_entity_reach_from_blocks(player: &Player, target: &dyn EntityBase) -> bool {
+    let Some(items) = ENTITY_REACH_FROM_BLOCKS.snapshot() else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let main = inventory.get_stack_in_hand(Hand::Right);
+    let off = inventory.get_stack_in_hand(Hand::Left);
+    if !items.iter().any(|item| {
+        [&main, &off]
+            .into_iter()
+            .any(|stack| !stack.is_empty() && stack.item.registry_key == item.as_str())
+    }) {
+        return false;
+    }
+    let player_entity = player.get_entity();
+    let target = target.get_entity();
+    // The owner packet endpoint already checked identity, world and ordinary admission.
+    within_block_reach(
+        player_entity
+            .pos
+            .load()
+            .squared_distance_to_vec(&target.pos.load()),
+        player.block_interaction_range(),
+        player_entity.has_line_of_sight(target),
+    )
+}
+
+#[test]
+fn entity_reach_from_blocks_has_closed_center_and_occlusion_bounds() {
+    assert!(within_block_reach(7.5 * 7.5, 7.5, true));
+    assert!(!within_block_reach(7.51 * 7.51, 7.5, true));
+    assert!(within_block_reach(4.5 * 4.5, 7.5, false));
+    assert!(!within_block_reach(4.51 * 4.51, 7.5, false));
+    assert!(!within_block_reach(1.0, 2.0, false));
+    assert!(!within_block_reach(f64::NAN, 7.5, true));
+    assert!(!within_block_reach(1.0, f64::INFINITY, true));
+}
 
 unsafe extern "C" fn on_recipe_taken(reg: abi::Reg, callback: abi::RecipeTakenFn) -> i32 {
     // SAFETY: reg is the active registration.
@@ -973,6 +1045,13 @@ fn register_mined_loot(actions: &PreActions) {
 
 pub fn register_pre_actions(actions: &PreActions) {
     melee_admission::commit(actions.melee_admission);
+    if let Some(item) = &actions.entity_reach_from_blocks
+        && !ENTITY_REACH_FROM_BLOCKS.push_if_installed(item.clone(), || {
+            install_entity_reach_from_blocks_hook(dispatch_entity_reach_from_blocks)
+        })
+    {
+        tracing::error!("moddedmc: entity reach from blocks hook is already installed");
+    }
     crate::native_item_use::commit(&actions.native_item_uses);
     crate::stack_interactions::commit(&actions.stack_interactions);
     crate::stack_interactions::archived::commit(
@@ -1764,6 +1843,10 @@ const DATA_KEY: &str = "moddedmc:data";
 struct ItemUse;
 
 impl ItemBehaviour for ItemUse {
+    fn fixed_potion_at_hand_finish(&self, item: u16) -> bool {
+        crate::content::fixed_potion_at_hand_finish(item)
+    }
+
     fn vaporize_bucket(&self, item: &Item, world: &World, position: BlockPos) -> bool {
         let Some(callback) = crate::content::fluid_bucket_vaporize(item.registry_key) else {
             return false;
@@ -1963,6 +2046,11 @@ impl ItemBehaviour for ItemUse {
             Some(&mut other),
             None,
             |held, other| {
+                let _locale_request = if phase == abi::ITEM_USE_START {
+                    crate::native::LocaleRequest::for_player(player)
+                } else {
+                    crate::native::LocaleRequest::inactive()
+                };
                 // SAFETY: both stacks are disjoint locals and the other values are borrowed for this call.
                 unsafe {
                     match callback {
@@ -2116,8 +2204,7 @@ impl ItemBehaviour for ItemUse {
         target: &dyn EntityBase,
         damage: f32,
     ) -> f32 {
-        let damage = content_melee_damage(item, target, damage);
-        crate::equipment::weapon_hit(item.registry_key, attacker, target, damage)
+        content_melee_damage(item, attacker, target, damage)
     }
 
     fn on_successful_melee_hit(
@@ -2128,6 +2215,29 @@ impl ItemBehaviour for ItemUse {
         damage: f32,
     ) {
         crate::equipment::successful_weapon_hit(item.registry_key, attacker, target, damage);
+    }
+
+    fn observes_successful_melee_wear(&self, item: &Item) -> bool {
+        crate::equipment::observes_successful_weapon_wear(item.registry_key)
+    }
+
+    fn on_successful_melee_wear(
+        &self,
+        item: &Item,
+        attacker: &Player,
+        target: &dyn EntityBase,
+        damage: f32,
+        outcome: &pumpkin_core::item::MeleeWearOutcome,
+        accepted_world: &Arc<pumpkin_core::world::World>,
+    ) {
+        crate::equipment::successful_weapon_wear(
+            item.registry_key,
+            attacker,
+            target,
+            damage,
+            outcome,
+            accepted_world,
+        );
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -2214,24 +2324,62 @@ fn dispatch_use_on_block(
     BlockActionResult::Pass
 }
 
-fn content_melee_damage(item: &Item, target: &dyn EntityBase, damage: f32) -> f32 {
-    let Some(callback) = crate::content::melee_damage_callback(item.id) else {
-        return damage;
-    };
-    let kind = crate::mobs::registered_kind(target).unwrap_or("");
-    // SAFETY: both IDs are borrowed for this synchronous call.
-    let adjusted = unsafe {
-        callback(
-            Str::new(item.registry_key.as_bytes()),
-            Str::new(kind.as_bytes()),
-            damage,
-        )
-    };
-    if adjusted.is_finite() && adjusted >= 0.0 {
-        adjusted
-    } else {
-        damage
+fn compose_primary_damage(
+    original: f32,
+    item_phase: impl FnOnce(f32) -> f32,
+    equipment_phase: impl FnOnce(f32) -> f32,
+    target_phase: impl FnOnce(f32) -> f32,
+) -> f32 {
+    fn checked(value: f32, fallback: f32) -> f32 {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
     }
+    let owned = checked(item_phase(original), original);
+    let equipped = checked(equipment_phase(owned), owned);
+    checked(target_phase(equipped), equipped)
+}
+
+fn content_melee_damage(
+    item: &Item,
+    attacker: &Player,
+    target: &dyn EntityBase,
+    damage: f32,
+) -> f32 {
+    let owner = crate::content::melee_damage_owner(item.id);
+    let callback = owner.and_then(|(_, callback)| callback);
+    compose_primary_damage(
+        damage,
+        |original| {
+            let Some(callback) = callback else {
+                return original;
+            };
+            let kind = crate::mobs::registered_kind(target).unwrap_or("");
+            // SAFETY: both IDs are borrowed for this synchronous call.
+            unsafe {
+                callback(
+                    Str::new(item.registry_key.as_bytes()),
+                    Str::new(kind.as_bytes()),
+                    original,
+                )
+            }
+        },
+        |owned| crate::equipment::weapon_hit(item.registry_key, attacker, target, owned),
+        |equipped| {
+            owner.map_or(equipped, |(owner, callback)| {
+                crate::mobs::apply_foreign_target_melee(
+                    item,
+                    attacker,
+                    target,
+                    owner,
+                    callback.is_some(),
+                    equipped,
+                )
+            })
+        },
+    )
 }
 
 pub fn install() -> bool {
@@ -3232,10 +3380,13 @@ unsafe extern "C" fn compare_hand_entity(
     )
 }
 
-pub static MOB_CONTAINERS: abi::MobContainersV1 = abi::MobContainersV1 {
-    size: size_of::<abi::MobContainersV1>(),
-    capture: fill_mob_container,
-    release: empty_mob_container,
+pub static MOB_CONTAINERS: abi::MobContainersV1SingleUse = abi::MobContainersV1SingleUse {
+    base: abi::MobContainersV1 {
+        size: size_of::<abi::MobContainersV1SingleUse>(),
+        capture: fill_mob_container,
+        release: empty_mob_container::<false>,
+    },
+    release_single_use: empty_mob_container::<true>,
 };
 
 unsafe extern "C" fn fill_mob_container(
@@ -3348,7 +3499,7 @@ fn encoded_capture(
     }
 }
 
-unsafe extern "C" fn empty_mob_container(
+unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     raw: abi::EntityRef,
     stack: abi::StackRef,
     kind: Str,
@@ -3359,6 +3510,7 @@ unsafe extern "C" fn empty_mob_container(
     if kind.len == 0
         || kind.len > 256
         || kind.ptr.is_null()
+        || (SINGLE_USE && saved.len == 0)
         || saved.len > abi::MAX_STACK_BYTES
         || (saved.len != 0 && saved.ptr.is_null())
         || !at.0.into_iter().all(f64::is_finite)
@@ -3390,10 +3542,10 @@ unsafe extern "C" fn empty_mob_container(
     if expected.item_count != 1 || player.is_spectator() {
         return -1;
     }
-    let replacement = if player.is_creative() {
-        expected.clone()
-    } else {
-        empty
+    let Some((replacement, copy_in_creative)) =
+        container_release_policy::<SINGLE_USE>(&expected, empty, player.is_creative())
+    else {
+        return -1;
     };
     if crate::mobs::restore_from_container(
         player,
@@ -3402,11 +3554,49 @@ unsafe extern "C" fn empty_mob_container(
         kind,
         saved,
         at.0,
+        copy_in_creative,
     ) {
         i32::from(hands.held.hand == Hand::Right)
     } else {
         -1
     }
+}
+
+fn container_release_policy<const SINGLE_USE: bool>(
+    expected: &ItemStack,
+    empty: ItemStack,
+    creative: bool,
+) -> Option<(ItemStack, bool)> {
+    if SINGLE_USE && expected.are_items_and_components_equal(&empty) {
+        return None;
+    }
+    let copy = !SINGLE_USE && creative;
+    Some((if copy { expected.clone() } else { empty }, copy))
+}
+
+#[test]
+fn unique_container_requires_a_changed_physical_stack_without_changing_legacy_creative() {
+    let empty = ItemStack::new(1, &Item::PAPER);
+    let mut filled = empty.clone();
+    filled.set_custom_data("qa", "filled", NbtTag::Int(1));
+    for creative in [false, true] {
+        assert!(container_release_policy::<true>(&filled, filled.clone(), creative).is_none());
+        assert!(
+            container_release_policy::<true>(&filled, empty.clone(), creative)
+                .is_some_and(|(replacement, copy)| !copy
+                    && replacement.are_items_and_components_equal(&empty))
+        );
+    }
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), true).is_some_and(
+            |(renewable, copy)| copy && renewable.are_items_and_components_equal(&filled)
+        )
+    );
+    assert!(
+        container_release_policy::<false>(&filled, empty.clone(), false).is_some_and(
+            |(replacement, copy)| !copy && replacement.are_items_and_components_equal(&empty)
+        )
+    );
 }
 
 unsafe extern "C" fn restore_held_mob(
@@ -3516,7 +3706,11 @@ unsafe extern "C" fn select_block_replacement(
         return false;
     };
     *out_state = state.as_u32();
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
     // SAFETY: the entity bytes are borrowed through the synchronous write.
     unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
     // SAFETY: the sound name is borrowed through the synchronous write.
@@ -3593,7 +3787,11 @@ unsafe extern "C" fn select_plain_replacement_at(
         return false;
     };
     *out_state = state.as_u32();
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    let sound = state
+        .to_state()
+        .get_sound_type()
+        .place_sound
+        .map_or("", |sound| sound.to_name());
     // SAFETY: the sound name is live through the synchronous callback.
     unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
     true
@@ -4138,6 +4336,7 @@ pub fn use_mob(
             target: HandTarget::Entity(ptr::from_ref(mob.get_entity())),
         }),
     }));
+    let _locale_request = crate::native::LocaleRequest::for_player(player);
     // SAFETY: the world, player, stack, mob and context outlive this synchronous callback.
     let result = unsafe {
         callback(
@@ -4150,4 +4349,39 @@ pub fn use_mob(
     };
     HAND_USE.set(previous);
     (result, committed.get())
+}
+
+#[cfg(test)]
+mod primary_melee_order_tests {
+    use super::compose_primary_damage;
+
+    #[test]
+    fn item_then_target_is_ordered_and_each_invalid_value_is_local() {
+        // Neither item-owner stage may move after the target modifier.
+        // (6 + 1 + 3) * 2 is 20, not (6 + 1) * 2 + 3 = 17.
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x + 3.0, |x| x * 2.0),
+            20.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |_| f32::NAN, |x| x, |x| x * 2.0),
+            12.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |_| f32::INFINITY, |x| x * 2.0),
+            14.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| -1.0),
+            7.0
+        );
+        assert_eq!(
+            compose_primary_damage(6.0, |x| x + 1.0, |x| x, |_| 0.0),
+            0.0
+        );
+    }
 }

@@ -1,0 +1,37 @@
+# A timed registered effect at level two must hatch two actors, not an egg or a command-spawn substitute.
+mods target/mods/alexs-mobs.mmc
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1028 285 1028 if loaded 1046 285 1028
+cmd tp tester 1030 286 1027
+cmd fill 1024 284 1024 1053 284 1035 minecraft:stone
+cmd fill 1024 285 1024 1053 290 1035 minecraft:air
+cmd summon minecraft:cow 1028.5 285 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["FluHost"],Rotation:[93f,27f]}
+cmd summon minecraft:cow 1046.5 285 1028.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["ClearControl"],Rotation:[-70f,-13f]}
+cmd summon minecraft:cow 1038.5 285 1028.5 {NoAI:1b,NoGravity:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:["ImmuneFluHost"],Rotation:[-71f,-12f]}
+cmd attribute @e[tag=FluHost,limit=1] minecraft:max_health base set 50
+cmd data merge entity @e[tag=FluHost,limit=1] {Health:50f}
+await-cmd 8 ^Test passed && execute if entity @e[tag=FluHost,nbt={Rotation:[93f,27f],Health:50f}]
+cmd effect give @e[tag=FluHost,limit=1] alexsmobs:ender_flu 1 1 true
+cmd effect give @e[tag=ImmuneFluHost,limit=1] alexsmobs:ender_flu 1 0 true
+cmd effect give @e[tag=ClearControl,limit=1] alexsmobs:ender_flu 1 1 true
+cmd effect clear @e[tag=ClearControl,limit=1] alexsmobs:ender_flu
+cmd tick sprint 19t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[tag=FluHost,nbt={Health:50f}] unless entity @e[type=alexsmobs:enderiophage]
+cmd tick sprint 1t
+await 18 \[bot\].*commands.tick.sprint.report
+await-cmd 8 ^Test passed && execute if entity @e[tag=FluHost,nbt={Health:30f}] unless entity @e[type=alexsmobs:enderiophage,x=1046.5,y=285,z=1028.5,distance=..3]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:enderiophage,x=1028.5,y=285,z=1028.5,distance=..1]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexsmobs:enderiophage,x=1028.5,y=285,z=1028.5,distance=..1,nbt={Rotation:[93f,27f]}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=ClearControl,nbt={Health:10f,Rotation:[-70f,-13f]}] if entity @e[tag=FluHost,nbt={Health:30f,Rotation:[93f,27f]}]
+await-cmd 8 ^Test passed && execute if entity @e[tag=ImmuneFluHost,nbt={Health:10f,Rotation:[-71f,-12f]}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexsmobs:enderiophage,x=1038.5,y=285,z=1028.5,distance=..1,nbt={Rotation:[-71f,-12f]}]
+await-cmd 8 ^Test passed\. Count: 3$ && execute if entity @e[type=alexsmobs:enderiophage]
+bot quit
+reject (?i)panicked|failed to register|\[bot\] error
+stop

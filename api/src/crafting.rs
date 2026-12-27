@@ -60,6 +60,28 @@ pub struct RecipeCatalogEntry {
     pub output: Option<String>,
 }
 
+/// The origin of a fixed crafting row in the native provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeCraftingCatalogSource {
+    Compiled,
+    Dynamic,
+}
+
+/// Ordered, membership-checked operands when their exact native source is known.
+#[derive(Debug, PartialEq, Eq)]
+pub struct OrderedCraftingCatalogSource {
+    pub origin: NativeCraftingCatalogSource,
+    /// None means order unavailable for that cell, an empty vector means an empty cell.
+    pub ordered_ingredients: Vec<Option<Vec<String>>>,
+}
+
+#[derive(Debug)]
+pub struct SourcedRecipeCatalogEntry {
+    pub entry: RecipeCatalogEntry,
+    /// Absent when the host does not supply this optional catalog extension.
+    pub source: Option<OrderedCraftingCatalogSource>,
+}
+
 /// Ingredient alternatives and effective remainder for an original grid cell.
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct PlacementCell {
@@ -916,6 +938,138 @@ unsafe extern "C" fn collect_definition(ctx: *mut std::ffi::c_void, key: u64, va
     }
 }
 
+use abi::{
+    RECIPE_CATALOG_ORDER_MAX_BYTES, RECIPE_CATALOG_ORDER_MAX_ID_BYTES,
+    RECIPE_CATALOG_ORDER_MAX_MEMBERS,
+};
+
+#[derive(Default)]
+struct SourcedCatalogCollector {
+    entries: Vec<RecipeCatalogEntry>,
+    sources: Vec<Option<Vec<u8>>>,
+    invalid: bool,
+}
+
+unsafe extern "C" fn collect_sourced_definition(
+    ctx: *mut std::ffi::c_void,
+    key: u64,
+    value: abi::Str,
+) {
+    // SAFETY: this collector and the borrowed value live for the synchronous sink call.
+    let out = unsafe { &mut *ctx.cast::<SourcedCatalogCollector>() };
+    if key == abi::RECIPE_CATALOG_ORDERED_SOURCE_KEY {
+        // SAFETY: value remains borrowed only until this synchronous call returns.
+        let bytes = unsafe { value.bytes() };
+        if let Some(source) = out.sources.last_mut()
+            && source.is_none()
+            && bytes.len() <= RECIPE_CATALOG_ORDER_MAX_BYTES
+        {
+            *source = Some(bytes.to_vec());
+        } else {
+            out.invalid = true;
+        }
+        return;
+    }
+    let before = out.entries.len();
+    // SAFETY: retain the exact existing catalog decoder for all legacy fields.
+    unsafe { collect_definition((&raw mut out.entries).cast(), key, value) };
+    if key == 0 {
+        if out.entries.len() == before + 1 {
+            out.sources.push(None);
+        } else {
+            out.invalid = true;
+        }
+    }
+}
+
+fn catalog_order_u16(bytes: &mut &[u8]) -> Option<u16> {
+    let (head, rest) = bytes.split_at_checked(2)?;
+    *bytes = rest;
+    Some(u16::from_le_bytes(head.try_into().ok()?))
+}
+
+fn decode_ordered_catalog_source(
+    entry: &RecipeCatalogEntry,
+    bytes: &[u8],
+) -> Option<OrderedCraftingCatalogSource> {
+    let [1, origin, cells, rest @ ..] = bytes else {
+        return None;
+    };
+    let mut rest = rest;
+    let origin = match origin {
+        0 => NativeCraftingCatalogSource::Compiled,
+        1 => NativeCraftingCatalogSource::Dynamic,
+        _ => return None,
+    };
+    if entry.recipe.kind != RecipeKind::Crafting
+        || entry.output.is_none()
+        || usize::from(*cells) != entry.recipe.ingredients.len()
+        || !(1..=9).contains(cells)
+    {
+        return None;
+    }
+    let mut ordered_ingredients = Vec::with_capacity(usize::from(*cells));
+    for cell in &entry.recipe.ingredients {
+        let count = catalog_order_u16(&mut rest)?;
+        if count == u16::MAX {
+            cell.as_ref()?;
+            ordered_ingredients.push(None);
+            continue;
+        }
+        let count = usize::from(count);
+        if cell.is_none() {
+            if count != 0 {
+                return None;
+            }
+            ordered_ingredients.push(Some(Vec::new()));
+            continue;
+        }
+        if !(1..=RECIPE_CATALOG_ORDER_MAX_MEMBERS).contains(&count) || cell.as_ref()?.len() != count
+        {
+            return None;
+        }
+        let mut ordered = Vec::with_capacity(count);
+        for _ in 0..count {
+            let len = usize::from(catalog_order_u16(&mut rest)?);
+            if !(1..=RECIPE_CATALOG_ORDER_MAX_ID_BYTES).contains(&len) {
+                return None;
+            }
+            let (id, tail) = rest.split_at_checked(len)?;
+            rest = tail;
+            ordered.push(std::str::from_utf8(id).ok()?.to_owned());
+        }
+        let mut members = ordered.clone();
+        members.sort_unstable();
+        if members.windows(2).any(|pair| pair[0] == pair[1]) || Some(&members) != cell.as_ref() {
+            return None;
+        }
+        ordered_ingredients.push(Some(ordered));
+    }
+    rest.is_empty().then_some(OrderedCraftingCatalogSource {
+        origin,
+        ordered_ingredients,
+    })
+}
+
+impl SourcedCatalogCollector {
+    fn finish(self) -> Option<Vec<SourcedRecipeCatalogEntry>> {
+        if self.invalid || self.entries.len() != self.sources.len() {
+            return None;
+        }
+        self.entries
+            .into_iter()
+            .zip(self.sources)
+            .map(|(entry, source)| {
+                let source = match source {
+                    Some(bytes) => Some(decode_ordered_catalog_source(&entry, &bytes)?),
+                    None => None,
+                };
+                Some(SourcedRecipeCatalogEntry { entry, source })
+            })
+            .collect()
+    }
+}
+
 fn collect_choices(
     limit: u16,
     needs_menu: bool,
@@ -1734,6 +1888,24 @@ impl Crafting {
         unsafe { ((&raw const (*table).recipe_catalog).read())(out) }.then_some(recipes)
     }
 
+    /// Collect the same fixed catalog with optional native origin and exact ordered operands.
+    /// The existing callback table is unchanged. Hosts without the extension return the
+    /// previous catalog and no source metadata; malformed extensions are never trusted.
+    pub fn recipe_catalog_with_ordered_sources(self) -> Option<Vec<SourcedRecipeCatalogEntry>> {
+        let table = self.0.upto(offset_of!(abi::CraftingV1, recipe_catalog))?;
+        let mut rows = SourcedCatalogCollector::default();
+        let out = abi::Sink {
+            ctx: (&raw mut rows).cast(),
+            put: collect_sourced_definition,
+        };
+        // SAFETY: the existing field and local collector remain live for the synchronous call.
+        if unsafe { ((&raw const (*table).recipe_catalog).read())(out) } {
+            rows.finish()
+        } else {
+            None
+        }
+    }
+
     /// Does not treat an ordinary player crafting grid as an automated machine.
     pub fn current_machine_choices(self, player: Player<'_>, limit: u16) -> Option<RecipeChoices> {
         if !(1..=MAX_CRAFTING_CHOICES).contains(&limit) {
@@ -1882,5 +2054,115 @@ impl Crafting {
         // SAFETY: the stack is borrowed and the sink fills the local Vec synchronously.
         unsafe { ((&raw const (*self.0.ptr).remainder).read())(abi::Str::new(stack), sink) }
             .then_some(data)
+    }
+}
+
+#[cfg(test)]
+mod ordered_catalog_tests {
+    use super::*;
+
+    fn row() -> RecipeCatalogEntry {
+        RecipeCatalogEntry {
+            recipe: RecipeDefinition {
+                id: "example:ordered".to_owned(),
+                kind: RecipeKind::Crafting,
+                shape: Some((2, 2)),
+                ingredients: vec![
+                    Some(vec![
+                        "minecraft:charcoal".to_owned(),
+                        "minecraft:coal".to_owned(),
+                    ]),
+                    Some(vec![
+                        "minecraft:charcoal".to_owned(),
+                        "minecraft:coal".to_owned(),
+                    ]),
+                    None,
+                    Some(vec!["minecraft:coal".to_owned()]),
+                ],
+            },
+            output: Some("minecraft:calcite".to_owned()),
+        }
+    }
+
+    fn field() -> Vec<u8> {
+        let mut bytes = vec![1, 1, 4];
+        bytes.extend_from_slice(&2_u16.to_le_bytes());
+        for id in ["minecraft:coal", "minecraft:charcoal"] {
+            bytes.extend_from_slice(&(u16::try_from(id.len()).unwrap()).to_le_bytes());
+            bytes.extend_from_slice(id.as_bytes());
+        }
+        bytes.extend_from_slice(&u16::MAX.to_le_bytes());
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&14_u16.to_le_bytes());
+        bytes.extend_from_slice(b"minecraft:coal");
+        bytes
+    }
+
+    #[test]
+    fn preserves_exact_order_unknown_and_empty_cells() {
+        let proof = decode_ordered_catalog_source(&row(), &field()).unwrap();
+        assert_eq!(proof.origin, NativeCraftingCatalogSource::Dynamic);
+        assert_eq!(
+            proof.ordered_ingredients,
+            vec![
+                Some(vec![
+                    "minecraft:coal".to_owned(),
+                    "minecraft:charcoal".to_owned()
+                ]),
+                None,
+                Some(Vec::new()),
+                Some(vec!["minecraft:coal".to_owned()]),
+            ],
+        );
+        let mut invalid = field();
+        invalid[0] = 2;
+        assert!(decode_ordered_catalog_source(&row(), &invalid).is_none());
+        let mut invalid = field();
+        invalid.push(0);
+        assert!(decode_ordered_catalog_source(&row(), &invalid).is_none());
+        let mut changed = row();
+        changed.recipe.ingredients[0] = Some(vec!["minecraft:coal".to_owned()]);
+        assert!(decode_ordered_catalog_source(&changed, &field()).is_none());
+        let mut wrong = row();
+        wrong.recipe.kind = RecipeKind::Smelting;
+        assert!(decode_ordered_catalog_source(&wrong, &field()).is_none());
+    }
+
+    #[test]
+    fn old_sink_ignores_extension_and_new_sink_rejects_duplicate_field() {
+        let mut legacy = vec![row()];
+        let mut sourced = SourcedCatalogCollector {
+            entries: vec![row()],
+            sources: vec![None],
+            invalid: false,
+        };
+        let bytes = field();
+        // SAFETY: these exact collectors and bytes live through both synchronous callbacks.
+        unsafe {
+            collect_definition(
+                (&raw mut legacy).cast(),
+                abi::RECIPE_CATALOG_ORDERED_SOURCE_KEY,
+                abi::Str::new(&bytes),
+            );
+            collect_sourced_definition(
+                (&raw mut sourced).cast(),
+                abi::RECIPE_CATALOG_ORDERED_SOURCE_KEY,
+                abi::Str::new(&bytes),
+            );
+            collect_sourced_definition(
+                (&raw mut sourced).cast(),
+                abi::RECIPE_CATALOG_ORDERED_SOURCE_KEY,
+                abi::Str::new(&bytes),
+            );
+        }
+        assert_eq!(legacy[0].recipe.ingredients, row().recipe.ingredients);
+        assert!(sourced.finish().is_none());
+        let unextended = SourcedCatalogCollector {
+            entries: vec![row()],
+            sources: vec![None],
+            invalid: false,
+        };
+        assert!(unextended.finish().unwrap()[0].source.is_none());
     }
 }

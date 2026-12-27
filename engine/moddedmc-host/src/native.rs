@@ -1035,6 +1035,93 @@ unsafe extern "C" fn teleport(
     true
 }
 
+// This is intentionally a request scope, not a player lookup. References from world scans,
+// another concurrent player, or retained from a previous interaction disclose nothing.
+pub struct LocaleRequest(*const std::ffi::c_void);
+
+thread_local! {
+    static LOCALE_REQUEST: std::cell::Cell<*const std::ffi::c_void> =
+        const { std::cell::Cell::new(std::ptr::null()) };
+}
+
+impl LocaleRequest {
+    fn push(raw: *const std::ffi::c_void) -> Self {
+        Self(LOCALE_REQUEST.replace(raw))
+    }
+
+    pub fn for_player(player: &Player) -> Self {
+        Self::push(std::ptr::from_ref(player).cast())
+    }
+
+    pub fn inactive() -> Self {
+        Self::push(std::ptr::null())
+    }
+
+    fn matches(raw: *const std::ffi::c_void) -> bool {
+        !raw.is_null() && LOCALE_REQUEST.get() == raw
+    }
+}
+
+impl Drop for LocaleRequest {
+    fn drop(&mut self) {
+        LOCALE_REQUEST.set(self.0);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn player_locale_is_only_readable_for_the_active_scoped_player() {
+    let a = 1u8;
+    let b = 2u8;
+    let a = std::ptr::from_ref(&a).cast();
+    let b = std::ptr::from_ref(&b).cast();
+    assert!(!LocaleRequest::matches(a));
+
+    let first = LocaleRequest::push(a);
+    assert!(LocaleRequest::matches(a));
+    assert!(!LocaleRequest::matches(b));
+    assert!(!LocaleRequest::matches(std::ptr::null()));
+
+    let inactive = LocaleRequest::inactive();
+    assert!(!LocaleRequest::matches(a));
+    drop(inactive);
+    assert!(LocaleRequest::matches(a));
+
+    let second = LocaleRequest::push(b);
+    assert!(LocaleRequest::matches(b));
+    assert!(!LocaleRequest::matches(a));
+    std::thread::scope(|scope| {
+        scope.spawn(|| assert!(LOCALE_REQUEST.get().is_null()));
+    });
+    drop(second);
+    assert!(LocaleRequest::matches(a));
+    drop(first);
+    assert!(!LocaleRequest::matches(a));
+}
+
+pub static PLAYER_LOCALE: moddedmc_api::abi::PlayerLocaleV1 = moddedmc_api::abi::PlayerLocaleV1 {
+    size: size_of::<moddedmc_api::abi::PlayerLocaleV1>(),
+    read: player_locale,
+};
+
+unsafe extern "C" fn player_locale(raw: PlayerRef, out: *mut [u8; 16]) -> u8 {
+    if !LocaleRequest::matches(raw.0) {
+        return 0;
+    }
+    // SAFETY: the matching player and fixed-size output are borrowed for this request.
+    let (Some(player), Some(out)) = (unsafe { player(raw) }, unsafe { out.as_mut() }) else {
+        return 0;
+    };
+    let Some(key) = moddedmc_api::guide::locale_key(&player.config.load().locale) else {
+        return 0;
+    };
+    let Ok(n) = u8::try_from(key.len()) else {
+        return 0;
+    };
+    out[..usize::from(n)].copy_from_slice(key.as_bytes());
+    n
+}
+
 pub static MENU_LAYOUT: moddedmc_api::abi::MenuLayoutV1 = moddedmc_api::abi::MenuLayoutV1 {
     size: size_of::<moddedmc_api::abi::MenuLayoutV1>(),
     show: show_menu_layout,
@@ -1341,6 +1428,7 @@ impl Native {
     }
 
     pub fn menu_click(self, player: &Arc<Player>, action: &str) {
+        let _locale_request = LocaleRequest::for_player(player);
         // SAFETY: see above; the player is kept alive by the caller.
         unsafe { (self.api.menu_click)(self.api.instance, player_ref(player), Str::from(action)) };
     }

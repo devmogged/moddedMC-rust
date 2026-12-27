@@ -1158,7 +1158,13 @@ fn combat_waypoint(
     })
 }
 
-/// Follow the shared asynchronous flight route for strict-air combat intents.
+/// NulljawStatProfile.BreedBehaviour uses the same strict-air controller
+/// as combat, but never bypasses the planner for a tracked opponent.
+pub(crate) fn courtship(world: World<'_>, mob: Entity<'_>, at: Point, target: Point) {
+    fly(world, mob, at, target, 0.22, false);
+}
+
+/// Follow the shared asynchronous flight route for strict-air intents.
 fn fly(world: World<'_>, mob: Entity<'_>, at: Point, waypoint: Point, speed: f64, tracking: bool) {
     let Some(body) = mob.body() else { return };
     let direct = flight::offset(waypoint, at);

@@ -1,0 +1,21 @@
+{
+  "namespace": "storagenetwork",
+  "items": [
+    {
+      "path": "speed_upgrade",
+      "carrier": "minecraft:repeater"
+    },
+    {
+      "path": "stack_upgrade",
+      "carrier": "minecraft:repeater"
+    },
+    {
+      "path": "operation_upgrade",
+      "carrier": "minecraft:repeater"
+    },
+    {
+      "path": "stock_upgrade",
+      "carrier": "minecraft:repeater"
+    }
+  ]
+}

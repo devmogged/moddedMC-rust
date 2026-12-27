@@ -1,0 +1,297 @@
+# Actual Java Survival: chest-worn Tool Swapper priority, two marked physical bags, mining and combat, cold.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 7
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+
+# Fund the worn bag independently by actual paid Java menu gestures.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={ToolPriorityShell:701}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:tool_swapper_upgrade[minecraft:custom_data={ToolPriorityWrapper:711}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe[minecraft:custom_data={ToolPriorityCargo:721}]
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond_sword[minecraft:custom_data={ToolPriorityCargo:722}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:722}}}] run say TOOL_PRIORITY_STOCK_WORN_FUNDED
+expect TOOL_PRIORITY_STOCK_WORN_FUNDED
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] run say TOOL_PRIORITY_STOCK_WORN_UPGRADE_PAID
+expect TOOL_PRIORITY_STOCK_WORN_UPGRADE_PAID
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:diamond_sword"}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond_pickaxe"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond_sword"}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] run say TOOL_PRIORITY_STOCK_WORN_TOOLS_PAID
+expect TOOL_PRIORITY_STOCK_WORN_TOOLS_PAID
+client-step 8 close_screen
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] unless data entity TestClient Inventory[{Slot:0b}] run say TOOL_PRIORITY_STOCK_WORN_EQUIPPED
+expect TOOL_PRIORITY_STOCK_WORN_EQUIPPED
+client-step 8 close_screen
+cmd item replace entity TestClient hotbar.4 with minecraft:wooden_axe[minecraft:custom_data={ToolPriorityCargo:740}]
+cmd setblock 5 151 5 minecraft:stone
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] unless data entity TestClient Inventory[{id:"minecraft:wooden_axe"}] run say TOOL_PRIORITY_STOCK_CONTROL_MINING
+expect TOOL_PRIORITY_STOCK_CONTROL_MINING
+cmd summon minecraft:cow 4.3 150 6.2 {NoAI:1b,UUID:[I;0,0,0,7601],Tags:["ToolPriorityStockCONTROLCow"]}
+cmd attribute @e[tag=ToolPriorityStockCONTROLCow,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ToolPriorityStockCONTROLCow,limit=1] {Health:40f}
+cmd attribute @e[tag=ToolPriorityStockCONTROLCow,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[type=minecraft:cow,tag=ToolPriorityStockCONTROLCow,nbt={UUID:[I;0,0,0,7601]}] run say TOOL_PRIORITY_STOCK_CONTROL_COW
+expect TOOL_PRIORITY_STOCK_CONTROL_COW
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[4.3,150.9,6.2]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000001db1"}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:722}}}] run say TOOL_PRIORITY_STOCK_CONTROL_ATTACK
+expect TOOL_PRIORITY_STOCK_CONTROL_ATTACK
+# Physically restore the original axe, pick and sword; do not re-grant any paid tool.
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/36/count","equals":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] unless data entity TestClient Inventory[{Slot:102b}] run say TOOL_PRIORITY_STOCK_CONTROL_BAG
+expect TOOL_PRIORITY_STOCK_CONTROL_BAG
+client-step 8 close_screen
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:wooden_axe"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:diamond_sword"}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:wooden_axe"}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond_sword"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] run say TOOL_PRIORITY_STOCK_CONTROL_AXE_RETURN
+expect TOOL_PRIORITY_STOCK_CONTROL_AXE_RETURN
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond_sword"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/36/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client-step 16 slot_click {"slot":36,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] unless data entity TestClient Inventory[{Slot:0b}] run say TOOL_PRIORITY_STOCK_CONTROL_REEQUIPPED
+expect TOOL_PRIORITY_STOCK_CONTROL_REEQUIPPED
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond_sword"}] run say TOOL_PRIORITY_STOCK_CONTROL_RESTORED
+expect TOOL_PRIORITY_STOCK_CONTROL_RESTORED
+
+# Fund the main bag independently by actual paid Java menu gestures.
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={ToolPriorityShell:702}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:tool_swapper_upgrade[minecraft:custom_data={ToolPriorityWrapper:712}]
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_pickaxe[minecraft:custom_data={ToolPriorityCargo:731}]
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_sword[minecraft:custom_data={ToolPriorityCargo:732}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:702}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:712}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:731}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:732}}}] run say TOOL_PRIORITY_STOCK_MAIN_FUNDED
+expect TOOL_PRIORITY_STOCK_MAIN_FUNDED
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] run say TOOL_PRIORITY_STOCK_MAIN_UPGRADE_PAID
+expect TOOL_PRIORITY_STOCK_MAIN_UPGRADE_PAID
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:iron_pickaxe"}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:iron_sword"}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_pickaxe"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_sword"}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] run say TOOL_PRIORITY_STOCK_MAIN_TOOLS_PAID
+expect TOOL_PRIORITY_STOCK_MAIN_TOOLS_PAID
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:702}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond_pickaxe"}] unless data entity TestClient Inventory[{id:"minecraft:diamond_sword"}] unless data entity TestClient Inventory[{id:"minecraft:iron_pickaxe"}] unless data entity TestClient Inventory[{id:"minecraft:iron_sword"}] run say TOOL_PRIORITY_STOCK_BOTH_READY
+expect TOOL_PRIORITY_STOCK_BOTH_READY
+cmd execute if block 5 151 5 minecraft:stone run say TOOL_PRIORITY_STOCK_SECOND_STONE_READY
+expect TOOL_PRIORITY_STOCK_SECOND_STONE_READY
+client hotbar_select {"slot":4}
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[5.5,151.5,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,151,5]}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] unless data entity TestClient Inventory[{id:"minecraft:wooden_axe"}] run say TOOL_PRIORITY_STOCK_WORN_FIRST_MINING
+expect TOOL_PRIORITY_STOCK_WORN_FIRST_MINING
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_pickaxe"}] run say TOOL_PRIORITY_STOCK_MAIN_PICK_UNSPENT
+expect TOOL_PRIORITY_STOCK_MAIN_PICK_UNSPENT
+cmd summon minecraft:cow 6.7 150 6.2 {NoAI:1b,UUID:[I;0,0,0,7602],Tags:["ToolPriorityStockWORN_FIRSTCow"]}
+cmd attribute @e[tag=ToolPriorityStockWORN_FIRSTCow,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ToolPriorityStockWORN_FIRSTCow,limit=1] {Health:40f}
+cmd attribute @e[tag=ToolPriorityStockWORN_FIRSTCow,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[type=minecraft:cow,tag=ToolPriorityStockWORN_FIRSTCow,nbt={UUID:[I;0,0,0,7602]}] run say TOOL_PRIORITY_STOCK_WORN_FIRST_COW
+expect TOOL_PRIORITY_STOCK_WORN_FIRST_COW
+client-step 8 wait_ticks {"ticks":8}
+client look_at {"pos":[6.7,150.9,6.2]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client assert_result {"pointer":"/target/entity","equals":"00000000-0000-0000-0000-000000001db2"}
+client-step 12 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:722}}}] run say TOOL_PRIORITY_STOCK_WORN_FIRST_ATTACK
+expect TOOL_PRIORITY_STOCK_WORN_FIRST_ATTACK
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:iron_sword"}] unless data entity TestClient Inventory[{id:"minecraft:diamond_pickaxe"}] run say TOOL_PRIORITY_STOCK_MAIN_SWORD_UNSPENT
+expect TOOL_PRIORITY_STOCK_MAIN_SWORD_UNSPENT
+client screenshot {"name":"tool-swapper-worn-priority"}
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[5.5,150,7.5],"tolerance":0.2}
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:702}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:722}}}] run say TOOL_PRIORITY_STOCK_COLD_SHELLS
+expect TOOL_PRIORITY_STOCK_COLD_SHELLS
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/43/count","equals":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 16 slot_click {"slot":43,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] unless data entity TestClient Inventory[{Slot:102b}] run say TOOL_PRIORITY_STOCK_WORN_RETURNED
+expect TOOL_PRIORITY_STOCK_WORN_RETURNED
+client-step 8 close_screen
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_pickaxe"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_sword"}
+client assert_result {"pointer":"/slots/86/count","equals":0}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_pickaxe"}
+client-step 16 slot_click {"slot":86,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_sword"}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:731}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:732}}}] run say TOOL_PRIORITY_STOCK_MAIN_UNSPENT
+expect TOOL_PRIORITY_STOCK_MAIN_UNSPENT
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:712}}}] run say TOOL_PRIORITY_STOCK_MAIN_WRAPPER_RETURN
+expect TOOL_PRIORITY_STOCK_MAIN_WRAPPER_RETURN
+client-step 8 close_screen
+client hotbar_select {"slot":7}
+client look_at {"pos":[5.5,156,7.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond_pickaxe"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:wooden_axe"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] run say TOOL_PRIORITY_STOCK_WORN_PICK_RETURN
+expect TOOL_PRIORITY_STOCK_WORN_PICK_RETURN
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] if data entity TestClient Inventory[{id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] run say TOOL_PRIORITY_STOCK_WORN_RETURNS
+expect TOOL_PRIORITY_STOCK_WORN_RETURNS
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/30/item","equals":"minecraft:lime_dye"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:711}}}] run say TOOL_PRIORITY_STOCK_WORN_WRAPPER_RETURN
+expect TOOL_PRIORITY_STOCK_WORN_WRAPPER_RETURN
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:702}}}] if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{ToolPriorityShell:701}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:722}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:731}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:732}}}] if data entity TestClient Inventory[{id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:721}}}] if data entity TestClient Inventory[{id:"minecraft:wooden_axe",count:1,components:{"minecraft:custom_data":{ToolPriorityCargo:740}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:712}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:tool_swapper_upgrade",count:1,components:{"minecraft:custom_data":{ToolPriorityWrapper:711}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:iron_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:tool_swapper_upgrade"}}] run say TOOL_PRIORITY_STOCK_COLD_NO_COPY
+expect TOOL_PRIORITY_STOCK_COLD_NO_COPY
+cmd clear TestClient sophisticatedbackpacks:iron_backpack 0
+expect Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:tool_swapper_upgrade 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:wooden_axe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:iron_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:iron_sword 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:diamond_pickaxe 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:diamond_sword 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

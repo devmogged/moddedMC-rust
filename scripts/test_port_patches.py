@@ -132,6 +132,77 @@ class PatchImportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1..255"):
             port_patches.translate(self.patch)
 
+    def test_modern_states_preserve_reviewed_support_and_exact_staged_provider_forms(self):
+        old = self.jar("legacy-states.jar")
+        self.run_import("--write")
+        original = (self.data / TARGET).read_bytes()
+        self.entries[0]["data"] = "demo:herb"
+        self.entries[1]["data"] = {"id": "demo:flower", "properties": {"open": "true"}}
+        report = self.run_import("--against", str(old), "--check", status=1)
+        self.assertEqual(report["pending"], [str(self.data / TARGET)])
+        self.assertEqual((self.data / TARGET).read_bytes(), original)
+        self.run_import("--against", str(old), "--write")
+        inner = json.loads((self.data / TARGET).read_text())["config"]["feature"]
+        a, b = inner["feature"]["config"]["features"]
+        self.assertEqual((a["weight"], b["weight"]), (3, 1))
+        for wrapped, source in zip((a, b), self.entries):
+            provider = wrapped["data"]["feature"]["config"]["to_place"]
+            self.assertEqual(provider["state"], source["data"])
+        self.assertEqual(a["data"]["placement"][0]["predicate"],
+                         dict(type="minecraft:has_sturdy_face", offset=[0, -1, 0], direction="up"))
+        self.assertEqual(b["data"]["placement"][0]["predicate"]["predicates"][0]["tag"], "minecraft:dirt")
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        report = port_batch.inspect(dict(jar=str(self.jar()), port=str(self.port)), set())
+        self.assertEqual(report["worldgen"]["demo:flowers"]["states"],
+                         ["demo:flower[open=true]", "demo:herb"])
+
+        # The same modern id-only representation is also a default state.
+        old = self.jar("modern-states.jar")
+        self.entries[0]["data"] = {"id": "demo:herb"}
+        self.assertEqual(self.run_import("--against", str(old), "--write")["pending"],
+                         [str(self.data / TARGET)])
+        inner = json.loads((self.data / TARGET).read_text())["config"]["feature"]
+        self.assertEqual(inner["feature"]["config"]["features"][0]["data"]["feature"]["config"]
+                         ["to_place"]["state"], {"id": "demo:herb"})
+        self.assertEqual(self.run_import("--check")["pending"], [])
+
+    def test_modern_or_legacy_state_alias_ambiguity_and_half_checks_refuse_staging(self):
+        original = self.biome.read_bytes()
+        bad_states = [
+            {"Name": "demo:herb", "id": "demo:herb"},
+            {"Name": "demo:herb", "properties": {}},
+            {"id": "demo:herb", "Properties": {}},
+            {"id": "demo:herb", "properties": {}, "Properties": {}},
+            {"id": "demo:herb", "extra": 1},
+            {"id": "demo:herb", "properties": None},
+            {"id": "demo:herb", "properties": {"open": True}},
+            {"id": "demo:herb", "properties": {"open": "true,false"}},
+            {"id": "demo:herb", "properties": {"bad:key": "true"}},
+            {"properties": {"open": "true"}}, "#demo:herb", True, None,
+        ]
+        for state in bad_states:
+            with self.subTest(state=state):
+                self.entries[0]["data"] = state
+                release = Release(self.jar())
+                self.assertIn("review", port_patches.inventory(release)[0])
+                with self.assertRaises(ValueError):
+                    port_patches.compare(release, self.port)
+                self.assertFalse((self.data / TARGET).exists())
+                self.assertFalse((self.data / PLACED).exists())
+                self.assertEqual(self.biome.read_bytes(), original)
+        for name, props in [("Name", "Properties"), ("id", "properties")]:
+            for half in ["lower", "upper"]:
+                self.entries[0]["data"] = {name: "demo:herb", props: {"half": half}}
+                self.assertIn("multi-block", port_patches.inventory(Release(self.jar()))[0]["review"])
+        for state in ["demo:unreviewed", {"id": "demo:unreviewed"}]:
+            self.entries[0]["data"] = state
+            with self.assertRaisesRegex(ValueError, "survival of demo:unreviewed"):
+                port_patches.compare(Release(self.jar()), self.port)
+        for state in ["demo:herb", {"id": "demo:herb"}]:
+            self.entries[0]["data"] = state
+            with self.assertRaisesRegex(ValueError, "survival of custom block"):
+                port_patches.translate(self.patch, dict(self.policy["supports"], **{"demo:herb": "native"}))
+
     def test_draft_lists_review_decisions_without_granting_ownership(self):
         path = self.jar()
         with zipfile.ZipFile(path, "a") as jar:

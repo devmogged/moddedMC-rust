@@ -1,4 +1,5 @@
 //! Enderiophage, from Alex's Mobs 1.22.9.
+use super::mob_type::logical_kind;
 use super::random;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -122,6 +123,26 @@ fn spawned(world: World<'_>, mob: Entity<'_>, reason: u8, _: u64, _: bool) -> bo
     }
     false
 }
+// The natural-spawn callback is not invoked for a player's spawn egg.
+// Leave saved actors and the distinct, forced-zero Capsid output alone.
+fn egg_skin(
+    world: World<'_>,
+    mob: Entity<'_>,
+    reason: u32,
+    _: moddedmc_api::equipment::SpawnRandom<'_>,
+) {
+    if reason != moddedmc_api::equipment::vanilla_spawn_reason::SPAWN_ITEM_USE
+        || mobs::require_lifecycle().ok().and_then(|l| l.no_ai(mob)) != Some(false)
+        || !mobs::require().is_ok_and(|m| m.state(mob).is_none_or(|bytes| bytes.is_empty()))
+    {
+        return;
+    }
+    State {
+        variant: variant(world),
+        ..Default::default()
+    }
+    .save(mob);
+}
 fn death(_: World<'_>, mob: Entity<'_>) {
     if let Ok(loot) = mobs::require_loot() {
         loot.select_default(mob, "alexsmobs:entities/enderiophage");
@@ -134,7 +155,9 @@ pub fn hurt_allowed(world: World<'_>, mob: Entity<'_>, damage: &str, amount: f32
     if let (Ok(ai), Ok(es), Ok(m)) = (mob_ai::require(), entities::require(), mobs::require())
         && let Some((source, _)) = ai.damage_source()
         && let Some(Some(uuid)) = es.with_entity(world, source, |e| {
-            (e.registry_id() == ENDERMAN).then(|| m.uuid(e)).flatten()
+            (logical_kind(m, e) == ENDERMAN)
+                .then(|| m.uuid(e))
+                .flatten()
         })
     {
         mob.set_incoming_damage((amount + 1.) * 0.35);
@@ -170,11 +193,11 @@ fn valid(world: World<'_>, mob: Entity<'_>, e: Entity<'_>, s: &State, retaliatio
         && dist2(a.position, b.position) <= 256.
         && g.target_predicates(mob, e.id()) & abi::native_target_predicate::CAN_ATTACK != 0
         && (if retaliation {
-            e.registry_id() != ENDERMAN && !s.missing_eye
+            logical_kind(m, e) != ENDERMAN && !s.missing_eye
         } else {
             target_class(
                 s.missing_eye,
-                m.kind(e).unwrap_or(e.registry_id()),
+                logical_kind(m, e),
                 fx.effect_instance(e, FLU).is_some(),
             )
         })
@@ -515,7 +538,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
                     == Some(true)
             {
                 s.dismount = 100;
-                if e.registry_id() == ENDERMAN {
+                if logical_kind(m, e) == ENDERMAN {
                     s.missing_eye = false;
                     m.heal(mob, 5.);
                     e.add_effect("minecraft:blindness", 400, 0, false, true);
@@ -551,7 +574,7 @@ fn ride(world: World<'_>, mob: Entity<'_>, s: &mut State, id: i32) {
             }
             m.health(e).is_none_or(|(h, _)| h <= 0.)
                 || s.flee > 0
-                || s.missing_eye != (e.registry_id() == ENDERMAN)
+                || s.missing_eye != (logical_kind(m, e) == ENDERMAN)
         })
         .unwrap_or(true);
     if detach {
@@ -638,6 +661,13 @@ fn flu_tick(world: World<'_>, entity: Entity<'_>, effect: abi::EffectInstance) -
         for _ in 0..count {
             if let Some(id) = m.spawn(world, KIND, v.position) {
                 es.with_entity(world, id, |phage| {
+                    // Original EffectEnderFlu copies its host's position *and* rotation.
+                    phage.change(&EntityChange {
+                        mask: entities::SET_YAW,
+                        yaw: v.yaw,
+                        ..Default::default()
+                    });
+                    phage.set_pitch(v.pitch);
                     State {
                         variant: variant(world),
                         flee: 20,
@@ -656,6 +686,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     for ext in [
         MobsExtension::Taming,
         MobsExtension::SuccessfulSpawns,
+        MobsExtension::SpawnContext,
         MobsExtension::MovementCollision,
     ] {
         m.require_extension(ext)?;
@@ -721,6 +752,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     ai.on_hurt(reg, KIND, super::hurt_veto)?;
     m.on_spawned(reg, KIND, spawned)?;
+    m.on_spawn_context(reg, KIND, egg_skin)?;
     m.on_death(reg, KIND, death)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,

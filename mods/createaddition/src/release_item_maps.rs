@@ -25,3 +25,29 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     }
     Ok(())
 }
+
+pub(crate) fn item_fuel_component(id: &str) -> Option<(&'static str, fastnbt::Value)> {
+    item_fuel(id).map(|burn_time| {
+        (
+            "minecraft:cooking_fuel",
+            fastnbt::nbt!({"burn_time": burn_time}),
+        )
+    })
+}
+
+pub(crate) fn item_fuel_defaults(
+    id: &str,
+    carrier: &str,
+) -> Result<Option<Vec<u8>>, moddedmc_api::RegistrationError> {
+    let Some((key, value)) = item_fuel_component(id) else {
+        return Ok(None);
+    };
+    let components =
+        fastnbt::Value::Compound(std::collections::HashMap::from([(key.into(), value)]));
+    fastnbt::to_bytes(&std::collections::HashMap::from([
+        ("id", fastnbt::Value::String(carrier.into())),
+        ("components", components),
+    ]))
+    .map(Some)
+    .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)
+}

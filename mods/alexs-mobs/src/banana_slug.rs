@@ -153,26 +153,24 @@ fn attachment(
             .map_or(Face::Down, |(face, _)| face)
     }
 }
-fn motion(face: Face, collided: bool, original: [f64; 3]) -> [f64; 3] {
+fn motion(face: Face, climbing: bool, original: [f64; 3]) -> [f64; 3] {
     if face == Face::Down {
         return original;
     }
     if face == Face::Up {
-        return if collided {
-            [original[0], original[1] * 0.4, original[2]]
-        } else {
-            [original[0] * 0.7, original[1], original[2] * 0.7]
-        };
+        // Attached ceilings are climbable. The last delta update uses the
+        // original vector and wins over the earlier horizontal drag.
+        return [original[0], original[1] * 0.4, original[2]];
     }
     let mut result = original;
-    if !collided && let Some((_, offset, _)) = SIDES.iter().find(|(side, _, _)| *side == face) {
+    if !climbing && let Some((_, offset, _)) = SIDES.iter().find(|(side, _, _)| *side == face) {
         for i in 0..3 {
             result[i] += f64::from(offset[i]) * 0.1_f32 as f64;
         }
     }
     if original[1] < 0. {
         result[1] *= 0.5;
-    } else if collided {
+    } else if climbing {
         result[1] *= 0.4;
     }
     result
@@ -208,7 +206,7 @@ pub fn interact(click: &mut UseMob<'_>) -> UseResult {
     }
 }
 pub fn tick(world: World<'_>, mob: Entity<'_>) {
-    let (Ok(m), Some(v), Some(body)) = (mobs::require(), mob.view(), mob.body()) else {
+    let (Ok(m), Ok(ai), Some(v)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
     if mob.age() == Some(1)
@@ -223,12 +221,9 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     // evaluations until the host exposes vanilla TemptGoal for custom food tags.
     s.tick_temptation_cooldown();
     let (water, _, lava) = mob.water_contact().unwrap_or_default();
-    let collided = m.movement_collided(mob) == Some(true);
+    let horizontal = mob.horizontal_collision() == Some(true);
+    let vertical = mob.vertical_collision() == Some(true);
     let p = pos(v.position);
-    // shortcut: the host exposes combined collision only; infer ceiling contact
-    // from the upper body and sturdy face, until per-axis collision is available.
-    let ceiling_pos = pos([v.position[0], body.max[1] + 0.01, v.position[2]]);
-    let ceiling = collided && world.face_sturdy(ceiling_pos, 0);
     let sides = SIDES
         .into_iter()
         .filter_map(|(face, [dx, dy, dz], opposite)| {
@@ -251,18 +246,16 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                 )
             })
         });
-    let face = attachment(v.on_ground, water || lava, ceiling, sides);
+    // EntityBananaSlug.tick checks the axes separately: a lateral impact
+    // below a low roof is not a ceiling hit, and a floor landing detaches.
+    let face = attachment(v.on_ground, water || lava, vertical, sides);
+    let climbing = face != Face::Down && (horizontal || vertical);
+    ai.set_climbing(mob, climbing);
     m.set_no_gravity(mob, face == Face::Up);
     if face != Face::Down {
-        let mut delta = motion(face, collided, v.motion);
-        // shortcut: emulate climbing on a blocked path; the native wall-climber
-        // navigation and climbable flag are not exposed by the host.
-        if face != Face::Up && collided && mob_ai::require().is_ok_and(|ai| ai.navigating(mob)) {
-            delta[1] = delta[1].max(0.2);
-        }
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
-            motion: delta,
+            motion: motion(face, climbing, v.motion),
             ..Default::default()
         });
     }
@@ -332,12 +325,14 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         MobsExtension::Taming,
         MobsExtension::LogicalBreeding,
         MobsExtension::OffspringInitialization,
-        MobsExtension::MovementCollision,
     ] {
         m.require_extension(ext)?;
     }
     let e = entities::require()?;
     e.require_extension(EntitiesExtension::WaterContact)?;
+    e.require_extension(EntitiesExtension::Movement)?;
+    e.require_extension(EntitiesExtension::VerticalCollision)?;
+    mob_ai::require()?.require_extension(mob_ai::MobAiExtension::FlightAndClimbing)?;
     e.require_extension(EntitiesExtension::PlayerInventory)?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_lifecycle()?;
@@ -416,4 +411,28 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Face, attachment, motion};
+
+    #[test]
+    fn grounded_or_submerged_slugs_detach_even_after_vertical_impact() {
+        let sides = [(Face::North, 0.8), (Face::East, 0.6)];
+        assert_eq!(attachment(true, false, true, sides), Face::Down);
+        assert_eq!(attachment(false, true, true, sides), Face::Down);
+        assert_eq!(attachment(false, false, true, sides), Face::Up);
+        assert_eq!(attachment(false, false, false, sides), Face::East);
+        assert_eq!(attachment(false, false, false, []), Face::Down);
+    }
+
+    #[test]
+    fn wall_contact_does_not_inject_an_upward_jump() {
+        let falling = [0.2, -0.5, 0.1];
+        assert_eq!(motion(Face::East, true, falling), [0.2, -0.25, 0.1]);
+        assert!(motion(Face::East, false, falling)[0] > falling[0]);
+        assert_eq!(motion(Face::Up, true, falling), [0.2, -0.2, 0.1]);
+        assert_eq!(motion(Face::Down, false, falling), falling);
+    }
 }

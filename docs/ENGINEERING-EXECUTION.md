@@ -31,7 +31,7 @@ Run `scripts\preflight.ps1 -Build` (`-Client` for client work). Reuse one Cargo 
 
 For PowerShell 5.1 pass child options via wrapper `-Rest`: `& ..\build.ps1 -Command cargo -Rest @('build', '-p', 'counter', '--locked')`. Avoid redirecting native stderr under `$ErrorActionPreference = 'Stop'`; use `$PSScriptRoot` after parameters.
 
-Finite Linux Native batches: [native_batch.py](../scripts/native_batch.py) (`--help`, `--pwsh`, measured `--jobs`) and [tests](../scripts/test_native_batch.py). Review v1 local JSON: exact commit, trusted PowerShell 7/server/bot/package hashes, explicit authorized JAR pins or packaged-only, authored seeds, disjoint server/adjacent ports. After `admitted.json` freezes tracked inputs, another checkout revision may serve independent work. Never mutate live kits, overlap heavy links or switch source under graphical jobs. Implicit/late mods or datapacks: ordinary runner. One operator; no laptop build, extra VM or keepalive. Use `--keep` for physical diagnosis; inspect per-case receipts/logs, final integrity. No duplicate plan or green replay; diagnose unknowns before retry. Runner pass alone isn't stock/paid/cold/ledger proof.
+Finite [importer cohorts](PORT-IMPORT.md#dispatch-an-admitted-cohort): one operator, no extra VM, laptop build or keepalive. Review exact release/refs, local package/tool pins, authored settings and disjoint port pairs. Use [native_batch.py](../scripts/native_batch.py) for frozen Native cases; after admission the source checkout can serve independent work. Keep ordinary checkout fixed during stock/build/codegen. Prefer original survival gaps; owners send ready packets directly to the operator, prepare the next same-scope fix, and react to terminal evidence without another coordinator approval. Preserve stock, paid, cold, review and CI gates; never relaunch unknown/unchanged runs.
 
 ## 5. Diagnose failures
 
@@ -39,7 +39,7 @@ Record first failing boundary, error, logs and state. Check actual binary, mod h
 
 ## 6. Deliver and hand off
 
-- Stage only owned paths; inspect complete staged diff. Scoped conventional commit under human maintainer's name. Rebase on current target, resolve conflicts without overwriting others and rerun affected checks.
+- Stage only owned paths and review the diff. Use scoped conventional commits with the configured Git identity. Rebase on target, preserve others' changes and rerun affected checks.
 - Use [PR template](../.github/pull_request_template.md): issue, approvals, reproduction, cause, change, evidence and gaps. Blocked builds stay draft with failing dependency and owner. Never bypass **Check**, engine checks or requested changes.
 - Use merge queue or merge-commit auto-merge for eligible work after local checks pass. Coordinator handles engine, API, host, protocol, saves, CI, release and outside-contributor PRs.
 - At milestones/before switching update issue and acceptance record: changed paths, release, commit/PR, engine revision, exact artifact, scenario, client type, logs, observed result. Identify unverified behavior, blocker, owner and next step. Close only on acceptance.
