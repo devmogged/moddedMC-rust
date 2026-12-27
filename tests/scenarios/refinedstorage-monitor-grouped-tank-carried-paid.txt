@@ -3,7 +3,7 @@
 mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
 config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
 start
-await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticatedstorage
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
 cmd forceload add 1020 1020 1038 1034
 await-cmd 30 \bRF_GROUP_MONITOR_LOADED_1$ && execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_1
 cmd difficulty peaceful
@@ -416,7 +416,7 @@ await-cmd 30 \bRF_GROUP_MONITOR_A_ROOM_PAID_EXACT$ && execute if block 1025 150 
 bot quit
 stop
 start
-await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticatedstorage
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
 cmd forceload add 1020 1020 1038 1034
 await-cmd 30 \bRF_GROUP_MONITOR_LOADED_2$ && execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_2
 botstart tester
@@ -476,7 +476,7 @@ await-cmd 30 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity @e
 bot quit
 stop
 start
-await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticatedstorage
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
 cmd forceload add 1020 1020 1038 1034
 await-cmd 30 \bRF_GROUP_MONITOR_LOADED_3$ && execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_3
 botstart tester
@@ -498,7 +498,7 @@ await-cmd 30 \bRF_GROUP_MONITOR_B_PHYSICAL_PICKUP_NO_COPY$ && execute if block 1
 bot quit
 stop
 start
-await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticatedstorage
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded sophisticated-storage
 cmd forceload add 1020 1020 1038 1034
 await-cmd 30 \bRF_GROUP_MONITOR_LOADED_4$ && execute if loaded 1020 149 1020 if loaded 1038 149 1034 if loaded 1020 155 1034 if loaded 1038 155 1020 run say RF_GROUP_MONITOR_LOADED_4
 botstart tester
