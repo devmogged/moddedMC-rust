@@ -3793,8 +3793,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     // The real empty-main normal callback has no borrowed stack. Admit only
     // the two newly durable ordinary machine retrieval paths, never their
     // legacy nonempty or filter-setting routes.
-    if !context.with_item
-        && context.main_hand
+    if context.main_hand
         && !context.creative
         && !context.sneaking
         && let Some(player) = context.player
@@ -3807,7 +3806,13 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             Kind::Saw(block) => block.facing == 1 && context.face == 1,
             _ => false,
         };
-        if eligible {
+        if eligible && context.with_item && context.stack.count() == 0 {
+            // Native offers the item callback before the default block
+            // callback even for this real empty hand. Do not consume the
+            // gesture with the old give-and-dirty-cache path.
+            return BlockUseResult::TryEmptyHand;
+        }
+        if eligible && !context.with_item {
             match manual_machine_pickup::selected_empty(player) {
                 Some(true) => return with_world(context.world, |kinetics| match kind {
                     Kind::Millstone => millstone::pickup_without_item(kinetics, context, player),

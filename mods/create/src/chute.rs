@@ -1049,11 +1049,154 @@ fn center(pos: Pos, y: f64) -> [f64; 3] {
     ]
 }
 
+struct ManualPickupImage {
+    item: Value,
+    position: f32,
+    nbt: Vec<u8>,
+}
+
+fn manual_pickup_image(
+    bytes: &[u8],
+    state: ChuteState,
+    live: Option<&ChuteBlockEntity>,
+) -> Option<Option<ManualPickupImage>> {
+    use crate::manual_machine_pickup::stack_shape;
+    let mut saved = fastnbt::from_bytes::<HashMap<String, Value>>(bytes).ok()?;
+    let data = fastnbt::from_bytes::<ChuteData>(bytes).ok()?;
+    let (
+        Some(item),
+        Some(Value::Float(position)),
+        Some(Value::Float(push)),
+        Some(Value::Float(pull)),
+        Some(Value::Float(bottom)),
+    ) = (
+        saved.get("Item"),
+        saved.get("ItemPosition"),
+        saved.get("Push"),
+        saved.get("Pull"),
+        saved.get("BottomAirFlowDistance"),
+    ) else {
+        return None;
+    };
+    if !position.is_finite()
+        || !push.is_finite()
+        || !pull.is_finite()
+        || !(push + pull).is_finite()
+        || !bottom.is_finite()
+    {
+        return None;
+    }
+    let empty = matches!(item, Value::Compound(stack) if stack.is_empty());
+    if !empty && !stack_shape(item) {
+        return None;
+    }
+    if let Some(live) = live {
+        let filter_image = |filter: &Filter| {
+            fastnbt::to_bytes(filter)
+                .ok()
+                .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
+        };
+        let live_filter = filter_image(&live.filter)?;
+        if live.dirty
+            || live.state != state
+            || live.item.as_ref().map(|item| &item.item) != (!empty).then_some(item)
+            || live.item_position.to_bits() != position.to_bits()
+            || live.air.push.to_bits() != push.to_bits()
+            || live.air.pull.to_bits() != pull.to_bits()
+            || live.bottom_pull_distance.to_bits() != bottom.to_bits()
+            || filter_image(&data.filter).as_ref() != Some(&live_filter)
+        {
+            return None;
+        }
+    }
+    if empty {
+        return Some(None);
+    }
+    let item = item.clone();
+    let air = Airflow {
+        push: *push,
+        pull: *pull,
+    };
+    // Released ChuteBlockEntity.setItem(EMPTY) starts at the flow entry.
+    let position = if air.item_motion() < 0.0 { 1.0 } else { 0.0 };
+    saved.insert("Item".into(), Value::Compound(HashMap::new()));
+    saved.insert("ItemPosition".into(), Value::Float(position));
+    Some(Some(ManualPickupImage {
+        item,
+        position,
+        nbt: fastnbt::to_bytes(&saved).ok()?,
+    }))
+}
+
+/// Ordinary empty-main retrieval is a real player/cell settlement, including
+/// before the first world tick following a frozen restart.
+fn pickup_without_item(
+    chutes: &mut Chutes,
+    context: &UseBlock<'_>,
+    player: Entity<'_>,
+    state: ChuteState,
+) -> BlockUseResult {
+    use crate::manual_machine_pickup::{give, selected_empty};
+    match selected_empty(player) {
+        Some(true) => {}
+        Some(false) => return BlockUseResult::TryEmptyHand,
+        None => return BlockUseResult::Consume,
+    }
+    let (world, pos) = (context.world, context.position);
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state {
+        return BlockUseResult::Consume;
+    }
+    let live = chutes.entries.get_mut(&pos);
+    let Some(image) = manual_pickup_image(&expected.nbt, state, live.as_deref()) else {
+        return BlockUseResult::Consume;
+    };
+    let Some(image) = image else {
+        return BlockUseResult::TryEmptyHand;
+    };
+    if !give(world, pos, player, &expected, &image.nbt, &image.item) {
+        return BlockUseResult::Consume;
+    }
+    if let Some(live) = live {
+        if let Some(item) = live.item.take() {
+            remove_display(world, &item);
+        }
+        live.item_position = image.position;
+    }
+    BlockUseResult::Success
+}
+
 pub fn use_item_on(
     world: World<'_>,
     chutes: &mut Chutes,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
+    if context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && let Some(player) = context.player
+        && !player.is_simulated_player()
+        && player.may_build()
+        && let Some(state) = crate::states().and_then(|states| states.chutes.get(&context.state))
+        && !state.wet
+        && state.facing == DOWN
+        && matches!(state.shape, Shape::Normal | Shape::Window)
+        && !(state.powered.is_some()
+            && (context.hit[1] - 11.0 / 16.0).abs() <= 0.16
+            && filtering::slot_column(context.face, context.hit).is_some())
+    {
+        if !context.with_item {
+            return pickup_without_item(chutes, context, player, *state);
+        }
+        // Native offers the staged item callback even for an empty hand.
+        // Do not let the old cache-and-give branch consume that ordinary
+        // gesture before the real default block callback can settle it.
+        if context.stack.count() == 0 {
+            return BlockUseResult::TryEmptyHand;
+        }
+    }
     let Some(chute) = chutes.entries.get_mut(&context.position) else {
         return BlockUseResult::TryEmptyHand;
     };
@@ -1793,6 +1936,62 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_pickup_keeps_the_filter_and_released_flow_entry() {
+        let state = ChuteState {
+            facing: DOWN,
+            shape: Shape::Normal,
+            wet: false,
+            powered: Some(true),
+        };
+        let item = fastnbt::nbt!({"id": "minecraft:iron_ingot", "count": 3_i32,
+            "components": {"minecraft:custom_data": {"ChutePickup": 976_i32}}});
+        for (push, pull, position) in [(0.0_f32, 0.0_f32, 1.0_f32), (64.0, 0.0, 0.0)] {
+            let raw = HashMap::from([
+                ("Item", item.clone()),
+                ("ItemPosition", Value::Float(0.5)),
+                ("Push", Value::Float(push)),
+                ("Pull", Value::Float(pull)),
+                ("BottomAirFlowDistance", Value::Float(0.0)),
+                ("Filter", fastnbt::nbt!({"id": "minecraft:iron_ingot", "count": 1_i32})),
+                ("FilterAmount", Value::Int(3)),
+                ("Other", Value::Int(41)),
+            ]);
+            let bytes = fastnbt::to_bytes(&raw).unwrap();
+            let data = fastnbt::from_bytes::<ChuteData>(&bytes).unwrap();
+            let mut live = ChuteBlockEntity {
+                state,
+                item: Some(TransportedItemStack::new(item.clone())),
+                item_position: 0.5,
+                air: Airflow { push, pull },
+                bottom_pull_distance: 0.0,
+                pull_dirty: false,
+                entity_search_cooldown: 0,
+                filter: data.filter,
+                filter_display: None,
+                dirty: false,
+            };
+            let image = manual_pickup_image(&bytes, state, Some(&live))
+                .unwrap()
+                .unwrap();
+            assert_eq!(image.item, item);
+            assert_eq!(image.position, position);
+            live.dirty = true;
+            assert!(manual_pickup_image(&bytes, state, Some(&live)).is_none());
+            live.dirty = false;
+            live.item_position = 0.8;
+            assert!(manual_pickup_image(&bytes, state, Some(&live)).is_none());
+            let mut malformed = raw.clone();
+            malformed.insert("ItemPosition", Value::Int(0));
+            assert!(manual_pickup_image(&fastnbt::to_bytes(&malformed).unwrap(), state, None).is_none());
+            let mut expected = fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).unwrap();
+            expected.insert("Item".into(), Value::Compound(HashMap::new()));
+            expected.insert("ItemPosition".into(), Value::Float(position));
+            assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&image.nbt).unwrap(), expected);
+            assert!(manual_pickup_image(&image.nbt, state, None).unwrap().is_none());
+        }
+    }
 
     #[test]
     fn suction_uses_the_release_cutoffs_and_subtracts_the_opposite_push() {

@@ -1,0 +1,200 @@
+# Real ordinary gravity Window Chute and powered Smart Chute retrieval.
+seed 20261211
+area 0 148 0 15 156 14
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 14
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 149 8.5 0 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+tick 8
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 10 if loaded 10 150 10 run say ChutePickupArena
+expect ChutePickupArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd fill 0 148 0 15 148 14 minecraft:smooth_stone
+cmd fill 0 149 0 15 156 14 minecraft:air
+cmd setblock 4 149 10 minecraft:stone
+cmd setblock 10 149 10 minecraft:stone
+cmd setblock 4 150 10 create:chute[facing=down,shape=window,waterlogged=false]
+cmd setblock 10 150 10 create:smart_chute[powered=false]
+tick 12
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 4 150 10 create:chute[facing=down,shape=window,waterlogged=false] if block 10 150 10 create:smart_chute[powered=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupSetup
+expect ChutePickupSetup$
+cmd tp TestClient 10.5 149 8.5 0 0
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={ChutePickup:978}] 1
+client hotbar_select {"slot":2}
+client look_at {"pos":[10.5,150.6875,10.0625]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+tick 6
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if block 10 150 10 create:smart_chute[powered=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupFilter
+expect ChutePickupFilter$
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot[minecraft:custom_data={ChutePickup:976}] 3
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupWindowOffer
+expect ChutePickupWindowOffer$
+cmd tp TestClient 4.5 153 10.5 0 90
+client wait_position {"pos":[4.5,153,10.5],"tolerance":0.2}
+client look_at {"pos":[4.5,150.5,10.5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Pos:[4.5d,153d,10.5d]} run say ChutePickupWindowAim
+expect ChutePickupWindowAim$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 4.5 149 8.5 0 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 4 150 10 create:chute[facing=down,shape=window,waterlogged=false] unless data entity TestClient Inventory[{Slot:0b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupWindowHeld
+expect ChutePickupWindowHeld$
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={ChutePickup:977}] 2
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}] if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupSmartOffer
+expect ChutePickupSmartOffer$
+cmd tp TestClient 10.5 153 10.5 0 90
+client wait_position {"pos":[10.5,153,10.5],"tolerance":0.2}
+client look_at {"pos":[10.5,150.5,10.5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Pos:[10.5d,153d,10.5d]} run say ChutePickupSmartAim
+expect ChutePickupSmartAim$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 10.5 149 8.5 0 0
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupSmartHeld
+expect ChutePickupSmartHeld$
+cmd setblock 11 150 10 minecraft:redstone_block
+tick 4
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 10 150 10 create:smart_chute[powered=true] if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupSmartPowered
+expect ChutePickupSmartPowered$
+cmd item replace entity TestClient hotbar.3 with minecraft:feather[minecraft:custom_data={ChutePickup:979}] 1
+client hotbar_select {"slot":3}
+cmd tp TestClient 4.5 149 8.5 0 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+client look_at {"pos":[4.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd tp TestClient 10.5 149 8.5 0 0
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+client look_at {"pos":[10.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:3} if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 10 150 10 create:smart_chute[powered=true] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupNonemptyRefused
+expect ChutePickupNonemptyRefused$
+cmd tp TestClient 4.5 149 8.5 0 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 4 150 10 create:chute[facing=down,shape=window,waterlogged=false] if block 10 150 10 create:smart_chute[powered=true] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupWindowPre
+expect ChutePickupWindowPre$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client look_at {"pos":[4.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 10 150 10 create:smart_chute[powered=true] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupWindowImmediate
+expect ChutePickupWindowImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 10.5 149 8.5 0 0
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 10 if loaded 10 150 10 if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} if data block 10 150 10 Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}} if data block 10 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 10 150 10 create:smart_chute[powered=true] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupColdPre
+expect ChutePickupColdPre$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client look_at {"pos":[10.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} unless data block 10 150 10 Item.id unless data block 10 150 10 Item.count if data block 10 150 10 {ItemPosition:1f} if block 10 150 10 create:smart_chute[powered=true] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupSmartImmediate
+expect ChutePickupSmartImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:4} unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} unless data block 10 150 10 Item.id unless data block 10 150 10 Item.count if data block 10 150 10 {ItemPosition:1f} if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupRepeatEmpty
+expect ChutePickupRepeatEmpty$
+cmd tp TestClient 4.5 149 8.5 0 0
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+client look_at {"pos":[4.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd tp TestClient 10.5 149 8.5 0 0
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+client look_at {"pos":[10.5,150.25,10.125]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,10],"face":"north"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} unless data block 10 150 10 Item.id unless data block 10 150 10 Item.count if data block 10 150 10 {ItemPosition:1f} if block 10 150 10 create:smart_chute[powered=true] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupRepeatNoCopy
+expect ChutePickupRepeatNoCopy$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 10 if loaded 10 150 10 if data entity TestClient Inventory[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}] unless data block 4 150 10 Item.id unless data block 4 150 10 Item.count if data block 4 150 10 {ItemPosition:1f} unless data block 10 150 10 Item.id unless data block 10 150 10 Item.count if data block 10 150 10 {ItemPosition:1f} if block 10 150 10 create:smart_chute[powered=true] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{ChutePickup:979}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupFinalCold
+expect ChutePickupFinalCold$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 150 10
+expect following block data: \{.*\}$
+cmd data get block 10 150 10
+expect following block data: \{.*\}$
+client disconnect
+stop
