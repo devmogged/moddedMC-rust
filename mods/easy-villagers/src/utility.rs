@@ -2735,8 +2735,7 @@ pub fn placed(world: World<'_>, player: moddedmc_api::entities::Entity<'_>, pos:
     let Some(owner) = runtime.mobs.and_then(|mobs| mobs.uuid(player)) else {
         return;
     };
-    let mut loaded = [content::UNLOADED_STATE];
-    let current = world.read(&[pos], &mut loaded).then_some(loaded[0]);
+    let current = crate::loaded_station_state(world, pos);
     let read_snapshot = || world.entity_snapshot(pos);
     let planned = converter_placement_data(pos, state, owner, current, read_snapshot);
     if let Some((snapshot, saved)) = planned {
@@ -2751,16 +2750,7 @@ fn converter_placement_data(
     current: Option<u32>,
     read_snapshot: impl FnOnce() -> Option<EntitySnapshot>,
 ) -> Option<(EntitySnapshot, Vec<u8>)> {
-    // A stale placement callback must not even request a foreign lazy entity
-    // if the loaded state already differs. Recheck after the snapshot because
-    // the loaded-state read and entity snapshot are not one transaction.
-    if current != Some(state) {
-        return None;
-    }
-    let snapshot = read_snapshot()?;
-    if snapshot.state != state {
-        return None;
-    }
+    let snapshot = crate::matching_station_snapshot(state, current, read_snapshot)?;
     let mut machine = Machine::read(Kind::Converter, &snapshot.nbt)?;
     if machine.owner.is_some() {
         return None;
@@ -3552,6 +3542,23 @@ mod converter_placement_tests {
             let planned = converter_placement_data(POS, PLACED_STATE, OWNER, current, read);
             assert!(planned.is_none());
         }
+    }
+
+    #[test]
+    fn shared_snapshot_gate_refuses_known_and_raced_mismatches() {
+        let matched = Some(PLACED_STATE);
+        let forbidden = || panic!("must not request a known mismatched entity");
+        assert!(crate::matching_station_snapshot(PLACED_STATE, Some(102), forbidden).is_none());
+        let stale = || Some(snapshot(102, "test_fixture:unrelated_machine"));
+        assert!(crate::matching_station_snapshot(PLACED_STATE, matched, stale).is_none());
+
+        let valid = snapshot(PLACED_STATE, Kind::Converter.id());
+        let original = valid.clone();
+        let read = || Some(valid);
+        let restored = crate::matching_station_snapshot(PLACED_STATE, matched, read).unwrap();
+        assert_eq!(restored.state, original.state);
+        assert_eq!(restored.incarnation, original.incarnation);
+        assert_eq!(restored.nbt, original.nbt);
     }
 
     #[test]

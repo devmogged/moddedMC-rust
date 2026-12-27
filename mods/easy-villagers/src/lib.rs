@@ -309,6 +309,24 @@ fn placed_station(
     publish_station(world, pos, state);
 }
 
+fn loaded_station_state(world: content::World<'_>, pos: Pos) -> Option<u32> {
+    let mut loaded = [content::UNLOADED_STATE];
+    world.read(&[pos], &mut loaded).then_some(loaded[0])
+}
+
+fn matching_station_snapshot(
+    state: u32,
+    current: Option<u32>,
+    read_snapshot: impl FnOnce() -> Option<content::EntitySnapshot>,
+) -> Option<content::EntitySnapshot> {
+    // A stale callback must not request a known foreign lazy entity. The
+    // loaded state and entity snapshot are not one transaction, so recheck.
+    if current != Some(state) {
+        return None;
+    }
+    read_snapshot().filter(|snapshot| snapshot.state == state)
+}
+
 fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(runtime) = RUNTIME.get() else {
         return;
@@ -316,10 +334,9 @@ fn publish_station(world: content::World<'_>, pos: Pos, state: u32) {
     let Some(block) = blocks::lookup(state) else {
         return;
     };
-    let Some(snapshot) = world
-        .entity_snapshot(pos)
-        .filter(|snapshot| snapshot.state == state)
-    else {
+    let current = loaded_station_state(world, pos);
+    let read_snapshot = || world.entity_snapshot(pos);
+    let Some(snapshot) = matching_station_snapshot(state, current, read_snapshot) else {
         return;
     };
     utility::banks::refresh(world, pos, state, snapshot.incarnation);
