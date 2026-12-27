@@ -36,6 +36,14 @@ cmd tick freeze
 await 12 The game is frozen
 await-cmd 45 ^Completed overworld game time 1701002: [0-9]+ tick\(s\)$ && tick query completed 1701002
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect pos 1032.5 150 1030.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot expect block-within 25 1032 150 1032 minecraft:dirt
+await 30 ^\[bot\] expect block ok 1032 150 1032 dirt$
+bot expect block-within 25 1030 150 1032 minecraft:torch
+await 30 ^\[bot\] expect block ok 1030 150 1032 torch$
 bot physics-tick 3
 await 8 ^\[bot\] did: physics-tick 3$
 await-cmd 20 following entity data: 1b$ && data get entity ortholance_payer OnGround
@@ -90,6 +98,10 @@ cmd tick freeze
 await 12 The game is frozen
 await-cmd 45 ^Completed overworld game time 1701009: [0-9]+ tick\(s\)$ && tick query completed 1701009
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect pos 1040.5 150 1030.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1040 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1040 149 1030 smooth_stone$
 bot physics-tick 3
 await 8 ^\[bot\] did: physics-tick 3$
 await-cmd 20 following entity data: 1b$ && data get entity ortholance_payer OnGround
@@ -126,6 +138,10 @@ cmd tick freeze
 await 12 The game is frozen
 await-cmd 45 ^Completed overworld game time 1701013: [0-9]+ tick\(s\)$ && tick query completed 1701013
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect pos 1048.5 150 1030.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1048 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1048 149 1030 smooth_stone$
 bot physics-tick 3
 await 8 ^\[bot\] did: physics-tick 3$
 await-cmd 20 following entity data: 1b$ && data get entity ortholance_payer OnGround
@@ -175,6 +191,10 @@ cmd tick freeze
 await 12 The game is frozen
 await-cmd 45 ^Completed overworld game time 1701017: [0-9]+ tick\(s\)$ && tick query completed 1701017
 await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect pos 1064.5 150 1030.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1064 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1064 149 1030 smooth_stone$
 bot physics-tick 3
 await 8 ^\[bot\] did: physics-tick 3$
 await-cmd 20 following entity data: 1b$ && data get entity ortholance_payer OnGround
