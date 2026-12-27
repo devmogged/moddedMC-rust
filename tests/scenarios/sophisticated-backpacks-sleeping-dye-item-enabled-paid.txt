@@ -1,0 +1,344 @@
+# -Seed 26078
+# Real disabled/reenabled 26.3 sleeping upgrade dye gate. Existing marked physical upgrade, one real blue dye payment, cold re-disabled refusal.
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-core-recipe-conditions/sleep-dye-disabled.toml sophisticatedcore-local.toml
+start
+await 30 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+botstart SleepGateKeeper
+await 30 \[bot\] joined as SleepGateKeeper
+bot physics on
+await 15 ^\[bot\] did: physics on$
+await-cmd 25 \bSLEEP_DYE_GATE_WARM_LOADED$ && execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say SLEEP_DYE_GATE_WARM_LOADED
+cmd fill 1024 299 1024 1039 299 1039 minecraft:smooth_stone
+cmd fill 1025 300 1025 1038 307 1038 minecraft:air
+cmd setblock 1028 300 1028 minecraft:crafting_table
+cmd setworldspawn 1028 300 1030
+cmd gamemode survival SleepGateKeeper
+cmd tp SleepGateKeeper 1028.5 300.25 1030.5 180 30
+await 16 \[bot\] teleported to .*1028\.5.*1030\.5
+await-cmd 25 \bSLEEP_DYE_GATE_WARM_GROUND$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,x=1028.5,y=300,z=1030.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say SLEEP_DYE_GATE_WARM_GROUND
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepGateKeeper UUID
+await-cmd 18 Unknown recipe && recipe give SleepGateKeeper sophisticated-backpacks:sleeping_upgrade
+await-cmd 18 Unlocked 1 recipe && recipe give SleepGateKeeper sophisticatedbackpacks:filter_upgrade
+cmd item replace entity SleepGateKeeper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11546150}] 1
+cmd item replace entity SleepGateKeeper hotbar.3 with minecraft:blue_dye[minecraft:custom_data={SleepDyeGateBlue:3902}] 2
+await-cmd 25 \bSLEEP_DYE_GATE_REAL_FUNDED$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:2,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_REAL_FUNDED
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 300.5 1028.99
+await 15 ^\[bot\] did: look-at 1028\.5 300\.5 1028\.99$
+bot use 1028 300 1028 south
+await 15 ^\[bot\] did: use 1028 300 1028 south$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 2$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 cursor minecraft:blue_dye 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 2$
+bot inventory-click 2 right
+await 15 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 cursor minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 1$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:blue_dye 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 2 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:blue_dye 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 1$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+# Read-only diagnostic of the exact prior first failed aggregate. No authored state change, action or tick; original strict paid gate remains below.
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+# Exact original clause 1
+await-cmd 12 (?:Test passed|Test failed) && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1]
+# Exact original clause 2
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11546150}}}]
+# Exact original clause 3
+await-cmd 12 (?:Test passed|Test failed) && execute if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:2,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}]
+# Exact original clause 4
+await-cmd 12 (?:Test passed|Test failed) && execute unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment"
+# Exact original clause 5
+await-cmd 12 (?:Test passed|Test failed) && execute unless entity @e[type=minecraft:item]
+# Actual relevant physical fields and global loose-entity observations; every query must have its own retained terminal reply.
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper UUID
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper SelectedItemSlot
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper XpTotal
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:1b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:3b}]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data".SleepDyeGateUpgrade
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_color"
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment"
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity SleepGateKeeper Inventory[{Slot:3b}].components."minecraft:custom_data".SleepDyeGateBlue
+await-cmd 12 (?:Test passed|Test failed) && execute if entity @e[type=minecraft:item]
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] Item
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] UUID
+await-cmd 12 (?:has the following entity data:|No entity was found|Found no elements matching|tag doesn't exist|This argument accepts a single NBT value) && data get entity @e[type=minecraft:item,limit=1,sort=nearest] Pos
+await-cmd 10 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+await-cmd 25 \bSLEEP_DYE_GATE_DISABLED_REAL_REFUND$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:2,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_DISABLED_REAL_REFUND
+config-update ../fixtures/sophisticated-core-recipe-conditions/sleep-dye-enabled.toml sophisticatedcore-local.toml
+cmd reload
+await 30 Reloading
+await-cmd 18 Unlocked 1 recipe && recipe give SleepGateKeeper sophisticated-backpacks:sleeping_upgrade
+await-cmd 18 Unlocked 1 recipe && recipe give SleepGateKeeper sophisticatedbackpacks:filter_upgrade
+await-cmd 25 \bSLEEP_DYE_GATE_ENABLED_SAME_PHYSICAL$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11546150}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:2,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_ENABLED_SAME_PHYSICAL
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 300.5 1028.99
+await 15 ^\[bot\] did: look-at 1028\.5 300\.5 1028\.99$
+bot use 1028 300 1028 south
+await 15 ^\[bot\] did: use 1028 300 1028 south$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 2$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 cursor minecraft:blue_dye 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 2$
+bot inventory-click 2 right
+await 15 ^\[bot\] did: inventory-click 2 right$
+bot expect inventory-within 12 cursor minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 1$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:blue_dye 1$
+bot expect inventory-within 12 slot 0 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 25 \bSLEEP_DYE_GATE_LIVE_ENABLED_PAID$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_LIVE_ENABLED_PAID
+config-update ../fixtures/sophisticated-core-recipe-conditions/sleep-dye-disabled.toml sophisticatedcore-local.toml
+cmd reload
+await 30 Reloading
+await-cmd 18 Unknown recipe && recipe give SleepGateKeeper sophisticated-backpacks:sleeping_upgrade
+await-cmd 18 Unlocked 1 recipe && recipe give SleepGateKeeper sophisticatedbackpacks:filter_upgrade
+await-cmd 25 \bSLEEP_DYE_GATE_REDISABLED_OWNED_UNCHANGED$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_REDISABLED_OWNED_UNCHANGED
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepGateKeeper UUID
+bot quit
+stop
+start
+await 30 sophisticated_backpacks ready
+botstart SleepGateKeeper
+await 30 \[bot\] joined as SleepGateKeeper
+bot physics on
+await 15 ^\[bot\] did: physics on$
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 \bSLEEP_DYE_GATE_COLD_LOADED$ && execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say SLEEP_DYE_GATE_COLD_LOADED
+cmd gamemode survival SleepGateKeeper
+cmd tp SleepGateKeeper 1028.5 300.25 1030.5 180 30
+await 16 \[bot\] teleported to .*1028\.5.*1030\.5
+await-cmd 25 \bSLEEP_DYE_GATE_COLD_GROUND$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,x=1028.5,y=300,z=1030.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say SLEEP_DYE_GATE_COLD_GROUND
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepGateKeeper UUID
+await-cmd 18 Unknown recipe && recipe give SleepGateKeeper sophisticated-backpacks:sleeping_upgrade
+await-cmd 18 Unlocked 1 recipe && recipe give SleepGateKeeper sophisticatedbackpacks:filter_upgrade
+await-cmd 25 \bSLEEP_DYE_GATE_COLD_OWNED_PREIMAGE$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_COLD_OWNED_PREIMAGE
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 1028.5 300.5 1028.99
+await 15 ^\[bot\] did: look-at 1028\.5 300\.5 1028\.99$
+bot use 1028 300 1028 south
+await 15 ^\[bot\] did: use 1028 300 1028 south$
+bot expect inventory-within 12 menu-after 46
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 46$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 1$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 cursor minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 1$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 40 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:blue_dye 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 slot 2 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:blue_dye 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor sophisticatedbackpacks:sleeping_upgrade 1$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 sophisticatedbackpacks:sleeping_upgrade 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:blue_dye 1$
+bot inventory-click 40 left
+await 15 ^\[bot\] did: inventory-click 40 left$
+bot expect inventory-within 12 slot 40 minecraft:blue_dye 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 40 minecraft:blue_dye 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 25 \bSLEEP_DYE_GATE_COLD_DISABLED_NO_COPY$ && execute if entity @a[name=SleepGateKeeper,gamemode=survival,limit=1] if data entity SleepGateKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{SleepDyeGateUpgrade:3901,"sophisticatedbackpacks:sleeping_bag_color":11359128}}}] if data entity SleepGateKeeper Inventory[{Slot:3b,id:"minecraft:blue_dye",count:1,components:{"minecraft:custom_data":{SleepDyeGateBlue:3902}}}] unless data entity SleepGateKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."sophisticatedbackpacks:sleeping_bag_deployment" unless entity @e[type=minecraft:item] run say SLEEP_DYE_GATE_COLD_DISABLED_NO_COPY
+await-cmd 18 ^Found 1 matching item && clear SleepGateKeeper sophisticatedbackpacks:sleeping_upgrade 0
+await-cmd 18 ^Found 1 matching item && clear SleepGateKeeper minecraft:blue_dye 0
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity SleepGateKeeper UUID
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop
