@@ -105,6 +105,7 @@ pub(super) enum Native {
     Assist,
     Revenge(bool),
     FamilyRevenge(Arc<[String]>),
+    JuvenileFamilyRevenge(String),
     Untamed(TargetMatch, bool),
     Nearest {
         target: &'static EntityType,
@@ -140,6 +141,18 @@ unsafe extern "C" fn add(reg: Reg, kind: Str, def: *const abi::NativeGoalDefinit
             return code::INVALID_DEFINITION;
         }
     }
+    if let Native::JuvenileFamilyRevenge(member) = &goal {
+        // SAFETY: the registration and species name are borrowed for this call.
+        let (staged, source) = unsafe { (crate::native::staging(reg), kind.str()) };
+        if source != member.as_str()
+            || member.split_once(':').is_none_or(|(namespace, _)| {
+                crate::module(staged.mod_idx).is_none_or(|owner| owner.id != namespace)
+            })
+            || !crate::mobs::known(&staged.mobs, member)
+        {
+            return code::INVALID_DEFINITION;
+        }
+    }
     // SAFETY: the registry and species are borrowed for this synchronous call.
     let Some(ai) = (unsafe { super::staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -171,6 +184,9 @@ impl Native {
             id::OWNER_HURT_TARGET => Self::Assist,
             id::REVENGE => Self::Revenge(def.option),
             id::FAMILY_REVENGE => Self::FamilyRevenge(revenge_family(name)?),
+            id::JUVENILE_FAMILY_REVENGE if crate::valid_id(name) => {
+                Self::JuvenileFamilyRevenge(name.to_owned())
+            }
             id::UNTAMED_TARGET => Self::Untamed(
                 if name.is_empty() {
                     TargetMatch::Mob
@@ -235,6 +251,15 @@ impl Native {
                     Box::new(RevengeGoal::new(true).alerting_family(move |candidate| {
                         crate::mobs::registered_kind(candidate)
                             .is_some_and(|kind| members.iter().any(|member| member == kind))
+                    })),
+                );
+            }
+            Self::JuvenileFamilyRevenge(member) => {
+                let member = member.clone();
+                targets.add_goal(
+                    priority,
+                    Box::new(RevengeGoal::new(true).defending_juveniles(move |candidate| {
+                        crate::mobs::registered_kind(candidate) == Some(member.as_str())
                     })),
                 );
             }
@@ -317,6 +342,26 @@ mod tests {
         assert!(
             matches!(Native::resolve(&def, "minecraft:player"), Some(Native::Untamed(TargetMatch::Type(t), false)) if t == &EntityType::PLAYER)
         );
+    }
+
+    #[test]
+    fn juvenile_family_uses_one_exact_registered_logical_species() {
+        let def = abi::NativeGoalDefinition {
+            goal: id::JUVENILE_FAMILY_REVENGE,
+            priority: 3,
+            option: false,
+            speed: 0.,
+            distance: 0.,
+            stop_distance: 0.,
+            target: Str::EMPTY,
+        };
+        assert!(matches!(
+            Native::resolve(&def, "example:animal"),
+            Some(Native::JuvenileFamilyRevenge(member)) if member == "example:animal"
+        ));
+        for name in ["", "example:a,example:b", "minecraft:horse"] {
+            assert!(Native::resolve(&def, name).is_none());
+        }
     }
 
     #[test]

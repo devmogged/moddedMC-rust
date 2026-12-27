@@ -271,6 +271,9 @@ pub mod native_goal_kind {
     pub const TRY_FIND_WATER: u32 = 23;
     /// Registration only. Revenge with a bounded list of exact logical mob IDs in target.
     pub const FAMILY_REVENGE: u32 = 24;
+    /// Registration only. Revenge excludes the same logical kind and alerts its idle
+    /// same-owner family only when the directly hurt actor has negative growth age.
+    pub const JUVENILE_FAMILY_REVENGE: u32 = 25;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.

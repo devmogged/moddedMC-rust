@@ -125,6 +125,9 @@ pub enum NativeGoal<'a> {
     FamilyRevenge {
         members: &'a [&'a str],
     },
+    /// Native retaliation for this exact staged logical species. Only juveniles alert
+    /// same-owner members, while every age retains its own native grudge.
+    JuvenileFamilyRevenge,
     /// An empty target matches all mob types, excluding players.
     UntamedTarget {
         target: &'a str,
@@ -197,6 +200,10 @@ impl MobGoals {
                 family = members.join(",");
                 def.target = s(&family);
                 id::FAMILY_REVENGE
+            }
+            NativeGoal::JuvenileFamilyRevenge => {
+                def.target = s(kind);
+                id::JUVENILE_FAMILY_REVENGE
             }
             NativeGoal::UntamedTarget {
                 target,

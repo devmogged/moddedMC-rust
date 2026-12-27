@@ -1,0 +1,594 @@
+# Released Candicorn wild direct retaliation and juvenile family alarm. Four real paid adult eggs, two real Candy Cane breeding payments, actual juvenile, real Survival sword/armor and closed/open physical gates. No authored age, target, health or damage. Original possession/rendered charge and natural spawn are not established.
+# Exact required stock package: alexscaves.mmc.
+seed 12345
+area 1024 148 1024 1151 160 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:universal_anger false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1151 1055
+tick 35
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1055 if loaded 1071 150 1039 if loaded 1119 150 1039 if loaded 1135 150 1039 if loaded 1151 150 1055 run say KIN_DEFENSE_ARENAS_LOADED
+expect \bKIN_DEFENSE_ARENAS_LOADED$
+cmd fill 1024 149 1024 1151 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 160 1055 minecraft:air
+cmd fill 1088 150 1024 1151 160 1055 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={KinDefense:1901}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={KinDefense:1902}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={KinDefense:1903}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={KinDefense:1904}]
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{KinDefense:1901}}}] unless entity @e[type=alexscaves:candicorn,tag=!kin_known] run say KIN_DEFENSE_REAL_EGG_1
+expect \bKIN_DEFENSE_REAL_EGG_1$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!kin_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!kin_known,limit=1] add kin_mother
+cmd tag @e[tag=kin_mother,limit=1] add kin_known
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_mother,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{KinDefense:1901}}}] if entity @e[type=alexscaves:candicorn,tag=kin_mother,limit=1] unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] run say KIN_DEFENSE_REAL_EGG_1_PAID
+expect \bKIN_DEFENSE_REAL_EGG_1_PAID$
+cmd data merge entity @e[tag=kin_mother,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=kin_mother,limit=1] 1032.5 150 1032.5 0 0
+cmd tp TestClient 1036.5 150 1029.5 0 0
+client wait_position {"pos":[1036.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{KinDefense:1902}}}] unless entity @e[type=alexscaves:candicorn,tag=!kin_known] run say KIN_DEFENSE_REAL_EGG_2
+expect \bKIN_DEFENSE_REAL_EGG_2$
+client look_at {"pos":[1036.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1036,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!kin_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!kin_known,limit=1] add kin_second_parent
+cmd tag @e[tag=kin_second_parent,limit=1] add kin_known
+cmd data get entity @e[tag=kin_second_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{KinDefense:1902}}}] if entity @e[type=alexscaves:candicorn,tag=kin_second_parent,limit=1] unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] run say KIN_DEFENSE_REAL_EGG_2_PAID
+expect \bKIN_DEFENSE_REAL_EGG_2_PAID$
+cmd data merge entity @e[tag=kin_second_parent,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=kin_second_parent,limit=1] 1035.5 150 1032.5 0 0
+cmd tp TestClient 1117.5 150 1033.5 0 0
+client wait_position {"pos":[1117.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{KinDefense:1903}}}] unless entity @e[type=alexscaves:candicorn,tag=!kin_known] run say KIN_DEFENSE_REAL_EGG_3
+expect \bKIN_DEFENSE_REAL_EGG_3$
+client look_at {"pos":[1117.5,149.99,1036.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1117,149,1036],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!kin_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!kin_known,limit=1] add kin_direct_adult
+cmd tag @e[tag=kin_direct_adult,limit=1] add kin_known
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{KinDefense:1903}}}] if entity @e[type=alexscaves:candicorn,tag=kin_direct_adult,limit=1] unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] run say KIN_DEFENSE_REAL_EGG_3_PAID
+expect \bKIN_DEFENSE_REAL_EGG_3_PAID$
+cmd data merge entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=kin_direct_adult,limit=1] 1117.5 150 1036.5 0 0
+cmd tp TestClient 1126.5 150 1033.5 0 0
+client wait_position {"pos":[1126.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{KinDefense:1904}}}] unless entity @e[type=alexscaves:candicorn,tag=!kin_known] run say KIN_DEFENSE_REAL_EGG_4
+expect \bKIN_DEFENSE_REAL_EGG_4$
+client look_at {"pos":[1126.5,149.99,1036.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1126,149,1036],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!kin_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!kin_known,limit=1] add kin_idle_adult
+cmd tag @e[tag=kin_idle_adult,limit=1] add kin_known
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{KinDefense:1904}}}] if entity @e[type=alexscaves:candicorn,tag=kin_idle_adult,limit=1] unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] run say KIN_DEFENSE_REAL_EGG_4_PAID
+expect \bKIN_DEFENSE_REAL_EGG_4_PAID$
+cmd data merge entity @e[tag=kin_idle_adult,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=kin_idle_adult,limit=1] 1126.5 150 1036.5 0 0
+cmd item replace entity TestClient hotbar.4 with alexscaves:candy_cane[minecraft:custom_data={KinDefense:1905}] 2
+cmd tp TestClient 1032.5 150 1030 0 0
+client wait_position {"pos":[1032.5,150,1030],"tolerance":0.25}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{KinDefense:1905}}}] if data entity @e[tag=kin_mother,limit=1] {InLove:0} unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} run say KIN_DEFENSE_REAL_FOOD_1
+expect \bKIN_DEFENSE_REAL_FOOD_1$
+client look_at {"pos":[1032.5,151.1,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{KinDefense:1905}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_REAL_FOOD_1_PAID
+expect \bKIN_DEFENSE_REAL_FOOD_1_PAID$
+cmd data get entity @e[tag=kin_mother,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd tp TestClient 1035.5 150 1030 0 0
+client wait_position {"pos":[1035.5,150,1030],"tolerance":0.25}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{KinDefense:1905}}}] if data entity @e[tag=kin_second_parent,limit=1] {InLove:0} unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} run say KIN_DEFENSE_REAL_FOOD_2
+expect \bKIN_DEFENSE_REAL_FOOD_2$
+client look_at {"pos":[1035.5,151.1,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 5 use {"phase":"tap"}
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_REAL_FOOD_2_PAID
+expect \bKIN_DEFENSE_REAL_FOOD_2_PAID$
+cmd data get entity @e[tag=kin_second_parent,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd gamemode spectator TestClient
+cmd data merge entity @e[tag=kin_mother,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=kin_second_parent,limit=1] {NoAI:0b}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!kin_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!kin_known,limit=1] add kin_baby
+cmd tag @e[tag=kin_baby,limit=1] add kin_known
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=kin_baby,limit=1] unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_baby,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_baby,limit=1] Owner if data entity @e[tag=kin_baby,limit=1] {Tame:0b} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_REAL_BRED_WILD_BABY
+expect \bKIN_DEFENSE_REAL_BRED_WILD_BABY$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=kin_known]
+expect ^Test passed\. Count: 5$
+# Isolate the same naturally bred baby and four actual egg actors without modifying their real Age, health, target or ownership. The second parent stays safely idle during later physical comparisons. First real normal stop preserves their identities and makes fresh client anchors exact.
+cmd data merge entity @e[tag=kin_mother,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=kin_second_parent,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=kin_idle_adult,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data merge entity @e[tag=kin_baby,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd fill 1028 150 1032 1050 154 1032 minecraft:smooth_stone
+cmd fill 1028 150 1040 1050 154 1040 minecraft:smooth_stone
+cmd fill 1028 150 1032 1028 154 1040 minecraft:smooth_stone
+cmd fill 1050 150 1032 1050 154 1040 minecraft:smooth_stone
+cmd fill 1041 150 1032 1041 154 1040 minecraft:smooth_stone
+cmd fill 1110 150 1032 1135 154 1032 minecraft:smooth_stone
+cmd fill 1110 150 1040 1135 154 1040 minecraft:smooth_stone
+cmd fill 1110 150 1032 1110 154 1040 minecraft:smooth_stone
+cmd fill 1135 150 1032 1135 154 1040 minecraft:smooth_stone
+cmd fill 1121 150 1032 1121 154 1040 minecraft:smooth_stone
+cmd tp @e[tag=kin_mother,limit=1] 1046.5 150 1036.5 0 0
+cmd tp @e[tag=kin_second_parent,limit=1] 1075.5 150 1047.5 0 0
+cmd tp @e[tag=kin_direct_adult,limit=1] 1117.5 150 1036.5 0 0
+cmd tp @e[tag=kin_idle_adult,limit=1] 1126.5 150 1036.5 0 0
+cmd tp @e[tag=kin_baby,limit=1] 1036.5 150 1036.5 0 0
+cmd tp TestClient 1034.5 150 1036.5 0 0
+client wait_position {"pos":[1034.5,150,1036.5],"tolerance":0.25}
+client wait_chunks
+tick 5
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_second_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=kin_baby,limit=1] unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_baby,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_baby,limit=1] Owner if data entity @e[tag=kin_baby,limit=1] {Tame:0b} if block 1041 150 1036 minecraft:smooth_stone if block 1041 151 1036 minecraft:smooth_stone if block 1041 152 1036 minecraft:smooth_stone if block 1121 150 1036 minecraft:smooth_stone if block 1121 151 1036 minecraft:smooth_stone if block 1121 152 1036 minecraft:smooth_stone unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_WARM_STAGED_CUSTODY
+expect \bKIN_DEFENSE_WARM_STAGED_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1151 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1055 if loaded 1071 150 1039 if loaded 1119 150 1039 if loaded 1135 150 1039 if loaded 1151 150 1055 run say KIN_DEFENSE_COLD_PREP_LOADED
+expect \bKIN_DEFENSE_COLD_PREP_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_second_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 5$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=kin_baby,limit=1] unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_baby,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_baby,limit=1] Owner if data entity @e[tag=kin_baby,limit=1] {Tame:0b} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_COLD_STAGED_CUSTODY
+expect \bKIN_DEFENSE_COLD_STAGED_CUSTODY$
+join kin_striker
+bot kin_striker physics manual
+cmd gamemode spectator kin_striker
+cmd tp kin_striker 1115.5 150 1036.5 0 0
+cmd gamemode survival kin_striker
+cmd item replace entity kin_striker armor.chest with minecraft:iron_chestplate
+cmd item replace entity kin_striker armor.legs with minecraft:iron_leggings
+cmd item replace entity kin_striker hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={KinDefense:1910}]
+cmd data get entity kin_striker UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+bot kin_striker hotbar 5
+tick 25
+# The adult’s physically paid hurt is recorded before its AI is enabled. The unhurt peer remains active; the hitter moves behind the real gate while frozen.
+cmd data merge entity @e[tag=kin_idle_adult,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=kin_striker,gamemode=survival,limit=1] if data entity kin_striker {Health:20f} unless data entity kin_striker last_hurt_by_mob if block 1121 150 1036 minecraft:smooth_stone if block 1121 151 1036 minecraft:smooth_stone if block 1121 152 1036 minecraft:smooth_stone if data entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b} unless data entity @e[tag=kin_idle_adult,limit=1] {NoAI:1b} unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} if data entity kin_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",components:{"minecraft:damage":7,"minecraft:custom_data":{KinDefense:1910}}}] run say KIN_DEFENSE_ADULT_REAL_HIT_PREIMAGE
+expect \bKIN_DEFENSE_ADULT_REAL_HIT_PREIMAGE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+bot kin_striker expect entity-within 15 minecraft:horse near 1117.5 150 1036.5 within 0.3 count 1
+bot kin_striker look-at 1117.5 151.1 1036.5
+bot kin_striker attack minecraft:horse 1117.5 150 1036.5
+tick 2
+cmd data get entity @e[tag=kin_direct_adult,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd execute if entity @a[name=kin_striker,gamemode=survival,limit=1] if data entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b} if data entity kin_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1910}}}] run say KIN_DEFENSE_ADULT_REAL_HIT_PAID
+expect \bKIN_DEFENSE_ADULT_REAL_HIT_PAID$
+cmd data get entity kin_striker Health
+expect entity data: 20(?:\.0)?f$
+cmd tp kin_striker 1124.5 150 1036.5 0 0
+cmd data merge entity @e[tag=kin_direct_adult,limit=1] {NoAI:0b}
+cmd execute unless data entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b} unless data entity @e[tag=kin_idle_adult,limit=1] {NoAI:1b} if data entity @e[tag=kin_direct_adult,limit=1] last_hurt_by_mob run say KIN_DEFENSE_ADULT_RECORDED_HURT_ACTIVE
+expect \bKIN_DEFENSE_ADULT_RECORDED_HURT_ACTIVE$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 35
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity kin_striker Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd execute if data entity kin_striker {Health:20f} unless data entity kin_striker last_hurt_by_mob if block 1121 150 1036 minecraft:smooth_stone if block 1121 151 1036 minecraft:smooth_stone if block 1121 152 1036 minecraft:smooth_stone if entity @e[type=alexscaves:candicorn,tag=kin_idle_adult,x=1122,y=150,z=1033,dx=12,dy=4,dz=6,limit=1] unless data entity @e[tag=kin_direct_adult,limit=1] {NoAI:1b} unless data entity @e[tag=kin_idle_adult,limit=1] {NoAI:1b} run say KIN_DEFENSE_ADULT_DID_NOT_ALERT_IDLE_PEER
+expect \bKIN_DEFENSE_ADULT_DID_NOT_ALERT_IDLE_PEER$
+cmd fill 1121 150 1035 1121 153 1038 minecraft:air
+cmd execute if block 1121 150 1036 minecraft:air if block 1121 151 1036 minecraft:air if block 1121 152 1036 minecraft:air run say KIN_DEFENSE_ADULT_REAL_GATE_OPEN
+expect \bKIN_DEFENSE_ADULT_REAL_GATE_OPEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 50
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity kin_striker UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity kin_striker Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity kin_striker Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity kin_striker last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=kin_striker,gamemode=survival,limit=1] if data entity kin_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1910}}}] if entity @e[type=alexscaves:candicorn,tag=kin_direct_adult,limit=1] if data entity @e[tag=kin_idle_adult,limit=1] {Health:30f} if block 1121 150 1036 minecraft:air if block 1121 151 1036 minecraft:air if block 1121 152 1036 minecraft:air run say KIN_DEFENSE_WILD_ADULT_REAL_RETALIATION
+expect \bKIN_DEFENSE_WILD_ADULT_REAL_RETALIATION$
+cmd gamemode spectator kin_striker
+# A real juvenile hit may alert its unhurt wild parent, but the baby must not run the adult melee goal. The parent initially cannot reach the hitter across the intact full wall.
+cmd tp TestClient 1034.5 150 1036.5 0 0
+client wait_position {"pos":[1034.5,150,1036.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+cmd item replace entity TestClient armor.legs with minecraft:iron_leggings
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={KinDefense:1911}]
+client hotbar_select {"slot":5}
+tick 25
+cmd data merge entity @e[tag=kin_baby,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=kin_mother,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if block 1041 150 1036 minecraft:smooth_stone if block 1041 151 1036 minecraft:smooth_stone if block 1041 152 1036 minecraft:smooth_stone unless data entity @e[tag=kin_baby,limit=1] {NoAI:1b} unless data entity @e[tag=kin_mother,limit=1] {NoAI:1b} unless data entity @e[tag=kin_baby,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_baby,limit=1] Owner if data entity @e[tag=kin_baby,limit=1] {Tame:0b} unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",components:{"minecraft:damage":7,"minecraft:custom_data":{KinDefense:1911}}}] run say KIN_DEFENSE_BABY_REAL_HIT_PREIMAGE
+expect \bKIN_DEFENSE_BABY_REAL_HIT_PREIMAGE$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1036.5,150.6,1036.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 2 attack {"phase":"tap"}
+cmd data get entity @e[tag=kin_baby,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1911}}}] run say KIN_DEFENSE_BABY_REAL_HIT_PAID
+expect \bKIN_DEFENSE_BABY_REAL_HIT_PAID$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 35
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd execute if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if block 1041 150 1036 minecraft:smooth_stone if block 1041 151 1036 minecraft:smooth_stone if block 1041 152 1036 minecraft:smooth_stone if entity @e[type=alexscaves:candicorn,tag=kin_mother,x=1042,y=150,z=1033,dx=8,dy=4,dz=6,limit=1] unless data entity @e[tag=kin_baby,limit=1] {NoAI:1b} run say KIN_DEFENSE_BABY_NO_ADULT_MELEE
+expect \bKIN_DEFENSE_BABY_NO_ADULT_MELEE$
+cmd fill 1041 150 1035 1041 153 1038 minecraft:air
+cmd execute if block 1041 150 1036 minecraft:air if block 1041 151 1036 minecraft:air if block 1041 152 1036 minecraft:air run say KIN_DEFENSE_PARENT_REAL_GATE_OPEN
+expect \bKIN_DEFENSE_PARENT_REAL_GATE_OPEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 50
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1911}}}] if data entity @e[tag=kin_mother,limit=1] {Health:30f} if entity @e[type=alexscaves:candicorn,tag=kin_baby,limit=1] if block 1041 150 1036 minecraft:air if block 1041 151 1036 minecraft:air if block 1041 152 1036 minecraft:air unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say KIN_DEFENSE_UNHURT_WILD_PARENT_REAL_ALARM
+expect \bKIN_DEFENSE_UNHURT_WILD_PARENT_REAL_ALARM$
+# Keep both actual Survival payer wound/custody states and all five exact logical identities through a final genuine normal cold load. Never author a target or restore health.
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 5$
+cmd gamemode spectator TestClient
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_second_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity kin_striker UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity kin_striker Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity kin_striker Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1151 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1055 if loaded 1071 150 1039 if loaded 1119 150 1039 if loaded 1135 150 1039 if loaded 1151 150 1055 run say KIN_DEFENSE_FINAL_COLD_LOADED
+expect \bKIN_DEFENSE_FINAL_COLD_LOADED$
+join kin_striker
+bot kin_striker physics manual
+cmd data get entity @e[tag=kin_mother,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_mother,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_second_parent,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_second_parent,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_direct_adult,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_idle_adult,limit=1] Health
+expect entity data: 30(?:\.0)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=kin_baby,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d)(?:\.\d+)?f$
+cmd data get entity @e[tag=kin_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity kin_striker UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity kin_striker Health
+expect entity data: (?:[1-9]|1\d)(?:\.\d+)?f$
+cmd data get entity kin_striker Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 5$
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1911}}}] if data entity kin_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{KinDefense:1910}}}] unless data entity @e[tag=kin_mother,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_mother,limit=1] Owner if data entity @e[tag=kin_mother,limit=1] {Tame:0b} unless data entity @e[tag=kin_second_parent,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_second_parent,limit=1] Owner if data entity @e[tag=kin_second_parent,limit=1] {Tame:0b} unless data entity @e[tag=kin_direct_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_direct_adult,limit=1] Owner if data entity @e[tag=kin_direct_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_idle_adult,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_idle_adult,limit=1] Owner if data entity @e[tag=kin_idle_adult,limit=1] {Tame:0b} unless data entity @e[tag=kin_baby,limit=1] "moddedmc:PetOwner" unless data entity @e[tag=kin_baby,limit=1] Owner if data entity @e[tag=kin_baby,limit=1] {Tame:0b} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] if block 1041 150 1036 minecraft:air if block 1041 151 1036 minecraft:air if block 1041 152 1036 minecraft:air if block 1121 150 1036 minecraft:air if block 1121 151 1036 minecraft:air if block 1121 152 1036 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{KinDefense:1910}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{KinDefense:1911}}}}] run say KIN_DEFENSE_FINAL_COLD_NO_COPY
+expect \bKIN_DEFENSE_FINAL_COLD_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

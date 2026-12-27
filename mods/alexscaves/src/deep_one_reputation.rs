@@ -278,6 +278,9 @@ fn native_target_change(
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    if crate::mob_catalog::logical_entity_id(mob) == crate::candicorn::ID {
+        return crate::candicorn::accepts_target(world, mob, candidate, reason);
+    }
     // The released proactive attack goal belongs to Oven-born actors. A Town
     // resident still retaliates, but its Husk carrier must not hunt peaceful visitors.
     if matches!(

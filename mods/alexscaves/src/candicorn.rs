@@ -1,4 +1,4 @@
-//! Candicorn's ordinary, unmounted owner-defence combat from release 2.0.2.
+//! Candicorn's ordinary unmounted retaliation, juvenile herd defence and owner defence from 2.0.2.
 //! Mounted native tack and rider-driven combat live in riding.
 mod riding;
 pub(crate) use riding::{interact as interact_tack, tick as tick_ridden};
@@ -23,6 +23,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::MobGeometry)?;
     let mobs = mobs::require()?;
     mobs.require_extension(MobsExtension::Taming)?;
+    mobs.require_extension(MobsExtension::AgeAndBreeding)?;
     mobs.require_extension(MobsExtension::PetsSeats)?;
     mobs::require_attribute_modifiers()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
@@ -37,6 +38,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let goals = mob_ai::require_goals().map_err(invalid)?;
     goals.add(registry, ID, 1, NativeGoal::OwnerHurtByTarget)?;
     goals.add(registry, ID, 2, NativeGoal::OwnerHurtTarget)?;
+    goals.add(registry, ID, 3, NativeGoal::JuvenileFamilyRevenge)?;
     mob_ai::require_stateful_goals()
         .map_err(invalid)?
         .add::<Defense>(
@@ -48,6 +50,22 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 controls: goal_control::MOVE | goal_control::LOOK,
             },
         )
+}
+
+/// The release's possessed Candicorn may not choose a live reciprocal caster's
+/// friendly targets. Native retaliation also ignores its own exact logical species.
+pub(crate) fn accepts_target(
+    world: World<'_>,
+    mob: Entity<'_>,
+    candidate: Entity<'_>,
+    reason: u32,
+) -> bool {
+    if matches!(reason, abi::target_reason::RETALIATION | abi::target_reason::ALLY_RETALIATION)
+        && crate::mob_catalog::logical_entity_id(candidate) == ID
+    {
+        return false;
+    }
+    !crate::licowitch::owner_spares(world, crate::licowitch::live_owner(world, mob), candidate)
 }
 
 #[derive(Default)]
@@ -135,13 +153,12 @@ impl StatefulGoal for Defense {
         else {
             return false;
         };
-        let Some(owner) = registry.pet_owner(mob) else {
-            return false;
-        };
-        // Do not take over rider inputs, wild herd protection or immobile baby combat.
+        let owner = registry.pet_owner(mob);
+        // The released melee goal admits any adult with a valid target, not merely a tame
+        // owner's defender. Entity::age is lifetime ticks; use native growth age instead.
         if crate::mob_catalog::logical_entity_id(mob) != ID
             || !registry.passengers(mob).is_empty()
-            || mob.age().is_none_or(|age| age < 0)
+            || registry.age(mob).is_none_or(|age| age < 0)
             || mob.flags() & abi::ENTITY_PASSENGER != 0
             || mob
                 .opaque_data("alexscaves:dinosaur_command")
@@ -152,8 +169,9 @@ impl StatefulGoal for Defense {
         self.target = ai.target(mob).filter(|&id| {
             api.with_entity(world, id, |other| {
                 other.flags() & abi::ENTITY_ALIVE != 0
-                    && registry.uuid(other) != Some(owner)
+                    && !owner.is_some_and(|owner| registry.uuid(other) == Some(owner))
                     && !registry.allied(mob, other)
+                    && accepts_target(world, mob, other, abi::target_reason::UNKNOWN)
             })
             .unwrap_or(false)
         });
@@ -219,10 +237,7 @@ impl StatefulGoal for Defense {
 
         if let Some(mut charge) = self.charge.take() {
             ai.stop(mob);
-            let Some(owner) = registry.pet_owner(mob) else {
-                self.set_running(mob, false);
-                return;
-            };
+            let owner = registry.pet_owner(mob);
             charge.ticks += 1;
             // Host wall overlap is conservative; exact wide eye-plane wall checks
             // for the Java model are not claimed by this first server subset.
@@ -259,8 +274,8 @@ impl StatefulGoal for Defense {
                             != abi::ENTITY_ALIVE
                             // CandicornEntity is a TamableAnimal in the release.
                             // The horse carrier doesn't include its saved owner in allied().
-                            || registry.uuid(other) == Some(owner)
-                            || registry.allied(mob, other)
+                            || owner.is_some_and(|owner| registry.uuid(other) == Some(owner))
+                            || (owner.is_some() && registry.allied(mob, other))
                             || crate::mob_catalog::logical_entity_id(other) == ID
                             || matches!(registry.game_mode(other), Some(1 | 3))
                         {
