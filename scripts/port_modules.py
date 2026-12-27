@@ -479,6 +479,7 @@ LOCKED_BINDINGS = {
     "machine": "machine results",
     "layouts": "fixed saved banks",
     "block_defaults": "native boolean variants",
+    "item_stack_limits": "native stack limits",
 }
 
 
@@ -571,6 +572,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                 raise ValueError({
                     "layouts": "render-only fixed saved banks require the prior layout policy",
                     "block_defaults": "render-only native boolean variants require the prior primary block-default policy",
+                    "item_stack_limits": "render-only native stack limits require the prior item stack profile",
                 }[target_family])
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
@@ -579,7 +581,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         rules = {name: observe(name, sha) for name, sha in record["rules"].items()}
         for relative, sha in record.get("resources", {}).items():
             retained_binding_resource(family, relative, observe(relative), sha, rules,
-                                      allow_locked_collar=not settings)
+                                      allow_locked_collar=not settings and target_family != "item_stack_limits")
 
     record = old["modules"][target_family]
     previous_rules = observe(rule, record["rules"][rule], mutable=True)
@@ -600,6 +602,9 @@ def prepare_locked_binding(port, revision, head, target_family):
                     or not isinstance(receipt["groups"], dict)
                     or receipt["groups"].keys() != policy_provider["groups"].keys()):
                 raise ValueError("retained immutable settings provider receipt differs from prior policy")
+    if target_family == "item_stack_limits" and (not isinstance(before, dict)
+            or before.get("sha256") != old["sha256"] or before.get("namespace") not in old["mods"]):
+        raise ValueError("retained item stack profile differs from the protected primary")
     reviewed_rules = inputs[port / rule]
     if reviewed_rules != prior_binding_input(port, rule, head):
         raise ValueError(f"render-only {label} need the exact current HEAD tracked rule")
@@ -612,6 +617,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "machine": port_recipes.render_locked_machine_result_binding,
         "layouts": port_layouts.render_locked_fixed_saved_banks,
         "block_defaults": port_blocks.render_locked_boolean_variants,
+        "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
     }[target_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
@@ -632,6 +638,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "machine": "retained protected machine codec; native result binding render only",
         "layouts": "retained protected physical width and saved bank wire; binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
+        "item_stack_limits": "retained protected item stack operands; native ID binding render only",
     }[target_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
@@ -706,6 +713,10 @@ def render_locked_saved_banks(entries, revision, *, write=False):
 
 def render_locked_boolean_variants(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "block_defaults", write=write)
+
+
+def render_locked_native_stack_limits(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "item_stack_limits", write=write)
 
 
 def check_machine_extension_policies(before, after):
