@@ -94,9 +94,19 @@ pub(super) fn try_pay(
     };
     let near = &near.target;
     let far = *far;
-    if !near.ordinary_item_pair() || !far.ordinary_item_pair() {
+    let bank_role = if near.ordinary_item_pair() && far.ordinary_item_pair() {
+        Role::Storage
+    } else if near.ordinary_drive_pair_current(ctx.world) == Some(true)
+        && far.ordinary_drive_pair_current(backend.world) == Some(true)
+        && near.policy.insert_priority != far.policy.insert_priority
+        && near.policy.extract_priority != far.policy.extract_priority
+    {
+        // Same-kind finite single physical cartridges with distinct real
+        // priorities only. Other Drive layouts retain their old route.
+        Role::Drive
+    } else {
         return None;
-    }
+    };
     let positions = [session.site, near.site, far.site];
     let direct = link.direct_item_pair(
         backend.api,
@@ -104,6 +114,7 @@ pub(super) fn try_pay(
         backend.world,
         backend.net,
         positions,
+        bank_role,
     );
     if direct == Some(false) {
         return None;
@@ -111,7 +122,7 @@ pub(super) fn try_pay(
     Some(
         direct
             .and_then(|_| containers::require_linked_catalogue_item_pair().ok())
-            .and_then(|transfer| pay(transfer, gesture, backend, ctx, session, (near, far), link))
+            .and_then(|transfer| pay(transfer, gesture, backend, ctx, session, (near, far, bank_role), link))
             .unwrap_or_else(|| outcome(0, 0, false)),
     )
 }
@@ -122,7 +133,7 @@ fn pay(
     backend: Backend<'_, '_>,
     ctx: &GhostClick<'_>,
     session: &Session,
-    (near, far): (&storage_policy::Target, &storage_policy::Target),
+    (near, far, bank_role): (&storage_policy::Target, &storage_policy::Target, Role),
     link: bridge::WiredGrid,
 ) -> Option<ItemOutcome> {
     let insert = matches!(gesture.direction, Direction::Deposit { .. });
@@ -134,8 +145,8 @@ fn pay(
         }
     };
     let actor = ctx.player.name();
-    // Both are ordinary Storage Blocks, so the existing stable provider order
-    // is the signed directional priority and the Controller first on a tie.
+    // Both are ordinary same-kind owned banks. Preserve the old Storage
+    // Block tie order; a Drive pair has distinct signed directional priorities.
     let (local, remote) = if priority(near) > priority(far) {
         let local = Bank::quote(ctx.world, near, gesture, gesture.amount, actor)?;
         let remote = Bank::quote(
@@ -182,6 +193,7 @@ fn pay(
         backend.world,
         backend.net,
         [session.site, near.site, far.site],
+        bank_role,
     ) == Some(true))
     .then_some(())?;
     let view = CatalogueView {
