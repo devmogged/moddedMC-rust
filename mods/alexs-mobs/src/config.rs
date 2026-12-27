@@ -563,6 +563,7 @@ fn spawn_rolls(settings: &Settings, kind: &str) -> u32 {
             super::murmur::KIND => 1,
             super::skreecher::KIND => 1,
             super::jerboa::JERBOA => 2,
+            super::pack5::SERPENT => 40,
             _ => 0,
         })
 }
@@ -669,5 +670,39 @@ mod spawn_roll_tests {
         }));
         assert_eq!(spawn_rolls(&settings, crate::spectre::KIND), 5);
         assert_eq!(spawn_rolls(&settings, "alexsmobs:unconfigured"), 0);
+    }
+
+    #[test]
+    fn bone_serpent_default_and_overrides_use_one_configured_roll() {
+        let mut settings = Settings::default();
+        let kind = crate::pack5::SERPENT;
+        let rolls = spawn_rolls(&settings, kind);
+        assert_eq!(rolls, 40);
+        assert!(spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 40);
+            0
+        }));
+        assert!(!spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 40);
+            39
+        }));
+        for value in [0, 1] {
+            settings.spawn_rolls.insert(kind.into(), value);
+            let rolls = spawn_rolls(&settings, kind);
+            assert_eq!(rolls, value);
+            assert!(spawn_roll_allowed(rolls, |_| panic!("unexpected draw")));
+        }
+        settings.spawn_rolls.insert(kind.into(), 7);
+        let rolls = spawn_rolls(&settings, kind);
+        assert_eq!(rolls, 7);
+        assert!(spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 7);
+            0
+        }));
+        assert!(!spawn_roll_allowed(rolls, |bound| {
+            assert_eq!(bound, 7);
+            6
+        }));
+        assert_eq!(spawn_rolls(&settings, crate::jerboa::JERBOA), 2);
     }
 }
