@@ -260,8 +260,11 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     if family != "block_defaults":
         raise ValueError("unsupported additive release extension")
     groups = {"bindings", "domains", "enums"}
+    allowed = groups | {"native_boolean_variants"}
     if (not isinstance(before_policy, dict) or not isinstance(after_policy, dict)
-            or before_policy.keys() - groups or after_policy.keys() - groups):
+            or before_policy.keys() - allowed or after_policy.keys() - allowed
+            or before_policy.get("native_boolean_variants") != after_policy.get("native_boolean_variants")
+            or ("native_boolean_variants" in before_policy) != ("native_boolean_variants" in after_policy)):
         raise ValueError("extend only primary block-default bindings and domains")
     added = 0
     for key in groups:
@@ -464,12 +467,20 @@ def binding_current(path):
     return raw
 
 
+LOCKED_BINDINGS = {
+    "settings": "settings",
+    "machine": "machine results",
+    "block_defaults": "native boolean variants",
+}
+
+
 def prepare_locked_binding(port, revision, head, target_family):
     """Render a narrow native binding while preserving every protected source receipt."""
-    if target_family not in {"settings", "machine"}:
+    if target_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
     settings = target_family == "settings"
-    label = "settings" if settings else "machine results"
+    machine = target_family == "machine"
+    label = LOCKED_BINDINGS[target_family]
     prior, inputs = {}, {}
 
     def observe(relative, digest=None, *, mutable=False):
@@ -538,7 +549,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     # This is retained protected proof for the *existing* settings
                     # module only. Never extract it, rewrite it, or select a provider tuple.
                     observe(provider_name, record["rules"][provider_name])
-            else:
+            elif machine:
                 if record["rules"].keys() != {rule}:
                     raise ValueError("render-only machine results require the primary machine policy")
                 # The machine family owns generated datapack members as well as
@@ -548,6 +559,8 @@ def prepare_locked_binding(port, revision, head, target_family):
                     if relative in mutable or not relative.startswith("resources/data/"):
                         raise ValueError("retained machine resource overlaps or escapes its data path")
                     retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
+            elif record["rules"].keys() != {rule} or record.get("resources"):
+                raise ValueError("render-only native boolean variants require the prior primary block-default policy")
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
             raise ValueError(f"retained sibling overlaps the mutable {label} paths")
@@ -583,7 +596,11 @@ def prepare_locked_binding(port, revision, head, target_family):
         raise ValueError(f"render-only {label} require exact raw current rule bytes")
     after = decode(reviewed_rules, port / rule)[0]
     old_output = observe(output, record["sha256"], mutable=True)
-    render = port_settings.render_locked_json_groups if settings else port_recipes.render_locked_machine_result_binding
+    render = {
+        "settings": port_settings.render_locked_json_groups,
+        "machine": port_recipes.render_locked_machine_result_binding,
+        "block_defaults": port_blocks.render_locked_boolean_variants,
+    }[target_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
                           rules={**record["rules"], rule: port_sync.digest(reviewed_rules)})
@@ -598,8 +615,11 @@ def prepare_locked_binding(port, revision, head, target_family):
         files = {}
     else:
         raise ValueError(f"{port}: {label} output and lock are not the exact old or complete rendered pair")
-    evidence = ("retained protected settings literals; binding render only" if settings
-                else "retained protected machine codec; native result binding render only")
+    evidence = {
+        "settings": "retained protected settings literals; binding render only",
+        "machine": "retained protected machine codec; native result binding render only",
+        "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
+    }[target_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
                prior_commit=revision, primary_sha256=old["sha256"],
@@ -609,7 +629,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                retained_siblings=sorted(old["modules"].keys() - {target_family}))
     if settings and provider_name in record["rules"]:
         row["retained_settings_provider_receipt_sha256"] = record["rules"][provider_name]
-    if not settings:
+    if machine:
         row["retained_machine_resources"] = dict(record.get("resources", {}))
     return row, inputs, prior, files
 
@@ -620,9 +640,9 @@ def prepare_locked_json_settings(port, revision, head):
 
 def render_locked_binding(entries, revision, target_family, *, write=False):
     """Separate explicit parent-only batch, not a fallback for normal archive qualification."""
-    if target_family not in {"settings", "machine"}:
+    if target_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
-    label = "settings" if target_family == "settings" else "machine results"
+    label = LOCKED_BINDINGS[target_family]
     refs = protected_binding_revision(revision)
     if (not isinstance(entries, list) or not 1 <= len(entries) <= 32
             or any(not isinstance(entry, dict) or entry.keys() != {"port"}
@@ -665,6 +685,10 @@ def render_locked_json_settings(entries, revision, *, write=False):
 
 def render_locked_machine_results(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "machine", write=write)
+
+
+def render_locked_boolean_variants(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "block_defaults", write=write)
 
 
 def check_machine_extension_policies(before, after):

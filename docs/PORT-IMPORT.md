@@ -671,6 +671,31 @@ retain those lifecycle decisions and must verify paying/support-loss cases
 in-game. Inspect `block_support` in the plan for the exact source method
 and selected rule; use `--modules --adopt support` on the first exact release.
 
+### Bind complete native boolean state order
+
+A previously verified primary `block_defaults-rules.json` can select
+`native_boolean_variants` for a binding that already proves every property and
+emits its literal boolean constants. Each selected binding names `rows` or
+`rows_and_selector`. The property list defines the existing native registration
+order; each field enumerates its reviewed default first and its complement second.
+The generated ordered rows pair the exact boolean tuple with the complete property
+string. The optional direct selector uses the same rows for placement values without
+reconstructing a string or reordering any properties. Alex's Caves' Abyssal Altar,
+Gobthumper and Nuclear Siren, Create's Depot and Refined Storage's Interface use
+these rows. Native registration still owns physical/model variants, state IDs and
+transitions, placement signals, water, and the conditions for accepting a state.
+Previously unselected forms retain their existing native fallbacks.
+
+When only these bindings are added to an existing primary locked policy, the
+explicit `--render-locked-boolean-variants` uses a port-only JSON manifest and
+full verified protected prior commit. It appends rows to the exact old generated
+bytes using only the existing proved constants; the prior lock, all raw siblings
+and all previous property/domain bindings must match. Preview, write and the
+no-change check use the same guard. Its receipt explicitly does not claim fresh
+archive verification; ordinary regeneration from the verified original is still
+required when that input is available. Check the complete native order/selector
+and physical model equality independently, without crediting new gameplay.
+
 ### Generate released entity traits
 
 Use `entity_traits-rules.json` to select registered logical IDs and released
