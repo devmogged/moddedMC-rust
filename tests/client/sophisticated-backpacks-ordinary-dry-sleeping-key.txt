@@ -129,7 +129,7 @@ client wait_resource_pack
 client wait_chunks
 cmd forceload add 1024 1024 1055 1039
 cmd data get entity TestClient UUID
-expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd execute if loaded 1028 150 1028 if loaded 1040 150 1028 if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1028 149 1028 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_COLD_BOTH
 expect \bCAMP2294_COLD_BOTH$
 cmd data get block 1028 150 1028 carrier
@@ -223,7 +223,7 @@ expect ^Found 7 matching item
 cmd clear TestClient minecraft:emerald 0
 expect ^Found 4 matching item
 cmd data get entity TestClient UUID
-expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 client assert_no_render_errors
 client disconnect
 stop
