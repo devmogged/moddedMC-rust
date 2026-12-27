@@ -33,3 +33,25 @@ pub(crate) const MILLSTONE_SAVED_INPUT_FIXED: FixedSavedItemBank<MILLSTONE_INPUT
     MILLSTONE_SAVED_INPUT.fixed();
 pub(crate) const MILLSTONE_SAVED_OUTPUT_FIXED: FixedSavedItemBank<MILLSTONE_OUTPUT_SLOTS> =
     MILLSTONE_SAVED_OUTPUT.fixed();
+
+use moddedmc_api::native_screen::{Role, Slot};
+
+const fn native_screen_storage_row(row: (u8, u16, u16)) -> Slot {
+    Slot {
+        index: row.0,
+        role: Role::Storage,
+        x: row.1,
+        y: row.2,
+    }
+}
+
+pub(crate) const TOOLBOX_NATIVE_SLOTS: [Slot; TOOLBOX_SLOTS.len()] = [
+    native_screen_storage_row(TOOLBOX_SLOTS[0]),
+    native_screen_storage_row(TOOLBOX_SLOTS[1]),
+    native_screen_storage_row(TOOLBOX_SLOTS[2]),
+    native_screen_storage_row(TOOLBOX_SLOTS[3]),
+    native_screen_storage_row(TOOLBOX_SLOTS[4]),
+    native_screen_storage_row(TOOLBOX_SLOTS[5]),
+    native_screen_storage_row(TOOLBOX_SLOTS[6]),
+    native_screen_storage_row(TOOLBOX_SLOTS[7]),
+];

@@ -434,6 +434,7 @@ def locked_binding_main(argv, family):
         "machine_envelopes": ("render-locked-native-machine-envelopes", "native machine envelopes"),
         "models": ("render-locked-native-pose-rows", "native pose rows"),
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
+        "native_screen_slots": ("render-locked-native-screen-slots", "native screen slots"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
         "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
@@ -469,6 +470,7 @@ def locked_binding_main(argv, family):
             "machine_envelopes": port_modules.render_locked_native_machine_envelopes,
             "models": port_modules.render_locked_native_pose_rows,
             "layouts": port_modules.render_locked_saved_banks,
+            "native_screen_slots": port_modules.render_locked_native_screen_slots,
             "block_defaults": port_modules.render_locked_boolean_variants,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
@@ -524,6 +526,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "models")
     if argv[:1] == ["--render-locked-saved-banks"]:
         return locked_binding_main(argv[1:], "layouts")
+    if argv[:1] == ["--render-locked-native-screen-slots"]:
+        return locked_binding_main(argv[1:], "native_screen_slots")
     if argv[:1] == ["--render-locked-boolean-variants"]:
         return locked_binding_main(argv[1:], "block_defaults")
     if argv[:1] == ["--render-locked-native-stack-limits"]:

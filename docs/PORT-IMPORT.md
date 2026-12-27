@@ -1512,6 +1512,26 @@ conditional constructors, reassignment, computed sizes and nonempty fillers.
 The resulting Rust constants can size the actual storage and the slots offered
 to automation. Slot roles, menu geometry and save migration remain separate.
 
+A proved `device_slots` layout may also opt into `native_screen_slots`, mapping its
+existing name to `fixed_storage`, `fixed_caller_role`, or `paged_storage`.
+These emit typed `native_screen::Slot` adapters from the existing compiled
+geometry, not a new screen resource, menu permission or inventory size. Toolbox
+uses only its eight visible compartment fronts; the other 24 physical stacks
+are untouched. The Nuclear Furnace supplies its existing input/result role
+callback. Small Ships keeps the six player origins, row bounds and all partial
+holds from one through 54 slots; invalid counts still refuse a layout. The
+caller owns its screen ID, state, textures, active page, access and settlement.
+The ordinary archive path still proves the actual backings, visible slots and
+player coordinates. With exact protected prior evidence and no original
+archive, `--render-locked-native-screen-slots` takes the existing guarded
+port-only manifest and prior commit, permits only the new mode selection,
+rechecks the canonical prior device declaration, appends the native adapters,
+and preserves all prior raw sibling evidence. Preview, write and no-change
+receipts remain retained-only, including the optional exact byte patch; actual
+three-owner native slot/role/partial-page equality and eventual ordinary pinned
+archive regeneration remain independent. No new screen behavior or art is
+qualified by generation alone.
+
 For a fixed inventory, add a `menus` entry keyed by the native screen ID.
 Give the internal `menu` and `screen` class names, the number of native
 chest `rows` and the native `slots` in release order. Run `--emit-menus`
