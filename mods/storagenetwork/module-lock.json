@@ -42,9 +42,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "d65a67b6b9f9c6e26dfd9e5d63ec18349ba878b5c38ff12c8ee27b6cce5680d2"
+        "machine_owners-rules.json": "b2c2f6fbd6ad7755a351514f5649acad6a3c9dafec15f52ac64ddb9ffb8dd0b7"
       },
-      "sha256": "bd927b44b781015af638ea8fb710c5172c45f0381275fec76314c8252039be5c"
+      "sha256": "2cb33b89923612d889cc09c7973d1f9236076278e93e5a5b614b2fc7ad4c04ef"
     },
     "settings": {
       "path": "src/release_settings.rs",
