@@ -28,6 +28,10 @@ MAX_ALIAS_CONTEXTS = 1024
 MAX_ALIAS_EXPANSIONS = 65536
 MAX_ALIAS_DEPTH = 32
 MAX_NATIVE_I32 = (1 << 31) - 1
+# Bound recursive native RawProcessor conversion, cap collection and execution.
+# A small chain leaves headroom for the existing nested IntProvider budget and
+# serde_json's normal input nesting limit; this is an importer review bound.
+MAX_CAPPED_CHAIN = 16
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
@@ -976,7 +980,7 @@ def native_trial_registry_details():
     # expression rather than silently miss a lookup. The engine's default
     # ominous item table is applied separately for the actual role.
     constants_body = re.findall(
-        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};$",
+        r"^pub const ([A-Z0-9_]+): TrialSpawnerConfigData\s*=\s*TrialSpawnerConfigData\s*\{(.*?)^ {0,4}\};\r?$",
         source, re.M | re.S)
     if len(constants_body) != len(constants) or {name for name, _ in constants_body} != set(constants):
         raise ValueError("invalid pinned engine trial spawner constants")
@@ -1212,11 +1216,21 @@ def position_rule_test(value):
     predicate = obj(value)
     kind = key(predicate.get("predicate_type"))
     if kind == "minecraft:always_true":
-        return
-    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type"}
+    elif kind in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type", "min_dist", "max_dist", "min_chance", "max_chance"}
+        if kind == "minecraft:axis_aligned_linear_pos":
+            allowed.add("axis")
+    else:
         # The native lenient deserializer treats invalid input as an absent
         # predicate (AlwaysTrue). Report the loss rather than certifying it.
         raise ValueError(f"unsupported position rule predicate {kind}")
+    # RawPosRuleTest also ignores unknown fields, including misspelled optional
+    # bounds/chances. Do not accept a silently defaulted predicate as reviewed.
+    if predicate.keys() - allowed:
+        raise ValueError("unsupported position rule fields")
+    if kind == "minecraft:always_true":
+        return
     lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
     if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
            for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
@@ -1360,6 +1374,7 @@ def processors(value):
     if isinstance(value, dict):
         value = obj(value).get("processors")
     for processor in entries(value):
+        capped_count = 0
         while True:
             kind = key(obj(processor).get("processor_type"))
             if kind == "moddedmc:position_loot_seed":
@@ -1367,6 +1382,10 @@ def processors(value):
                 break
             if not kind.startswith("minecraft:") or kind[10:] not in PROCESSORS:
                 raise ValueError(f"custom processor {kind}")
+            if kind == "minecraft:capped":
+                capped_count += 1
+                if capped_count > MAX_CAPPED_CHAIN:
+                    raise ValueError("review capped processor delegate nesting limit")
             processor_scalar_fields(kind, processor)
             if kind == "minecraft:rule":
                 for rule in entries(processor.get("rules")):
@@ -1375,10 +1394,11 @@ def processors(value):
                 break
             processor = processor.get("delegate")
             delegate_kind = key(obj(processor).get("processor_type"))
-            # The native flattened cap cursor cannot skip nested cap
-            # slots when an outer cap is exhausted. Gravity also executes
-            # only in the top-level template loop, not inside a cap.
-            if delegate_kind in ("minecraft:capped", "minecraft:gravity"):
+            # Engine #612 preserves nested cap slots when an exhausted cap
+            # skips its delegate. The adopted native path supports bounded
+            # nested cap chains; validate each provider and terminal processor.
+            # Gravity still executes only in the top-level template loop.
+            if delegate_kind == "minecraft:gravity":
                 raise ValueError(f"review unsupported capped delegate {delegate_kind}")
 
 
@@ -1723,16 +1743,18 @@ def raw_placement_metadata(placement):
 
 def raw_vertical_anchor(value):
     if type(value) is int:
-        coordinate = value
+        kind, coordinate = "absolute", value
     else:
         anchor = obj(value)
         names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
                  if name in anchor]
         if len(names) != 1:
             raise ValueError("ambiguous or missing vertical anchor")
-        coordinate = anchor[names[0]]
+        kind = names[0]
+        coordinate = anchor[kind]
     if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
         raise ValueError("invalid native i16 vertical anchor")
+    return kind, coordinate
 
 
 def raw_height_provider(value):
@@ -1750,8 +1772,14 @@ def raw_height_provider(value):
         return
     if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
         raise ValueError(f"unsupported structure height provider {kind}")
-    raw_vertical_anchor(provider.get("min_inclusive"))
-    raw_vertical_anchor(provider.get("max_inclusive"))
+    low_kind, low = raw_vertical_anchor(provider.get("min_inclusive"))
+    high_kind, high = raw_vertical_anchor(provider.get("max_inclusive"))
+    # Same-kind anchors share the dimension base, so their order is known.
+    # below_top resolves as top - offset; every other anchor increases with
+    # its offset. Native silently returns the minimum for an inverted range.
+    # Mixed anchor kinds still depend on the actual generating dimension.
+    if low_kind == high_kind and (low < high if low_kind == "below_top" else low > high):
+        raise ValueError("inverted structure height range")
     if kind == "minecraft:trapezoid":
         if (plateau := provider.get("plateau")) is not None:
             if native_i32(plateau, "structure height plateau") < 0:
@@ -1870,6 +1898,11 @@ def raw_jigsaw_metadata(structure):
         if type(padding) is not int or not 0 <= padding <= 4064:
             raise ValueError("review Jigsaw dimension padding outside safe admission")
     raw_structure_spawn_overrides(structure)
+    # Native StructureStruct does not deserialize either placement predicate
+    # field. Preserve the authored bytes but require review rather than certify
+    # a structure whose terrain condition would be silently discarded.
+    if any(structure.get(field) is not None for field in ("predicate", "predicates")):
+        raise ValueError("review unsupported Jigsaw placement predicates")
 
 
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):

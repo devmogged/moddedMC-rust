@@ -34,6 +34,24 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+In a source checkout, Gradle verifies the testkit Java sources and compiled
+classes by content before reusing them. Missing or mismatched build evidence
+triggers a full testkit compile. The launcher checks again before the game
+starts. If it reports a change during compilation or before launch, check
+for a concurrent edit or a restored build directory in that checkout.
+Keep the failed run. A client crash cannot qualify a fixture.
+
+For the provisioned 26.3 x86_64 Linux code-only native mirror, explicitly set
+`MMC_CLIENT_LINUX_NATIVES_REPO` to its canonical local directory and
+`MMC_CLIENT_LINUX_NATIVES_SHA256` to the reviewed 34-file manifest digest.
+The offline settings verify every file and expose only 11 exact versions;
+ambient Gradle init scripts remain forbidden. In `importer_cohort.py`, supply
+the same explicit `rig.linux_natives` object (`path` and `sha256`); do not
+rely on inherited environment values. Use the existing pinned wrapper
+with `--offline -p client-testkit verifyStockRuntimeArtifacts` to resolve and
+verify real selected files without launching the game. This is dependency
+readiness, not graphical or gameplay qualification.
+
 ### Separately prepared prebuilt stock client (#3115)
 
 A prebuilt bundle is an opt-in binary input for the same isolated harness, not a
@@ -110,7 +128,11 @@ EGL/DRI, libX11 and Openbox. An extracted Openbox runtime
 can be supplied using `MMC_CLIENT_OPENBOX_HOME`; otherwise the launcher uses
 the installed commands. The launcher does not install packages itself.
 
-Minecraft 26.3 requires a forward-compatible OpenGL core window with an sRGB
+For Linux software rendering, the harness sets `LIBGL_ALWAYS_SOFTWARE=1`.
+The testkit requests OpenGL at launch because Minecraft 26.4.1 skips CPU
+Vulkan devices. The render checks still report backend initialization errors.
+
+The client requires a forward-compatible OpenGL core window with an sRGB
 framebuffer. A plain Xvfb GLX display may reject that visual. The launcher uses
 the SDL3 X11/EGL software path, which still creates and renders a real window.
 Before Java starts, the launcher reads the actual X11 root and owner-window EWMH
@@ -122,8 +144,19 @@ MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
     --bot "$BOT" --run-root cache/linux-client --port 25612
 ```
 
-On a test machine without an audio device, the pinned OpenAL Soft native can
-mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+On provisioned headless Linux, explicitly select `MMC_CLIENT_HEADLESS_AUDIO=pulse`
+(or `rig.headless_audio: "pulse"` in an importer cohort). The offline launcher
+owns a private foreground PulseAudio socket, cookie and virtual playback sink;
+no ambient audio override, shared Gradle daemon, network listener or recording.
+OpenAL uses its real Pulse backend, not its null driver, and must open an unmuted,
+uncorked stream belonging to the authenticated game JVM. Retain normal sound
+and render assertions. This is software mixer readiness, not a physical audio
+or captured-sound claim. Use independent fresh stock cases for these explicit
+Linux runtime options until the separately qualified warm origin checker is in use.
+Provision the local `pulseaudio` and `pactl` code tools.
+
+For a separately authorized nonmusical playback diagnostic, the pinned OpenAL Soft
+native can mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
 `ALSOFT_CONF` to an isolated configuration such as:
 
 ```ini
@@ -206,7 +239,7 @@ game ticks. An example exchange (fake token):
 
 ```json
 {"id":"1","command":"hello","args":{"protocol":1,"token":"example-only"},"timeout_ms":3000}
-{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.3","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
+{"id":"1","status":"PASS","result":{"protocol":1,"minecraft":"26.4.1","adapter":"fabric","capabilities":["hello","join","screenshot"]}}
 {"id":"2","command":"join","args":{"host":"127.0.0.1","port":25720},"timeout_ms":60000}
 {"id":"2","status":"PASS","result":{"username":"TestClient","dimension":"minecraft:overworld"}}
 ```
@@ -260,20 +293,23 @@ change the meaning of an existing command. Results may add diagnostic fields.
 | `assert_block_tooltip` | `rows` (ordered array of strings, empty for hidden) | exact localized rows observed in the companion HUD extraction; waits for the requested presentation |
 | `assert_measurement` | `expected` (subset of `label`, `model`, `outline`, `outline_argb`), optional `held_model`, optional `offhand` | waits for actual companion HUD and outline submission, including the unsigned ARGB color when outlined; optionally compares the local player's resolved item-model identity with the requested baked variant and verifies the nonlocal fallback |
 | `wait_position` | `pos`, optional `tolerance` (default 0.1) | actual pos; after harness-issued server teleport |
+| `arm_landing` | `pos` (expected feet contact XYZ), `crouching` (boolean expected held Sneak) | arm one bounded read-only client movement observation before the drop |
+| `landing_trace` | none | retain a snapshot of actual sampled ticks, including an incomplete or rejected landing; does not consume it |
+| `assert_landing` | `min_rise`, `max_rise` (0–16 blocks) | wait for a completed landing, require the measured rebound bound and positive observed vertical velocity if a positive rebound is requested; return the trace and clear the observation |
 | `look_at` | `pos` OR `yaw`, `pitch` | yaw, pitch, target if hit (including face and distance) |
 | `camera` | `pos` (player feet), `yaw`, `pitch`, optional `tolerance` (default 0.01 blocks, max 0.1) | actual camera eye pos, yaw/pitch, target; requires prior server teleport; three stable ticks in first person |
 | `wait_chunks` | none | ready, terrain_complete, compile_queue, active_compiles, visible_sections, pending_sections, missing_nearby_chunks, unlit_nearby_chunks, light_work, overlay; stable terrain readiness |
 | `move` | `direction` (forward/back/left/right), `ticks` | actual pos; hold then release real mapping |
 | `jump`, `sneak`, `use`, `attack` | optional `ticks` (default 1), `phase` (`tap` default, `hold`, `release`), and `sneaking` (boolean, for `use` and `attack` taps) | Uses normal client input. Hold preserves the mapping across steps until release or disconnect. A sneaking tap lets the player's sneak state settle for two client ticks, then presses the action with Sneak still down and releases both mappings on completion or cancellation. For server-observed effects, use `client-step` or a live window. |
-| `hotbar_select` | `slot` (0–8) | selected slot |
+| `hotbar_select` | `slot` (0–8) | selected slot; native stock also waits for the authenticated player's exact server-selected slot within the action budget (read-only, no game step) |
 | `key_press` | `mapping` (translation key), optional `ticks` (default 1), `phase` as above | resolved mapping; real input |
 | `bind_key` | `mapping` (translation key), `key` (vanilla key ID), optional `expected` (previous key ID) | changes and saves the mapping in the isolated client. With `expected`, asserts the previous binding before changing it. Release held mappings first. |
-| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title |
+| `open_screen` | `screen` (inventory/chat/pause/advancements), optional advancement root `tab` | class and title. For advancements, `advancement_tab` gives the selected root ID. A requested tab must be selected after the screen opens. |
 | `close_screen` | none | screen=null |
 | `assert_chat` | `text` (nonempty substring) | most recent matching message in the client chat history |
 | `read_action_bar` | none | the current, unexpired vanilla action-bar message, with localized `message`, `span_count`, and ordered `spans` (`text` and `rgb`, null for default color). An empty or expired message returns an empty string. |
 | `read_tag` | `registry` (`item` or `block`), `tag` ID, optional `entry` ID | reads the connected client's received registry tag; returns the sorted `members` and, when requested, `contains` for the entry. A missing tag fails. |
-| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and `advancement_done` for the requested entry in the advancements screen. An entry with a display also reports the client-resolved `advancement_title` and `advancement_description`. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots and a nonempty carried cursor also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
+| `read_screen` | optional slot index (`tooltip_slot` or `bar_slot`), `advancement` ID, `creative_tab` ID, `include_damage`, `include_item_properties`, `include_tooltips`, `include_experience` (booleans), `expected_class` (class name or null), `button_label` (exact label) | class/title, inventory slots and cursor when applicable, and the selected `advancement_tab` on the advancements screen. `advancement_done` reports progress for the requested entry independently of the visible tab. An entry with a display also reports the client-resolved `advancement_title` and `advancement_description`. With the Creative inventory open, `creative_tab` reports the named tab's display item `count` and ordered item `models`. With `{"bar_slot":N}`, the slot report adds `bar` with `visible`, `width` (pixels) and `color` (RGB integer). `include_damage` adds the exact damage of each client-side slot stack. `include_tooltips` reads the tooltip lines for every occupied slot. With `include_item_properties`, occupied slots and a nonempty carried cursor also report the received `properties` (model ID, hover name and translation key, stack limit, maximum durability and repair tag if named). `include_experience` reports the local player's received XP level and progress. Enchanting screens also report `enchantment_offers` with registry ID, level and required XP level. `button_label` reports `button` with the actual widget's `label`, `active`, `clickable` (its center is reachable through the screen's nested hit test), and `tooltip` (received text or null); absent labels return null and ambiguous labels fail. With `expected_class`, asserts the screen class. Pass null to assert the screen is closed. |
 | `screen_key` | `key` (`tab`, `enter`, `escape`, `select_all`, or a vanilla `key.keyboard.*` identifier); optional `slot` for keyboard identifiers | legacy names dispatch to the active screen; keyboard identifiers use its real keyboard handler, optionally targeting the specified visible inventory slot first. Returns current class and title |
 | `screen_click` | `dx` and `dy` in GUI pixels from screen center, or `label` for one visible active widget with exact text (including nested dialog buttons) and optional `above_slot` index, or `managed_recipe` with a recipe ID on an open native managed crafting menu; optional `drag_to: [dx,dy]` ends a drag at the given center-relative point on the same screen; optional `button` (0 left/default, 1 right) and `shift` (false/default) | dispatches the corresponding mouse click and modifiers to the current screen and reports `handled`; label clicks reject clipped or ambiguous targets. The managed recipe option uses the companion's existing sender and the current live menu without requiring JEI |
 | `screen_move` | `dx` and `dy` in GUI pixels from screen center; optional `rendered` (false/default) | dispatches the active screen's mouse-move event without focusing or moving the OS pointer; with `rendered: true`, also updates the in-client render pointer for hover captures; returns current screen |
@@ -490,7 +526,7 @@ pose, texture and placement.
 For other optional companion renderers, set
 `MODDEDMC_TESTKIT_EXTRA_MODS` to the absolute paths of the client JARs separated
 by the platform path separator. Ivy's rig sound fixture uses GeckoLib 5.5.7
-and the Fabric API for 26.3.
+and the Fabric API for 26.4.
 Frame percentiles use sorted frame intervals and nearest-rank p50/p95/p99;
 FPS is frames divided by summed interval seconds. B collects process CPU/RAM
 and optional GPU/VRAM separately. Request `frame_stats` and `jvm_stats` during
@@ -566,3 +602,31 @@ On Linux machines with sufficient CPU and RAM, the harness supports multiple iso
 - The lock around verification/build/staging covers cooperating launches from the **same checkout** only. Distinct worktrees still run independently. If another launcher from the same checkout is building, this lock waits at most 120 seconds inside the harness's startup window (180 seconds by default); on timeout it reports contention, not a failed first build. Use separate worktrees for simultaneous cold starts. The JVM uses a hash-verified copy in its new run directory, not the mutable shared `build/libs` path. `client/companion-build.json` in the retained report identifies the checkout commit (a reference, not a clean-tree claim), input and JAR hashes, version, and whether the copy came from a local cache or a Gradle build. Warm reports copy the original active client's receipt without copying the JAR.
 - This is a local freshness guard for the trusted stock checkout, not a cryptographic release signature or a verified dependency supply chain. The separate opt-in prebuilt workflow above uses exact externally supplied pins instead of this source-cache receipt. The guard detects Gradle user-home properties/init files, a nonstandard wrapper distribution configuration, installed distribution init scripts under the declared wrapper path, and named JVM/Gradle environment overrides; these disable cache reuse without reading or storing override contents. It assumes a trusted stock wrapper distribution and dependency cache, rather than certifying their individual installed binaries or mutable external plugins. The normal Gradle path, graphical isolation, fresh token and offline requirements are unchanged. Use separate worktrees for parallel launches with different source/config; do not edit or clean their inputs during a run.
 - Use `moddedmc-harness client-batch <scenario1> [scenario2 ...] --subject <server> --subject-mods <mods> --bot <bot> --client-launcher scripts/client.ps1` to run consecutive scenarios without custom client config fixtures inside a single warm Minecraft 26.3 client JVM (disconnecting between servers, using disjoint server ports, and clearing screenshots between runs).
+
+
+## Per-tick landing observation (#4503)
+
+`arm_landing` binds the test client's current player and level, not a server
+position, predicted path or desktop input. The same existing client tick hook
+records at most 180 consecutive client ticks. Each sample includes the actual
+`tick`, `x`, `feet_y`, `z`, `velocity_y`, `grounded`, `sneak_held`, `sneaking`
+and `crouching` (actual pose). The summary `crouching` is the required held
+Sneak for the active drop; the samples distinguish key, player status and pose.
+The separate preceding pad is retained but never qualifies the fall; the
+controlled teleport from that outside pad into the target column is allowed.
+A discontinuity between consecutive observations already inside the target
+pad cannot qualify the start. The observer requires an airborne start at least 2 blocks above the specified floor, descent
+and a near-floor position witness, followed by 28 observed ticks; it does not
+infer the grounded flag from the surface witness. A skipped/repeated tick,
+nonfinite value, changed player/level, leaving the pad, late Sneak, discontinuity,
+falling below the floor or timeout rejects the observation.
+
+Use `landing_trace` after the controlled drop to retain the bounded raw samples
+before `assert_landing` checks the range and consumes the observation. An
+unmet landing predicate at its command deadline is an assertion failure; an
+incomplete snapshot explicitly has null start/contact/peak values until they
+are observed. Another arm is refused while the previous observation is active
+or awaiting consumption. Explicit disconnect clears it. Server health and
+actual paid gameplay remain separate authoritative checks. The Safety Net issue
+still requires a real client on stone, standing net and crouched net on a matched
+build; source/synthetic observation tests do not establish those outcomes.

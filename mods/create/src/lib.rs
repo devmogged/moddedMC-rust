@@ -116,7 +116,9 @@ mod redstone_link;
 mod redstone_memory;
 mod release_armor;
 mod release_block_components;
+mod release_block_defaults;
 mod release_block_landings;
+mod release_block_shapes;
 mod release_catalog;
 mod release_comparators;
 mod release_damage_keys;
@@ -124,6 +126,7 @@ mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
 mod release_machine_recipes;
@@ -175,6 +178,7 @@ mod logistics_stock;
 mod logistics_table;
 mod logistics_transport;
 mod manual_application;
+mod manual_machine_pickup;
 mod metal_ladder;
 mod millstone;
 mod mixer;
@@ -3418,7 +3422,8 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    display_link::pre_use(context)
+    glue::pre_use(context)
+        .or_else(|| display_link::pre_use(context))
         .or_else(|| clipboard::pre_use(context))
         .or_else(|| value_settings::pre_use(context))
         .or_else(|| arm::pre_use(context))
@@ -3787,6 +3792,11 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
     }
     if !context.with_item {
+        if let Some(Kind::Crafter(block)) = states().and_then(|states| states.kind(context.state)) {
+            return with_world(context.world, |kinetics| {
+                crafter::use_ordinary_empty(kinetics, block, context)
+            });
+        }
         if let Some(states) = states()
             && states
                 .funnels

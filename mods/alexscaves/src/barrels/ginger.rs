@@ -16,7 +16,7 @@ use moddedmc_api::{
     stacks, tags, world_points,
 };
 
-use super::{Inventory, Nbt, barrel, prepare};
+use super::{GINGER_SLOTS, Inventory, Nbt, barrel, prepare};
 
 const BARREL: &str = "alexscaves:gingerbarrel";
 const TAG: &str = "alexscaves:gingerbread_man_steals";
@@ -351,7 +351,7 @@ fn settle(world: World<'_>, mob: Entity<'_>, at: Pos, token: u64) -> Option<bool
         return None;
     }
     let raw = occupied(mob)?;
-    let mut inventory = Inventory::load(&cell.nbt, 9)?;
+    let mut inventory = Inventory::load(&cell.nbt, GINGER_SLOTS)?;
     if inventory.nbt.contains_key("LootTable") {
         return None;
     }

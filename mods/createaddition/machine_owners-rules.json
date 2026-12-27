@@ -6,7 +6,15 @@
     "TESLA_COIL",
     "ELECTRIC_PUMP",
     "PORTABLE_ENERGY_INTERFACE",
-    "DIGITAL_ADAPTER"
+    "DIGITAL_ADAPTER",
+    "ELECTRIC_MOTOR",
+    "SERVO_MOTOR",
+    "ALTERNATOR",
+    "CREATIVE_ENERGY",
+    "SMALL_CONNECTOR",
+    "SMALL_LIGHT_CONNECTOR",
+    "LARGE_CONNECTOR",
+    "REDSTONE_RELAY"
   ],
   "capabilities": {
     "TESLA_COIL": {
@@ -51,5 +59,18 @@
       ],
       "listener": "com/mrh0/createaddition/CreateAddition"
     }
+  },
+  "native_registration_unions": {
+    "WIRE_NATIVE_IDS": [
+      "SMALL_CONNECTOR",
+      "SMALL_LIGHT_CONNECTOR",
+      "LARGE_CONNECTOR",
+      "REDSTONE_RELAY"
+    ],
+    "CONNECTOR_NATIVE_IDS": [
+      "SMALL_CONNECTOR",
+      "SMALL_LIGHT_CONNECTOR",
+      "LARGE_CONNECTOR"
+    ]
   }
 }

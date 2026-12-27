@@ -54,6 +54,7 @@ struct Ready {
 
 struct Client {
     launcher: OwnedLauncher,
+    launcher_log: PathBuf,
     wire: Wire,
     pid: u32,
     initial_sample: Option<ProcessSample>,
@@ -98,8 +99,8 @@ impl Client {
         if let Some(dir) = &fixtures {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
-        let mut launcher =
-            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
+        let launcher_log = artifacts.directory.join("launcher.log");
+        let mut launcher = OwnedLauncher::spawn_client(command, &launcher_log)?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {
@@ -134,6 +135,7 @@ impl Client {
         wire.hello(&token)?;
         Ok(Self {
             launcher,
+            launcher_log,
             wire,
             pid: ready.pid,
             initial_sample: ProcessSample::capture(ready.pid),
@@ -155,12 +157,54 @@ impl Client {
     }
 }
 
+#[derive(Clone)]
+struct ClientOrigin {
+    launcher_log: PathBuf,
+    game_pid: u32,
+    reused: bool,
+}
+
+impl ClientOrigin {
+    fn from_client(client: &Client, reused: bool) -> Self {
+        Self {
+            launcher_log: client.launcher_log.clone(),
+            game_pid: client.pid,
+            reused,
+        }
+    }
+
+    fn retain(&self, report: &mut ClientReport) -> Result<(), String> {
+        let relative = PathBuf::from("client/warm-origin.json");
+        fs::create_dir_all(report.directory.join("client")).map_err(|error| error.to_string())?;
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(report.directory.join(&relative))
+            .map_err(|error| error.to_string())?;
+        serde_json::to_writer(
+            file,
+            &json!({
+                "schema": 2,
+                "origin_launcher_log": self.launcher_log,
+                "game_pid": self.game_pid,
+                "reused": self.reused,
+            }),
+        )
+        .map_err(|error| error.to_string())?;
+        report.artifacts.push(relative);
+        Ok(())
+    }
+}
+
 struct Run<'a> {
     options: &'a Options,
     scenario: &'a Scenario,
     artifacts: &'a RunArtifacts,
     server: Option<Server>,
     client: Option<Client>,
+    // Captured only from the authenticated, live client at this case's Start.
+    // Its ownership evidence survives normal final Stop taking the client.
+    client_origin: Option<ClientOrigin>,
     peers: BTreeMap<String, Bot>,
     peer_logs: Vec<PathBuf>,
     elapsed: u64,
@@ -202,6 +246,22 @@ impl Run<'_> {
         Ok(())
     }
 
+    fn start_case_client(&mut self) -> Result<(), String> {
+        if let Some(client) = self.client.as_mut() {
+            if let Some(status) = client.launcher.exited()? {
+                return Err(format!(
+                    "warm client launcher exited before case start: {status}"
+                ));
+            }
+            self.client_origin = Some(ClientOrigin::from_client(client, true));
+        } else {
+            let client = Client::start(self.options, self.artifacts, self.scenario)?;
+            self.client_origin = Some(ClientOrigin::from_client(&client, false));
+            self.client = Some(client);
+        }
+        Ok(())
+    }
+
     fn step(
         &mut self,
         action: &Action,
@@ -221,9 +281,7 @@ impl Run<'_> {
                 )?;
                 server.prepare(self.scenario)?;
                 self.server = Some(server);
-                if self.client.is_none() {
-                    self.client = Some(Client::start(self.options, self.artifacts, self.scenario)?);
-                }
+                self.start_case_client()?;
                 None
             }
             Action::Stop => {
@@ -285,6 +343,7 @@ impl Run<'_> {
                 Some(json!({"line":found}))
             }
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -304,6 +363,15 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn completed_clock(&mut self) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("completed-clock requires a frozen native subject".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let (game_time, receipt) = server.await_completed_clock(self.elapsed)?;
+        Ok(json!({"completed_game_time":game_time,"receipt":receipt}))
     }
 
     fn startup_receipt(
@@ -477,6 +545,7 @@ impl Run<'_> {
         if command == "disconnect" {
             self.client_teardown_failed = true;
         }
+        let action_deadline = Instant::now() + Duration::from_millis(timeout_ms);
         let reply = client.wire.request_with(command, &args, timeout_ms, || {
             if action.server_ticks != 0 {
                 advance(server, &mut self.elapsed, action.server_ticks)?;
@@ -486,15 +555,18 @@ impl Run<'_> {
         if live.is_none() {
             server.verify_clock(self.elapsed)?;
         }
-        let status = match reply.status.as_str() {
-            "PASS" => Status::Pass,
-            "FAIL" => Status::Fail,
-            "BLOCKED" => Status::Blocked,
-            "MANUAL_REVIEW" => Status::ManualReview,
-            _ => return Err("unrecognized client status".into()),
-        };
+        let status = client_reply_status(&reply)?;
         if command == "disconnect" && status == Status::ManualReview {
             return Err("client did not acknowledge a disconnected state".into());
+        }
+        if status == Status::Pass
+            && command == "hotbar_select"
+            && matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            require_native_hotbar_receipt(server, &args, &reply, self.connected, action_deadline)?;
+            if live.is_none() {
+                server.verify_clock(self.elapsed)?;
+            }
         }
         if status == Status::Pass {
             match command {
@@ -517,6 +589,38 @@ impl Run<'_> {
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
     }
+}
+
+fn client_reply_status(reply: &Reply) -> Result<Status, String> {
+    Ok(match reply.status.as_str() {
+        "PASS" => Status::Pass,
+        "FAIL" => Status::Fail,
+        "BLOCKED" => Status::Blocked,
+        "MANUAL_REVIEW" => Status::ManualReview,
+        _ => return Err("unrecognized client status".into()),
+    })
+}
+
+fn require_native_hotbar_receipt(
+    server: &mut Server,
+    args: &Value,
+    reply: &Reply,
+    connected: bool,
+    action_deadline: Instant,
+) -> Result<(), String> {
+    let slot = args["slot"]
+        .as_u64()
+        .and_then(|slot| u8::try_from(slot).ok())
+        .filter(|slot| *slot <= 8)
+        .ok_or("invalid stock hotbar slot")?;
+    if !connected || reply.result["slot"].as_u64() != Some(u64::from(slot)) {
+        return Err("stock hotbar local receipt or active actor did not match the request".into());
+    }
+    let deadline = action_deadline.min(Instant::now() + Duration::from_secs(5));
+    // A real key selection and its outbound client sync are not a native
+    // acknowledgement. Wait only for the actual read-only server receipt,
+    // without advancing a frozen scenario's game clock.
+    server.await_selected_hotbar(USERNAME, slot, deadline)
 }
 
 fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {
@@ -619,6 +723,51 @@ fn record_metrics(metrics: &mut Metrics, command: &str, reply: &Reply) {
     }
 }
 
+#[test]
+fn batch_ports_reserve_every_pair_without_wrapping() {
+    assert_eq!(batch_port(40000, 0), Ok(40000));
+    assert_eq!(batch_port(40000, 6), Ok(40012));
+    assert_eq!(batch_port(65532, 1), Ok(65534));
+    assert!(batch_port(65532, 2).is_err());
+}
+
+#[test]
+fn final_reused_case_retains_captured_origin_after_client_stop()
+-> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let first = temp.path().join("first");
+    let second = temp.path().join("second");
+    fs::create_dir(&first)?;
+    fs::create_dir(&second)?;
+    // These are independent per-case report owners, not a live process test.
+    // The snapshot exists independently of the Client taken by final Stop.
+    let origin = ClientOrigin {
+        launcher_log: first.join("launcher.log"),
+        game_pid: 4242,
+        reused: false,
+    };
+    let mut first_report = ClientReport::new(PathBuf::from("first.txt"), first);
+    origin.retain(&mut first_report)?;
+    let reused = ClientOrigin {
+        reused: true,
+        ..origin
+    };
+    let mut final_report = ClientReport::new(PathBuf::from("last.txt"), second.clone());
+    reused.retain(&mut final_report)?;
+    let retained: Value =
+        serde_json::from_slice(&fs::read(second.join("client/warm-origin.json"))?)?;
+    assert_eq!(retained["schema"], 2);
+    assert_eq!(retained["game_pid"], 4242);
+    assert_eq!(retained["reused"], true);
+    assert_eq!(retained["origin_launcher_log"], json!(reused.launcher_log));
+    assert_eq!(
+        final_report.artifacts,
+        vec![PathBuf::from("client/warm-origin.json")]
+    );
+    assert!(reused.retain(&mut final_report).is_err());
+    Ok(())
+}
+
 const MAX_FIXTURE_BYTES: u64 = 64 << 20;
 
 fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> {
@@ -660,6 +809,49 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         }
         file.source = source;
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn client_preflight_uses_actual_parser_and_fixtures() -> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("tests/client");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("fixture.txt");
+    let setup = "area 0 0 0 1 1 1\n";
+    let valid = "start\nexpect ready\nstop\n";
+    fs::write(&path, format!("{setup}{valid}"))?;
+    validate(&path)?;
+    for (invalid, diagnostic) in [
+        ("start\nexpect (?=ready)\nstop\n", "look-around"),
+        (
+            "start\nfreeze\nexpect ready\nstop\n",
+            "invalid step 'freeze'",
+        ),
+        (
+            "start\nlive 120000\nclient-step 10 wait_ticks\nexpect ready\nstop\n",
+            "freeze the live visual window",
+        ),
+        (
+            "start\nconfig-update missing.toml demo.toml\nexpect ready\nstop\n",
+            "destination staged by config-file",
+        ),
+    ] {
+        fs::write(&path, format!("{setup}{invalid}"))?;
+        assert!(
+            validate(&path)
+                .err()
+                .is_some_and(|error| error.contains(diagnostic))
+        );
+    }
+    fs::write(
+        &path,
+        format!("{setup}config-file fixture.toml demo.toml\n{valid}"),
+    )?;
+    assert!(validate(&path).is_err());
+    fs::write(dir.join("fixture.toml"), "value = 1\n")?;
+    validate(&path)?;
     Ok(())
 }
 
@@ -718,10 +910,20 @@ fn stage_client_fixtures(
     Ok(Some(dir))
 }
 
-pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+fn load_client_scenario(path: &Path) -> Result<(String, Scenario), String> {
     let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
     let mut scenario = scenario::parse_client(&source)?;
     resolve_fixtures(path, &mut scenario)?;
+    Ok((source, scenario))
+}
+
+/// Parser and fixture resolution only: no server preparation, client slot or artifacts.
+pub fn validate(path: &Path) -> Result<(), String> {
+    load_client_scenario(path).map(|_| ())
+}
+
+pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
+    let (source, scenario) = load_client_scenario(path)?;
     let artifacts = RunArtifacts::new(path, &options.target, &options.cache)?;
     let mut report = ClientReport::new(path.to_path_buf(), artifacts.directory.clone());
     let slot = ClientSlot::acquire();
@@ -731,6 +933,7 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
         artifacts: &artifacts,
         server: None,
         client: None,
+        client_origin: None,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -754,7 +957,19 @@ pub fn run(path: &Path, options: &Options) -> Result<ClientReport, String> {
 /// Run multiple graphical client scenarios sequentially while reusing one warm
 /// Minecraft Fabric JVM across consecutive scenarios that have no custom client
 /// config fixtures. Eliminates repeated ~25-40s JVM cold boots across a batch.
+fn batch_port(base: u16, index: usize) -> Result<u16, String> {
+    u16::try_from(index)
+        .ok()
+        .and_then(|index| index.checked_mul(2))
+        .and_then(|offset| base.checked_add(offset))
+        .filter(|port| *port < u16::MAX)
+        .ok_or_else(|| "client batch port pairs exceed 65535".into())
+}
+
 pub fn run_batch(paths: &[PathBuf], options: &Options) -> Result<Vec<ClientReport>, String> {
+    if let Some(last) = paths.len().checked_sub(1) {
+        batch_port(options.port, last)?;
+    }
     let slot = ClientSlot::acquire();
     let mut reports = Vec::with_capacity(paths.len());
     let mut shared: Option<(Client, PathBuf)> = None;
@@ -796,9 +1011,7 @@ fn run_batch_item(
     slot_error: Option<&String>,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<ClientReport, String> {
-    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let mut scenario = scenario::parse_client(&source)?;
-    resolve_fixtures(path, &mut scenario)?;
+    let (source, scenario) = load_client_scenario(path)?;
     let reusable = scenario.client_fixtures.is_empty();
     if !reusable {
         drain_shared_client(shared, &options.cache)?;
@@ -810,9 +1023,7 @@ fn run_batch_item(
     } else {
         (None, artifacts.client_directory.clone())
     };
-    let offset_port = options
-        .port
-        .saturating_add((index as u16).saturating_mul(2));
+    let offset_port = batch_port(options.port, index)?;
     let scenario_options = Options {
         subject: options.subject.clone(),
         mods: options.mods.clone(),
@@ -820,11 +1031,7 @@ fn run_batch_item(
         bot: options.bot.clone(),
         target: options.target.clone(),
         cache: options.cache.clone(),
-        port: if offset_port >= 65534 {
-            options.port
-        } else {
-            offset_port
-        },
+        port: offset_port,
         startup_timeout: options.startup_timeout,
         uncapped: options.uncapped,
     };
@@ -835,6 +1042,7 @@ fn run_batch_item(
         artifacts: &artifacts,
         server: None,
         client: initial_client,
+        client_origin: None,
         peers: BTreeMap::new(),
         peer_logs: Vec::new(),
         elapsed: 0,
@@ -877,6 +1085,7 @@ fn finish_batch_item(
     keep_alive: bool,
     shared: &mut Option<(Client, PathBuf)>,
 ) -> Result<(), String> {
+    let warm_origin = state.client_origin.clone();
     let mut can_keep = keep_alive
         && !state.client_teardown_failed
         && report.error.is_none()
@@ -894,9 +1103,15 @@ fn finish_batch_item(
     }
     if can_keep {
         let mut client = state.client.take().ok_or("warm client is missing")?;
-        if let Err(error) =
-            finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, false)
-        {
+        if let Err(error) = finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref(),
+            state,
+            report,
+            prune,
+            false,
+        ) {
             return match client.stop(&mut report.metrics) {
                 Ok(()) => Err(error),
                 Err(cleanup) => Err(format!("{error}; client shutdown failed: {cleanup}")),
@@ -920,7 +1135,15 @@ fn finish_batch_item(
         report.save()?;
         stopped?;
     } else {
-        finish_run_with_client_dir(artifacts, active_client_dir, state, report, prune, true)?;
+        finish_run_with_client_dir(
+            artifacts,
+            active_client_dir,
+            warm_origin.as_ref(),
+            state,
+            report,
+            prune,
+            true,
+        )?;
         if state.client_shutdown_failed {
             return Err("client shutdown failed; batch stopped and owned cache retained".into());
         }
@@ -994,6 +1217,7 @@ fn finish_run(
     finish_run_with_client_dir(
         artifacts,
         &artifacts.client_directory,
+        None,
         state,
         report,
         prune,
@@ -1013,6 +1237,7 @@ fn append_cleanup_error(report: &mut ClientReport, error: String) {
 fn finish_run_with_client_dir(
     artifacts: &RunArtifacts,
     client_directory: &Path,
+    warm_origin: Option<&ClientOrigin>,
     state: &mut Run<'_>,
     report: &mut ClientReport,
     prune: bool,
@@ -1058,6 +1283,11 @@ fn finish_run_with_client_dir(
             step.status = Status::Fail;
             step.detail = Some("expected screenshot was not collected".into());
         }
+    }
+    if let Some(origin) = warm_origin
+        && let Err(error) = origin.retain(report)
+    {
+        append_cleanup_error(report, format!("writing client origin receipt: {error}"));
     }
     for path in std::iter::once(PathBuf::from("launcher.log"))
         .chain(std::iter::once(PathBuf::from("server/console.log")))

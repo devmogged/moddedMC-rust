@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run a finite, reviewed Native test matrix from git blobs, without checking out its revision."""
 import argparse
-import concurrent.futures
 import hashlib
+import io
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -15,8 +15,9 @@ import sys
 import threading
 import time
 
+import port_capacity
 from port_server import played
-from port_trial import pinned_asset_cache_preflight
+from port_trial import DEFAULT_SEED, pinned_asset_cache_preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"[a-f0-9]{64}")
@@ -110,57 +111,123 @@ def allowed(path):
 
 
 def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
-    """Select only regular tracked input blobs. Unhandled file-bearing directives fail closed."""
+    """Verify tracked input blobs. With no destination, infer seeds for a draft without staging files."""
     need(git(repo, "rev-parse", "--verify", rev + "^{commit}").decode().strip() == rev, "not a local commit")
-    seen = {}
+    seen, preview = {}, {}
     total = 0
 
-    def stage(path):
+    def stage(*paths):
         nonlocal total
-        need(allowed(path), f"not a fixture path: {path}")
-        if path in seen:
+        paths = list(dict.fromkeys(p for p in paths if p not in seen))
+        if not paths:
             return
-        raw = git(repo, "ls-tree", "-z", rev, "--", ":(literal)" + path)
-        need(raw and raw.count(b"\0") == 1, f"missing or ambiguous input: {path}")
-        meta, found = raw[:-1].split(b"\t", 1)
-        mode, kind, oid = meta.decode("ascii").split()
-        need(found.decode() == path and kind == "blob" and mode in ("100644", "100755"),
-             f"not a regular tracked file: {path}")
-        size = int(git(repo, "cat-file", "-s", oid))
-        total += size
-        need(size <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
-        data = git(repo, "cat-file", "blob", oid)
-        need(len(data) == size and b"\0" not in data, f"not a complete text fixture: {path}")
-        dest = folder / path
-        dest.parent.mkdir(exist_ok=True, parents=True)
-        with dest.open("xb") as f:
-            f.write(data)
-        dest.chmod(0o555 if mode == "100755" else 0o444)
-        seen[path] = oid
+        for path in paths:
+            need(allowed(path), f"not a fixture path: {path}")
+        raw = git(repo, "ls-tree", "-lz", rev, "--", *(":(literal)" + p for p in paths))
+        entries = {}
+        for line in raw.split(b"\0"):
+            if not line:
+                continue
+            meta, found = line.split(b"\t", 1)
+            mode, kind, oid, size = meta.decode("ascii").split()
+            path = found.decode()
+            need(kind == "blob" and mode in ("100644", "100755") and path not in entries,
+                 f"not a regular tracked file: {path}")
+            total += int(size)
+            need(int(size) <= 8 << 20 and total <= 32 << 20, "capsule exceeds text-fixture scope; use ordinary runner")
+            entries[path] = mode, oid, int(size)
+        for path in paths:
+            need(path in entries, f"missing or ambiguous input: {path}")
+        # Only request size-checked regular blobs. Check each frame against the
+        # requested Git object, even when multiple fixtures have identical bytes.
+        request = "".join(entries[p][1] + "\n" for p in paths).encode("ascii")
+        stream = io.BytesIO(subprocess.check_output(["git", "-C", str(repo), "cat-file", "--batch"], input=request))
+        for path in paths:
+            mode, oid, size = entries[path]
+            need(stream.readline() == f"{oid} blob {size}\n".encode("ascii"), f"wrong fixture object: {path}")
+            data = stream.read(size)
+            need(len(data) == size and b"\0" not in data and stream.read(1) == b"\n",
+                 f"not a complete text fixture: {path}")
+            if folder is None:
+                preview[path] = data
+            else:
+                dest = folder / path
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                with dest.open("xb") as f:
+                    f.write(data)
+                dest.chmod(0o555 if mode == "100755" else 0o444)
+            seen[path] = oid
+        need(not stream.read(1), "unexpected extra Git object")
 
-    stage(runner)
+    def lines(path):
+        data = preview[path] if folder is None else (folder / path).read_bytes()
+        return data.decode("utf-8-sig").splitlines()
+
+    def datapack_members(source):
+        raw = git(repo, "ls-tree", "-rlz", rev, "--", ":(literal)" + source)
+        members = []
+        for line in raw.split(b"\0"):
+            if not line:
+                continue
+            meta, found = line.split(b"\t", 1)
+            mode, kind, oid, size = meta.decode("ascii").split()
+            member = found.decode()
+            need(kind == "blob" and mode in ("100644", "100755") and member.startswith(source + "/"),
+                 f"not a regular tracked datapack file: {member}")
+            members.append(member)
+            need(len(members) <= 256, "too many tracked datapack files; use ordinary runner")
+        return members
+
+    # Keep literal path lists below the Windows process command-line limit.
+    inputs = [runner, *(f"tests/scenarios/{row['name']}.txt" for row in cases)]
+    for first in range(0, len(inputs), 64):
+        stage(*inputs[first:first + 64])
+    inspect_inputs(cases, packages, lines, stage, profile=profile, infer_seeds=folder is None,
+                   datapack_members=datapack_members if runner == FAST_RUNNER else None)
+    return seen
+
+
+def check_uuid_assertion(line, path, number):
+    """An entity UUID is exactly four signed NBT ints. Leave general regexes to the runner."""
+    if " UUID" not in line or "await-cmd" not in line:
+        return
+    pattern, _, query = line.strip().partition(" && ")
+    if not re.fullmatch(r"(?:minecraft:)?data get entity \S+ UUID", query):
+        return
+    prefix, start, body = pattern.partition(r"following entity data: \[I;")
+    if not start or not re.fullmatch(r"await-cmd \d+(?:\.\d+)? ", prefix) or not body.endswith(r"\]$"):
+        return
+    fields = body[:-3].split(",")
+    if len(fields) != 4 and all(f.strip() in (r"\s*-?\d+", r"-?\d+") for f in fields):
+        raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects {len(fields)}")
+
+
+def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datapack_members=None):
+    """Check capsule inputs with either the Git blob loader or a read-only checkout preview."""
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
-        stage(path)
-        configs, declared = {}, set()
+        configs, declared, datapacks = {}, set(), set()
         booted = running = False
         authored_seed = None
-        for line in (folder / path).read_text(encoding="utf-8-sig").splitlines():
+        for number, line in enumerate(lines(path), 1):
             # Match the first literal seed directive the underlying runner would otherwise honor.
             if authored_seed is None and line.lstrip().startswith("#"):
                 if m := re.search(r"\s-Seed\s+(-?\d+)\b", line, re.I):
                     authored_seed = int(m[1])
-                    need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
             words = line.strip().split()
             if not words or words[0].startswith("#"):
                 continue
             op = words[0].lower()
+            if op == "await-cmd":
+                check_uuid_assertion(line, path, number)
             if op == "steps":
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
                 stage(helper)
-                for step in (folder / helper).read_text(encoding="utf-8-sig").splitlines():
+                for helper_number, step in enumerate(lines(helper), 1):
                     step = step.strip()
+                    if step.startswith("await-cmd "):
+                        check_uuid_assertion(step, helper, helper_number)
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
@@ -195,18 +262,52 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                     need(m and m[1] in packages, f"package not in immutable kit: {value}")
                     declared.add(m[1])
             elif op == "datapack":
-                raise ValueError("datapack directories are not portable in v1; use ordinary scenario.ps1")
+                need(datapack_members is not None, "datapack directories require strict fast v3; use ordinary scenario.ps1")
+                need(not booted and len(words) == 3, "late or malformed datapack; use ordinary runner")
+                source, dest = words[1:]
+                part = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*"
+                device = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
+
+                def reserved(parts):
+                    return any(device.fullmatch(p.split(".", 1)[0]) for p in parts)
+
+                need(re.fullmatch(r"tests/fixtures/(?:" + part + r"/)*" + part, source)
+                     and re.fullmatch(r"[a-z0-9_-]{1,80}", dest)
+                     and not reserved(source.split("/") + [dest]), "unsafe datapack source or destination")
+                need(dest not in datapacks and len(datapacks) < 16, "duplicate or excessive datapack destination")
+                datapacks.add(dest)
+                members = datapack_members(source)
+                prefix = source + "/"
+                need(0 < len(members) <= 256 and len(set(members)) == len(members)
+                     and prefix + "pack.mcmeta" in members, "missing or ambiguous tracked datapack members")
+                directories = set()
+                for member in members:
+                    need(member.startswith(prefix) and allowed(member), "unreviewed datapack member")
+                    relative = member[len(prefix):]
+                    parts = relative.split("/")
+                    need(not reserved(parts) and all(re.fullmatch(part, p) for p in parts) and
+                         (relative == "pack.mcmeta" or relative.startswith("data/") and relative.endswith(".json")),
+                         f"nonportable datapack member: {member}")
+                    directories.update("/".join(parts[:i]) for i in range(1, len(parts)))
+                need(len(members) + len(directories) <= 512, "datapack exceeds portable member count")
+                for first in range(0, len(members), 64):
+                    stage(*members[first:first + 64])
+                for member in members:
+                    lines(member)  # The actual frozen/preview bytes must be UTF-8 before admission.
             else:
-                need(op in NO_FILES, f"unsupported capsule operation: {op}; use ordinary scenario.ps1")
+                need(op in NO_FILES, f"{path}:{number}: unsupported capsule operation: {op}")
                 if op in {"start", "start-crash", "recover-crash"}:
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
                     running = False
-        if profile == "importer" and authored_seed is None:
-            need(row["seed"] == 12345, f"{path}: importer default seed is 12345")
+        if infer_seeds:
+            row["seed"] = DEFAULT_SEED if authored_seed is None else authored_seed
+        elif authored_seed is not None:
+            need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
+        elif profile == "importer":
+            need(row["seed"] == DEFAULT_SEED, f"{path}: importer default seed is {DEFAULT_SEED}")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
-    return seen
 
 
 def put(path, data):
@@ -215,7 +316,7 @@ def put(path, data):
     tmp.replace(path)
 
 
-def run(plan, root, shell, jobs, keep):
+def run(plan, root, shell, jobs, keep, *, automatic=False):
     validate(plan)
     need(type(jobs) is int and jobs >= 1, "jobs must be positive")
     fast_mode = plan["version"] == 3
@@ -349,15 +450,15 @@ def run(plan, root, shell, jobs, keep):
                 if not boot or played(log) != expected:
                     record.update(status="invalidated", reason="no complete matching package boot evidence")
             else:
-                last_step = ""
-                with (out / (name + ".log")).open(encoding="utf-8-sig", errors="replace") as f:
-                    for line in f:
-                        if line.startswith("> "):
-                            last_step = line.strip()[:300]
-                        if line.lstrip().startswith("FAIL:"):
-                            record["first"] = {"step": last_step, "error": line.strip()[:400]}
-                            break
-                record.setdefault("first", {"step": last_step, "error": "see raw runner output"})
+                import port_checks
+                tests = snap / "tests"
+                _, steps = port_checks.fixture_input(tests / "scenarios" / (name + ".txt"), tests)
+                first = port_checks.first_failure(out / (name + ".log"), "see raw runner output", steps=steps)
+                # Keep the standalone receipt's original step and error fields.
+                if first["step"]:
+                    first["step"] = "> " + first["step"]
+                first["error"] = first.pop("reason")
+                record["first"] = first
             if jars and not keep and record["status"] == "passed":
                 # Equivalent to scenario.ps1's normal successful cleanup, after the late cache scan.
                 need(world.resolve(strict=True) == world and world.parent == snap / "run", "redirected case run")
@@ -371,8 +472,7 @@ def run(plan, root, shell, jobs, keep):
     # On a normal interrupt do not launch the remaining queue. Let owned children flush and exit.
     previous = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(plan["cases"]))) as ex:
-            passed = list(ex.map(one, plan["cases"]))
+        passed, peak = port_capacity.run_jobs(plan["cases"], one, jobs, "native", root, automatic=automatic)
         inputs(plan)  # Fail closed if a referenced binary/package/asset was replaced during the batch.
         need(sha(Path(shell)) == (plan["python_sha256"] if fast_mode else plan["pwsh_sha256"]), "Runner interpreter changed during batch")
         if jars:
@@ -380,7 +480,7 @@ def run(plan, root, shell, jobs, keep):
                 pinned_asset_cache_preflight(snap / "run" / row["name"], jars)
         ok = all(passed) and not stop.is_set()
         put(out / "result.json", {"status": "passed" if ok else "not_passed", "passed": sum(passed),
-                                   "cases": len(passed), "interrupted": stop.is_set()})
+                                   "cases": len(passed), "peak_jobs": peak, "interrupted": stop.is_set()})
         return 0 if ok else 1
     except Exception as e:
         put(out / "result.json", {"status": "invalidated", "reason": str(e)})
@@ -395,12 +495,16 @@ if __name__ == "__main__":
     p.add_argument("plan", type=Path, help="local reviewed JSON manifest; never a shell program")
     p.add_argument("--pwsh", default="pwsh")
     p.add_argument("--python", default=None, help="explicit Python 3 executable for version 3 plans")
-    p.add_argument("--jobs", type=int, default=1, help="measured compatible parallelism on this machine")
+    p.add_argument("--jobs", type=port_capacity.jobs, default="auto", help="parallel case count or auto")
+    p.add_argument("--share-jobs", action="store_true", help="treat a numeric --jobs as an automatic upper bound")
     p.add_argument("--keep", action="store_true", help="retain generated worlds for paid/cold failure diagnosis")
     args = p.parse_args()
     try:
         plan_obj = json.loads(args.plan.read_text(encoding="utf-8"))
         interp = args.python if (plan_obj.get("version") == 3 and args.python) else args.pwsh
-        sys.exit(run(plan_obj, ROOT, interp, args.jobs, args.keep))
+        validate(plan_obj)
+        automatic = args.jobs == "auto" or args.share_jobs
+        jobs = len(plan_obj["cases"]) if args.jobs == "auto" else args.jobs
+        sys.exit(run(plan_obj, ROOT, interp, jobs, args.keep, automatic=automatic))
     except (OSError, TypeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"Native batch: {exc}")

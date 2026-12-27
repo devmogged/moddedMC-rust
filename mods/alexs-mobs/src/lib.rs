@@ -137,6 +137,7 @@ mod tendon_whip;
 mod terrapin;
 mod tiger;
 mod toucan;
+mod trade_spawns;
 mod transmutation;
 mod triops;
 mod tusklin;
@@ -1244,6 +1245,7 @@ impl Mod for AlexsMobs {
         moddedmc_api::resources::require()?;
         items::require()?;
         items::require_defaults()?;
+        items::require_defaults_with_removals()?;
         moddedmc_api::block_light::require()?;
         moddedmc_api::block_path::require()?;
         let content = content::require()?;

@@ -7,9 +7,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "37c4a67d9cd6878e42cc775984156a97965f1cf59bcfe943a8e9963626ae28cb"
+        "settings-rules.json": "a42bfe12415bcaecd2c33b0496dca65ebbabd654658708e2fc703468338c111e"
       },
-      "sha256": "a7aa11b9f9dc24f77c310c3ed2260afe2040ad63969b9491d034d3c5be6651e1"
+      "sha256": "26b4847bfe9a971964b12c5ef42a9dd451287dbccd626e93f06db3cc86413d01"
     }
   },
   "package": "curios",

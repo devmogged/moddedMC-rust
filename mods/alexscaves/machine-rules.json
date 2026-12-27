@@ -11,5 +11,10 @@
     "field": "NUCLEAR_FURNACE",
     "serializer": "net/minecraft/world/item/crafting/SimpleCookingSerializer",
     "recipe": "com/github/alexmodguy/alexscaves/server/recipe/NuclearFurnaceRecipe"
+  },
+  "native_envelope_bindings": {
+    "root": {
+      "mode": "typed_cooking"
+    }
   }
 }

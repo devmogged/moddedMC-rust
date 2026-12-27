@@ -12,3 +12,7 @@ pub(crate) const FUEL_OUTPUT: MachineOutput = MachineOutput(0..FUEL_SLOTS);
 pub(crate) const FUEL_ITEM_TAG: &str = "create_new_age:nuclear/fuel";
 pub(crate) const FUEL_SAVED_CONTENTS: SavedItemBank = SavedItemBank::ordered("contents");
 pub(crate) const FUEL_SLOTS: usize = 3;
+
+use moddedmc_processing_results::banks::FixedSavedItemBank;
+pub(crate) const FUEL_SAVED_CONTENTS_FIXED: FixedSavedItemBank<FUEL_SLOTS> =
+    FUEL_SAVED_CONTENTS.fixed();

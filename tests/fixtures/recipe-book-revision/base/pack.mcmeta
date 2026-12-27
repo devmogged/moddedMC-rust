@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Recipe revision A: stock synthetic recipes",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

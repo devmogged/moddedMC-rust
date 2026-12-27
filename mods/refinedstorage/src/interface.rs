@@ -9,9 +9,10 @@ use crate::{
     Runtime, Stack, blocks,
     constructor::AUTOCRAFTING_UPGRADE,
     fluid_storage::{self, BUCKET, Record},
+    release_layouts::INTERFACE_SLOTS as FILTER_SLOTS,
     settings::{Compound, Settings},
     storage_policy::Redstone,
-    transfer::{FILTER_SLOTS, matches_filter},
+    transfer::matches_filter,
 };
 use fastnbt::Value;
 use moddedmc_api::{

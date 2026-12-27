@@ -29,10 +29,27 @@ public final class MobPresentation {
 
     public record Fallback(int entity, UUID uuid) {}
 
+    public enum ActorOrientation { MOTION, UPRIGHT }
+    public enum ActorMaterial { CUTOUT, TRANSLUCENT }
+
+    /** Optional visual-only fields; an absent profile preserves the original flight renderer. */
+    public record ActorStyle(ActorOrientation orientation, ActorMaterial material, int argb) {
+        public static final ActorStyle LEGACY =
+                new ActorStyle(ActorOrientation.MOTION, ActorMaterial.CUTOUT, -1);
+    }
+
     public record State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
                         long age, Fallback fallback, Map<String, PartTransform> parts,
                         Map<String, PartTransform> previousParts, long partElapsed,
-                        Scatter scatter, Scatter previousScatter) {
+                        Scatter scatter, Scatter previousScatter, ActorStyle actorStyle) {
+        public State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
+                     long age, Fallback fallback, Map<String, PartTransform> parts,
+                     Map<String, PartTransform> previousParts, long partElapsed, Scatter scatter,
+                     Scatter previousScatter) {
+            this(entity, uuid, kind, pose, variant, overlay, age, fallback, parts, previousParts,
+                    partElapsed, scatter, previousScatter, ActorStyle.LEGACY);
+        }
+
         public State(int entity, UUID uuid, Identifier kind, String pose, String variant, String overlay,
                      long age, Fallback fallback, Map<String, PartTransform> parts,
                      Map<String, PartTransform> previousParts, long partElapsed) {
@@ -203,7 +220,7 @@ public final class MobPresentation {
         var state = timed.state();
         return new State(state.entity(), state.uuid(), state.kind(), state.pose(), state.variant(),
                 state.overlay(), state.age() + elapsed, state.fallback(), state.parts(),
-                timed.previousParts(), elapsed, state.scatter(), timed.previousScatter());
+                timed.previousParts(), elapsed, state.scatter(), timed.previousScatter(), state.actorStyle());
     }
 
     /** The server's logical entity identity, even when the wire uses a vanilla carrier. */
@@ -274,11 +291,36 @@ public final class MobPresentation {
                 }
             }
             var scatter = data.has("scatter") ? decodeScatter(data.getAsJsonObject("scatter")) : null;
+            var actorStyle = data.has("actor") ? decodeActorStyle(data.getAsJsonObject("actor")) : ActorStyle.LEGACY;
             return new State(entity, uuid, kind, pose, variant, overlay, age, fallback,
-                    Map.copyOf(parts), Map.of(), 1, scatter, null);
+                    Map.copyOf(parts), Map.of(), 1, scatter, null, actorStyle);
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static ActorStyle decodeActorStyle(JsonObject actor) {
+        if (unsigned(actor, "version") != 1)
+            throw new IllegalArgumentException("unsupported actor style version");
+        var orientationField = actor.get("orientation");
+        var materialField = actor.get("material");
+        if (!orientationField.isJsonPrimitive() || !orientationField.getAsJsonPrimitive().isString()
+                || !materialField.isJsonPrimitive() || !materialField.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("actor style selector");
+        var orientation = switch (orientationField.getAsString()) {
+            case "motion" -> ActorOrientation.MOTION;
+            case "upright" -> ActorOrientation.UPRIGHT;
+            default -> throw new IllegalArgumentException("actor orientation");
+        };
+        var material = switch (materialField.getAsString()) {
+            case "cutout" -> ActorMaterial.CUTOUT;
+            case "translucent" -> ActorMaterial.TRANSLUCENT;
+            default -> throw new IllegalArgumentException("actor material");
+        };
+        int argb = (int) unsigned(actor, "argb");
+        if (material == ActorMaterial.CUTOUT && (argb >>> 24) != 255)
+            throw new IllegalArgumentException("cutout actor tint must be opaque");
+        return new ActorStyle(orientation, material, argb);
     }
 
     private static boolean name(String name) {

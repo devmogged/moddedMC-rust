@@ -257,6 +257,7 @@ pub struct Staging<'a> {
     player_death_with_kept_inventory: Option<abi::PlayerDeathWithKeptInventoryCallback>,
     player_damage: Option<player_damage::Veto>,
     living_knockback: Option<abi::LivingKnockbackFn>,
+    living_knockback_source: Option<abi::LivingKnockbackWithSourceFn>,
     armor_fire_immunity: Option<worn_armor::Rule>,
     worn_fluid_motion: Option<abi::WornFluidMotionFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
@@ -877,6 +878,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_death_with_kept_inventory_callback,
         player_damage_callback,
         living_knockback_callback,
+        living_knockback_source,
         armor_fire_immunity,
         worn_fluid_motion,
         brewed_potion_callback,
@@ -969,6 +971,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_death_with_kept_inventory: None,
             player_damage: None,
             living_knockback: None,
+            living_knockback_source: None,
             armor_fire_immunity: None,
             worn_fluid_motion: None,
             brewed_potion: None,
@@ -1056,6 +1059,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_death_with_kept_inventory,
             staging.player_damage,
             staging.living_knockback,
+            staging.living_knockback_source,
             staging.armor_fire_immunity,
             staging.worn_fluid_motion,
             staging.brewed_potion,
@@ -1174,6 +1178,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_death::register_kept_inventory(player_death_with_kept_inventory_callback);
     player_damage::register(player_damage_callback);
     living_knockback::register(living_knockback_callback);
+    living_knockback::register_source(living_knockback_source);
     worn_armor::register(armor_fire_immunity);
     worn_armor::register_motion(worn_fluid_motion);
     interaction::register_brewed_potion(brewed_potion_callback);
@@ -1277,7 +1282,7 @@ fn install_commands(server: &Server) {
     native::install_commands(server, &nodes);
 }
 
-pub use content::open_world;
+pub use content::{open_world, open_world_for_conversion};
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {

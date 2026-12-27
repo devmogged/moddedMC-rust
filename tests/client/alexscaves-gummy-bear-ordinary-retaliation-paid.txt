@@ -1,0 +1,267 @@
+# Released ordinary Gummy Bear physical retaliation, selected unpossessed and non-digesting. Two actual paid adult eggs, one marked physical Survival strike, no authored damage or target. Unhit active peer and blocked/open actual shared gate; selected common first MAUL/SWIPE damage window and normal cold custody. No fish capture/eating, proactive prey, possession, digestion-interruption or rendered animation claim.
+# Exact required stock package: alexscaves.mmc.
+seed 12345
+area 1024 148 1024 1055 160 1040
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:universal_anger false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1040
+tick 35
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1040 run say BEAR_DEFENSE_ARENA_LOADED
+expect \bBEAR_DEFENSE_ARENA_LOADED$
+cmd fill 1024 149 1024 1055 149 1040 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 160 1040 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1034.5 150 1029.5 0 0
+client wait_position {"pos":[1034.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={BearDefense:1921}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={BearDefense:1922}]
+cmd tp TestClient 1034.5 150 1029.5 0 0
+client wait_position {"pos":[1034.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearDefense:1921}}}] unless entity @e[type=alexscaves:gummy_bear,tag=!bear_known] run say BEAR_DEFENSE_REAL_EGG_1
+expect \bBEAR_DEFENSE_REAL_EGG_1$
+client look_at {"pos":[1034.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=!bear_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,tag=!bear_known,limit=1] add bear_direct
+cmd tag @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] add bear_known
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearDefense:1921}}}] if entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_REAL_EGG_1_PAID
+expect \bBEAR_DEFENSE_REAL_EGG_1_PAID$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] 1034.5 150 1032.5 0 0
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1039.5 150 1029.5 0 0
+client wait_position {"pos":[1039.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{BearDefense:1922}}}] unless entity @e[type=alexscaves:gummy_bear,tag=!bear_known] run say BEAR_DEFENSE_REAL_EGG_2
+expect \bBEAR_DEFENSE_REAL_EGG_2$
+client look_at {"pos":[1039.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1039,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=!bear_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,tag=!bear_known,limit=1] add bear_idle
+cmd tag @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] add bear_known
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Age
+expect following entity data: 0$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BearDefense:1922}}}] if entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_REAL_EGG_2_PAID
+expect \bBEAR_DEFENSE_REAL_EGG_2_PAID$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] 1039.5 150 1032.5 0 0
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 2$
+cmd fill 1030 150 1030 1043 154 1030 minecraft:smooth_stone
+cmd fill 1030 150 1035 1043 154 1035 minecraft:smooth_stone
+cmd fill 1030 150 1031 1030 154 1034 minecraft:smooth_stone
+cmd fill 1043 150 1031 1043 154 1034 minecraft:smooth_stone
+cmd fill 1036 150 1031 1036 154 1034 minecraft:smooth_stone
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1032.5 0 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={BearDefense:1923}]
+client hotbar_select {"slot":5}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if block 1036 150 1032 minecraft:smooth_stone if block 1036 151 1032 minecraft:smooth_stone if block 1036 152 1032 minecraft:smooth_stone if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {Health:36f} if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {Health:36f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{BearDefense:1923}}}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_REAL_HURT_PREIMAGE
+expect \bBEAR_DEFENSE_REAL_HURT_PREIMAGE$
+client look_at {"pos":[1034.5,150.65,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 attack {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d|3[0-5])(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BearDefense:1923}}}] if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} if block 1036 150 1032 minecraft:smooth_stone if block 1036 151 1032 minecraft:smooth_stone if block 1036 152 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_REAL_HURT_PAID
+expect \bBEAR_DEFENSE_REAL_HURT_PAID$
+cmd tp TestClient 1037.5 150 1032.5 0 0
+client wait_position {"pos":[1037.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:0b}
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1036 150 1032 minecraft:smooth_stone if block 1036 151 1032 minecraft:smooth_stone if block 1036 152 1032 minecraft:smooth_stone unless data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob run say BEAR_DEFENSE_RECORDED_HURT_ACTIVE
+expect \bBEAR_DEFENSE_RECORDED_HURT_ACTIVE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1036 150 1032 minecraft:smooth_stone if block 1036 151 1032 minecraft:smooth_stone if block 1036 152 1032 minecraft:smooth_stone unless data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {Health:36f} if entity @e[type=alexscaves:gummy_bear,tag=bear_idle,x=1037,y=150,z=1031,dx=5,dy=3,dz=3,limit=1] run say BEAR_DEFENSE_REAL_WALL_AND_IDLE_NEGATIVE
+expect \bBEAR_DEFENSE_REAL_WALL_AND_IDLE_NEGATIVE$
+cmd fill 1036 150 1031 1036 154 1034 minecraft:air
+cmd execute if block 1036 150 1032 minecraft:air if block 1036 151 1032 minecraft:air if block 1036 152 1032 minecraft:air unless data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} run say BEAR_DEFENSE_GATE_OPEN
+expect \bBEAR_DEFENSE_GATE_OPEN$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 5
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd execute if data entity TestClient {Health:20f} unless data entity TestClient last_hurt_by_mob if block 1036 151 1032 minecraft:air unless data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} run say BEAR_DEFENSE_BEFORE_FIRST_WINDOW
+expect \bBEAR_DEFENSE_BEFORE_FIRST_WINDOW$
+tick 5
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Health
+expect entity data: 16(?:\.0)?f$
+cmd data get entity TestClient last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d|3[0-5])(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:16f} if data entity TestClient last_hurt_by_mob if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BearDefense:1923}}}] if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {Health:36f} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_FIRST_REAL_TIMED_HIT
+expect \bBEAR_DEFENSE_FIRST_REAL_TIMED_HIT$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b}
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d|3[0-5])(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Age
+expect following entity data: 0$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect entity data: 16(?:\.0)?f$
+cmd data get entity TestClient last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BearDefense:1923}}}] if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_WARM_CUSTODY
+expect \bBEAR_DEFENSE_WARM_CUSTODY$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1040
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1040 run say BEAR_DEFENSE_COLD_LOADED
+expect \bBEAR_DEFENSE_COLD_LOADED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Health
+expect entity data: (?:[1-9]|[12]\d|3[0-5])(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Health
+expect entity data: 36(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] Age
+expect following entity data: 0$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect entity data: 16(?:\.0)?f$
+cmd data get entity TestClient last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:16f} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BearDefense:1923}}}] if data entity @e[type=alexscaves:gummy_bear,tag=bear_direct,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gummy_bear,tag=bear_idle,limit=1] {Health:36f} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_sword",components:{"minecraft:custom_data":{BearDefense:1923}}}}] run say BEAR_DEFENSE_COLD_SAME_PAID_NO_COPY
+expect \bBEAR_DEFENSE_COLD_SAME_PAID_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

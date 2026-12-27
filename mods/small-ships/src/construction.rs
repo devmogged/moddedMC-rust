@@ -45,20 +45,23 @@ fn recipe_ingredient_id<'de, D: serde::Deserializer<'de>>(
     let Some(id) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
-    if id.contains(':') {
-        return Ok(Some(id));
-    }
-    // Small Ships uses ResourceLocation's default Minecraft namespace.
-    if id.is_empty()
-        || !id.bytes().all(|b| {
-            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'.' | b'_' | b'-')
-        })
+    // Small Ships uses ResourceLocation's default Minecraft namespace, but
+    // a dockyard ingredient must name a concrete nonempty resource or tag.
+    // In particular, the host's generic tag lookup accepts a leading '#':
+    // letting one through here would bypass the chosen-wood planks rule.
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id.as_str()));
+    let valid_char = |b| matches!(b, b'0'..=b'9' | b'a'..=b'z' | b'-' | b'_' | b'.');
+    if namespace.is_empty()
+        || namespace == ".."
+        || !namespace.bytes().all(valid_char)
+        || path.is_empty()
+        || !path.bytes().all(|b| valid_char(b) || b == b'/')
     {
         return Err(serde::de::Error::custom(
-            "invalid unqualified ingredient ID",
+            "invalid ingredient resource location",
         ));
     }
-    Ok(Some(format!("minecraft:{id}")))
+    Ok(Some(format!("{namespace}:{path}")))
 }
 
 fn one() -> u32 {
@@ -785,7 +788,61 @@ mod ingredient_tests {
     }
 
     #[test]
+    fn dockyard_tag_marker_cannot_bypass_selected_wood() {
+        let stock = Stock::from([("minecraft:spruce_planks".into(), 3)]);
+        // The host's generic tag query strips a leading '#' before lookup.
+        let tags = |tag: &str, id: &str| {
+            tag.strip_prefix('#').unwrap_or(tag) == "minecraft:planks"
+                && id == "minecraft:spruce_planks"
+        };
+        let costs = |tag: &str, wood: &str| {
+            let body = format!(r#"{{"ingredients":[{{"tag":"{tag}","count":3}}]}}"#);
+            serde_json::from_str::<Recipe>(&body)
+                .ok()
+                .filter(|recipe| recipe.valid(known_item))
+                .and_then(|recipe| allocate(&recipe.ingredients, wood, &stock, tags))
+        };
+        for tag in ["planks", "minecraft:planks"] {
+            assert_eq!(costs(tag, "minecraft:oak_planks"), None);
+            assert_eq!(
+                costs(tag, "minecraft:spruce_planks"),
+                Some(vec![("minecraft:spruce_planks".into(), 3)])
+            );
+        }
+        assert_eq!(costs("#minecraft:planks", "minecraft:oak_planks"), None);
+    }
+
+    #[test]
+    fn dockyard_qualified_tag_keeps_legal_resource_location_characters() {
+        let recipe: Recipe = serde_json::from_str(
+            r#"{"ingredients":[{"tag":"ship-fixture.v2:materials/wood_board-1","count":2}]}"#,
+        )
+        .unwrap();
+        assert!(recipe.valid(known_item));
+        let stock = Stock::from([("ship_fixture:reed_board".into(), 3)]);
+        assert_eq!(
+            allocate(
+                &recipe.ingredients,
+                "minecraft:oak_planks",
+                &stock,
+                |tag, id| {
+                    tag == "ship-fixture.v2:materials/wood_board-1"
+                        && id == "ship_fixture:reed_board"
+                },
+            ),
+            Some(vec![("ship_fixture:reed_board".into(), 2)])
+        );
+    }
+
+    #[test]
     fn invalid_dockyard_ingredients_do_not_become_usable_aliases() {
+        // A malformed direct item must fail decoding, not just registry lookup.
+        assert!(
+            serde_json::from_str::<Recipe>(
+                r##"{"ingredients":[{"item":"#minecraft:white_wool"}]}"##,
+            )
+            .is_err()
+        );
         for row in [
             r#"{"item":"unknown"}"#,
             r#"{"item":"air"}"#,
@@ -794,6 +851,16 @@ mod ingredient_tests {
             r#"{"tag":"Planks"}"#,
             r#"{"tag":" planks"}"#,
             r#"{"tag":""}"#,
+            r##"{"tag":"#minecraft:planks"}"##,
+            r#"{"tag":"minecraft:#planks"}"#,
+            r#"{"tag":"Minecraft:planks"}"#,
+            r#"{"tag":"minecraft:PLANKS"}"#,
+            r#"{"tag":"minecraft:planks:extra"}"#,
+            r#"{"tag":"a/b:planks"}"#,
+            r#"{"tag":"minecraft:planks "}"#,
+            r#"{"tag":"..:planks"}"#,
+            r#"{"tag":":planks"}"#,
+            r#"{"tag":"minecraft:"}"#,
         ] {
             let body = format!(r#"{{"ingredients":[{row}]}}"#);
             assert!(

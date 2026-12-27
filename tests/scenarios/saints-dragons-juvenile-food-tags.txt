@@ -45,8 +45,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1026.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1026\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_atroxiia"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_atroxiia$
+bot cmd tellraw tester {"text":"sd_food_excluded_atroxiia"}
+await 15 ^\[bot\] chat: sd_food_excluded_atroxiia$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_atroxiia,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_atroxiia,limit=1] data."saintsdragons:hunger".Hunger
@@ -75,8 +75,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_cindervane,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1031.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1031\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_cindervane"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_cindervane$
+bot cmd tellraw tester {"text":"sd_food_excluded_cindervane"}
+await 15 ^\[bot\] chat: sd_food_excluded_cindervane$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_cindervane,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_cindervane,limit=1] data."saintsdragons:hunger".Hunger
@@ -105,8 +105,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1036.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1036\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_ignivorus"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_ignivorus$
+bot cmd tellraw tester {"text":"sd_food_excluded_ignivorus"}
+await 15 ^\[bot\] chat: sd_food_excluded_ignivorus$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_ignivorus,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_ignivorus,limit=1] data."saintsdragons:hunger".Hunger
@@ -135,8 +135,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_raevyx,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1041.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1041\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_raevyx"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_raevyx$
+bot cmd tellraw tester {"text":"sd_food_excluded_raevyx"}
+await 15 ^\[bot\] chat: sd_food_excluded_raevyx$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_raevyx,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_raevyx,limit=1] data."saintsdragons:hunger".Hunger
@@ -165,8 +165,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_varasuchus,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1046.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1046\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_varasuchus"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_varasuchus$
+bot cmd tellraw tester {"text":"sd_food_excluded_varasuchus"}
+await 15 ^\[bot\] chat: sd_food_excluded_varasuchus$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_varasuchus,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_varasuchus,limit=1] data."saintsdragons:hunger".Hunger
@@ -195,8 +195,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_volitans,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1051.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1051\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_excluded_volitans"}
-await 15 ^\[bot\] chat: sd_food_order_fence_excluded_volitans$
+bot cmd tellraw tester {"text":"sd_food_excluded_volitans"}
+await 15 ^\[bot\] chat: sd_food_excluded_volitans$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute if data entity tester Inventory[{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}]
 await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=food_excluded_volitans,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_excluded_volitans,limit=1] data."saintsdragons:hunger".Hunger
@@ -225,8 +225,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_listed_cod,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1056.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1056\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_listed_cod"}
-await 15 ^\[bot\] chat: sd_food_order_fence_listed_cod$
+bot cmd tellraw tester {"text":"sd_food_listed_cod"}
+await 15 ^\[bot\] chat: sd_food_listed_cod$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity tester Inventory[{Slot:0b}]
 await-cmd 15 has the following entity data: 17600$ && data get entity @e[tag=food_listed_cod,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=food_listed_cod,limit=1] data."saintsdragons:hunger".Hunger
@@ -255,8 +255,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_unrelated_stegonaut,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1061.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1061\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_unrelated_stegonaut"}
-await 15 ^\[bot\] chat: sd_food_order_fence_unrelated_stegonaut$
+bot cmd tellraw tester {"text":"sd_food_unrelated_stegonaut"}
+await 15 ^\[bot\] chat: sd_food_unrelated_stegonaut$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity tester Inventory[{Slot:0b}]
 await-cmd 15 has the following entity data: 17600$ && data get entity @e[tag=food_unrelated_stegonaut,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=food_unrelated_stegonaut,limit=1] data."saintsdragons:hunger".Hunger
@@ -294,8 +294,8 @@ await-cmd 15 has the following entity data: 20000$ && data get entity @e[tag=foo
 await-cmd 15 has the following entity data: 40$ && data get entity @e[tag=food_restored_raevyx,limit=1] data."saintsdragons:hunger".Hunger
 bot use-entity ravager 1066.5 100 1025.5 main
 await 15 \[bot\] did: use-entity ravager 1066\.5 100 1025\.5 main
-bot cmd tellraw tester {"text":"sd_food_order_fence_restored_raevyx"}
-await 15 ^\[bot\] chat: sd_food_order_fence_restored_raevyx$
+bot cmd tellraw tester {"text":"sd_food_restored_raevyx"}
+await 15 ^\[bot\] chat: sd_food_restored_raevyx$
 await-cmd 15 ^Test passed(?:\. Count: 1)?$ && execute unless data entity tester Inventory[{Slot:0b}]
 await-cmd 15 has the following entity data: 17600$ && data get entity @e[tag=food_restored_raevyx,limit=1] data."saintsdragons:growth".remaining
 await-cmd 15 has the following entity data: 50$ && data get entity @e[tag=food_restored_raevyx,limit=1] data."saintsdragons:hunger".Hunger

@@ -79,7 +79,6 @@ pub struct Player {
     swimming: bool,
     fast_lava: bool,
     fall_distance: f64,
-    legacy_heartbeat: Vector3<f64>,
     world: World,
     terrain_error: Option<String>,
 }
@@ -221,9 +220,6 @@ impl Player {
                 if relative(F::DeltaY) { old.y } else { 0.0 },
                 if relative(F::DeltaZ) { old.z } else { 0.0 },
             );
-        self.legacy_heartbeat = self.position;
-        // Legacy scenarios need a changed position to make Pumpkin stream the new chunk.
-        self.legacy_heartbeat.y -= 0.1;
         self.fall_distance = 0.0;
         self.support = None;
         self.on_ground_no_support = false;
@@ -399,9 +395,17 @@ impl Player {
         (self.yaw, self.pitch)
     }
 
+    // Teleport confirmation already updates the chunk view. An idle heartbeat
+    // must report the current feet position without moving the bot.
+    const fn idle_heartbeat(&self) -> SPlayerPosition {
+        SPlayerPosition {
+            position: self.position,
+            collision: 0,
+        }
+    }
+
     pub fn reposition(&mut self, position: Vector3<f64>) {
         self.position = position;
-        self.legacy_heartbeat = position;
         self.velocity = Vector3::default();
         self.on_ground = false;
         self.support = None;
@@ -810,16 +814,7 @@ pub async fn tick(
             if !heartbeat {
                 return Ok(());
             }
-            (
-                Some(SPlayerPosition {
-                    position: player.legacy_heartbeat,
-                    collision: 0,
-                }),
-                None,
-                None,
-                None,
-                None,
-            )
+            (Some(player.idle_heartbeat()), None, None, None, None)
         } else {
             let was_sprinting = player.controls.sprinting;
             let report = player.travel()?;
@@ -864,7 +859,23 @@ pub async fn tick(
 
 #[cfg(test)]
 mod tests {
-    use super::{Player, Vector3, is_transport_disconnect};
+    use super::{CPlayerPosition, Player, PositionFlag, VarInt, Vector3, is_transport_disconnect};
+
+    #[test]
+    fn idle_heartbeat_preserves_confirmed_feet_after_relative_teleport() {
+        let mut player = Player::default();
+        player.reposition(Vector3::new(4.5, 149.0, 2.5));
+        let confirmed = player.teleport(&CPlayerPosition::new(
+            VarInt(1),
+            Vector3::new(4.5, 1.0, 2.5),
+            Vector3::default(),
+            0.0,
+            90.0,
+            vec![PositionFlag::Y],
+        ));
+        assert_eq!(confirmed.position, Vector3::new(4.5, 150.0, 2.5));
+        assert_eq!(player.idle_heartbeat().position, confirmed.position);
+    }
 
     #[test]
     fn horizontal_velocity_witness_does_not_mask_wrong_horizontal_or_change_full_vector() {

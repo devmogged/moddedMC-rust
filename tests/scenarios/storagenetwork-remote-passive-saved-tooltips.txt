@@ -1,0 +1,399 @@
+# Six actual Simple Storage Network remotes physically bound before mimicking the old display-only stack format.
+# The same tools and original custom_data witnesses survive ordinary cold boots. No new bind after passive migration.
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1032 1032
+await-cmd 30 \bSSN_LEGACY_LOADED$ && execute if loaded 1021 99 1021 if loaded 1031 99 1021 if loaded 1021 99 1031 if loaded 1031 99 1031 run say SSN_LEGACY_LOADED
+cmd fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+await-cmd 15 \bSSN_LEGACY_ARENA$ && execute if loaded 1021 99 1021 if loaded 1031 99 1021 if loaded 1021 99 1031 if loaded 1031 99 1031 if block 1025 99 1022 minecraft:stone if block 1025 100 1022 minecraft:air if block 1025 101 1022 minecraft:air run say SSN_LEGACY_ARENA
+cmd setworldspawn 1025 100 1022
+cmd setblock 1025 100 1025 storagenetwork:master
+cmd setblock 1026 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1027 100 1025 minecraft:barrel
+cmd setblock 1029 100 1025 storagenetwork:master
+cmd setblock 1030 100 1025 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1031 100 1025 minecraft:barrel[facing=north,open=false]
+cmd setblock 1022 100 1023 minecraft:barrel[facing=north,open=false]
+cmd setblock 1023 100 1024 minecraft:oak_planks
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1030.5 100 1023.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={RemoteMigrationStock:607}] 7
+await Replaced a slot on tester
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1031 100 1025 north
+await 12 ^\[bot\] did: use 1031 100 1025 north$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 61 minecraft:gold_ingot 7
+await 12 ^\[bot\] did: expect inventory-within 8 slot 61 minecraft:gold_ingot 7$
+bot inventory-click 61 left
+await 12 ^\[bot\] did: inventory-click 61 left$
+bot expect inventory-within 8 cursor minecraft:gold_ingot 7
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:gold_ingot 7$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bSSN_LEGACY_REAL_STOCK_PAID$ && execute if data block 1031 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] unless data entity tester Inventory[{id:"minecraft:gold_ingot"}] run say SSN_LEGACY_REAL_STOCK_PAID
+cmd tp tester 1029.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.0 with storagenetwork:inventory_remote[minecraft:custom_data={RemoteMigration:601},minecraft:lore=["Keepsake"]]
+await Replaced a slot on tester
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1029 100 1025 north
+await 12 ^\[bot\] did: use 1029 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_0$ && execute if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_0
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.1 with storagenetwork:builder_remote[minecraft:custom_data={RemoteMigration:602}]
+await Replaced a slot on tester
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_1$ && execute if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_1
+bot dig start 1023 100 1024 north
+await 12 ^\[bot\] did: dig start 1023 100 1024 north$
+bot dig abort
+await 12 ^\[bot\] did: dig abort$
+await-cmd 15 \bSSN_LEGACY_SAMPLE_PAID$ && execute if data entity tester Inventory[{Slot:1b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_planks"}}}}] if block 1023 100 1024 minecraft:oak_planks run say SSN_LEGACY_SAMPLE_PAID
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.2 with storagenetwork:collector_remote[minecraft:custom_data={RemoteMigration:603}]
+await Replaced a slot on tester
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_2$ && execute if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_2
+bot action storagenetwork:collector_toggle pressed
+await 12 ^\[bot\] did: action storagenetwork:collector_toggle pressed$
+await 10 Collector Remote disabled
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.3 with storagenetwork:crafting_remote[minecraft:custom_data={RemoteMigration:604}]
+await Replaced a slot on tester
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_3$ && execute if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_3
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.4 with storagenetwork:expanded_remote[minecraft:custom_data={RemoteMigration:605}]
+await Replaced a slot on tester
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_4$ && execute if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_4
+cmd tp tester 1025.5 100 1022.5
+await Teleported tester
+wait 0.5
+cmd item replace entity tester hotbar.5 with storagenetwork:picker_remote[minecraft:custom_data={RemoteMigration:606}]
+await Replaced a slot on tester
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+bot use 1025 100 1025 north
+await 12 ^\[bot\] did: use 1025 100 1025 north$
+await-cmd 15 \bSSN_LEGACY_BOUND_5$ && execute if data entity tester Inventory[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_BOUND_5
+cmd item replace block 1022 100 1023 container.6 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:610}]
+cmd data modify block 1022 100 1023 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+await 10 Modified block data
+cmd item replace block 1022 100 1023 container.7 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:611}]
+cmd data modify block 1022 100 1023 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"
+await 10 Modified block data
+cmd item replace block 1022 100 1023 container.8 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:612}]
+cmd data modify block 1022 100 1023 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"
+await 10 Modified block data
+cmd item replace block 1022 100 1023 container.9 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:613}]
+cmd data modify block 1022 100 1023 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"
+await 10 Modified block data
+cmd item replace block 1022 100 1023 container.10 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:614}]
+cmd data modify block 1022 100 1023 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"
+await 10 Modified block data
+cmd item replace block 1022 100 1023 container.11 with minecraft:paper[minecraft:custom_data={RemoteMigrationWitness:615}]
+cmd data modify block 1022 100 1023 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:5b}].components."minecraft:custom_data"
+await 10 Modified block data
+await-cmd 15 \bSSN_LEGACY_SIX_ORIGINALS$ && execute if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" run say SSN_LEGACY_SIX_ORIGINALS
+cmd tp tester 1022.5 100 1021.5
+await Teleported tester
+wait 0.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1022 100 1023 north
+await 12 ^\[bot\] did: use 1022 100 1023 north$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 54 storagenetwork:inventory_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 54 storagenetwork:inventory_remote 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 8 cursor storagenetwork:inventory_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:inventory_remote 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 55 storagenetwork:builder_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 55 storagenetwork:builder_remote 1$
+bot inventory-click 55 left
+await 12 ^\[bot\] did: inventory-click 55 left$
+bot expect inventory-within 8 cursor storagenetwork:builder_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:builder_remote 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 56 storagenetwork:collector_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 56 storagenetwork:collector_remote 1$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+bot expect inventory-within 8 cursor storagenetwork:collector_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:collector_remote 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 57 storagenetwork:crafting_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 57 storagenetwork:crafting_remote 1$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 8 cursor storagenetwork:crafting_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:crafting_remote 1$
+bot inventory-click 3 left
+await 12 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 58 storagenetwork:expanded_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 58 storagenetwork:expanded_remote 1$
+bot inventory-click 58 left
+await 12 ^\[bot\] did: inventory-click 58 left$
+bot expect inventory-within 8 cursor storagenetwork:expanded_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:expanded_remote 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 59 storagenetwork:picker_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 59 storagenetwork:picker_remote 1$
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+bot expect inventory-within 8 cursor storagenetwork:picker_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:picker_remote 1$
+bot inventory-click 5 left
+await 12 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 15 \bSSN_LEGACY_STORED_PHYSICAL$ && execute if data block 1022 100 1023 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless data entity tester Inventory[{id:"storagenetwork:inventory_remote"}] if data block 1022 100 1023 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data entity tester Inventory[{id:"storagenetwork:builder_remote"}] if data block 1022 100 1023 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data entity tester Inventory[{id:"storagenetwork:collector_remote"}] if data block 1022 100 1023 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data entity tester Inventory[{id:"storagenetwork:crafting_remote"}] if data block 1022 100 1023 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data entity tester Inventory[{id:"storagenetwork:expanded_remote"}] if data block 1022 100 1023 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data entity tester Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_STORED_PHYSICAL
+# Remove only generated lore from the physical stored tools to reproduce the previous display format.
+cmd data remove block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[0]
+await 10 Modified block data
+cmd data remove block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[0]
+await 10 Modified block data
+cmd data modify block 1022 100 1023 Items[{Slot:1b}].components."minecraft:lore" set value []
+await 10 Modified block data
+cmd data modify block 1022 100 1023 Items[{Slot:2b}].components."minecraft:lore" set value []
+await 10 Modified block data
+cmd data modify block 1022 100 1023 Items[{Slot:3b}].components."minecraft:lore" set value []
+await 10 Modified block data
+cmd data modify block 1022 100 1023 Items[{Slot:4b}].components."minecraft:lore" set value []
+await 10 Modified block data
+cmd data modify block 1022 100 1023 Items[{Slot:5b}].components."minecraft:lore" set value []
+await 10 Modified block data
+await-cmd 15 \bSSN_LEGACY_WITNESSES_1_PRESENT$ && execute if data block 1022 100 1023 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1022 100 1023 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_1_PRESENT
+cmd data modify block 1022 100 1023 Items[{Slot:6b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:0b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+cmd data modify block 1022 100 1023 Items[{Slot:7b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:1b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+cmd data modify block 1022 100 1023 Items[{Slot:8b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:2b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+cmd data modify block 1022 100 1023 Items[{Slot:9b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:3b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+cmd data modify block 1022 100 1023 Items[{Slot:10b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:4b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+cmd data modify block 1022 100 1023 Items[{Slot:11b}].components."minecraft:custom_data".Original set from block 1022 100 1023 Items[{Slot:5b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 15 \bSSN_LEGACY_NO_GENERATED_LORE$ && execute if data block 1022 100 1023 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[0] unless data block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[1] if data block 1022 100 1023 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block 1022 100 1023 Items[{Slot:1b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block 1022 100 1023 Items[{Slot:2b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block 1022 100 1023 Items[{Slot:3b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block 1022 100 1023 Items[{Slot:4b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block 1022 100 1023 Items[{Slot:5b}].components."minecraft:lore"[0] unless data entity tester Inventory[{id:"storagenetwork:inventory_remote"}] unless data entity tester Inventory[{id:"storagenetwork:builder_remote"}] unless data entity tester Inventory[{id:"storagenetwork:collector_remote"}] unless data entity tester Inventory[{id:"storagenetwork:crafting_remote"}] unless data entity tester Inventory[{id:"storagenetwork:expanded_remote"}] unless data entity tester Inventory[{id:"storagenetwork:picker_remote"}] run say SSN_LEGACY_NO_GENERATED_LORE
+bot quit
+await 12 tester left the game
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1032 1032
+await-cmd 15 \bSSN_LEGACY_COLD_UNTOUCHED$ && execute if loaded 1021 99 1021 if loaded 1031 99 1021 if loaded 1021 99 1031 if loaded 1031 99 1031 if data block 1022 100 1023 Items[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[0] unless data block 1022 100 1023 Items[{Slot:0b}].components."minecraft:lore"[1] if data block 1022 100 1023 Items[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block 1022 100 1023 Items[{Slot:1b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block 1022 100 1023 Items[{Slot:2b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block 1022 100 1023 Items[{Slot:3b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block 1022 100 1023 Items[{Slot:4b}].components."minecraft:lore"[0] if data block 1022 100 1023 Items[{Slot:5b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block 1022 100 1023 Items[{Slot:5b}].components."minecraft:lore"[0] run say SSN_LEGACY_COLD_UNTOUCHED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1022.5 100 1021.5
+await Teleported tester
+wait 0.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1022 100 1023 north
+await 12 ^\[bot\] did: use 1022 100 1023 north$
+bot expect inventory-within 10 menu 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu 63$
+bot expect inventory-within 8 slot 0 storagenetwork:inventory_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 storagenetwork:inventory_remote 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor storagenetwork:inventory_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:inventory_remote 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 1 storagenetwork:builder_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 1 storagenetwork:builder_remote 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 8 cursor storagenetwork:builder_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:builder_remote 1$
+bot inventory-click 55 left
+await 12 ^\[bot\] did: inventory-click 55 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 2 storagenetwork:collector_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 2 storagenetwork:collector_remote 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 8 cursor storagenetwork:collector_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:collector_remote 1$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 3 storagenetwork:crafting_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 3 storagenetwork:crafting_remote 1$
+bot inventory-click 3 left
+await 12 ^\[bot\] did: inventory-click 3 left$
+bot expect inventory-within 8 cursor storagenetwork:crafting_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:crafting_remote 1$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+bot expect inventory-within 8 slot 4 storagenetwork:expanded_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 slot 4 storagenetwork:expanded_remote 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 8 cursor storagenetwork:expanded_remote 1
+await 12 ^\[bot\] did: expect inventory-within 8 cursor storagenetwork:expanded_remote 1$
+bot inventory-click 58 left
+await 12 ^\[bot\] did: inventory-click 58 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 8 cursor minecraft:air 0$
+cmd tick freeze
+await 8 The game is frozen
+bot inventory-click 5 swap-offhand
+await 12 ^\[bot\] did: inventory-click 5 swap-offhand$
+await-cmd 15 \bSSN_LEGACY_OFFHAND_RAW$ && execute if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data entity tester Inventory[{Slot:5b}] unless data block 1022 100 1023 Items[{Slot:5b}] unless data entity tester Inventory[{Slot:-106b}].components."minecraft:lore"[0] run say SSN_LEGACY_OFFHAND_RAW
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick step 40
+await 8 Stepping 40 tick\(s\)
+await-cmd 15 \bSSN_LEGACY_PASSIVE_READY$ && execute if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:lore"[1] unless data block 1022 100 1023 Items[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] if data entity tester Inventory[{Slot:1b}].components."minecraft:lore"[2] unless data block 1022 100 1023 Items[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] if data entity tester Inventory[{Slot:2b}].components."minecraft:lore"[2] unless data block 1022 100 1023 Items[{Slot:2b}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] if data entity tester Inventory[{Slot:3b}].components."minecraft:lore"[1] unless data block 1022 100 1023 Items[{Slot:3b}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] if data entity tester Inventory[{Slot:4b}].components."minecraft:lore"[1] unless data block 1022 100 1023 Items[{Slot:4b}] if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] if data entity tester Inventory[{Slot:-106b}].components."minecraft:lore"[1] unless data block 1022 100 1023 Items[{Slot:5b}] run say SSN_LEGACY_PASSIVE_READY
+await-cmd 10 following entity data: "\[1029, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "Keepsake"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[2]
+await-cmd 15 \bSSN_LEGACY_WITNESSES_2_PRESENT$ && execute if data block 1022 100 1023 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_2_PRESENT
+cmd data modify block 1022 100 1023 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "block.minecraft.oak_planks"$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:lore"[2].extra[0].translate
+cmd data modify block 1022 100 1023 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "Collecting: Off"$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:lore"[2].text
+cmd data modify block 1022 100 1023 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:3b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:4b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 15 \bSSN_LEGACY_NO_MUTATION_OR_COPY$ && execute if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory_remote"}}] if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:builder_remote"}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector_remote"}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:crafting_remote"}}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:expanded_remote"}}] if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:picker_remote"}}] if data block 1031 100 1025 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_NO_MUTATION_OR_COPY
+cmd tick unfreeze
+await 8 The game is running normally
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 10 menu 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu 90$
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 7
+await 12 ^\[bot\] did: expect inventory-within 8 slot 0 minecraft:gold_ingot 7$
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+await-cmd 15 \bSSN_LEGACY_PAID_ACCESS$ && execute unless data block 1031 100 1025 Items[{id:"minecraft:gold_ingot"}] if data entity tester Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_PAID_ACCESS
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+bot quit
+await 12 tester left the game
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1032 1032
+await-cmd 15 \bSSN_LEGACY_COLD_FINAL_LOADED$ && execute if loaded 1021 99 1021 if loaded 1031 99 1021 if loaded 1021 99 1031 if loaded 1031 99 1031 run say SSN_LEGACY_COLD_FINAL_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1022.5 100 1021.5
+await Teleported tester
+wait 2
+await-cmd 10 following entity data: "\[1029, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "Keepsake"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:lore"[2]
+await-cmd 15 \bSSN_LEGACY_WITNESSES_3_PRESENT$ && execute if data block 1022 100 1023 Items[{Slot:6b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:610}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:7b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:611}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:8b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:612}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:9b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:613}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:10b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:614}}}].components."minecraft:custom_data".Original."moddedmc:data" if data block 1022 100 1023 Items[{Slot:11b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{RemoteMigrationWitness:615}}}].components."minecraft:custom_data".Original."moddedmc:data" if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}].components."minecraft:custom_data"."moddedmc:data" run say SSN_LEGACY_WITNESSES_3_PRESENT
+cmd data modify block 1022 100 1023 Items[{Slot:6b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "block.minecraft.oak_planks"$ && data get entity tester Inventory[{Slot:1b}].components."minecraft:lore"[2].extra[0].translate
+cmd data modify block 1022 100 1023 Items[{Slot:7b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:1b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:lore"[1].text
+await-cmd 10 following entity data: "Collecting: Off"$ && data get entity tester Inventory[{Slot:2b}].components."minecraft:lore"[2].text
+cmd data modify block 1022 100 1023 Items[{Slot:8b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:2b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:3b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:9b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:3b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:4b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:10b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:4b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 10 following entity data: "\[1025, 100, 1025, minecraft:overworld\]"$ && data get entity tester Inventory[{Slot:-106b}].components."minecraft:lore"[1].text
+cmd data modify block 1022 100 1023 Items[{Slot:11b}].components."minecraft:custom_data".Original set from entity tester Inventory[{Slot:-106b}].components."minecraft:custom_data"
+await 10 Nothing changed\. The specified properties already have these values$
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:inventory_remote 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:builder_remote 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:collector_remote 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:crafting_remote 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:expanded_remote 0
+await-cmd 8 Found 1 matching item && clear tester storagenetwork:picker_remote 0
+await-cmd 15 \bSSN_LEGACY_FINAL_COLD$ && execute if data entity tester Inventory[{Slot:0b,id:"storagenetwork:inventory_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:601}}}] unless data block 1022 100 1023 Items[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory_remote"}}] if data entity tester Inventory[{Slot:1b,id:"storagenetwork:builder_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:602}}}] unless data block 1022 100 1023 Items[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:builder_remote"}}] if data entity tester Inventory[{Slot:2b,id:"storagenetwork:collector_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:603}}}] unless data block 1022 100 1023 Items[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector_remote"}}] if data entity tester Inventory[{Slot:3b,id:"storagenetwork:crafting_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:604}}}] unless data block 1022 100 1023 Items[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:crafting_remote"}}] if data entity tester Inventory[{Slot:4b,id:"storagenetwork:expanded_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:605}}}] unless data block 1022 100 1023 Items[{Slot:4b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:expanded_remote"}}] if data entity tester Inventory[{Slot:-106b,id:"storagenetwork:picker_remote",count:1,components:{"minecraft:custom_data":{RemoteMigration:606}}}] unless data block 1022 100 1023 Items[{Slot:5b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:picker_remote"}}] unless data block 1031 100 1025 Items[{id:"minecraft:gold_ingot"}] if data entity tester Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{RemoteMigrationStock:607}}}] run say SSN_LEGACY_FINAL_COLD
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+await 12 tester left the game
+stop

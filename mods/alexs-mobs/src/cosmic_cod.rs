@@ -173,14 +173,28 @@ fn leader(world: World<'_>, s: &State) -> Option<([f64; 3], Option<Circle>)> {
     })
     .flatten()
 }
+// A stale school UUID may now resolve to a different registered kind.
+// Never decode or write that entity's opaque species payload.
+fn unlink_follower(
+    kind: Option<&str>,
+    own: [u8; 16],
+    load: impl FnOnce() -> State,
+    save: impl FnOnce(&State),
+) {
+    if kind != Some(KIND) {
+        return;
+    }
+    let mut other = load();
+    other.followers.retain(|u| *u != own);
+    save(&other);
+}
+
 fn leave(world: World<'_>, mob: Entity<'_>, s: &mut State) {
     if let (Some(uuid), Ok(m), Ok(es)) = (s.leader.take(), mobs::require(), entities::require())
         && let (Some(id), Some(own)) = (m.by_uuid(world, &uuid), m.uuid(mob))
     {
         es.with_entity(world, id, |e| {
-            let mut other = State::load(e);
-            other.followers.retain(|u| *u != own);
-            other.save(e);
+            unlink_follower(m.kind(e), own, || State::load(e), |other| other.save(e));
         });
     }
 }
@@ -696,4 +710,60 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         None,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn stale_foreign_leader_never_reads_or_writes_species_state() {
+        for kind in [
+            None,
+            Some("minecraft:bat"),
+            Some("alexsmobs:blobfish"),
+            Some("fixture:cod"),
+        ] {
+            let reads = Cell::new(0);
+            let writes = Cell::new(0);
+            unlink_follower(
+                kind,
+                [1; 16],
+                || {
+                    reads.set(reads.get() + 1);
+                    State::default()
+                },
+                |_| writes.set(writes.get() + 1),
+            );
+            assert_eq!((reads.get(), writes.get()), (0, 0), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn exact_school_leader_removes_only_the_departing_follower() {
+        let own = [1; 16];
+        let other = [2; 16];
+        let mut saved = None;
+        unlink_follower(
+            Some(KIND),
+            own,
+            || State {
+                followers: vec![own, other, own],
+                baitball: 42,
+                search: 73,
+                from_bucket: true,
+                ..State::default()
+            },
+            |state| {
+                saved = Some((
+                    state.followers.clone(),
+                    state.baitball,
+                    state.search,
+                    state.from_bucket,
+                ));
+            },
+        );
+        assert_eq!(saved, Some((vec![other], 42, 73, true)));
+    }
 }

@@ -42,9 +42,9 @@ REGISTRATION_FAILURE_RE = re.compile(r"moddedmc: \S+(?:: registration failed| fa
 STRICT_VERBS = frozenset({
     "mods", "start", "cmd", "botstart", "botselect", "bot", "wait", "probe",
     "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log", "stop",
-    "config-file", "config-update",
+    "config-file", "config-update", "datapack",
 })
-STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe"}
+STRICT_HELPER_VERBS = STRICT_VERBS - {"mods", "start", "stop", "config-file", "config-update", "probe", "datapack"}
 STRICT_PROOF_MARKER = "strict fast proof v3 self-test passed"
 
 
@@ -250,34 +250,107 @@ def strict_config_fixture(scenario_path: Path, arg: str) -> tuple[Path, str]:
     return source_path, dest
 
 
+class OtherProfile(ValueError):
+    """A recognized directive needs a different runner. The rest is still unvalidated."""
+
+    def __init__(self, directive, message):
+        self.directive = directive
+        super().__init__(message)
+
+
+# Initial text-only datapacks are a deliberately narrow portable fixture class.
+_DATAPACK_PART = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*"
+_DATAPACK_SOURCE = re.compile(r"tests/fixtures/(?:" + _DATAPACK_PART + r"/)*" + _DATAPACK_PART)
+_DATAPACK_DEST = re.compile(r"[a-z0-9_-]{1,80}")
+_DATAPACK_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
+
+
+def _datapack_reserved(parts) -> bool:
+    return any(_DATAPACK_DEVICE.fullmatch(p.split(".", 1)[0]) for p in parts)
+
+
+def strict_datapack_members(root: Path, relative: str) -> tuple[Path, tuple[Path, ...]]:
+    if not _DATAPACK_SOURCE.fullmatch(relative) or _datapack_reserved(relative.split("/")):
+        raise ValueError("unsafe strict datapack source")
+    source = no_symlink_path(root / relative)
+    if not source.is_dir():
+        raise OtherProfile("datapack", "missing strict datapack directory; review with scenario.ps1")
+    files, dirs = [], []
+    total = 0
+    for entry in source.rglob("*"):
+        if len(files) + len(dirs) >= 512:
+            raise OtherProfile("datapack", "datapack exceeds portable member count; use scenario.ps1")
+        member = no_symlink_path(entry)
+        parts = member.relative_to(source).parts
+        if _datapack_reserved(parts):
+            raise ValueError("reserved strict datapack member name")
+        if not all(re.fullmatch(_DATAPACK_PART, p) for p in parts):
+            raise OtherProfile("datapack", "nonportable datapack member; use scenario.ps1")
+        if member.is_dir():
+            dirs.append(member)
+            continue
+        if not member.is_file():
+            raise ValueError("strict datapack member is not a regular file")
+        if member != source / "pack.mcmeta" and not (
+                parts[0] == "data" and member.suffix == ".json"):
+            raise OtherProfile("datapack", "non-JSON datapack member; use scenario.ps1")
+        size = member.stat().st_size
+        total += size
+        if size > 8 << 20 or total > 32 << 20 or len(files) >= 256:
+            raise OtherProfile("datapack", "datapack exceeds portable text-fixture size; use scenario.ps1")
+        raw = member.read_bytes()
+        if len(raw) != size or b"\0" in raw:
+            raise ValueError("strict datapack member must be complete text")
+        raw.decode("utf-8-sig")
+        files.append(member)
+    if source / "pack.mcmeta" not in files:
+        raise ValueError("strict datapack requires pack.mcmeta")
+    if any(not any(d in f.parents for f in files) for d in dirs):
+        raise OtherProfile("datapack", "empty datapack directory is not portable; use scenario.ps1")
+    return source, tuple(sorted(files))
+
+
+def strict_datapack_fixture(arg: str) -> tuple[Path, str, tuple[Path, ...]]:
+    parts = arg.split()
+    if len(parts) != 2 or not _DATAPACK_DEST.fullmatch(parts[1]) or _datapack_reserved(parts[1:]):
+        raise ValueError("strict datapack requires a source and simple destination")
+    source, members = strict_datapack_members(ROOT, parts[0])
+    return source, parts[1], members
+
+
 def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
     """Admit the same closed-world normal gameplay and bounded fixtures as the frozen importer."""
     expanded = []
-    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+    for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         parts = line.split(None, 1)
         if parts[0] != "steps":
-            expanded.append(line)
+            expanded.append((path.name, n, line))
             continue
         if len(parts) != 2 or not re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", parts[1]):
-            raise ValueError("invalid strict steps directive")
+            raise ValueError(f"{path.name}:{n}: invalid strict steps directive")
         helper = no_symlink_path(ROOT / "tests" / "fixtures" / "scenario-steps" / (parts[1] + ".txt"))
-        for raw_step in helper.read_text(encoding="utf-8-sig").splitlines():
+        for j, raw_step in enumerate(helper.read_text(encoding="utf-8-sig").splitlines(), 1):
             step = raw_step.strip()
             if not step or step.startswith("#"):
                 continue
-            if step.split(None, 1)[0] not in STRICT_HELPER_VERBS:
-                raise ValueError("unsupported strict helper operation; use scenario.ps1")
-            expanded.append(step)
+            expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
-    configs = set()
-    for line in expanded:
+    configs, bots, datapacks = set(), set(), set()
+    for index, (source, n, line) in enumerate(expanded):
         parts = line.split(None, 1)
         verb, arg = parts[0], parts[1] if len(parts) == 2 else ""
+        if verb == "bot-await":
+            raise ValueError(f"{source}:{n}: unknown bot-await; use await SECONDS PATTERN for bot output")
+        if source != path.name and verb not in STRICT_HELPER_VERBS:
+            hint = " (move this include into the parent scenario in the same order)" if verb == "steps" else ""
+            raise ValueError(f"{source}:{n}: unsupported strict helper operation: {verb}{hint}")
+        if verb in {"start-crash", "recover-crash", "await-crash", "crash"}:
+            raise OtherProfile(verb, f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb not in STRICT_VERBS:
-            raise ValueError(f"unsupported strict fast verb: {verb}; use scenario.ps1")
+            raise ValueError(f"{source}:{n}: unsupported strict fast verb: {verb}")
         if verb == "mods":
             if first_boot or not arg or any(Path(x.replace("\\", "/")).suffix.lower() != ".mmc" for x in arg.split()):
                 raise ValueError("strict fast scenarios require ordinary .mmc declarations before boot")
@@ -288,18 +361,42 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                     or verb == "config-update" and (not booted or key not in configs)):
                 raise ValueError("invalid strict config staging")
             configs.add(key)
+        elif verb == "datapack":
+            if first_boot:
+                raise OtherProfile("datapack", "late datapack requires scenario.ps1")
+            _, dest, _ = strict_datapack_fixture(arg)
+            if dest in datapacks or len(datapacks) >= 16:
+                raise ValueError("duplicate or excessive strict datapack destination")
+            datapacks.add(dest)
         elif verb == "start":
             if booted or arg not in ("", "frozen"):
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
             booted, first_boot = True, True
         elif verb == "stop":
+            if booted and arg == "keep":
+                raise OtherProfile("stop keep", "unsupported strict fast stop sequence; use scenario.ps1")
             if not booted or arg:
                 raise ValueError("unsupported strict fast stop sequence; use scenario.ps1")
             booted = False
         elif not booted and verb not in {"expect", "expect-all", "reject", "reject-log"}:
             raise ValueError("strict fast operation outside a running server; use scenario.ps1")
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
-            parse_assertion(verb, arg)
+            try:
+                _, _, command, patterns, _ = parse_assertion(verb, arg)
+                if verb == "await-cmd" and (issue := item_replace_feedback_issue(command, patterns[0])):
+                    raise ValueError(issue)
+                # The owner sends the completed sprint report only to connected
+                # players. Before the first botstart, its immediate console ACK
+                # is distinct from completion. Recognize only the two observed
+                # literal wait forms after a direct positive sprint command.
+                if (verb == "await" and not bots and index
+                        and re.fullmatch(r"cmd tick sprint [1-9][0-9]*t", expanded[index - 1][2])
+                        and patterns[0] in (r"commands\.tick\.sprint\.report",
+                                            r"(?:commands\.tick\.sprint\.report|Sprint completed with )")):
+                    raise ValueError("actorless sprint completion report is player-only; wait for "
+                                     "'The game is sprinting' ACK and verify completed game time separately")
+            except ValueError as error:
+                raise ValueError(f"{source}:{n}: {error}") from error
         elif verb == "probe":
             items = arg.split(None, 1)
             if len(items) != 2 or not re.fullmatch(r"[\w-]+", items[0]):
@@ -309,10 +406,40 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if not math.isfinite(seconds) or seconds < 0:
                 raise ValueError("invalid scenario wait")
         elif verb in {"cmd", "bot", "botstart", "botselect"} and not arg:
-            raise ValueError(f"{verb} needs an argument")
+            raise ValueError(f"{source}:{n}: {verb} needs an argument")
+        elif verb == "botstart":
+            bots.add(arg)
+        elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
+            raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
         raise ValueError("strict fast scenarios require at least one explicit normal start and stop")
-    return expanded, authored_settings(path)
+    return [line for _, _, line in expanded], authored_settings(path)
+
+
+def validate_scenarios(paths):
+    errors = []
+    for path in paths:
+        try:
+            read_strict_scenario(path)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{path}: {exc}")
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
+def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """One impossible literal assertion, not a general command or display-name parser."""
+    # Owner item.rs COMMANDS_ITEM_ENTITY_SET_SUCCESS_SINGLE always supplies
+    # the target display name and a bracketed item name. Its en_us_java.json
+    # translation is "Replaced a slot on %s with %s".
+    match = re.fullmatch(r"\^?Replaced a slot on ([A-Za-z0-9_]{1,16})\$", pattern)
+    if match is None or command is None:
+        return None
+    words = command.split(None, 6)
+    if (len(words) == 7 and words[:3] == ["item", "replace", "entity"]
+            and words[3] == match[1] and words[5] == "with"):
+        return "item replace entity success includes ' with [item name]'; matcher ends at the player name"
+    return None
 
 
 def parse_assertion(verb: str, arg: str):
@@ -667,6 +794,24 @@ class LineStream:
             return len(self._lines)
 
 
+def observed_replies(lines: list[str]) -> list[str]:
+    """Keep distinct replies from the assertion window, even amid repeated sound packets."""
+    recent, relevant, bot_errors = [], [], []
+    for line in reversed(lines):
+        reply = line.strip()[:240]
+        if not reply or reply in recent or reply in relevant or reply in bot_errors:
+            continue
+        if reply.startswith("[bot] error:"):
+            bot_errors.append(reply)
+            if len(bot_errors) == 3:
+                break
+        elif len(relevant) < 3 and ("following entity data:" in reply or "following block data:" in reply):
+            relevant.append(reply)
+        elif len(recent) < 3:
+            recent.append(reply)
+    return (bot_errors + relevant + recent)[:3]
+
+
 def _pump_stream(stream, sink: LineStream) -> None:
     try:
         for raw in iter(stream.readline, ""):
@@ -865,6 +1010,15 @@ def run_scenario(
         if required_mmc_count is not None and sum(p.suffix.lower() == ".mmc" for p in archives) != required_mmc_count:
             raise RuntimeError(f"expected {required_mmc_count} .mmc packages in {staged_dir}")
         env = os.environ.copy()
+        # Bound per-server worker pools when unset so concurrent lanes do not
+        # oversubscribe shared hosts (callers can still override explicitly).
+        try:
+            import port_capacity as _pc
+            _budget = str(_pc.server_thread_budget())
+        except Exception:
+            _budget = "2"
+        env.setdefault("RAYON_NUM_THREADS", _budget)
+        env.setdefault("TOKIO_WORKER_THREADS", _budget)
         if frozen:
             env["MODDEDMC_HARNESS_START_FROZEN"] = "1"
         else:
@@ -1138,6 +1292,9 @@ def run_scenario(
                         consumed = max(consumed, idx + 1)
                     else:
                         msg = f"{verb} did not match: {raw_p}"
+                        if not step_failed:
+                            for reply in observed_replies(new_lines):
+                                emit(f"  observed: {reply}")
                         emit(f"  FAIL: {msg}")
                         failures.append(msg)
                         step_failed = True
@@ -1178,14 +1335,26 @@ def run_scenario(
                     elif not (run_dir / "mods" / rel.name).is_file():
                         raise FileNotFoundError(f"scenario mod not found: {tok}")
             elif verb == "datapack":
-                dp_parts = arg.split(None, 1)
-                dp_src = Path(dp_parts[0].replace("\\", "/"))
-                if not dp_src.is_absolute():
-                    dp_src = ROOT / dp_src
-                dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
-                if dp_dst.exists():
-                    shutil.rmtree(dp_dst)
-                shutil.copytree(dp_src, dp_dst)
+                if strict_proof:
+                    dp_src, dest, members = strict_datapack_fixture(arg)
+                    dp_dst = no_symlink_path(run_dir / "world" / "datapacks" / dest)
+                    if server_proc is not None or dp_dst.exists():
+                        raise RuntimeError("strict datapack destination is not fresh")
+                    dp_dst.mkdir(parents=True)
+                    for member in members:
+                        target = no_symlink_path(dp_dst / member.relative_to(dp_src))
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with member.open("rb") as source, target.open("xb") as out:
+                            shutil.copyfileobj(source, out)
+                else:
+                    dp_parts = arg.split(None, 1)
+                    dp_src = Path(dp_parts[0].replace("\\", "/"))
+                    if not dp_src.is_absolute():
+                        dp_src = ROOT / dp_src
+                    dp_dst = run_dir / "world" / "datapacks" / dp_parts[1]
+                    if dp_dst.exists():
+                        shutil.rmtree(dp_dst)
+                    shutil.copytree(dp_src, dp_dst)
             elif verb == "reject-log":
                 rx = _compile_rx(arg)
                 if step_idx >= final_reject_start:
@@ -1223,9 +1392,11 @@ def run_scenario(
                         raise RuntimeError("config-update requires the live server and its staged regular target")
                     dst_p.parent.mkdir(parents=True, exist_ok=True)
                     fd, tmp = tempfile.mkstemp(prefix=".config-", dir=dst_p.parent)
-                    os.close(fd)
                     try:
-                        shutil.copy2(src_p, tmp)
+                        # Frozen inputs are read-only. Preserve the temporary file's own
+                        # mode so a later atomic update can replace it on Windows.
+                        with os.fdopen(fd, "wb") as staged, src_p.open("rb") as source:
+                            shutil.copyfileobj(source, staged)
                         os.replace(tmp, dst_p)
                     finally:
                         Path(tmp).unlink(missing_ok=True)
@@ -1278,6 +1449,11 @@ def run_scenario(
             lp = run_dir / "scenario.log"
             lp.write_text("\n".join(stream.slice_from(0)) + "\n", encoding="utf-8")
             log_path_str = str(lp)
+            if not keep_run_dir:
+                for bulky in ("world", "mods"):
+                    target = run_dir / bulky
+                    if target.is_dir() and not target.is_symlink():
+                        shutil.rmtree(target, ignore_errors=True)
             claim.release()
         else:
             claim.release(remove=True)
@@ -1341,9 +1517,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("the following arguments are required: scenarios")
     if args.validate_only:
         try:
-            for item in args.scenarios:
-                path = Path(item)
-                read_strict_scenario(path if path.is_absolute() else ROOT / path)
+            validate_scenarios(ROOT / item for item in args.scenarios)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         print("strict fast scenario preflight passed")

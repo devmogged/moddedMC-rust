@@ -23,7 +23,7 @@ ok = r"^Test passed(?:\. Count: 1)?$"
 retained = f'await-cmd 15 {ok} && execute if data entity tester Inventory[{{Slot:0b,id:"saintsdragons:hearty_dragon_meal",count:1}}]'
 spent = f"await-cmd 15 {ok} && execute unless data entity tester Inventory[{{Slot:0b}}]"
 for species in ("atroxiia", "cindervane", "ignivorus", "raevyx", "varasuchus", "volitans"):
-    marker = r"await 15 ^\[bot\] chat: sd_food_order_fence_excluded_" + species + "$"
+    marker = r"await 15 ^\[bot\] chat: sd_food_excluded_" + species + "$"
     selector = f"@e[tag=food_excluded_{species},limit=1]"
     growth = f' && data get entity {selector} data."saintsdragons:growth".remaining'
     hunger = f' && data get entity {selector} data."saintsdragons:hunger".Hunger'

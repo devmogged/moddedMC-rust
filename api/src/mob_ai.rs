@@ -1069,7 +1069,8 @@ impl MobAi {
         })
     }
 
-    /// The causing and direct entity ids for the current mob hurt, final hurt or worn hurt callback.
+    /// The causing and direct entity IDs in the current damage observation, incoming damage,
+    /// mob hurt, final hurt or worn hurt callback.
     /// Either id may be -1. None outside those callbacks or on an older host.
     pub fn damage_source(self) -> Option<(i32, i32)> {
         let api = self

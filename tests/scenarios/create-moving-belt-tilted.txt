@@ -54,7 +54,7 @@ cmd kinetics 2599 104 2600 0
 wait 1.2
 cmd tick rate 20
 wait 1
-bot expect block 2601 102 2601 minecraft:note_block
+bot expect block 2601 102 2601 minecraft:calibrated_sculk_sensor[facing=south,power=5,sculk_sensor_phase=inactive,waterlogged=true]
 # The ejected stack can still be airborne and has a randomized drop velocity.
 bot expect entity minecraft:item near 2601.5 103.5 2600.5 within 7 count 1
 wait 0.5

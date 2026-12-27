@@ -618,7 +618,7 @@ unsafe extern "C" fn fuel(stack: Str, remainder: Sink) -> u32 {
         // SAFETY: the crafting remainder is borrowed until the synchronous sink returns.
         unsafe { (remainder.put)(remainder.ctx, 0, Str::new(&data)) };
     }
-    u32::from(ticks)
+    ticks
 }
 
 unsafe extern "C" fn crafting_remainder(stack: Str, out: Sink) -> bool {
@@ -2085,10 +2085,10 @@ unsafe extern "C" fn mining_progress(
     if !neutral && !stack.are_equal(&player.inventory().held_item()) {
         return f32::NAN;
     }
-    if state.hardness < 0.0 {
+    if block.hardness < 0.0 {
         return 0.0;
     }
-    if state.hardness == 0.0 {
+    if block.hardness == 0.0 {
         return 1.0;
     }
     if !neutral {
@@ -2104,7 +2104,7 @@ unsafe extern "C" fn mining_progress(
     } else {
         100.0
     };
-    speed / state.hardness / divisor
+    speed / block.hardness / divisor
 }
 
 unsafe extern "C" fn mending_repair(raw: Str, max_damage: i32, out: Sink) -> i32 {

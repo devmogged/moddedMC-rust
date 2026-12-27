@@ -7,11 +7,14 @@ and slow Deflate recompression of local dev/pack artifacts while producing a val
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
 import platform
+import posixpath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -99,6 +102,485 @@ def resolve_target_dir(root: Path, manifest_path: Path | None) -> Path:
     return (root / "target").resolve()
 
 
+# This is intentionally a narrow source-graft preflight, not Rust compilation or
+# dependency resolution. Only direct, simple quoted include_bytes!/include_str!
+# paths into tests/fixtures are admitted. Report other macro arguments separately.
+_FIXTURE_TOKENS = re.compile(
+    r'//|/\*|\b(?:br|cr|r)(?P<hashes>#{0,255})"|'
+    r"'(?:\\(?:u\{[0-9A-Fa-f_]+\}|x[0-9A-Fa-f]{2}|.)|[^'\\\n])'|"
+    r'"|\b(?P<include>include_(?:bytes|str))\s*!'
+)
+_FIXTURE_ARG = re.compile(r'\s*\(\s*"([a-zA-Z0-9_./-]+)"\s*,?\s*\)')
+
+
+def literal_fixture_sites(text: str, source: str) -> tuple[list[dict], list[dict]]:
+    """Recognize direct literal fixture paths outside comments and strings."""
+    sites, unsupported = [], []
+    block_boundary = re.compile(r"/\*|\*/")
+    i = 0
+    while token := _FIXTURE_TOKENS.search(text, i):
+        value = token.group()
+        i = token.end()
+        if value == "//":
+            i = text.find("\n", i)
+            if i == -1:
+                break
+        elif value == "/*":
+            depth = 1
+            while depth:
+                boundary = block_boundary.search(text, i)
+                if boundary is None:
+                    raise ValueError(f"unterminated comment in {source}")
+                depth += 1 if boundary.group() == "/*" else -1
+                i = boundary.end()
+        elif token.group("hashes") is not None:
+            end = '"' + token.group("hashes")
+            close = text.find(end, i)
+            if close == -1:
+                raise ValueError(f"unterminated raw string in {source}")
+            i = close + len(end)
+        elif value == '"':
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            if i >= len(text):
+                raise ValueError(f"unterminated string in {source}")
+            i += 1
+        elif token.group("include") is not None:
+            site = dict(source=source, line=text.count("\n", 0, token.start()) + 1,
+                        macro=token.group("include"))
+            argument = _FIXTURE_ARG.match(text, i)
+            if argument is None:
+                unsupported.append(site)
+                continue
+            i = argument.end()
+            literal = argument.group(1)
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(source), literal))
+            if target.startswith("tests/fixtures/"):
+                if literal != posixpath.relpath(target, posixpath.dirname(source)):
+                    raise ValueError(f"noncanonical fixture literal at {source}:{site['line']}: {literal}")
+                sites.append(dict(site, path=target))
+    return sites, unsupported
+
+
+def check_declared_generated_rust(root, selected, entries, tree, tracked_bytes, modules):
+    """Check only existing tracked locks, Rust outputs and their declared raw rule digests."""
+    outputs, rules, receipts = {}, {}, []
+
+    def pin(value, where):
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+            raise ValueError(f"invalid generated module lock digest: {where}")
+        return value
+
+    for crate in selected:
+        prefix = f"mods/{crate}/"
+        port = root / prefix
+        lock_path = prefix + modules.LOCK
+        if lock_path not in entries:
+            # An optional local/untracked lock is not a selected HEAD declaration.
+            receipts.append(dict(crate=crate, status="not_tracked"))
+            continue
+        raw = tracked_bytes(lock_path, entries, where="selected module lock")
+        lock = modules.decode_module_lock(port, raw)
+        checked, excluded, crate_rules = 0, [], set()
+        for family, record in sorted(lock["modules"].items()):
+            relative = modules.RUST.get(family, "")
+            if not relative.startswith("src/") or not relative.endswith(".rs"):
+                excluded.append(family)
+                continue
+            path = prefix + relative
+            if not isinstance(record, dict) or record.get("path") != relative:
+                raise ValueError(f"invalid locked generated Rust path: {lock_path} ({family})")
+            if path not in entries:
+                raise ValueError(f"missing tracked generated Rust declared by {lock_path}: {path}")
+            if path in outputs:
+                raise ValueError(f"duplicate locked generated Rust path: {path}")
+            outputs[path] = pin(record.get("sha256"), path)
+            declared = record.get("rules")
+            known = {item.name for item in modules.policies(port, family)}
+            if not isinstance(declared, dict) or not declared.keys() <= known:
+                raise ValueError(f"invalid raw rule declarations: {lock_path} ({family})")
+            for name, expected in declared.items():
+                rule = prefix + name
+                expected = pin(expected, rule)
+                if rule in rules and rules[rule] != expected:
+                    raise ValueError(f"conflicting locked raw rule digests: {rule}")
+                rules[rule] = expected
+                crate_rules.add(rule)
+            checked += 1
+        receipts.append(dict(crate=crate, status="checked", lock=lock_path, blob=entries[lock_path][2],
+                             rust_modules=checked, raw_rules=len(crate_rules), non_rust_excluded=excluded))
+
+    members = tree(sorted(rules))
+    for rule, expected in sorted(rules.items()):
+        raw = tracked_bytes(rule, members, where="declared generated module rule")
+        if modules.port_sync.digest(raw) != expected:
+            raise ValueError(f"generated module lock raw rule digest mismatch: {rule}")
+    return outputs, receipts
+
+
+def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
+    """Check recognized fixtures and declared generated Rust/rules at selected tracked HEAD."""
+    import port_modules
+
+    root = root.resolve(strict=True)
+    selected = sorted({name.strip() for raw in crates for name in raw.split(",") if name.strip()})
+    if not selected or any(not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in selected):
+        raise ValueError("fixture preflight requires explicit local mod crates")
+    if len(selected) > 32:
+        raise ValueError("fixture preflight supports at most 32 selected crates")
+
+    def git(*args: str) -> bytes:
+        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, check=True,
+                             capture_output=True, timeout=60).stdout
+        if len(raw) > 16 * 1024 * 1024:
+            raise ValueError("fixture preflight Git receipt exceeds bound")
+        return raw
+
+    def head() -> str:
+        return git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+
+    if Path(git("rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve() != root:
+        raise ValueError("fixture preflight does not match the selected Git worktree")
+    revision = head()
+    object_format = git("rev-parse", "--show-object-format").decode("ascii").strip()
+    if object_format not in ("sha1", "sha256") or not re.fullmatch(
+            r"[a-f0-9]{40}" if object_format == "sha1" else r"[a-f0-9]{64}", revision):
+        raise ValueError("fixture preflight requires an exact Git commit/object format")
+
+    def tree(paths: list[str]) -> dict:
+        if not paths:
+            return {}
+        records = {}
+        for offset in range(0, len(paths), 48):
+            batch = paths[offset:offset + 48]
+            for record in git("ls-tree", "-rz", "--full-tree", revision, "--", *batch).split(b"\0"):
+                if not record:
+                    continue
+                meta, name = record.split(b"\t", 1)
+                mode, kind, oid = meta.decode("ascii").split()
+                path = name.decode("utf-8")
+                if path in records:
+                    raise ValueError(f"duplicate fixture preflight Git path: {path}")
+                records[path] = (mode, kind, oid)
+        return records
+
+    total = 0
+
+    def tracked_bytes(path: str, entries: dict, *, where: str) -> bytes:
+        nonlocal total
+        if not re.fullmatch(r"[a-zA-Z0-9_./-]+", path) or any(
+                part in ("", ".", "..") for part in path.split("/")):
+            raise ValueError(f"invalid fixture preflight path: {path}")
+        mode, kind, oid = entries.get(path, ("", "", ""))
+        if mode not in ("100644", "100755") or kind != "blob":
+            raise ValueError(f"untracked or nonregular fixture preflight path: {path} ({where})")
+        file = root / path
+        try:
+            for parent in file.parents:
+                if parent == root:
+                    break
+                if not stat.S_ISDIR(parent.lstat().st_mode):
+                    raise ValueError(f"linked or special fixture preflight directory: {parent} ({where})")
+            before = file.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 8 * 1024 * 1024:
+                raise ValueError(f"linked, special or oversized fixture preflight file: {path} ({where})")
+            with file.open("rb") as stream:
+                raw = stream.read(8 * 1024 * 1024 + 1)
+            after = file.lstat()
+        except FileNotFoundError as error:
+            raise ValueError(f"missing fixture preflight path: {path} ({where})") from error
+        def identity(st):
+            return st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns
+
+        if identity(before) != identity(after) or len(raw) != before.st_size:
+            raise ValueError(f"fixture preflight file changed while reading: {path} ({where})")
+        actual = hashlib.new(object_format, f"blob {len(raw)}\0".encode("ascii") + raw).hexdigest()
+        if actual != oid:
+            raise ValueError(f"fixture preflight bytes differ from selected HEAD: {path} ({where})")
+        total += len(raw)
+        if total > 64 * 1024 * 1024:
+            raise ValueError("fixture preflight selected bytes exceed bound")
+        return raw
+
+    prefixes = [f"mods/{crate}/{name}" for crate in selected
+                for name in ("Cargo.toml", "build.rs", "src", "tests", "examples", "benches",
+                             port_modules.LOCK)]
+    entries = tree(prefixes)
+    sources = sorted(path for path in entries if path.endswith(".rs"))
+    if len(sources) > 4096:
+        raise ValueError("fixture preflight selected sources exceed bound")
+    for crate in selected:
+        manifest = f"mods/{crate}/Cargo.toml"
+        tracked_bytes(manifest, entries, where=crate)
+        if not any(path.startswith(f"mods/{crate}/") for path in sources):
+            raise ValueError(f"no tracked Rust source for {crate}")
+
+    locked_outputs, module_locks = check_declared_generated_rust(
+        root, selected, entries, tree, tracked_bytes, port_modules)
+    sites, unsupported = [], []
+    for source in sources:
+        raw = tracked_bytes(source, entries, where="selected Rust source")
+        if source in locked_outputs and port_modules.port_sync.digest(raw) != locked_outputs[source]:
+            raise ValueError(f"generated module lock Rust digest mismatch: {source}")
+        found, skipped = literal_fixture_sites(raw.decode("utf-8"), source)
+        sites.extend(found)
+        unsupported.extend(skipped)
+    if len(sites) + len(unsupported) > 4096:
+        raise ValueError("fixture preflight macro sites exceed bound")
+    by_path = {}
+    for site in sites:
+        by_path.setdefault(site["path"], []).append(site)
+    members = tree(sorted(by_path))
+    fixtures = []
+    for path, references in sorted(by_path.items()):
+        first = references[0]
+        raw = tracked_bytes(path, members, where=f"{first['source']}:{first['line']}")
+        fixtures.append(dict(path=path, blob=members[path][2], sha256=hashlib.sha256(raw).hexdigest(),
+                             bytes=len(raw), sites=references))
+    if head() != revision:
+        raise ValueError("fixture preflight HEAD changed during inspection")
+    return dict(revision=revision, crates=selected, source_files=len(sources), fixtures=fixtures,
+                unsupported_macros=unsupported, scope="direct literal test fixture includes",
+                module_locks=module_locks,
+                module_lock_scope="declared Rust and raw rule lock digests (LF-normalized; no resources)")
+
+
+# Only the observed shared app `pack` SDK collision is covered here. A local
+# target, other profiles, isolated trial manifests and --no-build stay unchanged.
+_SDK_STAMP = ".moddedmc-sdk-pack-source-v1.json"
+_SDK_LEASE = ".moddedmc-sdk-pack-source-v1.lock"
+_SDK_MAX_FILES = 4096
+_SDK_MAX_BYTES = 32 * 1024 * 1024
+
+
+def _sdk_regular(path: Path, limit: int = _SDK_MAX_BYTES) -> bytes:
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+        raise ValueError(f"invalid shared SDK source/receipt file: {path}")
+    with path.open("rb") as source:
+        raw = source.read(limit + 1)
+    after = path.lstat()
+    def identity(st):
+        return st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns
+
+    if identity(before) != identity(after) or len(raw) != before.st_size:
+        raise ValueError(f"shared SDK source/receipt changed while reading: {path}")
+    return raw
+
+
+def _sdk_optional(path: Path, limit: int = _SDK_MAX_BYTES) -> bytes | None:
+    try:
+        return _sdk_regular(path, limit)
+    except FileNotFoundError:
+        return None
+
+
+def _sdk_source_inputs(root: Path, package: dict, cargo_version: str, rustc_version: str,
+                       env: dict[str, str]) -> tuple[str, int, str]:
+    """Hash SDK source identity separately from the invocation's Cargo flag context."""
+    api = root / "api"
+    if api.resolve(strict=True) != api or not api.is_dir() or not (api / "src/lib.rs").is_file():
+        raise ValueError("missing or linked shared SDK source")
+    inputs = {}
+    total = 0
+
+    def walk_error(error):
+        raise error
+
+    for directory, dirs, files in os.walk(api, followlinks=False, onerror=walk_error):
+        base = Path(directory)
+        for name in dirs:
+            if not stat.S_ISDIR((base / name).lstat().st_mode):
+                raise ValueError("linked or special directory in shared SDK source")
+        for name in files:
+            path = base / name
+            raw = _sdk_regular(path)
+            total += len(raw)
+            if len(inputs) >= _SDK_MAX_FILES or total > _SDK_MAX_BYTES:
+                raise ValueError("shared SDK source closure exceeds bound")
+            inputs[path.relative_to(api).as_posix()] = hashlib.sha256(raw).hexdigest()
+    if not {"Cargo.toml", "src/lib.rs"} <= inputs.keys():
+        raise ValueError("incomplete shared SDK source closure")
+
+    manifest = tomllib.loads(_sdk_regular(root / "Cargo.toml").decode("utf-8"))
+    ws = manifest.get("workspace", {})
+    if ws.get("dependencies", {}).get("moddedmc-api") != {"path": "api"}:
+        raise ValueError("changed shared SDK workspace dependency; review source guard")
+    profiles = manifest.get("profile", {})
+    if profiles.get("pack", {}).get("inherits") != "release":
+        raise ValueError("changed shared SDK pack profile; review source guard")
+
+    def relevant_profile(name):
+        result = dict(profiles.get(name, {}))
+        overrides = result.pop("package", {})
+        selected = {key: value for key, value in overrides.items()
+                    if key == "*" or key == "moddedmc-api"
+                    or key.startswith(("moddedmc-api@", "moddedmc-api:"))}
+        if selected:
+            result["package"] = selected
+        return result
+
+    channel = tomllib.loads(_sdk_regular(root / "rust-toolchain.toml").decode("utf-8"))["toolchain"]["channel"]
+    if not isinstance(channel, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", channel):
+        raise ValueError("shared SDK guard requires the pinned numeric toolchain")
+    if not cargo_version.startswith("cargo " + channel + " "):
+        raise ValueError("shared SDK guard cargo differs from the pinned toolchain")
+    config = {}
+    config_dir = root / ".cargo"
+    if config_dir.is_symlink() or (config_dir.exists() and not config_dir.is_dir()):
+        raise ValueError("linked or special shared SDK project configuration")
+    for name in (".cargo/config", ".cargo/config.toml"):
+        raw = _sdk_optional(root / name)
+        if raw is not None:
+            config[name] = hashlib.sha256(raw).hexdigest()
+    flags = {key: value for key, value in env.items() if key in {
+        "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN", "CARGO_BUILD_TARGET",
+        "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_RUSTC", "RUSTC_BOOTSTRAP",
+    } or key.startswith(("CARGO_PROFILE_PACK_", "CARGO_PROFILE_RELEASE_"))
+        or key.startswith("CARGO_TARGET_") and key.endswith(("_RUSTFLAGS", "_LINKER"))}
+    # Cargo fingerprints per-unit requested features and compiler flags.
+    # A launcher adding -C link-arg=-fuse-ld alone is not a source collision.
+    # Keep other compiler/target/profile inputs and project config conservative.
+    rustflags = {key for key in flags if key in {
+        "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS",
+    } or key.startswith("CARGO_TARGET_") and key.endswith("_RUSTFLAGS")}
+    source_flags = {key: value for key, value in flags.items() if key not in rustflags}
+    proof = dict(files=inputs, sdk={key: package[key] for key in ("name", "version", "edition", "features")},
+                 workspace_edition=ws.get("package", {}).get("edition"),
+                 profiles={name: relevant_profile(name) for name in ("pack", "release")},
+                 channel=channel, cargo=cargo_version, rustc=rustc_version, config=config, flags=source_flags)
+    raw = json.dumps(proof, sort_keys=True, separators=(",", ":")).encode()
+    context = json.dumps(dict(config=config, flags=flags), sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest(), len(inputs), hashlib.sha256(context).hexdigest()
+
+
+def guard_shared_sdk_cache(root: Path, profile: str, env: dict[str, str] | None = None,
+                           *, explicit: bool = False) -> dict | None:
+    """Inside the existing sole app writer, invalidate only a stale shared pack SDK."""
+    env = dict(os.environ if env is None else env)
+    root = root.resolve(strict=True)
+    selected = env.get("CARGO_TARGET_DIR")
+    if not selected or profile != "pack":
+        if explicit:
+            raise ValueError("shared SDK guard requires explicit CARGO_TARGET_DIR and pack profile")
+        return None
+    raw_target = Path(selected)
+    target = (root / raw_target).resolve()
+    if target.is_relative_to(root):
+        if explicit:
+            raise ValueError("shared SDK guard requires the external shared target")
+        return None
+    if not raw_target.is_absolute() or raw_target != target:
+        raise ValueError("shared SDK target must be an absolute canonical directory")
+
+    def run(command):
+        return subprocess.run(command, cwd=root, env=env, check=True, text=True,
+                              capture_output=True, timeout=120).stdout
+
+    metadata = run(["cargo", "metadata", "--locked", "--offline", "--no-deps",
+                    "--format-version", "1"])
+    if len(metadata) > 16 * 1024 * 1024:
+        raise ValueError("shared SDK metadata exceeds bound")
+    meta = json.loads(metadata)
+    if (meta.get("workspace_root") != str(root) or meta.get("target_directory") != str(target)
+            or meta.get("build_directory") != str(target)):
+        raise ValueError("unproved shared SDK Cargo workspace/target/build directory")
+    packages = [pkg for pkg in meta.get("packages", []) if pkg.get("name") == "moddedmc-api"]
+    if (len(packages) != 1 or packages[0].get("manifest_path") != str(root / "api/Cargo.toml")
+            or packages[0].get("source") is not None or packages[0].get("dependencies") != []
+            or not packages[0].get("targets")
+            or any("custom-build" in unit.get("kind", [])
+                   or not isinstance(unit.get("src_path"), str)
+                   or not Path(unit["src_path"]).is_file()
+                   or not Path(unit["src_path"]).resolve().is_relative_to(root / "api")
+                   for unit in packages[0]["targets"])):
+        raise ValueError("unproved dependency-free shared SDK source; review source guard")
+    package = packages[0]
+    cargo_version = run(["cargo", "--version"]).strip()
+    rustc_version = run([env.get("RUSTC", "rustc"), "-vV"]).strip()
+
+    def identity():
+        digest, count, context = _sdk_source_inputs(root, package, cargo_version, rustc_version, env)
+        return dict(format=1, profile="pack", source_sha256=digest, files=count), context
+
+    current, context = identity()
+    stamp = (json.dumps(current, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    target.mkdir(parents=True, exist_ok=True)
+    if target.resolve(strict=True) != target or not stat.S_ISDIR(target.lstat().st_mode):
+        raise ValueError("shared SDK target changed before writer lease")
+    marker, lease = target / _SDK_STAMP, target / _SDK_LEASE
+    lock = os.open(lease, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    owned = os.fstat(lock)
+    try:
+        previous = _sdk_optional(marker, 4096)
+        if previous is not None:
+            prior = json.loads(previous)
+            if (not isinstance(prior, dict) or prior.keys() != current.keys()
+                    or type(prior.get("format")) is not int or prior["format"] != 1
+                    or prior.get("profile") != "pack"
+                    or type(prior.get("files")) is not int or prior["files"] < 1
+                    or not isinstance(prior.get("source_sha256"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", prior["source_sha256"])):
+                raise ValueError("invalid shared SDK source receipt")
+            canonical = (json.dumps(prior, sort_keys=True, separators=(",", ":")) + "\n").encode()
+            if previous != canonical:
+                raise ValueError("noncanonical shared SDK source receipt")
+        profile_dir = target / "pack"
+        try:
+            mode = profile_dir.lstat().st_mode
+        except FileNotFoundError:
+            mode = None
+        if mode is not None and not stat.S_ISDIR(mode):
+            raise ValueError("linked or special shared SDK pack directory")
+        if previous == stamp:
+            if identity() != (current, context) or _sdk_optional(marker, 4096) != previous:
+                raise ValueError("shared SDK source/receipt changed during cache hit")
+            return dict(current, cache="hit", target=str(target), build_context_sha256=context)
+        cleaned = None
+        if mode is not None:
+            # This is the exact observed package/profile recovery, not a target clean.
+            toolchain = cargo_version.split()[1]  # Verified against the pinned numeric channel.
+            result = subprocess.run(["cargo", "+" + toolchain, "clean", "--profile", "pack", "-p", "moddedmc-api"],
+                                    cwd=root, env=env, check=True, text=True, capture_output=True, timeout=120)
+            cleaned = (result.stdout + result.stderr).strip()
+        if (target.resolve(strict=True) != target or identity() != (current, context)
+                or _sdk_optional(marker, 4096) != previous):
+            raise ValueError("shared SDK source/receipt changed during targeted invalidation")
+        fd, name = tempfile.mkstemp(prefix=marker.name + ".", dir=target)
+        temporary = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as output:
+                output.write(stamp)
+                output.flush()
+                os.fsync(output.fileno())
+            if _sdk_optional(marker, 4096) != previous:
+                raise ValueError("shared SDK receipt changed before publication")
+            os.replace(temporary, marker)
+        finally:
+            temporary.unlink(missing_ok=True)
+        try:
+            if _sdk_regular(marker, 4096) != stamp or identity() != (current, context):
+                raise ValueError("shared SDK source/receipt changed after publication")
+        except Exception:
+            # Revoke only our own matching receipt, including when the source
+            # read itself failed. A different or unreadable marker isn't ours.
+            try:
+                same = _sdk_optional(marker, 4096) == stamp
+            except (OSError, ValueError):
+                same = False
+            if same:
+                marker.unlink()
+            raise
+        return dict(current, cache="cleaned" if cleaned is not None else "empty",
+                    target=str(target), clean_log=cleaned, build_context_sha256=context)
+    finally:
+        os.close(lock)
+        current_lock = lease.lstat()
+        if (owned.st_dev, owned.st_ino) != (current_lock.st_dev, current_lock.st_ino):
+            raise ValueError("shared SDK writer lease changed")
+        lease.unlink()
+
 def profile_subdir(profile: str) -> str:
     return "debug" if profile == "dev" else profile
 
@@ -110,21 +592,38 @@ def collect_resource_files(crate_root: Path) -> list[tuple[Path, str]]:
         base = resources_root / sub
         if not base.is_dir():
             continue
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames.sort()
-            filenames.sort()
-            for fname in filenames:
-                full = Path(dirpath) / fname
-                rel = full.relative_to(resources_root).as_posix()
-                entries.append((full, rel))
+        stack = [(str(base), sub)]
+        while stack:
+            dirpath, rel_prefix = stack.pop()
+            dirs: list[tuple[str, str]] = []
+            files: list[tuple[str, str]] = []
+            with os.scandir(dirpath) as it:
+                for entry in it:
+                    name = entry.name
+                    rel = f"{rel_prefix}/{name}"
+                    if entry.is_dir(follow_symlinks=False):
+                        dirs.append((entry.path, rel))
+                    elif entry.is_file(follow_symlinks=True):
+                        files.append((entry.path, rel))
+            files.sort(key=lambda item: item[1])
+            for full_str, rel in files:
+                entries.append((Path(full_str), rel))
+            dirs.sort(key=lambda item: item[1], reverse=True)
+            stack.extend(dirs)
     return entries
 
 
 def _fast_linker_env(base_env: dict[str, str] | None = None) -> dict[str, str] | None:
-    """Optionally select mold or lld on Linux when MMC_PORT_FAST_LINKER=1."""
-    if os.name == "nt" or os.environ.get("MMC_PORT_FAST_LINKER", "").strip().lower() not in {"1", "true", "yes"}:
-        return base_env
+    """Bound CARGO_BUILD_JOBS to host RAM and optionally select mold/lld when MMC_PORT_FAST_LINKER=1."""
     env = dict(os.environ if base_env is None else base_env)
+    if "CARGO_BUILD_JOBS" not in env:
+        try:
+            import port_capacity as _pc
+            env["CARGO_BUILD_JOBS"] = str(_pc.cargo_jobs())
+        except Exception:
+            pass
+    if os.name == "nt" or env.get("MMC_PORT_FAST_LINKER", "").strip().lower() not in {"1", "true", "yes"}:
+        return env
     existing = env.get("RUSTFLAGS", "")
     if "-fuse-ld=" in existing:
         return env
@@ -193,7 +692,11 @@ def pack_crates(
             cmd.extend(["-p", crate])
         if features:
             cmd.extend(["--features", ",".join(features)])
-        subprocess.run(cmd, cwd=root, env=_fast_linker_env(), check=True)
+        env = _fast_linker_env()
+        receipt = guard_shared_sdk_cache(root, effective_profile, env)
+        if receipt is not None:
+            print(json.dumps(receipt, sort_keys=True), file=sys.stderr)
+        subprocess.run(cmd, cwd=root, env=env, check=True)
     return [
         pack_crate(
             crate=crate,
@@ -242,7 +745,12 @@ def pack_crate(
             cmd.extend(["build", "--profile", profile, "-p", crate])
             if features:
                 cmd.extend(["--features", ",".join(features)])
-        subprocess.run(cmd, cwd=root, env=_fast_linker_env(), check=True)
+        env = _fast_linker_env()
+        if manifest_path is None:
+            receipt = guard_shared_sdk_cache(root, profile, env)
+            if receipt is not None:
+                print(json.dumps(receipt, sort_keys=True), file=sys.stderr)
+        subprocess.run(cmd, cwd=root, env=env, check=True)
 
     target_dir = resolve_target_dir(root, manifest_path)
     _, entry_lib_name, file_pattern = host_lib_spec()
@@ -288,13 +796,17 @@ def pack_crate(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "-c",
         "--crate",
         action="append",
-        required=True,
         help="Mod crate name(s) (repeatable or comma-separated; e.g. -c refinedstorage -c create)",
     )
+    mode.add_argument("--guard-shared-sdk-cache", action="store_true",
+                      help="check external shared pack SDK source inside the existing sole writer; no build/pack")
+    parser.add_argument("--check-test-fixture-includes", action="store_true",
+                        help="with -c, check tracked test fixture includes and declared Rust/rule locks; no pack")
     parser.add_argument("-o", "--out-dir", type=Path, help="Output directory (default: target/mods)")
     parser.add_argument(
         "--profile",
@@ -311,6 +823,24 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     profile = "release" if args.release else resolve_default_profile(args.profile)
+    if args.check_test_fixture_includes:
+        if (not args.crate or args.out_dir or args.profile is not None or args.release
+                or args.dependencies or args.features or args.manifest_path or args.no_build
+                or args.deflate is not None):
+            parser.error("--check-test-fixture-includes only accepts explicit mod crates (-c)")
+        try:
+            receipt = check_test_fixture_includes(ROOT, args.crate)
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            parser.exit(2, f"test fixture preflight: {error}\n")
+        print(json.dumps(receipt, sort_keys=True))
+        return 0
+    if args.guard_shared_sdk_cache:
+        if (args.out_dir or args.release or args.dependencies or args.features
+                or args.manifest_path or args.no_build or args.deflate is not None):
+            parser.error("--guard-shared-sdk-cache only accepts the shared pack target and profile")
+        receipt = guard_shared_sdk_cache(ROOT, profile, explicit=True)
+        print(json.dumps(receipt, sort_keys=True))
+        return 0
     deflate = True if args.release else args.deflate
     outputs = pack_crates(
         crates=args.crate,

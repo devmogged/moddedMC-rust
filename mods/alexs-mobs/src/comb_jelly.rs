@@ -74,7 +74,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     world.require_extension(WorldExtension::Survival)?;
     world.require_extension(WorldExtension::SkyLight)?;
     world.require_extension(WorldExtension::RawBrightness)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::MovementCollision)?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
     mobs::require_fish_buckets()?.require_preserved_data()?;
     mobs::require_loot()?.require_select_default()?;
     mobs::require_presentation()?;
@@ -283,15 +283,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         super::spawn_rule,
     )?;
     m.on_death(reg, KIND, death)?;
-    items::require().map_err(missing)?.add_item(
-        reg,
-        &Item {
-            id: BUCKET,
-            display_name: "Bucket of Comb Jelly",
-            carrier: "minecraft:cod_bucket",
-            model: "minecraft:item/cod_bucket",
-        },
-    )?;
+    super::fish_bucket::register_cod_carrier(reg, BUCKET, "Bucket of Comb Jelly")?;
     let buckets = mobs::require_fish_buckets().map_err(missing)?;
     buckets.bind(reg, BUCKET, KIND)?;
     buckets.preserve_data(reg, BUCKET, BUCKET_STATE, bucket_released)?;
@@ -413,7 +405,7 @@ fn swim_motion(
     mut motion: [f64; 3],
     target: Option<[f64; 3]>,
     shallow: bool,
-    collided: bool,
+    horizontal_collision: Option<bool>,
     pitch: f32,
 ) -> ([f64; 3], f32) {
     // Java travel applies drag before the entity's tick adds its next movement.
@@ -431,7 +423,7 @@ fn swim_motion(
         }
     }
     let pitch = (pitch + ((motion[0].abs() + motion[2].abs()) * 30.) as f32).clamp(-90., 90.);
-    if collided {
+    if horizontal_collision == Some(true) {
         motion[1] += f64::from(0.2_f32);
     }
     (motion, pitch - pitch.clamp(-0.5, 0.5))
@@ -493,12 +485,12 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
             s.target = None;
         }
         let target = s.target.map(|at| delta(v.position, at));
-        // shortcut: movement_collided is the native collision flag, not a separate horizontal flag.
+        // EntityCombJelly.tick lifts the jelly on horizontal contact, not floor contact.
         let (motion, pitch) = swim_motion(
             v.motion,
             target,
             shallow,
-            m.movement_collided(mob).unwrap_or(false),
+            mob.horizontal_collision(),
             s.pitch,
         );
         s.pitch = pitch;
@@ -524,4 +516,23 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
         );
     }
     super::fish_bucket::save(mob, BUCKET_STATE, &s);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::swim_motion;
+
+    #[test]
+    fn only_affirmative_horizontal_contact_adds_the_lift() {
+        let motion = [0.2, 0.5, -0.4];
+        let (free, pitch) = swim_motion(motion, None, false, Some(false), 0.);
+        assert_eq!(free, [motion[0] * 0.9, motion[1] * 0.6, motion[2] * 0.9]);
+        assert_eq!(swim_motion(motion, None, false, None, 0.), (free, pitch));
+        let (wall, wall_pitch) = swim_motion(motion, None, false, Some(true), 0.);
+        assert_eq!(wall, [free[0], free[1] + f64::from(0.2_f32), free[2]]);
+        assert_eq!(wall_pitch, pitch);
+        // The existing shallow-water sink is retained without a horizontal contact.
+        let (surface, _) = swim_motion(motion, Some([1., 0., 0.]), true, Some(false), 0.);
+        assert_eq!(surface, [free[0], free[1] - 0.02, free[2]]);
+    }
 }

@@ -45,7 +45,7 @@ import port_triggers
 from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None, settings_bindings=None, families=None):
+def generated(entry, goals, *, products=None, peers=None, settings_plan=None, families=None):
     """Survey all policies, or render exactly the families requested by a module receipt."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
@@ -87,7 +87,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             yield dict(rules=str(rules), family=name, status="review", reason=str(error))
             continue
         if not rules.exists():
-            if output.exists():
+            if output.exists() and (name != "tool" or families is not None):
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
             continue
         row = dict(path=str(output), rules=str(rules), family=name)
@@ -105,12 +105,28 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             elif name == "machine_owners":
                 policy, _ = decode(rules.read_bytes(), rules)
                 owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
-                expected = port_factory_block_entities.machine_module(owners)
+                expected = port_factory_block_entities.machine_module(owners, policy)
                 row.update(machine_owners=owners)
+                if products is not None:
+                    products["machine_owners_source"] = owners
+            elif name == "tool":
+                policy, _ = decode(rules.read_bytes(), rules)
+                if not isinstance(policy, dict) or "native_armor_components" not in policy:
+                    if families is None:
+                        # Existing unadopted standalone tool rules keep their independent workflow.
+                        continue
+                    raise ValueError("tool module receipt requires explicit native armor encoding")
+                if policy.get("sha256") != entry["sha256"]:
+                    raise ValueError("native armor tool module requires the reviewed primary archive")
+                expected = port_item_profiles.released_tool_module(entry["jar"], policy)
             elif name == "drink_timing":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
                 row.update(profiles=len(policy["profiles"]))
+            elif name == "item_stack_limits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_stack_limits_module(entry["jar"], policy, entry["sha256"])
+                row.update(stack_profiles=len(policy["profiles"]))
             elif name == "item_cooldowns":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_cooldown_module(entry["jar"], policy, entry["sha256"])
@@ -176,12 +192,25 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(block_defaults=chosen)
                 if products is not None:
                     products["block_defaults_source"] = chosen
+            elif name == "block_shapes":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_shapes_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_shapes=chosen)
+                if products is not None:
+                    products["block_shapes_source"] = chosen
             elif name == "scalar_components":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, chosen = port_factory_components.released_scalar_components_module(entry["jar"], policy, entry["sha256"])
                 row.update(scalar_components=chosen)
                 if products is not None:
                     products["scalar_components_source"] = chosen
+            elif name == "block_strengths":
+                from port_factory_strength import released_strength_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = released_strength_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_strengths=chosen)
+                if products is not None:
+                    products["block_strengths_source"] = chosen
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -314,8 +343,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"),
-                                                startup_template=policy.get("startup_template", False))
+                expected = port_settings.module_for_policy(chosen, policy)
                 if "sections" in policy:
                     owners = sorted({section["owner"] for section in policy["sections"]})
                     row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})
@@ -337,7 +365,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 if release.sha256 != entry["sha256"]:
                     raise ValueError("release changed during item map analysis")
                 maps = port_item_maps.reviewed(release, policy)
-                expected = port_item_maps.module(maps, standalone=True)
+                expected = port_item_maps.module(maps, standalone=True, native_item_fuel_defaults=(
+                    isinstance(policy, dict) and policy.get("native_item_fuel_defaults") is True))
                 row.update(registrations=sum(len(maps[k]) for k in ("compost", "block_fuels", "item_fuels")))
                 if products is not None:
                     products["map_keys"] = {(kind, key) for kind, values in maps.items() for key in values}
@@ -423,8 +452,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                         products[f"{name}_resources"] = resources
                     if scopes:
                         products[f"{name}_resource_scopes"] = scopes
-                if name == "settings" and settings_bindings is not None and not changes:
-                    settings_bindings.update(chosen)
+                if name == "settings" and settings_plan is not None:
+                    settings_plan.update(evidence=evidence, policy=policy)
+                    if not changes:
+                        settings_plan["bindings"] = chosen
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
@@ -470,7 +501,7 @@ def item_ray_plan(events):
 def setting_read_plan(events, chosen):
     """Relate inspected field reads to generated values. Never credit a sibling hook."""
     selected = {f"{row['declaring']}.{row['keys'][0]}:{row['descriptor'].partition(':')[2]}": name
-                for name, row in chosen.items() if "declaring" in row}
+                for name, row in chosen.items() if "declaring" in row and "descriptor" in row}
     for site, entry in events.get("triage", {}).items():
         if "settings_reads" not in entry and "settings_review" not in entry:
             continue
@@ -619,15 +650,112 @@ def factory_checks(outputs, events):
         output["checks"] = checks
 
 
-def build(data, native, entries):
+def prescan(entries, comparisons):
+    """Visit each release archive once across native, behavior, hooks and settings visitors."""
+    import os
+    trace = {i for i, entry in enumerate(comparisons or [])
+             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+    contracts = sorted(target for target, group in port_hooks.aliases().items() if group.get("kind") == "override")
+    jobs = []
+    for index, entry in enumerate(entries):
+        is_traced = index in trace
+        port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
+        need_settings = not (Path(port) / "settings-rules.json").exists()
+        jobs.append((index, False, entry, entry["jar"], is_traced, need_settings))
+        if "against" in entry:
+            prev_entry = dict(port=port, jar=entry["against"])
+            jobs.append((index, True, prev_entry, entry["against"], is_traced, False))
+
+    def scan_one(job):
+        index, is_against, entry, path, is_traced, need_settings = job
+        block_reg = port_blocks.BlockRegistrations()
+        voice_reg = port_mob_sounds.VoiceMethods(goals=True)
+        local_batch = port_hooks.Batch(is_traced, contracts)
+        row = port_hooks._init_row(entry)
+        row_visitor = port_hooks._RowVisitor(local_batch, row)
+        visitors = [block_reg, voice_reg, row_visitor]
+        guarded = port_settings._SurveyVisitor(None, port_settings.SettingsSources()) if need_settings else None
+        if guarded is not None:
+            visitors.append(guarded)
+        release = Release.visit_many(path, visitors, normalize=True)
+        port_hooks._populate_row_metadata(row, release)
+        return (index, is_against, path, is_traced, release, block_reg, voice_reg, local_batch, row, guarded)
+
+    scanned = [scan_one(job) for job in jobs]
+
+    native_preloaded = []
+    goals_preloaded = []
+    current_rows = []
+    previous_rows = []
+    before = []
+    settings_pending = []
+    current_batches = (port_hooks.Batch(False, contracts), port_hooks.Batch(True, contracts))
+    previous_batches = (port_hooks.Batch(False, contracts), port_hooks.Batch(True, contracts))
+    seen_current = set()
+    seen_previous = set()
+    for index, is_against, path, is_traced, release, block_reg, voice_reg, local_batch, row, sources in scanned:
+        native_preloaded.append((release, block_reg))
+        goals_preloaded.append((release, voice_reg))
+        key = (row["port"], release.sha256)
+        if not is_against:
+            if key in seen_current:
+                raise ValueError(f"duplicate release for {entries[index]['port']}")
+            seen_current.add(key)
+            current_rows.append(row)
+            current_batches[is_traced].merge(local_batch)
+            if sources is not None:
+                settings_pending.append((row, release, sources, path))
+        else:
+            if key in seen_previous:
+                raise ValueError(f"duplicate release for {row['port']}")
+            seen_previous.add(key)
+            before.append(index)
+            previous_rows.append(row)
+            previous_batches[is_traced].merge(local_batch)
+
+    return dict(
+        native=native_preloaded,
+        goals=goals_preloaded,
+        current_rows=current_rows,
+        previous_rows=previous_rows,
+        before=before,
+        current_batches=current_batches,
+        previous_batches=previous_batches,
+        settings_pending=settings_pending,
+    )
+
+
+def finish_hook_batches(prescanned):
+    for batch in prescanned["current_batches"]:
+        batch.finish()
+    for batch in prescanned["previous_batches"]:
+        batch.finish()
+
+
+def build(data, native, entries, *, prescanned=None, hooks_future=None):
     with reuse_release_metadata(), reuse_class_tables():
-        return _build(data, native, entries)
+        return _build(data, native, entries, prescanned=prescanned, hooks_future=hooks_future)
 
 
-def _build(data, native, entries):
+def _build(data, native, entries, *, prescanned=None, hooks_future=None):
     registries, hashes = port_registry.registries()
-    goals = port_goals.batch(entries, with_sounds=True)
-    hooks = port_hooks.report(entries, comparisons=data["releases"])
+    goals = port_goals.batch(entries, with_sounds=True,
+                             preloaded=prescanned["goals"] if prescanned is not None else None)
+    if prescanned is not None:
+        for row, release, sources, path in prescanned["settings_pending"]:
+            row["settings"] = port_settings.survey_from(release, sources.sources, sources.refusal)
+        if hooks_future is not None:
+            hooks_future.result()
+        else:
+            finish_hook_batches(prescanned)
+        hooks = port_hooks.report(
+            entries,
+            comparisons=data["releases"],
+            draft_settings=True,
+            preloaded=(prescanned["current_rows"], prescanned["previous_rows"], prescanned["before"]),
+        )
+    else:
+        hooks = port_hooks.report(entries, comparisons=data["releases"], draft_settings=True)
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
     peers = port_features.peers(data["releases"])
@@ -638,9 +766,12 @@ def _build(data, native, entries):
             if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
-        settings = {}
+        inspected = {}
         with reuse_release_metadata(), reuse_class_tables():
-            outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
+            outputs = list(generated(entry, ai, peers=peers, settings_plan=inspected))
+        drafts = (port_settings.drafts(inspected["evidence"], inspected["policy"])
+                  if inspected else events.get("settings", {}))
+        settings = inspected.get("bindings", {})
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)
@@ -702,7 +833,7 @@ def _build(data, native, entries):
                              breeding=ai["breeding"],
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], crops=declarations["crops"],
-                             generated=outputs,
+                             generated=outputs, settings=drafts,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
     # Count each affected class only once per port, even with several target selectors.
@@ -782,6 +913,9 @@ def summary(report, limit):
                 print(f"      {generator}  {len(paths)} definitions")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
+        if (settings := row.get("settings")) and (settings["fields"] or settings["review"]):
+            print(f"    {settings['fields']} unselected scalar settings in {len(settings['suggestions'])} drafts. "
+                  f"Review notes for {len(settings['review'])} owners. See port_settings.py --draft.")
         if sounds := row["sounds"]["suggestions"]:
             print(f"    {len(sounds)} species to review with --mob-sounds. Examples: {', '.join(list(sounds)[:3])}")
         if spawns := row["spawns"]["suggestions"]:
