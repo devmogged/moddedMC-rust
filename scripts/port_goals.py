@@ -575,7 +575,7 @@ MODULE_EVIDENCE = {
 }
 
 
-def _scan_rows(paths, *, with_sounds, requested=None):
+def _scan_rows(paths, *, with_sounds, requested=None, preloaded=None):
     from port_native import registration_batches
 
     factory, mode = GoalMethods, "--goals"
@@ -590,7 +590,7 @@ def _scan_rows(paths, *, with_sounds, requested=None):
         import port_spawns
         factory, mode = partial(port_mob_sounds.VoiceMethods, goals=True), "--behavior"
 
-    for releases in registration_batches(paths, False, factory):
+    for releases in registration_batches(paths, False, factory, preloaded=preloaded):
         groups = method_groups([visitor for _, visitor in releases], mode)
         for (release, visitor), methods in zip(releases, groups, strict=True):
             fields = next(requested, None) if requested is not None else None
@@ -655,11 +655,11 @@ def module_rows(planned):
         yield dict(entry, **result)
 
 
-def batch(entries, *, with_sounds=False):
+def batch(entries, *, with_sounds=False, preloaded=None):
     if with_sounds:
         import port_diets
     paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-    results = _scan_rows(paths, with_sounds=with_sounds)
+    results = _scan_rows(paths, with_sounds=with_sounds, preloaded=preloaded)
     rows = []
     support = Counter()
     review = Counter()
