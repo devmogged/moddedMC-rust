@@ -329,6 +329,17 @@ pub(crate) fn use_item(
         return BlockUseResult::Fail;
     };
     let Some(hand) = context.stack.read() else {
+        // The real native item callback also borrows an empty hand. Only a
+        // charged ordinary player top pickup delegates to the new default
+        // interaction; its inventory give is not a staged selected-slot edit.
+        if context.with_item
+            && context.stack.count() == 0
+            && !context.creative
+            && context.player.is_some_and(|player| !player.is_simulated_player())
+            && next.state == Lid::Charged
+        {
+            return BlockUseResult::TryEmptyHand;
+        }
         return take_held(context, &expected, fields, next);
     };
     let Ok(incoming) = fastnbt::from_bytes::<Value>(&hand) else {
@@ -905,6 +916,79 @@ pub(crate) fn centered_item(
         .map(|item| item.item)
 }
 
+type ChargedManualRow = (Value, Vec<u8>);
+
+fn charged_manual_image(mut fields: Compound, saved: &Saved) -> Option<Option<ChargedManualRow>> {
+    // The ordinary release accepts the Depot gesture only when charged.
+    // Preserve all the saved trajectory, flight and lid data exactly.
+    if saved.state != Lid::Charged {
+        return None;
+    }
+    let raw = fields.get(SAVED)?;
+    let canonical = fastnbt::from_bytes::<Value>(&fastnbt::to_bytes(saved).ok()?).ok()?;
+    if &canonical != raw {
+        return None;
+    }
+    let Some(held) = saved.held_item.as_ref() else {
+        return Some(None);
+    };
+    let Value::Compound(mut nested) = raw.clone() else {
+        return None;
+    };
+    nested.remove("HeldItem")?;
+    fields.insert(SAVED.into(), Value::Compound(nested));
+    Some(Some((held.item.clone(), fastnbt::to_bytes(&fields).ok()?)))
+}
+
+pub(crate) fn pickup_charged_without_item(
+    context: &moddedmc_api::interaction::UseBlock<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    facing: u8,
+) -> moddedmc_api::interaction::BlockUseResult {
+    use crate::manual_machine_pickup::{give, selected_empty};
+    use moddedmc_api::interaction::BlockUseResult;
+    match selected_empty(player) {
+        Some(true) => {}
+        Some(false) => return BlockUseResult::Pass,
+        None => return BlockUseResult::Consume,
+    }
+    let (world, pos) = (context.world, context.position);
+    let Some(expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state {
+        return BlockUseResult::Consume;
+    }
+    let Some((fields, saved)) = load(&expected, facing) else {
+        return BlockUseResult::Consume;
+    };
+    // The earlier ordinary charged item callback is the new route. Do not
+    // make a legacy uncharged/default or nonempty interaction into a payout.
+    if saved.state != Lid::Charged {
+        return BlockUseResult::Pass;
+    }
+    let Some(next) = charged_manual_image(fields, &saved) else {
+        return BlockUseResult::Consume;
+    };
+    let Some((item, replacement)) = next else {
+        return BlockUseResult::Success;
+    };
+    if !give(world, pos, player, &expected, &replacement, &item) {
+        return BlockUseResult::Consume;
+    }
+    if let Some(effects) = crate::EFFECTS.get() {
+        effects.play_sound(
+            world,
+            [f64::from(pos.x) + 0.5, f64::from(pos.y) + 0.5, f64::from(pos.z) + 0.5],
+            "minecraft:entity.item.pickup",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.2,
+            1.0 + world.random_float().unwrap_or(0.5),
+        );
+    }
+    BlockUseResult::Success
+}
+
 fn take_held(
     context: &moddedmc_api::interaction::UseBlock<'_>,
     expected: &moddedmc_api::content::EntitySnapshot,
@@ -955,6 +1039,45 @@ fn take_held(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charged_manual_image_removes_only_the_owned_held_row() {
+        let mut saved = Saved::placed(5).unwrap();
+        saved.state = Lid::Charged;
+        saved.powered = true;
+        saved.lid_progress = 0.0;
+        let item = fastnbt::nbt!({
+            "id": "minecraft:amethyst_shard", "count": 2_i32,
+            "components": {"minecraft:custom_data": {"EjectorManual": 985_i32}}
+        });
+        saved.held_item = Some(TransportedItemStack::new(item.clone()));
+        saved.launched_items.push(Flight {
+            item: fastnbt::nbt!({"id": "minecraft:copper_ingot", "count": 1_i32}),
+            target: saved.target,
+            elapsed: 3,
+        });
+        let fields = Compound::from([("Unrelated".into(), Value::Long(19))]);
+        let bytes = encode(fields, &saved).unwrap();
+        let mut before: Compound = fastnbt::from_bytes(&bytes).unwrap();
+        let (returned, replacement) = charged_manual_image(before.clone(), &saved)
+            .unwrap()
+            .unwrap();
+        assert_eq!(returned, item);
+        let Some(Value::Compound(nested)) = before.get_mut(SAVED) else {
+            panic!("owned ejector image");
+        };
+        nested.remove("HeldItem");
+        let after: Compound = fastnbt::from_bytes(&replacement).unwrap();
+        assert_eq!(after, before);
+        let mut malformed: Compound = fastnbt::from_bytes(&bytes).unwrap();
+        let Some(Value::Compound(nested)) = malformed.get_mut(SAVED) else {
+            panic!("owned ejector image");
+        };
+        nested.insert("UnknownSavedField".into(), Value::Int(7));
+        assert!(charged_manual_image(malformed, &saved).is_none());
+        saved.state = Lid::Retracting;
+        assert!(charged_manual_image(fastnbt::from_bytes(&bytes).unwrap(), &saved).is_none());
+    }
 
     #[test]
     fn direct_arrival_requires_charge_and_caps_the_component_exact_prefix() {

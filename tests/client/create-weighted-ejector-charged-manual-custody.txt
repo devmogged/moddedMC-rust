@@ -1,0 +1,168 @@
+# Actual charged ordinary Weighted Ejector top retrieval: native offhand merge and earlier free slot, exact paid source/cold.
+seed 20261217
+area 0 149 0 15 156 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival TestClient
+cmd tp TestClient 8.5 150 10.5 180 25
+client wait_position {"pos":[8.5,150,10.5],"tolerance":0.2}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 8 150 8 if loaded 8 150 7 unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualArena
+expect EjectorManualArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 155 15 minecraft:air
+cmd setblock 8 150 7 create:creative_motor[facing=south]
+cmd setblock 8 150 8 create:weighted_ejector[facing=east,waterlogged=false]
+cmd setblock 7 150 8 minecraft:redstone_block
+tick 40
+cmd data get block 8 150 8 WeightedEjector.State
+expect block data: "CHARGED"$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualChargedEmpty
+expect EjectorManualChargedEmpty$
+cmd kinetics 8 150 7 0
+expect ^create:creative_motor.*8 150 7 Speed=-?0(?:\.0)? Stress=
+tick 4
+cmd kinetics 8 150 8
+expect ^create:weighted_ejector.*at 8 150 8 Speed=-?0(?:\.0)? Stress=
+cmd item replace entity TestClient weapon.offhand with minecraft:amethyst_shard[minecraft:custom_data={EjectorManual:985}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:amethyst_shard[minecraft:custom_data={EjectorManual:985}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:stick[minecraft:custom_data={EjectorManual:987}] 1
+client hotbar_select {"slot":4}
+client look_at {"pos":[8.5,150.8125,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem if data entity TestClient Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:4} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualMergeOffer
+expect EjectorManualMergeOffer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+client use {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{EjectorManual:985}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualMergePaid
+expect EjectorManualMergePaid$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+client hotbar_select {"slot":7}
+client look_at {"pos":[8.5,150.4,9]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"south"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{EjectorManual:985}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualSideOffer
+expect EjectorManualSideOffer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{EjectorManual:985}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualSideRefused
+expect EjectorManualSideRefused$
+client look_at {"pos":[8.5,150.8125,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"up"}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+client use {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualWarmNativeMerge
+expect EjectorManualWarmNativeMerge$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={EjectorManual:986}] 2
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:5} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualColdPayerOffer
+expect EjectorManualColdPayerOffer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualColdPayerSaved
+expect EjectorManualColdPayerSaved$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+tick 4
+cmd execute if loaded 8 150 8 if loaded 8 150 7
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd kinetics 8 150 8
+expect ^create:weighted_ejector.*at 8 150 8 Speed=-?0(?:\.0)? Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[2] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualColdRetained
+expect EjectorManualColdRetained$
+cmd tp TestClient 8.5 150 10.5 180 25
+client wait_position {"pos":[8.5,150,10.5],"tolerance":0.2}
+client hotbar_select {"slot":7}
+client look_at {"pos":[8.5,150.8125,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,150,8],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] if data block 8 150 8 WeightedEjector.HeldItem.Item{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}} if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualColdEmptySelected
+expect EjectorManualColdEmptySelected$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+client use {"phase":"tap"}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] if data entity TestClient {SelectedItemSlot:7} unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualColdNativeFirstFree
+expect EjectorManualColdNativeFirstFree$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+tick 4
+cmd execute if loaded 8 150 8 if loaded 8 150 7
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd kinetics 8 150 8
+expect ^create:weighted_ejector.*at 8 150 8 Speed=-?0(?:\.0)? Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 8 150 8 create:weighted_ejector[facing=east,waterlogged=false] if data block 8 150 8 WeightedEjector{State:"CHARGED",Powered:1b,LidProgress:0f,StackSize:0b,Target:{horizontal:1,vertical:0,facing:5b}} unless data block 8 150 8 WeightedEjector.LaunchedItems[0] unless data block 8 150 8 WeightedEjector.HeldItem if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{EjectorManual:986}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{EjectorManual:985}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{EjectorManual:987}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=7,dz=15] run say EjectorManualFinalCold
+expect EjectorManualFinalCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get block 8 150 8
+expect 8, 150, 8 has the following block data: \{
+client assert_no_render_errors
+client disconnect
+stop

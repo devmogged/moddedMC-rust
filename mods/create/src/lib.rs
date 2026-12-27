@@ -3857,6 +3857,19 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
             }
         }
     }
+    if !context.with_item
+        && context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && context.face == 1
+        && let Some(player) = context.player
+        && !player.is_simulated_player()
+        && player.may_build()
+        && let Some(Kind::WeightedEjector(facing)) =
+            states().and_then(|states| states.kind(context.state))
+    {
+        return weighted_ejector::pickup_charged_without_item(context, player, facing);
+    }
     if !context.with_item {
         if let Some(states) = states()
             && states
