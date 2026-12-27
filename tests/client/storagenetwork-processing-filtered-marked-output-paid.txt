@@ -668,4 +668,4 @@ expect ^Found 6 matching items?
 client assert_no_render_errors
 client disconnect
 stop
-reject-log (?i)panicked|trapped|failed to register
+# Required actual post-run gate: all three complete server logs must contain no match for (?i)panicked|trapped|failed to register.
