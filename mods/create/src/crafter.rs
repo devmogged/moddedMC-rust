@@ -1076,7 +1076,11 @@ fn mechanical_output_admission_requires_the_complete_native_patch() {
         Some(native.clone())
     }));
     assert!(!mechanical_output_matches_host(&output, info, |_| None));
-    assert!(!mechanical_output_matches_host(&output, |_| None, not_called));
+    assert!(!mechanical_output_matches_host(
+        &output,
+        |_| None,
+        not_called
+    ));
     assert!(!mechanical_output_matches_host(
         &output,
         |_| Some((2, 64)),
@@ -1103,7 +1107,11 @@ fn mechanical_output_admission_requires_the_complete_native_patch() {
         |_| Some((0, 0)),
         not_called
     ));
-    assert!(!mechanical_output_matches_host(&plain, |_| None, not_called));
+    assert!(!mechanical_output_matches_host(
+        &plain,
+        |_| None,
+        not_called
+    ));
 }
 
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
