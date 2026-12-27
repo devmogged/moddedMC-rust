@@ -31,7 +31,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Mod, Pos, RegistrationError, Registry,
     content::{
-        self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State,
+        self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, ShapeBox, State,
         UNLOADED_STATE, UPDATE_ALL, World, WorldExtension,
     },
     crafting::{self, Crafting},
@@ -321,6 +321,28 @@ impl BlockSpoutStates {
         }
         Some(states)
     }
+
+    // Content events can lag a replacement. Do not ask the host to read or
+    // materialize a block entity until the actual loaded cell is our spout;
+    // the returned snapshot must also still belong to a spout state.
+    fn admit_snapshot(
+        &self,
+        live_state: u32,
+        snapshot: impl FnOnce() -> Option<EntitySnapshot>,
+    ) -> Option<EntitySnapshot> {
+        if !self.by_id.contains_key(&live_state) {
+            return None;
+        }
+        snapshot().filter(|saved| self.by_id.contains_key(&saved.state))
+    }
+
+    fn snapshot(&self, world: World<'_>, pos: Pos) -> Option<EntitySnapshot> {
+        let mut live = [UNLOADED_STATE];
+        if !world.read(&[pos], &mut live) {
+            return None;
+        }
+        self.admit_snapshot(live[0], || world.entity_snapshot(pos))
+    }
 }
 
 #[derive(Default)]
@@ -538,7 +560,9 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             let entry = entries
                 .spouts
                 .entry(event.position)
-                .or_insert_with(|| BlockSpoutEntry::load(world, event.position, signal));
+                .or_insert_with(|| {
+                    BlockSpoutEntry::load(world, event.position, signal, spout_states)
+                });
             entry.signal = signal;
         } else {
             entries.spouts.remove(&event.position);
@@ -630,9 +654,9 @@ struct BlockSpoutEntry {
 }
 
 impl BlockSpoutEntry {
-    fn load(world: World<'_>, pos: Pos, signal: u8) -> Self {
-        let spout = world
-            .entity_snapshot(pos)
+    fn load(world: World<'_>, pos: Pos, signal: u8, states: &BlockSpoutStates) -> Self {
+        let spout = states
+            .snapshot(world, pos)
             .and_then(|snapshot| fastnbt::from_bytes::<block_spout::SpoutSave>(&snapshot.nbt).ok())
             .map(BlockSpout::load)
             .unwrap_or_default();
@@ -657,7 +681,7 @@ impl BlockSpoutEntry {
         output: CellOutput,
         recipes: &[Recipe],
     ) {
-        let Some(snapshot) = world.entity_snapshot(pos) else {
+        let Some(snapshot) = states.snapshot(world, pos) else {
             return;
         };
         let Ok(mut entity) = fastnbt::from_bytes::<Value>(&snapshot.nbt) else {
@@ -1232,6 +1256,54 @@ fn projectile_impact(impact: ProjectileImpact<'_>) -> bool {
         );
     }
     true
+}
+
+#[cfg(test)]
+mod spout_custody_tests {
+    use super::*;
+
+    fn spout_states() -> BlockSpoutStates {
+        let mut states = BlockSpoutStates::default();
+        states.by_id.insert(42, 0);
+        states.by_id.insert(43, 1);
+        states
+    }
+
+    #[test]
+    fn foreign_and_unloaded_states_never_request_a_block_entity() {
+        let states = spout_states();
+        for state in [99, UNLOADED_STATE] {
+            let saved = states.admit_snapshot(state, || panic!("foreign snapshot requested"));
+            assert!(saved.is_none());
+        }
+    }
+
+    #[test]
+    fn a_foreign_snapshot_after_the_live_read_is_refused() {
+        let states = spout_states();
+        let foreign = EntitySnapshot {
+            state: 99,
+            incarnation: 7,
+            nbt: fastnbt::to_bytes(&fastnbt::nbt!({"Keep": 91i32})).unwrap(),
+        };
+        assert!(states.admit_snapshot(42, || Some(foreign)).is_none());
+        assert!(states.admit_snapshot(42, || None).is_none());
+    }
+
+    #[test]
+    fn same_kind_signal_changes_keep_the_exact_current_snapshot() {
+        let states = spout_states();
+        let current = EntitySnapshot {
+            state: 43,
+            incarnation: 8,
+            nbt: fastnbt::to_bytes(&fastnbt::nbt!({"ProcessingTicks": 27i32})).unwrap(),
+        };
+        let expected = current.clone();
+        let admitted = states.admit_snapshot(42, || Some(current)).unwrap();
+        assert_eq!(admitted.state, expected.state);
+        assert_eq!(admitted.incarnation, expected.incarnation);
+        assert_eq!(admitted.nbt, expected.nbt);
+    }
 }
 
 moddedmc_api::export_mod!(CreateMoreRecipes);
