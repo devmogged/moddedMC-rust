@@ -72,6 +72,64 @@ impl BasinTanks {
         }
     }
 
+    // Manual player exchange needs a complete guarded block image rather
+    // than rewriting both inventories or normalizing unrelated tank slots.
+    pub(crate) fn manual_changed_image(
+        before: &HashMap<String, Value>,
+        after: &HashMap<String, Value>,
+    ) -> Option<Vec<u8>> {
+        let previous = Self::load(before)?;
+        let next = Self::load(after)?;
+        let mut data = before.clone();
+        let mut changed = false;
+        for ((previous, next), key) in previous.0.iter().zip(next.0.iter()).zip(TANK_KEYS) {
+            for (slot, (old, new)) in previous.iter().zip(next.iter()).enumerate() {
+                let old = old.content_nbt();
+                let new = new.content_nbt();
+                if old == new {
+                    continue;
+                }
+                let (Value::Compound(old), Value::Compound(mut new)) = (old, new) else {
+                    return None;
+                };
+                let segments = data
+                    .entry(key.to_owned())
+                    .or_insert_with(|| Value::List(Vec::new()));
+                let Value::List(segments) = segments else {
+                    return None;
+                };
+                if segments.len() <= slot {
+                    segments.resize_with(slot + 1, || Value::Compound(HashMap::new()));
+                }
+                let Value::Compound(segment) = segments.get_mut(slot)? else {
+                    return None;
+                };
+                let content = segment
+                    .entry("TankContent".to_owned())
+                    .or_insert_with(|| Value::Compound(HashMap::new()));
+                let Value::Compound(content) = content else {
+                    return None;
+                };
+                // The actual changed raw Fluid must be completely understood.
+                // Other fields inside and outside this segment are retained.
+                if content.get("Fluid") != old.get("Fluid") {
+                    return None;
+                }
+                if let Some(fluid) = new.remove("Fluid") {
+                    content.insert("Fluid".to_owned(), fluid);
+                } else {
+                    content.remove("Fluid");
+                }
+                changed = true;
+            }
+        }
+        if changed {
+            fastnbt::to_bytes(&data).ok()
+        } else {
+            None
+        }
+    }
+
     fn fill_slot(&self, fluid: &FluidStack, group: usize) -> Option<usize> {
         let tanks = &self.0[group];
         tanks
@@ -305,6 +363,78 @@ impl BasinTransfer {
         tanks.0[self.group][self.slot] = tank.clone();
         tanks.store(&mut data);
         smart_tank::write(world, self.position, &data)
+    }
+}
+
+#[cfg(test)]
+mod manual_exchange_tests {
+    use super::*;
+
+    fn original() -> HashMap<String, Value> {
+        let Value::Compound(data) = fastnbt::nbt!({
+            "id": "create:basin", "x": 8i32, "y": 149i32, "z": 10i32,
+            "root_metadata": 91i32,
+            "InputItems": {"Size": 9i32, "Items": [{"Slot": 4i32, "id": "minecraft:brick", "count": 2i32}]},
+            "OutputItems": {"Size": 9i32, "Items": [{"Slot": 0i32, "id": "minecraft:iron_block", "count": 1i32}]},
+            "InputTanks": [
+                {"segment_metadata": 92i32, "TankContent": {"content_metadata": 93i32}},
+                {"TankContent": {"Fluid": {"id": "minecraft:lava", "amount": 500i32}, "other_content": 94i32}},
+                {"future_segment": 95i32}
+            ],
+            "OutputTanks": [{"TankContent": {"extra_content": 96i32}}]
+        }) else {
+            panic!("saved basin");
+        };
+        data
+    }
+
+    fn first_content(data: &mut HashMap<String, Value>) -> &mut HashMap<String, Value> {
+        let Value::List(segments) = data.get_mut("InputTanks").unwrap() else {
+            panic!("input tanks");
+        };
+        let Value::Compound(segment) = &mut segments[0] else {
+            panic!("segment");
+        };
+        let Value::Compound(content) = segment.get_mut("TankContent").unwrap() else {
+            panic!("content");
+        };
+        content
+    }
+
+    #[test]
+    fn manual_tank_image_preserves_every_unrelated_field_and_only_changes_fluid() {
+        let before = original();
+        let water = FluidStack {
+            id: "minecraft:water".into(),
+            amount: 1000,
+            components: None,
+        };
+        let mut tanks = BasinTanks::load(&before).unwrap();
+        assert_eq!(tanks.exchange(&water, false), 1000);
+        let mut canonical = before.clone();
+        tanks.store(&mut canonical);
+        let bytes = BasinTanks::manual_changed_image(&before, &canonical).unwrap();
+        let mut expected = before.clone();
+        first_content(&mut expected).insert(
+            "Fluid".into(),
+            fastnbt::nbt!({"id":"minecraft:water", "amount":1000i32}),
+        );
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).unwrap(), expected);
+        assert!(BasinTanks::manual_changed_image(&expected, &expected).is_none());
+
+        let mut tanks = BasinTanks::load(&expected).unwrap();
+        assert_eq!(tanks.exchange(&water, true), 1000);
+        let mut canonical = expected.clone();
+        tanks.store(&mut canonical);
+        let bytes = BasinTanks::manual_changed_image(&expected, &canonical).unwrap();
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).unwrap(), before);
+
+        let Value::Compound(raw_fluid) = first_content(&mut expected).get_mut("Fluid").unwrap()
+        else {
+            panic!("fluid");
+        };
+        raw_fluid.insert("unknown_fluid_metadata".into(), Value::Int(97));
+        assert!(BasinTanks::manual_changed_image(&expected, &canonical).is_none());
     }
 }
 

@@ -1,0 +1,296 @@
+# Ordinary Basin manual player exchange and input/output pickup use exact durable native custody while frozen.
+# One real marked water bucket exchanges, refuses at an empty Basin, fills back, then pays water into the actual cargo Basin. Actual ordinary Press compression creates one output. Real marked stacks occupy input slots.
+# Only one physical player slot remains free; the exact first input returns, and two independent remaining items overflow once. Immediate raw frozen receipts and three actual boots.
+seed 20261210
+area 0 148 0 15 156 14
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 14
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival TestClient
+cmd execute if loaded 0 148 0 if loaded 15 156 14 if entity @a[name=TestClient,gamemode=survival] run say BasinManualArena
+expect BasinManualArena$
+cmd fill 0 148 0 15 148 14 minecraft:smooth_stone
+cmd fill 0 149 0 15 156 14 minecraft:air
+cmd setblock 4 149 10 create:basin
+cmd setblock 8 149 10 create:basin
+cmd tp TestClient 4.82 149 7.5 0 20
+client wait_position {"pos":[4.82,149,7.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket[minecraft:custom_data={BasinPaid:951}] 1
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] unless data block 4 149 10 InputTanks[0].TankContent.Fluid unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualDirectPayer
+expect BasinManualDirectPayer$
+client look_at {"pos":[4.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10]}}
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] if data block 4 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualDirectImmediate
+expect BasinManualDirectImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 4.82 149 7.5 0 20
+client wait_position {"pos":[4.82,149,7.5],"tolerance":0.2}
+cmd execute if loaded 4 149 10 if loaded 8 149 10 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] if data block 4 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualDirectCold
+expect BasinManualDirectCold$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+# The same physical returned bucket cannot fill at the genuinely empty cargo Basin.
+cmd tp TestClient 8.82 149 7.5 0 20
+client wait_position {"pos":[8.82,149,7.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,10]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] if data block 4 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualEmptyBasinRefuses
+expect BasinManualEmptyBasinRefuses$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 4.82 149 7.5 0 20
+client wait_position {"pos":[4.82,149,7.5],"tolerance":0.2}
+client look_at {"pos":[4.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] unless data block 4 149 10 InputTanks[0].TankContent.Fluid unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualFilledBack
+expect BasinManualFilledBack$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+# Ordinary native Press recipe from a real marked nine-ingot stack, not block NBT.
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={BasinPaid:952}] 9
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinPaid:952}}}] unless data entity TestClient Inventory[2] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualIronPayer
+expect BasinManualIronPayer$
+cmd tp TestClient 8.5 151 10.5 0 90
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client look_at {"yaw":0,"pitch":90}
+cmd data get entity TestClient Rotation
+expect following entity data: \[0f, 90f\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d, 15[0-3](?:\.\d+)?d, 10\.5d\]$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/37/count","equals":9}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 8.5 149 7.5 0 20
+client wait_position {"pos":[8.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[1] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:iron_ingot",count:9,components:{"minecraft:custom_data":{BasinPaid:952}}}] unless data block 8 149 10 InputItems.Items[1] unless data block 8 149 10 OutputItems.Items[0] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualIronBanked
+expect BasinManualIronBanked$
+cmd setblock 8 151 10 create:mechanical_press[facing=east]
+cmd setblock 7 151 10 create:creative_motor[facing=east]
+cmd kinetics 7 151 10 128
+expect ^create:creative_motor\[facing=east\] at 7 151 10 Speed=128(?:\.0)? Stress=
+tick 120
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[1] unless data block 8 149 10 InputItems.Items[0] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless data block 8 149 10 OutputItems.Items[1] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualRealCompression
+expect BasinManualRealCompression$
+# Remove only the authored machine above the actual paid Basin; preserve its real output bank.
+cmd setblock 7 151 10 minecraft:air
+cmd setblock 8 151 10 minecraft:air
+cmd item replace entity TestClient hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={BasinPaid:953}] 3
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] unless data entity TestClient Inventory[2] unless data block 8 149 10 InputItems.Items[0] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualAmethystPayer
+expect BasinManualAmethystPayer$
+cmd tp TestClient 8.5 151 10.5 0 90
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client look_at {"yaw":0,"pitch":90}
+cmd data get entity TestClient Rotation
+expect following entity data: \[0f, 90f\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d, 15[0-3](?:\.\d+)?d, 10\.5d\]$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:amethyst_shard"}
+client assert_result {"pointer":"/slots/37/count","equals":3}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 8.5 149 7.5 0 20
+client wait_position {"pos":[8.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data entity TestClient Inventory[1] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] unless data block 8 149 10 InputItems.Items[1] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualAmethystBanked
+expect BasinManualAmethystBanked$
+cmd item replace entity TestClient hotbar.1 with minecraft:brick[minecraft:custom_data={BasinPaid:954}] 2
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}] unless data entity TestClient Inventory[2] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] unless data block 8 149 10 InputItems.Items[1] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualBrickPayer
+expect BasinManualBrickPayer$
+cmd tp TestClient 8.5 151 10.5 0 90
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client look_at {"yaw":0,"pitch":90}
+cmd data get entity TestClient Rotation
+expect following entity data: \[0f, 90f\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[8\.5d, 15[0-3](?:\.\d+)?d, 10\.5d\]$
+client open_screen {"screen":"inventory"}
+client read_screen
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/37/count","equals":2}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 8.5 149 7.5 0 20
+client wait_position {"pos":[8.5,149,7.5],"tolerance":0.2}
+tick 30
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data entity TestClient Inventory[{id:"minecraft:brick"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] unless data entity TestClient Inventory[1] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data block 8 149 10 InputItems.Items[{Slot:1,id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}] unless data block 8 149 10 InputItems.Items[2] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless data block 8 149 10 OutputItems.Items[1] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualCargoBanked
+expect BasinManualCargoBanked$
+cmd tp TestClient 8.82 149 7.5 0 20
+client wait_position {"pos":[8.82,149,7.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[1] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data block 8 149 10 InputItems.Items[{Slot:1,id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}] unless data block 8 149 10 InputItems.Items[2] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless data block 8 149 10 OutputItems.Items[1] unless data block 8 149 10 InputTanks[0].TankContent.Fluid unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualCargoFillingHand
+expect BasinManualCargoFillingHand$
+client look_at {"pos":[8.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,10]}}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 8 149 10
+expect following block data: \{.*\}$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{BasinPaid:951}}}] unless data entity TestClient Inventory[1] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data block 8 149 10 InputItems.Items[{Slot:1,id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}] unless data block 8 149 10 InputItems.Items[2] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless data block 8 149 10 OutputItems.Items[1] if data block 8 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualCargoFilledImmediate
+expect BasinManualCargoFilledImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 8 149 10
+expect following block data: \{.*\}$
+# Fill all ordinary slots except one with authored full ballast; slot zero retains the actual returned bucket.
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.3 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.4 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.5 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.6 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.7 with minecraft:cobblestone 64
+cmd item replace entity TestClient hotbar.8 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.0 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.1 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.2 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.3 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.4 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.5 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.6 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.7 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.8 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.9 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.10 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.11 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.12 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.13 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.14 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.15 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.16 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.17 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.18 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.19 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.20 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.21 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.22 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.23 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.24 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.25 with minecraft:cobblestone 64
+cmd item replace entity TestClient inventory.26 with minecraft:cobblestone 64
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[34] unless data entity TestClient Inventory[35] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] unless data entity TestClient Inventory[{id:"minecraft:brick"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] if data block 8 149 10 InputItems.Items[{Slot:0,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data block 8 149 10 InputItems.Items[{Slot:1,id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}] unless data block 8 149 10 InputItems.Items[2] if data block 8 149 10 OutputItems.Items[{Slot:0,id:"minecraft:iron_block",count:1}] unless data block 8 149 10 OutputItems.Items[1] if data block 8 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say BasinManualOneFreePayer
+expect BasinManualOneFreePayer$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 8 149 10
+expect following block data: \{.*\}$
+client look_at {"pos":[8.82,149.5,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,149,10]}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[35] unless data entity TestClient Inventory[36] unless data entity TestClient Inventory[{id:"minecraft:brick"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] if data block 8 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputTanks[0].TankContent.Fluid unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}}] run say BasinManualPickupImmediate
+expect BasinManualPickupImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 8 149 10
+expect following block data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}},limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}},limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}},limit=1] Item
+expect following entity data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 8.82 149 7.5 0 20
+client wait_position {"pos":[8.82,149,7.5],"tolerance":0.2}
+cmd execute if loaded 4 149 10 if loaded 8 149 10 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] if data entity TestClient Inventory[35] unless data entity TestClient Inventory[36] unless data entity TestClient Inventory[{id:"minecraft:brick"}] unless data entity TestClient Inventory[{id:"minecraft:iron_block"}] unless data block 8 149 10 InputItems.Items[0] unless data block 8 149 10 OutputItems.Items[0] if data block 8 149 10 InputTanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 149 10 InputTanks[1].TankContent.Fluid unless data block 8 149 10 OutputTanks[0].TankContent.Fluid unless data block 8 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputTanks[0].TankContent.Fluid unless data block 4 149 10 InputTanks[1].TankContent.Fluid unless data block 4 149 10 OutputTanks[0].TankContent.Fluid unless data block 4 149 10 OutputTanks[1].TankContent.Fluid unless data block 4 149 10 InputItems.Items[0] unless data block 4 149 10 OutputItems.Items[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{BasinPaid:953}}}}] run say BasinManualPickupCold
+expect BasinManualPickupCold$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 8 149 10
+expect following block data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}},limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:brick",count:2,components:{"minecraft:custom_data":{BasinPaid:954}}}},limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}},limit=1] UUID
+expect following entity data: \[I;.*\]$
+cmd data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:iron_block",count:1}},limit=1] Item
+expect following entity data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+stop
