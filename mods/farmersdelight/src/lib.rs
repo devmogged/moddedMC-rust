@@ -539,13 +539,19 @@ mod fuel_default_tests {
                 .map_err(|_| "fuel encode")?
                 .ok_or("fuel absent")?;
             let actual: Value = fastnbt::from_bytes(&bytes).map_err(|_| "fuel decode")?;
-            assert_eq!(actual, nbt!({"id": carrier, "components": {
-                "minecraft:cooking_fuel": {"burn_time": ticks}
-            }}));
+            assert_eq!(
+                actual,
+                nbt!({"id": carrier, "components": {
+                    "minecraft:cooking_fuel": {"burn_time": ticks}
+                }})
+            );
         }
         assert_eq!(item_fuel_component("farmersdelight:rice_panicle"), None);
-        assert!(item_fuel_defaults("farmersdelight:rice_panicle", "minecraft:iron_ingot")
-            .map_err(|_| "ordinary encode")?.is_none());
+        assert!(
+            item_fuel_defaults("farmersdelight:rice_panicle", "minecraft:iron_ingot")
+                .map_err(|_| "ordinary encode")?
+                .is_none()
+        );
         Ok(())
     }
 }

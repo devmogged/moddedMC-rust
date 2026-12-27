@@ -290,8 +290,8 @@ impl Mod for CreateAddition {
 #[cfg(test)]
 mod fuel_default_tests {
     use super::*;
-    use fastnbt::{Value, nbt};
     use crate::release_item_maps::{item_fuel, item_fuel_component, item_fuel_defaults};
+    use fastnbt::{Value, nbt};
 
     #[test]
     fn generated_fuel_defaults_preserve_required_pellet_registration() -> Result<(), &'static str> {
@@ -306,9 +306,15 @@ mod fuel_default_tests {
             "minecraft:cooking_fuel": {"burn_time": 6400_i32}
         }});
         assert_eq!(actual, expected);
-        assert_eq!(item_fuel_component("createaddition:biomass_pellet_block"), None);
-        assert!(item_fuel_defaults("createaddition:biomass_pellet_block", "minecraft:paper")
-            .map_err(|_| "nonitem encode")?.is_none());
+        assert_eq!(
+            item_fuel_component("createaddition:biomass_pellet_block"),
+            None
+        );
+        assert!(
+            item_fuel_defaults("createaddition:biomass_pellet_block", "minecraft:paper")
+                .map_err(|_| "nonitem encode")?
+                .is_none()
+        );
         Ok(())
     }
 }

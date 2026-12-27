@@ -255,7 +255,8 @@ mod fuel_default_tests {
     use crate::release_item_maps::{item_fuel, item_fuel_component, item_fuel_defaults};
 
     #[test]
-    fn generated_fuel_defaults_preserve_create_native_component_values() -> Result<(), &'static str> {
+    fn generated_fuel_defaults_preserve_create_native_component_values() -> Result<(), &'static str>
+    {
         for (id, carrier, ticks) in [
             ("create:blaze_cake", "minecraft:paper", 6400),
             ("create:cardboard", "minecraft:paper", 1000),
@@ -276,21 +277,31 @@ mod fuel_default_tests {
                 .map_err(|_| "fuel encode")?
                 .ok_or("fuel absent")?;
             let actual: Value = fastnbt::from_bytes(&bytes).map_err(|_| "fuel decode")?;
-            assert_eq!(actual, nbt!({"id": carrier, "components": {
-                "minecraft:cooking_fuel": {"burn_time": ticks}
-            }}));
-            let mut components = HashMap::from([("minecraft:rarity", Value::String("common".into()))]);
+            assert_eq!(
+                actual,
+                nbt!({"id": carrier, "components": {
+                    "minecraft:cooking_fuel": {"burn_time": ticks}
+                }})
+            );
+            let mut components =
+                HashMap::from([("minecraft:rarity", Value::String("common".into()))]);
             let (key, value) = item_fuel_component(id).ok_or("fuel component absent")?;
             components.insert(key, value);
-            assert_eq!(components, HashMap::from([
-                ("minecraft:rarity", Value::String("common".into())),
-                ("minecraft:cooking_fuel", expected),
-            ]));
+            assert_eq!(
+                components,
+                HashMap::from([
+                    ("minecraft:rarity", Value::String("common".into())),
+                    ("minecraft:cooking_fuel", expected),
+                ])
+            );
         }
         for ordinary in ["create:extendo_grip", "create:blaze_cake_base"] {
             assert_eq!(item_fuel_component(ordinary), None);
-            assert!(item_fuel_defaults(ordinary, "minecraft:paper")
-                .map_err(|_| "ordinary encode")?.is_none());
+            assert!(
+                item_fuel_defaults(ordinary, "minecraft:paper")
+                    .map_err(|_| "ordinary encode")?
+                    .is_none()
+            );
         }
         Ok(())
     }
