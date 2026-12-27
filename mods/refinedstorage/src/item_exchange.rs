@@ -309,6 +309,59 @@ impl<'w> ExternalSlots<'w> {
         Some(paid)
     }
 
+    /// A single ordinary foreign provider pays one exact item to the real
+    /// native Barrel slot. None is an inadmissible or contended quote, not
+    /// evidence that a lower-priority provider may pay instead.
+    pub(super) fn move_registered_export(
+        &self,
+        api: Runtime,
+        (link, source, priority): (crate::bridge::Outbound, Endpoint, i32),
+        (slot, item): (u32, &Stack),
+    ) -> Option<u32> {
+        if self.world.entity_snapshot(self.endpoint.pos).is_some()
+            || api.content.describe_state(self.state)?.split('[').next()? != "minecraft:barrel"
+        {
+            return None;
+        }
+        let plans = containers::require_snapshot_item_plans().ok()?;
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        for destination in 0..self.size {
+            let Some((_, 1, edit @ Change::Slot { .. })) = self.plan(
+                destination, &External::default(), item, 1, true, false,
+            ) else {
+                continue;
+            };
+            return link.with_plain_registered_export(
+                api, self.world, source, priority,
+                |world, policy, before| {
+                    if !policy.permits_item(item, false) {
+                        return None;
+                    }
+                    let cell = containers::ItemSnapshotCell {
+                        world, position: source.pos, face: source.face, before: &before,
+                    };
+                    let plan = plans.extract(cell, slot, 1)?;
+                    let paid = Stack::parse(&plan.stack)?;
+                    if paid.count != 1 || !paid.same_item(item)
+                        || ordinary_credit(&plan.entity, &before.nbt, item) != Some(Some(1))
+                    {
+                        return None;
+                    }
+                    let debit = containers::LinkedItemEnd::Content(Participant {
+                        position: source.pos, expected: &before, replacement: &plan.entity,
+                    });
+                    let moved = native_stack(&paid, 1)?;
+                    if !transfer.compare(world, debit, self.world, edit.storage(), &moved) {
+                        return None;
+                    }
+                    world.update_comparator_output(source.pos);
+                    Some(1)
+                },
+            );
+        }
+        Some(0)
+    }
+
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),
@@ -1237,4 +1290,43 @@ fn foreign_stock_view(
         return Some(true);
     }
     Some(false)
+}
+
+#[cfg(test)]
+mod registered_export_tests {
+    use super::*;
+    use fastnbt::Value;
+
+    fn image(matching: i32, other: i32, policy: i32) -> Result<Vec<u8>, &'static str> {
+        let stack = |slot, count, mark| {
+            Value::Compound(crate::settings::Compound::from([
+                ("Slot".into(), Value::Byte(slot)),
+                ("id".into(), Value::String("minecraft:emerald".into())),
+                ("count".into(), Value::Int(count)),
+                ("components".into(), Value::Compound(crate::settings::Compound::from([
+                    ("minecraft:custom_data".into(), Value::Compound(
+                        crate::settings::Compound::from([("Mark".into(), Value::Int(mark))]),
+                    )),
+                ]))),
+            ]))
+        };
+        fastnbt::to_bytes(&crate::settings::Compound::from([
+            ("Items".into(), Value::List(vec![stack(0, matching, 8601), stack(1, other, 8602)])),
+            ("policy".into(), Value::Int(policy)),
+        ])).map_err(|_| "image")
+    }
+
+    #[test]
+    fn ordinary_foreign_debit_proves_exact_variant_and_unchanged_other_custody() -> Result<(), &'static str> {
+        let paid = Stack::parse(&fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:emerald", "count": 1i32,
+            "components": {"minecraft:custom_data": {"Mark": 8601i32}}
+        })).map_err(|_| "paid bytes")?).ok_or("paid stack")?;
+        let before = image(3, 2, 1)?;
+        assert_eq!(ordinary_credit(&image(2, 2, 1)?, &before, &paid), Some(Some(1)));
+        assert_eq!(ordinary_credit(&image(2, 1, 1)?, &before, &paid), None);
+        assert_eq!(ordinary_credit(&image(2, 2, 0)?, &before, &paid), None);
+        assert_eq!(ordinary_credit(&image(3, 2, 1)?, &before, &paid), Some(Some(0)));
+        Ok(())
+    }
 }

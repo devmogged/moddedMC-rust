@@ -2,6 +2,7 @@
 //! Every digital debit and physical destination slot settle in one host journal.
 use crate::{
     Runtime, Stack,
+    bridge::{MachineLink, Outbound},
     export_status::{Changes, Status},
     item_exchange::ExternalSlots,
     regulator,
@@ -9,6 +10,7 @@ use crate::{
     transfer::{self, Endpoint, Live, MachineProvider, Port, Provider, Slots, Upgrade},
 };
 use moddedmc_api::{
+    containers::{self, ItemSnapshotCell},
     content::{UNLOADED_STATE, World},
     multi_entity_cas::Participant,
 };
@@ -121,8 +123,21 @@ impl Route<'_, '_> {
             complete: true,
         };
         for source in self.sources {
-            let candidates: Vec<(u32, Stack)> = match &source.provider {
-                Provider::Physical(endpoint, policy) => {
+            let candidates: Vec<(u32, Stack)> = match (&source.provider, source.link) {
+                (Provider::Physical(endpoint, policy), Some(MachineLink::Outbound(link))) => {
+                    let Some(rows) = registered_candidates(
+                        self.api, self.io.world, link, *endpoint, policy.extract_priority,
+                    ) else {
+                        outcome.complete = false;
+                        return outcome;
+                    };
+                    rows
+                }
+                (Provider::Physical(_, _), Some(_)) => {
+                    outcome.complete = false;
+                    return outcome;
+                }
+                (Provider::Physical(endpoint, policy), None) => {
                     if !policy.can_extract || endpoint.pos == self.target.pos {
                         continue;
                     }
@@ -141,8 +156,8 @@ impl Route<'_, '_> {
                         })
                         .collect()
                 }
-                Provider::Digital(target) => {
-                    let records = if let Some(link) = source.link {
+                (Provider::Digital(target), link) => {
+                    let records = if let Some(link) = link {
                         link.observe(|world| digital_candidates(world, target))
                             .flatten()
                     } else {
@@ -186,7 +201,31 @@ impl Route<'_, '_> {
                     }
                 }
                 let moved = match (&source.provider, source.link) {
-                    (Provider::Physical(endpoint, _), _) => transfer::move_to(
+                    (Provider::Physical(endpoint, policy), Some(MachineLink::Outbound(link))) => {
+                        let Some(target) = ExternalSlots::open_readonly(
+                            self.api, self.io.world, self.target,
+                        ) else {
+                            outcome.complete = false;
+                            return outcome;
+                        };
+                        let Some(paid) = target.move_registered_export(
+                            self.api, (link, *endpoint, policy.extract_priority), (slot, &item),
+                        ) else {
+                            outcome.complete = false;
+                            return outcome;
+                        };
+                        if paid == 0 {
+                            // The selected root resource exists but the real
+                            // destination refused it. Do not try a lower payer.
+                            return outcome;
+                        }
+                        paid
+                    }
+                    (Provider::Physical(_, _), Some(_)) => {
+                        outcome.complete = false;
+                        return outcome;
+                    }
+                    (Provider::Physical(endpoint, _), None) => transfer::move_to(
                         self.io,
                         *endpoint,
                         slot,
@@ -251,6 +290,38 @@ impl Route<'_, '_> {
         }
         moved
     }
+}
+
+fn registered_candidates(
+    api: Runtime,
+    local: World<'_>,
+    link: Outbound,
+    endpoint: Endpoint,
+    priority: i32,
+) -> Option<Vec<(u32, Stack)>> {
+    let plans = containers::require_snapshot_item_plans().ok()?;
+    link.with_plain_registered_export(api, local, endpoint, priority, |world, policy, before| {
+        let view = plans.view(ItemSnapshotCell {
+            world, position: endpoint.pos, face: endpoint.face, before: &before,
+        })?;
+        if view.slots == 0 || view.slots > 256 {
+            return None;
+        }
+        let mut seen = [false; 256];
+        let mut rows = Vec::new();
+        for (slot, raw) in view.occupied {
+            if slot >= view.slots || std::mem::replace(&mut seen[slot as usize], true) {
+                return None;
+            }
+            let item = Stack::parse(&raw)?;
+            if item.count == 0 || !policy.permits_item(&item, false) {
+                return None;
+            }
+            rows.push((slot, item));
+        }
+        rows.sort_by_key(|(slot, _)| *slot);
+        Some(rows)
+    })
 }
 
 fn digital_candidates(world: World<'_>, target: &Target) -> Option<Vec<(u32, Stack)>> {

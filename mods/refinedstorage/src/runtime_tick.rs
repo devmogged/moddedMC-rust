@@ -327,6 +327,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     }
     let mut networks = Vec::<Network>::new();
     let mut outbound = HashMap::new();
+    let mut registered_outbound = HashMap::new();
     for (site, block_state) in sites.into_iter().zip(states) {
         if block_state == content::UNLOADED_STATE {
             continue;
@@ -676,7 +677,37 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     Status::Neutral
                 }
             };
-            if digital.is_empty() && linked.is_empty() {
+            // A plain single-unit item task can use an actual registered Barrel
+            // on this one paid outbound leaf. All other existing paths retain
+            // their own established admission, scheduling and fluid handling.
+            let registered = if external.is_empty()
+                && linked.is_empty()
+                && digital.iter().all(|target| !target.is_interface())
+                && policy.allowlist
+                && !policy.fuzzy
+                && policy.upgrades.is_empty()
+                && policy.fluid_filters.iter().all(Option::is_none)
+            {
+                let mut state = [content::UNLOADED_STATE];
+                if world.read(&[attached.pos], &mut state)
+                    && api.content.describe_state(state[0])
+                        .is_some_and(|description| description.split('[').next() == Some("minecraft:barrel"))
+                    && world.entity_snapshot(attached.pos).is_none()
+                {
+                    match registered_outbound
+                        .entry(net.controller)
+                        .or_insert_with(|| bridge::plain_registered_export_source(api, world, net))
+                    {
+                        Some(source) => source.as_ref(),
+                        None => continue,
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if digital.is_empty() && linked.is_empty() && registered.is_none() {
                 transfer::export_with_missing(
                     &mut io,
                     &external,
@@ -687,7 +718,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     &mut results,
                 );
             } else {
-                let sources = transfer::machine_providers(&external, &digital, linked, false);
+                let mut sources = transfer::machine_providers(&external, &digital, linked, false);
+                if let Some(source) = registered {
+                    sources.push(transfer::MachineProvider {
+                        provider: transfer::Provider::Physical(source.endpoint, &source.policy),
+                        link: Some(bridge::MachineLink::Outbound(source.link)),
+                    });
+                    sources.sort_by_key(|source| source.provider.order(false));
+                }
                 mixed_export::export(
                     api,
                     &mut io,

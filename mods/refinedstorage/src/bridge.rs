@@ -1110,6 +1110,149 @@ pub(crate) fn outbound_grid_stock(
     outbound_stock(api, local, net, LeafStorage::ItemGrid, insert)
 }
 
+// The ordinary Controller-side Exporter initially admits one direct external
+// leaf, with no hidden local/remote provider kind or onward Receiver route.
+// The actual registered owner must still supply the complete paid item plan.
+pub(crate) fn plain_registered_export_source(
+    api: Runtime,
+    local: World<'_>,
+    net: &crate::network::Network,
+) -> Option<Option<OutboundExternal>> {
+    // Some(None) means a known absent/unselected leaf. None means an
+    // unresolved selected route; never use it as proof that lower stock may pay.
+    let mut senders = net
+        .nodes
+        .iter()
+        .filter_map(|(&site, node)| (node.role == Role::NetworkTransmitter).then_some(site));
+    let Some(sender) = senders.next() else {
+        return Some(None);
+    };
+    if senders.next().is_some()
+        || net.nodes.values().any(|node| matches!(node.role, Role::External | Role::Interface))
+    {
+        return Some(None);
+    }
+    if !crate::current_block(api, local, sender, Role::NetworkTransmitter) {
+        return None;
+    }
+    let dimension = local.dimension_id()?;
+    let transmitter = settings::load::<Transmitter>(local, sender)?;
+    if !transmitter.redstone.active(local.has_neighbor_signal(sender)) {
+        return Some(None);
+    }
+    let Some(destination) = transmitter.target() else {
+        return Some(None);
+    };
+    if destination.dimension == dimension {
+        return Some(None);
+    }
+    if !only_sender(
+        api,
+        &Location { dimension: dimension.into(), position: sender },
+        &destination,
+    ) {
+        return None;
+    }
+    let world = WorldKey::find(&destination.dimension)?;
+    let controller_incarnation = local.entity_snapshot(net.controller)?.incarnation;
+    let sender_incarnation = local.entity_snapshot(sender)?.incarnation;
+    moddedmc_api::content::loaded_worlds::require().ok()?.with_world(
+        &destination.dimension,
+        |remote| {
+            if !crate::loaded_node(api, remote, destination.position).ok()?
+                .is_some_and(|node| node.role == Role::NetworkReceiver)
+            {
+                return Some(None);
+            }
+            let (nodes, controller) = crate::network::component(
+                |site| crate::loaded_node(api, remote, site), destination.position, &[],
+            ).ok()?;
+            if controller.is_some()
+                || nodes.values().filter(|node| node.role == Role::NetworkReceiver).count() != 1
+                || nodes.values().any(|node| {
+                    !matches!(node.role, Role::NetworkReceiver | Role::Cable | Role::External)
+                })
+            {
+                return Some(None);
+            }
+            let mut external = nodes.iter().filter(|(_, node)| node.role == Role::External);
+            let Some((&site, node)) = external.next() else {
+                return Some(None);
+            };
+            if external.next().is_some() {
+                return Some(None);
+            }
+            let endpoint = crate::transfer::endpoint(site, node.face)?;
+            let policy = crate::transfer::load_external(remote, site)?;
+            if !policy.can_extract || !policy.enabled(remote.has_neighbor_signal(site)) {
+                return Some(None);
+            }
+            let mut state = [content::UNLOADED_STATE];
+            if !remote.read(&[endpoint.pos], &mut state) || state[0] == content::UNLOADED_STATE {
+                return None;
+            }
+            if api.content.describe_state(state[0])?.split('[').next()?
+                != "sophisticatedstorage:barrel"
+            {
+                return Some(None);
+            }
+            let before = remote.entity_snapshot(endpoint.pos)?;
+            if before.state != state[0] {
+                return None;
+            }
+            Some(Some(OutboundExternal {
+                link: Outbound {
+                    sender, controller: net.controller, controller_incarnation, world,
+                    receiver: destination.position, sender_incarnation,
+                    receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+                    storage: LeafStorage::ItemGrid,
+                },
+                endpoint, policy,
+            }))
+        },
+    )?
+}
+
+impl Outbound {
+    /// Re-resolve the actual paid route on every read/quote. This is deliberately
+    /// narrower than the Grid's general foreign-provider catalogue.
+    pub(crate) fn with_plain_registered_export<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        endpoint: crate::transfer::Endpoint,
+        priority: i32,
+        visit: impl FnOnce(World<'_>, &crate::transfer::External, EntitySnapshot) -> Option<R>,
+    ) -> Option<R> {
+        if !matches!(self.storage, LeafStorage::ItemGrid) {
+            return None;
+        }
+        self.with_leaf(api, local, |world, nodes| {
+            if nodes.values().filter(|node| node.role == Role::External).count() != 1
+                || nodes.values().any(|node| {
+                    !matches!(node.role, Role::NetworkReceiver | Role::Cable | Role::External)
+                })
+            {
+                return None;
+            }
+            let mut external = leaf_external(world, &nodes, false).into_iter();
+            let (live, policy) = external.next()?;
+            if live != endpoint || external.next().is_some()
+                || !policy.can_extract || policy.extract_priority != priority
+            {
+                return None;
+            }
+            let before = world.entity_snapshot(endpoint.pos)?;
+            if api.content.describe_state(before.state)?.split('[').next()?
+                != "sophisticatedstorage:barrel"
+            {
+                return None;
+            }
+            visit(world, &policy, before)
+        })
+    }
+}
+
 fn leaf_external(
     world: World<'_>,
     nodes: &HashMap<Pos, crate::network::Node>,
