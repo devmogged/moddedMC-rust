@@ -912,7 +912,7 @@ def _begin_launch(qdir, exec_id, attempt):
 
 
 def _not_launched(qdir, exec_id, attempt):
-    """Record a known Popen refusal or cooperative stop before calling it."""
+    """Record a cooperative stop that occurred before calling Popen."""
     conn = connect(qdir)
     try:
         conn.execute("UPDATE execution_launches SET phase = 'reserved' "
@@ -1162,19 +1162,18 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
         _not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
         return 1, {"error": "worker stopped before Popen"}
     t0 = time.monotonic()
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            cwd=cwd,
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        _not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
-        return 127, {"error": f"failed to spawn command: {exc}", "duration_s": round(time.monotonic() - t0, 3)}
+    # Constructor errors can occur after the OS has created a child. Let
+    # unexpected exceptions flow to the attempt settlement/fence rather
+    # than claiming no process launched from an exception class alone.
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
 
     with procs_lock:
         active_procs[exec_row["exec_id"]] = proc
