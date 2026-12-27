@@ -1,0 +1,559 @@
+# -Seed 47
+# Processing outputs match Item identity; a sole ordinary filtered Link admits one physically funded marked output stack without rewriting its components.
+mods target/mods/storagenetwork.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 20 SSN_RETURN_LOADED_1$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_1
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 storagenetwork:master
+cmd setblock 1024 150 1025 storagenetwork:filter_kabel[west=inventory,east=cable]
+cmd setblock 1023 150 1025 minecraft:barrel[facing=north]
+cmd setblock 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1026 150 1026 minecraft:barrel[facing=south]
+cmd setworldspawn 1031 150 1031
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 4001: [0-9]+ tick\(s\)$ && tick query completed 4001
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 SSN_RETURN_EMPTY_NETWORK$ && execute if block 1025 150 1025 storagenetwork:master if block 1024 150 1025 storagenetwork:filter_kabel[west=inventory,east=cable] if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] unless data entity tester Inventory[0] run say SSN_RETURN_EMPTY_NETWORK
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9101}]
+cmd item replace entity tester hotbar.1 with minecraft:emerald
+cmd item replace entity tester hotbar.2 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9201}]
+cmd item replace entity tester hotbar.3 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9202}]
+cmd item replace entity tester hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9101}] 2
+cmd item replace entity tester hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9102}] 3
+cmd item replace entity tester hotbar.6 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9201}]
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={ProcessingActor:9999}]
+await-cmd 20 SSN_RETURN_PHYSICAL_FUNDS$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data entity tester Inventory[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] unless data entity tester Inventory[8] run say SSN_RETURN_PHYSICAL_FUNDS
+cmd tp tester 1023.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_1$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_1
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1023 150 1025 north
+await 12 ^\[bot\] did: use 1023 150 1025 north$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 59 minecraft:iron_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:iron_ingot 3$
+bot inventory-click 59 shift-left
+await 12 ^\[bot\] did: inventory-click 59 shift-left$
+bot expect inventory-within 10 slot 59 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_WRONG_INPUT_FUND$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] unless data entity tester Inventory[{Slot:5b}] if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] run say SSN_RETURN_WRONG_INPUT_FUND
+cmd tp tester 1026.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_2$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_2
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 north
+await 12 ^\[bot\] did: use 1026 150 1025 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:book 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:book 1$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 slot 49 minecraft:enchanted_book 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:enchanted_book 1$
+bot expect inventory-within 10 slot 51 minecraft:lever 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:lever 1$
+bot inventory-click 51 left
+await 12 ^\[bot\] did: inventory-click 51 left$
+bot expect inventory-within 10 slot 51 minecraft:redstone_torch 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:redstone_torch 1$
+bot expect inventory-within 10 slot 81 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:iron_ingot 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 1$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 1$
+bot inventory-click 81 left
+await 12 ^\[bot\] did: inventory-click 81 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 81 minecraft:iron_ingot 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:iron_ingot 1$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+bot expect inventory-within 10 slot 39 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:emerald 1$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-click 39 right
+await 12 ^\[bot\] did: inventory-click 39 right$
+bot expect inventory-within 10 slot 39 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:emerald 2$
+bot inventory-click 41 left
+await 12 ^\[bot\] did: inventory-click 41 left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_REAL_RECIPE$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] run say SSN_RETURN_REAL_RECIPE
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4002: [0-9]+ tick\(s\)$ && tick query completed 4002
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4003: [0-9]+ tick\(s\)$ && tick query completed 4003
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4004: [0-9]+ tick\(s\)$ && tick query completed 4004
+await-cmd 20 SSN_RETURN_INPUT_NBT_REFUSED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] run say SSN_RETURN_INPUT_NBT_REFUSED
+cmd tp tester 1023.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_3$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_3
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1023 150 1025 north
+await 12 ^\[bot\] did: use 1023 150 1025 north$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 58 minecraft:iron_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:iron_ingot 2$
+bot inventory-click 58 shift-left
+await 12 ^\[bot\] did: inventory-click 58 shift-left$
+bot expect inventory-within 10 slot 58 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_MATCHING_INPUT_FUND$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] unless data block 1026 150 1026 Items[0] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say SSN_RETURN_MATCHING_INPUT_FUND
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4005: [0-9]+ tick\(s\)$ && tick query completed 4005
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4006: [0-9]+ tick\(s\)$ && tick query completed 4006
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4007: [0-9]+ tick\(s\)$ && tick query completed 4007
+await-cmd 20 SSN_RETURN_INPUT_PAID$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say SSN_RETURN_INPUT_PAID
+cmd tp tester 1026.5 150 1029.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_4$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_4
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 56 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:emerald 1$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 1$
+bot expect inventory-within 10 slot 57 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:emerald 1$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:air 0$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 2 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:emerald 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_HETEROGENEOUS_PHYSICAL$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1026 150 1026 Items[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[3] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] run say SSN_RETURN_HETEROGENEOUS_PHYSICAL
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4008: [0-9]+ tick\(s\)$ && tick query completed 4008
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4009: [0-9]+ tick\(s\)$ && tick query completed 4009
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4010: [0-9]+ tick\(s\)$ && tick query completed 4010
+await-cmd 20 SSN_RETURN_HETEROGENEOUS_RETAINED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1026 150 1026 Items[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[3] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] if data entity tester Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] run say SSN_RETURN_HETEROGENEOUS_RETAINED
+cmd tp tester 1026.5 150 1029.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_5$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_5
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 2 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:emerald 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 57 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:air 0$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 57 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:emerald 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4011: [0-9]+ tick\(s\)$ && tick query completed 4011
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4012: [0-9]+ tick\(s\)$ && tick query completed 4012
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4013: [0-9]+ tick\(s\)$ && tick query completed 4013
+await-cmd 20 SSN_RETURN_SHORT_RETAINED$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data entity tester Inventory[{Slot:2b}] run say SSN_RETURN_SHORT_RETAINED
+bot quit
+stop
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 20 SSN_RETURN_LOADED_2$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_2
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 4014: [0-9]+ tick\(s\)$ && tick query completed 4014
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 SSN_RETURN_COLD_SHORT$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] run say SSN_RETURN_COLD_SHORT
+cmd tp tester 1024.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_6$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_6
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1025 north
+await 12 ^\[bot\] did: use 1024 150 1025 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 45 minecraft:red_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:red_dye 1$
+bot expect inventory-within 10 slot 49 minecraft:book 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:book 1$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 slot 0 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:emerald 1$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_POLICY_DENIES$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1024 150 1025 storagenetwork_filter{allowlist:0b,nbt:0b} if data block 1024 150 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1}] unless data block 1024 150 1025 storagenetwork_filter.patterns[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_POLICY_DENIES
+cmd tp tester 1026.5 150 1029.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_7$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_7
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 60 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 60 minecraft:emerald 1$
+bot inventory-click 60 left
+await 12 ^\[bot\] did: inventory-click 60 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 1 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_HOMOGENEOUS_REAL_STACK$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_HOMOGENEOUS_REAL_STACK
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4015: [0-9]+ tick\(s\)$ && tick query completed 4015
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4016: [0-9]+ tick\(s\)$ && tick query completed 4016
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4017: [0-9]+ tick\(s\)$ && tick query completed 4017
+await-cmd 20 SSN_RETURN_DENIED_NO_DEBIT$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_DENIED_NO_DEBIT
+cmd tp tester 1024.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_8$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_8
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1024 150 1025 north
+await 12 ^\[bot\] did: use 1024 150 1025 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:emerald 1$
+bot inventory-click 53 left
+await 12 ^\[bot\] did: inventory-click 53 left$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_POLICY_OPEN$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] unless data block 1024 150 1025 storagenetwork_filter.patterns[0] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_POLICY_OPEN
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4018: [0-9]+ tick\(s\)$ && tick query completed 4018
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4019: [0-9]+ tick\(s\)$ && tick query completed 4019
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4020: [0-9]+ tick\(s\)$ && tick query completed 4020
+await-cmd 20 SSN_RETURN_WHOLE_PAID$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:6b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_WHOLE_PAID
+cmd tp tester 1026.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_9$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_9
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1025 north
+await 12 ^\[bot\] did: use 1026 150 1025 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 39 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:emerald 2$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+bot expect inventory-within 10 slot 39 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+bot expect inventory-within 10 slot 39 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:emerald 1$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 82 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot inventory-click 41 left
+await 12 ^\[bot\] did: inventory-click 41 left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_SINGLE_RECIPE$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:1}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] run say SSN_RETURN_SINGLE_RECIPE
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4021: [0-9]+ tick\(s\)$ && tick query completed 4021
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4022: [0-9]+ tick\(s\)$ && tick query completed 4022
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4023: [0-9]+ tick\(s\)$ && tick query completed 4023
+await-cmd 20 SSN_RETURN_SECOND_INPUT_PAID$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[2] unless data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_SECOND_INPUT_PAID
+cmd tp tester 1026.5 150 1029.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_10$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_10
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 57 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:emerald 1$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_SINGLE_REAL$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[2] unless data entity tester Inventory[{Slot:3b}] run say SSN_RETURN_SINGLE_REAL
+cmd setblock 1026 151 1025 minecraft:redstone_block
+await-cmd 45 ^Completed overworld game time 4024: [0-9]+ tick\(s\)$ && tick query completed 4024
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 90t
+await 40 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 4025: [0-9]+ tick\(s\)$ && tick query completed 4025
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1026 151 1025 minecraft:air
+await-cmd 45 ^Completed overworld game time 4026: [0-9]+ tick\(s\)$ && tick query completed 4026
+await-cmd 20 SSN_RETURN_SINGLE_PAID$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{Slot:6b}] run say SSN_RETURN_SINGLE_PAID
+bot quit
+stop
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1020 1020 1036 1036
+await-cmd 20 SSN_RETURN_LOADED_3$ && execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_3
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 4027: [0-9]+ tick\(s\)$ && tick query completed 4027
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 20 SSN_RETURN_FINAL_COLD_BANKS$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:1}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{Slot:3b}] unless data entity tester Inventory[{Slot:4b}] unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{Slot:6b}] run say SSN_RETURN_FINAL_COLD_BANKS
+await-cmd 20 SSN_RETURN_EXACT_PHYSICAL_ROW_OFFER$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data block 1023 150 1025 Items[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] run say SSN_RETURN_EXACT_PHYSICAL_ROW_OFFER
+cmd tp tester 1023.5 150 1022.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_11$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_11
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1023 150 1025 north
+await 12 ^\[bot\] did: use 1023 150 1025 north$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 3$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 59 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:air 0$
+bot inventory-click 59 left
+await 12 ^\[bot\] did: inventory-click 59 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 59 minecraft:iron_ingot 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 59 minecraft:iron_ingot 3$
+bot expect inventory-within 10 slot 1 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot expect inventory-within 10 slot 57 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:air 0$
+bot inventory-click 57 left
+await 12 ^\[bot\] did: inventory-click 57 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 57 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 57 minecraft:emerald 1$
+bot expect inventory-within 10 slot 2 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:emerald 2$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 2$
+bot expect inventory-within 10 slot 56 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:air 0$
+bot inventory-click 56 left
+await 12 ^\[bot\] did: inventory-click 56 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 56 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:emerald 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp tester 1026.5 150 1029.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 20 SSN_RETURN_SELECTED_12$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_12
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1026 south
+await 12 ^\[bot\] did: use 1026 150 1026 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 0 minecraft:iron_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:iron_ingot 2$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:iron_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_ingot 2$
+bot expect inventory-within 10 slot 58 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:air 0$
+bot inventory-click 58 left
+await 12 ^\[bot\] did: inventory-click 58 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 58 minecraft:iron_ingot 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 58 minecraft:iron_ingot 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 SSN_RETURN_ALL_PHYSICAL_CUSTODY$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data entity tester Inventory[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data entity tester Inventory[{Slot:6b}] unless data entity tester Inventory[{Slot:8b}] unless data entity tester Inventory[7] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_ALL_PHYSICAL_CUSTODY
+await-cmd 20 ^Found 4 matching items? && clear tester minecraft:emerald 0
+await-cmd 20 ^Found 6 matching items? && clear tester minecraft:iron_ingot 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

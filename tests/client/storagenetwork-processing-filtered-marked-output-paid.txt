@@ -1,0 +1,673 @@
+# Processing outputs match Item identity; a sole ordinary filtered Link admits one physically funded marked output stack without rewriting its components.
+# packages: storagenetwork.mmc
+seed 47
+area 1020 149 1020 1036 155 1036
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_1
+expect SSN_RETURN_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1036 149 1036 minecraft:stone
+cmd fill 1020 150 1020 1036 155 1036 minecraft:air
+cmd setblock 1025 150 1025 storagenetwork:master
+cmd setblock 1024 150 1025 storagenetwork:filter_kabel[west=inventory,east=cable]
+cmd setblock 1023 150 1025 minecraft:barrel[facing=north]
+cmd setblock 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 1026 150 1026 minecraft:barrel[facing=south]
+cmd setworldspawn 1031 150 1031
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 storagenetwork:master if block 1024 150 1025 storagenetwork:filter_kabel[west=inventory,east=cable] if block 1026 150 1025 storagenetwork:process_kabel[west=cable,south=inventory] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] unless data entity TestClient Inventory[0] run say SSN_RETURN_EMPTY_NETWORK
+expect SSN_RETURN_EMPTY_NETWORK$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9101}]
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald
+cmd item replace entity TestClient hotbar.2 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9201}]
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9202}]
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9101}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={ProcessingMark:9102}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={ProcessingMark:9201}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={ProcessingActor:9999}]
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] unless data entity TestClient Inventory[8] run say SSN_RETURN_PHYSICAL_FUNDS
+expect SSN_RETURN_PHYSICAL_FUNDS$
+cmd tp TestClient 1023.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1023.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_1
+expect SSN_RETURN_SELECTED_1$
+client look_at {"pos":[1023.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/59/count","equals":3}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] run say SSN_RETURN_WRONG_INPUT_FUND
+expect SSN_RETURN_WRONG_INPUT_FUND$
+cmd tp TestClient 1026.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_2
+expect SSN_RETURN_SELECTED_2$
+client look_at {"pos":[1026.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client-step 12 slot_click {"slot":51,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/51/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":1,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+completed-clock
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] run say SSN_RETURN_REAL_RECIPE
+expect SSN_RETURN_REAL_RECIPE$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] run say SSN_RETURN_INPUT_NBT_REFUSED
+expect SSN_RETURN_INPUT_NBT_REFUSED$
+cmd tp TestClient 1023.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1023.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_3
+expect SSN_RETURN_SELECTED_3$
+client look_at {"pos":[1023.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] unless data block 1026 150 1026 Items[0] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say SSN_RETURN_MATCHING_INPUT_FUND
+expect SSN_RETURN_MATCHING_INPUT_FUND$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say SSN_RETURN_INPUT_PAID
+expect SSN_RETURN_INPUT_PAID$
+cmd tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_4
+expect SSN_RETURN_SELECTED_4$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1026 150 1026 Items[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[3] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] run say SSN_RETURN_HETEROGENEOUS_PHYSICAL
+expect SSN_RETURN_HETEROGENEOUS_PHYSICAL$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1026 150 1026 Items[{Slot:2b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[3] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] run say SSN_RETURN_HETEROGENEOUS_RETAINED
+expect SSN_RETURN_HETEROGENEOUS_RETAINED$
+cmd tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_5
+expect SSN_RETURN_SELECTED_5$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client close_screen
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data entity TestClient Inventory[{Slot:2b}] run say SSN_RETURN_SHORT_RETAINED
+expect SSN_RETURN_SHORT_RETAINED$
+client assert_no_render_errors
+client disconnect
+stop
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_2
+expect SSN_RETURN_LOADED_2$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] run say SSN_RETURN_COLD_SHORT
+expect SSN_RETURN_COLD_SHORT$
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_6
+expect SSN_RETURN_SELECTED_6$
+client look_at {"pos":[1024.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:red_dye"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1024 150 1025 storagenetwork_filter{allowlist:0b,nbt:0b} if data block 1024 150 1025 storagenetwork_filter.patterns[{id:"minecraft:emerald",count:1}] unless data block 1024 150 1025 storagenetwork_filter.patterns[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_POLICY_DENIES
+expect SSN_RETURN_POLICY_DENIES$
+cmd tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_7
+expect SSN_RETURN_SELECTED_7$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client-step 12 slot_click {"slot":60,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_HOMOGENEOUS_REAL_STACK
+expect SSN_RETURN_HOMOGENEOUS_REAL_STACK$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1026 150 1026 Items[2] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_DENIED_NO_DEBIT
+expect SSN_RETURN_DENIED_NO_DEBIT$
+cmd tp TestClient 1024.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1024.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_8
+expect SSN_RETURN_SELECTED_8$
+client look_at {"pos":[1024.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] unless data block 1024 150 1025 storagenetwork_filter.patterns[0] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_POLICY_OPEN
+expect SSN_RETURN_POLICY_OPEN$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_WHOLE_PAID
+expect SSN_RETURN_WHOLE_PAID$
+cmd tp TestClient 1026.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_9
+expect SSN_RETURN_SELECTED_9$
+client look_at {"pos":[1026.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+completed-clock
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:1}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] run say SSN_RETURN_SINGLE_RECIPE
+expect SSN_RETURN_SINGLE_RECIPE$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[2] unless data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] run say SSN_RETURN_SECOND_INPUT_PAID
+expect SSN_RETURN_SECOND_INPUT_PAID$
+cmd tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_10
+expect SSN_RETURN_SELECTED_10$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"importing",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[2] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1026 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1026 150 1026 Items[2] unless data entity TestClient Inventory[{Slot:3b}] run say SSN_RETURN_SINGLE_REAL
+expect SSN_RETURN_SINGLE_REAL$
+cmd setblock 1026 151 1025 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1026 151 1025 minecraft:air
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] run say SSN_RETURN_SINGLE_PAID
+expect SSN_RETURN_SINGLE_PAID$
+client assert_no_render_errors
+client disconnect
+stop
+start
+completed-clock
+cmd forceload add 1020 1020 1036 1036
+cmd execute if loaded 1021 149 1021 if loaded 1036 149 1036 if loaded 1021 155 1036 if loaded 1036 155 1021 run say SSN_RETURN_LOADED_3
+expect SSN_RETURN_LOADED_3$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:1}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] unless data block 1023 150 1025 Items[3] if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] unless data block 1026 150 1026 Items[1] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] run say SSN_RETURN_FINAL_COLD_BANKS
+expect SSN_RETURN_FINAL_COLD_BANKS$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1023 150 1025 Items[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data block 1023 150 1025 Items[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] run say SSN_RETURN_EXACT_PHYSICAL_ROW_OFFER
+expect SSN_RETURN_EXACT_PHYSICAL_ROW_OFFER$
+cmd tp TestClient 1023.5 150 1022.5 0 25
+expect Teleported TestClient
+client wait_position {"pos":[1023.5,150,1022.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_11
+expect SSN_RETURN_SELECTED_11$
+client look_at {"pos":[1023.5,150.55,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,150,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/59/count","equals":0}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/59/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/56/count","equals":2}
+client close_screen
+cmd tp TestClient 1026.5 150 1029.5 180 25
+expect Teleported TestClient
+client wait_position {"pos":[1026.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] run say SSN_RETURN_SELECTED_12
+expect SSN_RETURN_SELECTED_12$
+client look_at {"pos":[1026.5,150.55,1026.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{ProcessingMark:9202}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[7] unless data block 1023 150 1025 Items[0] unless data block 1026 150 1026 Items[0] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:0,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow run say SSN_RETURN_ALL_PHYSICAL_CUSTODY
+expect SSN_RETURN_ALL_PHYSICAL_CUSTODY$
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 4 matching items?
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 6 matching items?
+client assert_no_render_errors
+client disconnect
+stop
+reject-log (?i)panicked|trapped|failed to register
