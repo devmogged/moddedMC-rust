@@ -129,12 +129,21 @@ fn plain_water(resource: &Resource) -> bool {
 
 /// A released task keeps all dispatched child outputs in one exact resource
 /// list. Two already-required external producers may therefore supply the
-/// same plain water to one downstream iteration, without inventing an
+/// same plain water to exactly one or two equal downstream iterations, without inventing an
 /// attribution or a second custody record. Both uniquely needed item
-/// co-products and the complete selected water must come from the children,
-/// not from an initial stock reservation. Other ambiguous graphs stay out.
+/// co-products must come from the children. The complete selected water is
+/// their exact combined output plus, for one iteration only, one ordinary
+/// initial bucket reserved through the existing task stock path. Other
+/// ambiguous graphs stay out.
 fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
     let consumer = task.patterns.get(root)?;
+    let crate::task::Progress::External(root_work) = &consumer.progress else {
+        return None;
+    };
+    let iterations = root_work.original_iterations;
+    if !(1..=2).contains(&iterations) {
+        return None;
+    }
     let mut children = task
         .patterns
         .iter()
@@ -151,7 +160,7 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
                     .iter()
                     .all(|ingredient| ingredient.inputs.len() == 1)
                 && matches!(&pattern.progress, crate::task::Progress::External(work)
-                    if work.original_iterations == 1)
+                    if work.original_iterations == iterations)
         })
     {
         return None;
@@ -159,10 +168,19 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
     let water = Resource::Fluid(crate::fluid_storage::Resource::vanilla("minecraft:water"));
     let first_water = output_amount(&first.layout, &water)?;
     let second_water = output_amount(&second.layout, &water)?;
+    let initial_water = task.initial_requirements.get(&water);
     if first_water == 0
         || second_water == 0
-        || task.initial_requirements.get(&water) != 0
-        || selected_amount(consumer, &water)? != first_water.checked_add(second_water)?
+        || (initial_water != 0
+            && (iterations != 1
+                || initial_water != crate::fluid_storage::BUCKET
+                || first_water != crate::fluid_storage::BUCKET
+                || second_water != crate::fluid_storage::BUCKET))
+        || selected_amount(consumer, &water)?
+            != first_water
+                .checked_add(second_water)?
+                .checked_mul(iterations)?
+                .checked_add(initial_water)?
     {
         return None;
     }
@@ -173,7 +191,9 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
                 && output_amount(&other.layout, key) == Some(0)
                 && output_amount(&consumer.layout, key) == Some(0)
                 && selected_amount(consumer, key).is_some_and(|amount| {
-                    amount > 0 && output_amount(&producer.layout, key) == Some(amount)
+                    amount > 0
+                        && output_amount(&producer.layout, key)
+                            .and_then(|per| per.checked_mul(iterations)) == Some(amount)
                 })
         })
     };
@@ -235,7 +255,7 @@ fn connected_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // The single measured co-product exception already proves
+                    // The bounded measured co-product exception already proves
                     // both producers have their own unique item dependency.
                     // It needs no new graph edge or return attribution.
                     if provider == consumer
@@ -1505,7 +1525,14 @@ mod chain_admission {
         }
     }
 
-    fn coproduct_task() -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
+    fn coproduct_task(iterations: u64) -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
+        coproduct_task_with_initial(iterations, 0)
+    }
+
+    fn coproduct_task_with_initial(
+        iterations: u64,
+        initial_water: u64,
+    ) -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
         let item = |id| Stack::of(id).map(Resource::Item).ok_or("item");
         let first_input = item("minecraft:iron_nugget")?;
         let second_input = item("minecraft:gold_nugget")?;
@@ -1528,15 +1555,24 @@ mod chain_admission {
                 inputs: vec![water.clone()],
             },
         ]);
+        if initial_water != 0 {
+            root.ingredients.push(Ingredient {
+                amount: crate::fluid_storage::BUCKET,
+                inputs: vec![water.clone()],
+            });
+        }
         let mut first = stage(first_input.clone(), first_item.clone());
         first.outputs.push((water.clone(), 1_000));
         let mut second = stage(second_input.clone(), second_item.clone());
         second.outputs.push((water.clone(), 1_000));
         let repo = CoproductGraph([root, first, second]);
         let mut stock = crate::task::List::default();
-        stock.add(&first_input, 1);
-        stock.add(&second_input, 1);
-        let plan = crate::task::calculate_plan(&repo, &stock, &result, 1)
+        if initial_water != 0 {
+            stock.add(&water, initial_water);
+        }
+        stock.add(&first_input, iterations);
+        stock.add(&second_input, iterations);
+        let plan = crate::task::calculate_plan(&repo, &stock, &result, iterations)
             .ok_or("both child patterns should be selected")?;
         Ok((Task::new(&repo, plan), [first_item, second_item, water]))
     }
@@ -1558,7 +1594,7 @@ mod chain_admission {
     #[test]
     fn independently_required_children_share_only_dispatched_plain_water()
     -> Result<(), &'static str> {
-        let (mut job, [first, second, water]) = coproduct_task()?;
+        let (mut job, [first, second, water]) = coproduct_task(1)?;
         assert!(supports(&job));
         assert_eq!(job.before_insert(&water, 2_000), 0);
 
@@ -1580,9 +1616,58 @@ mod chain_admission {
     }
 
     #[test]
-    fn shared_water_exception_refuses_initial_credit_or_inexact_allocation()
+    fn repeated_two_children_only_claim_actual_dispatched_iterations()
     -> Result<(), &'static str> {
-        let (job, [first, _, water]) = coproduct_task()?;
+        let (mut job, [first, second, water]) = coproduct_task(2)?;
+        assert!(supports(&job));
+        assert!(!supports(&coproduct_task(3)?.0));
+        let mut unequal = job.clone();
+        let work = unequal.patterns.iter_mut().find_map(|pattern| {
+            if pattern.root || output_amount(&pattern.layout, &first) != Some(1) {
+                return None;
+            }
+            if let crate::task::Progress::External(work) = &mut pattern.progress {
+                Some(work)
+            } else {
+                None
+            }
+        }).ok_or("first child")?;
+        work.original_iterations = 1;
+        assert!(!supports(&unequal));
+        let mut short = job.clone();
+        let root = short.patterns.iter_mut().find(|pattern| pattern.root).ok_or("root")?;
+        root.ingredients.get_mut(&2).ok_or("water allocation")?.remove(&water, 1);
+        assert!(!supports(&short));
+        assert_eq!(job.before_insert(&water, 4_000), 0);
+        let mark = |task: &mut Task<Resource>, key: &Resource, pending| {
+            let pattern = task.patterns.iter_mut().find(|pattern| {
+                !pattern.root && output_amount(&pattern.layout, key) == Some(1)
+            })?;
+            let crate::task::Progress::External(work) = &mut pattern.progress else {
+                return None;
+            };
+            work.iterations_to_send = pending;
+            Some(())
+        };
+        for pending in [1, 0] {
+            for key in [&first, &second] {
+                mark(&mut job, key, pending).ok_or("paid child iteration")?;
+                assert_eq!(job.before_insert(&water, 2_000), 1_000);
+                assert_eq!(job.before_insert(&water, 1_000), 0);
+                assert_eq!(job.before_insert(key, 2), 1);
+                assert_eq!(job.before_insert(key, 1), 0);
+            }
+        }
+        assert_eq!(job.internal.get(&water), 4_000);
+        assert_eq!(job.internal.get(&first), 2);
+        assert_eq!(job.internal.get(&second), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn shared_water_exception_refuses_unaccounted_initial_credit_or_inexact_allocation()
+    -> Result<(), &'static str> {
+        let (job, [first, _, water]) = coproduct_task(1)?;
         assert!(supports(&job));
         let mut reserved = job.clone();
         reserved.initial_requirements.add(&water, 1);
@@ -1611,6 +1696,111 @@ mod chain_admission {
             .ok_or("water allocation")?
             .remove(&water, 1);
         assert!(!supports(&short));
+        Ok(())
+    }
+
+    struct InitialBank(crate::task::List<Resource>);
+
+    impl Storage<Resource> for InitialBank {
+        fn extract(&mut self, resource: &Resource, amount: u64) -> u64 {
+            let paid = self.0.get(resource).min(amount);
+            self.0.remove(resource, paid);
+            paid
+        }
+
+        fn insert(&mut self, resource: &Resource, amount: u64) -> u64 {
+            self.0.add(resource, amount);
+            amount
+        }
+    }
+
+    struct NoMachine;
+
+    impl Sinks<Resource> for NoMachine {
+        fn count(&mut self, _: &Layout<Resource>) -> usize {
+            0
+        }
+
+        fn insert(
+            &mut self,
+            _: &Layout<Resource>,
+            _: usize,
+            _: &[(Resource, u64)],
+            _: bool,
+        ) -> SinkResult {
+            SinkResult::Skipped
+        }
+
+        fn id(&mut self, _: &Layout<Resource>, _: usize) -> u64 {
+            0
+        }
+
+        fn received(&mut self, _: &Layout<Resource>, _: u64) {}
+    }
+
+    #[test]
+    fn exact_one_initial_water_measure_and_both_paid_children_are_admitted()
+    -> Result<(), &'static str> {
+        let (mut job, [first, second, water]) =
+            coproduct_task_with_initial(1, crate::fluid_storage::BUCKET)?;
+        assert_eq!(
+            job.initial_requirements.get(&water),
+            crate::fluid_storage::BUCKET
+        );
+        assert!(supports(&job));
+        assert!(!supports(&coproduct_task_with_initial(2, 2 * crate::fluid_storage::BUCKET)?.0));
+        let mut extra = job.clone();
+        extra.initial_requirements.add(&water, 1);
+        assert!(!supports(&extra));
+        let mut short = job.clone();
+        short.initial_requirements.remove(&water, 1);
+        assert!(!supports(&short));
+        let mut wrong_item = job.clone();
+        wrong_item.initial_requirements.add(&first, 1);
+        assert!(!supports(&wrong_item));
+        // Even equally funded uneven child measures are outside this slice.
+        let mut uneven = job.clone();
+        for pattern in uneven.patterns.iter_mut().filter(|pattern| !pattern.root) {
+            let amount = if output_amount(&pattern.layout, &first) == Some(1) {
+                500
+            } else {
+                1_500
+            };
+            let (_, water_amount) = pattern.layout.outputs.iter_mut()
+                .find(|(resource, _)| *resource == water)
+                .ok_or("child water")?;
+            *water_amount = amount;
+        }
+        assert!(!supports(&uneven));
+
+        // Use the real task reservation state machine. A changed bank may pay
+        // only part initially; no child output is due before actual dispatch.
+        let mut bank = InitialBank(job.initial_requirements.clone());
+        let half = crate::fluid_storage::BUCKET / 2;
+        bank.0.remove(&water, half);
+        assert!(job.step(&mut bank, &mut NoMachine, &mut |_| 0));
+        assert_eq!(job.state, TaskState::ExtractingInitialResources);
+        assert_eq!(job.internal.get(&water), half);
+        assert_eq!(job.initial_requirements.get(&water), half);
+        assert_eq!(job.before_insert(&water, 2_000), 0);
+        bank.0.add(&water, half);
+        assert!(job.step(&mut bank, &mut NoMachine, &mut |_| 0));
+        assert_eq!(job.state, TaskState::Running);
+        assert!(job.initial_requirements.is_empty());
+        assert_eq!(job.internal.get(&water), crate::fluid_storage::BUCKET);
+        assert!(bank.0.is_empty());
+
+        // Model only the already-paid dispatch boundary as in the old unit.
+        // The paired physical cases observe actual child inputs and receipts.
+        paid_child_for_unit(&mut job, &first).ok_or("first child")?;
+        assert_eq!(job.before_insert(&water, 2_000), 1_000);
+        assert_eq!(job.before_insert(&first, 1), 1);
+        assert_eq!(job.before_insert(&water, 1_000), 0);
+        paid_child_for_unit(&mut job, &second).ok_or("second child")?;
+        assert_eq!(job.before_insert(&water, 1_000), 1_000);
+        assert_eq!(job.before_insert(&second, 1), 1);
+        assert_eq!(job.before_insert(&water, 1_000), 0);
+        assert_eq!(job.internal.get(&water), 3_000);
         Ok(())
     }
 

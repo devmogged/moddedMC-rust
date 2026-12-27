@@ -1,0 +1,1127 @@
+# -Seed 12345
+# Two equal, physically paid external iterations: exact co-products share water across cold progress.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+await-cmd 35 \bRF_COPRODUCT_TWO_LOADED_1$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_TWO_LOADED_1
+cmd difficulty peaceful
+cmd fill 1022 149 1022 1039 149 1035 minecraft:stone
+cmd fill 1022 150 1022 1039 155 1035 minecraft:air
+cmd setblock 1028 150 1028 refinedstorage:creative_controller
+cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
+cmd setblock 1028 150 1027 refinedstorage:64b_fluid_storage_block
+cmd setblock 1028 150 1029 refinedstorage:grid[facing=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1026 150 1028 refinedstorage:pattern_grid[facing=west]
+cmd setblock 1027 150 1029 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1030 150 1027 refinedstorage:autocrafter[facing=north]
+cmd setblock 1030 150 1026 minecraft:barrel
+cmd setblock 1032 150 1029 refinedstorage:autocrafter[facing=south]
+cmd setblock 1032 150 1030 minecraft:barrel
+cmd setblock 1034 150 1027 refinedstorage:autocrafter[facing=north]
+cmd setblock 1034 150 1026 refinedstorage:interface
+cmd setblock 1035 150 1028 refinedstorage:importer[facing=east]
+cmd setblock 1036 150 1028 minecraft:barrel
+cmd setblock 1034 150 1029 minecraft:cauldron
+cmd setblock 1032 151 1029 minecraft:lever[face=floor,facing=west,powered=false]
+cmd fill 1029 150 1028 1034 150 1028 refinedstorage:cable
+cmd setworldspawn 1028 150 1032
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 13001: [0-9]+ tick\(s\)$ && tick query completed 13001
+await-cmd 30 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_COPRODUCT_TWO_REAL_EMPTY_NETWORK$ && execute if block 1028 150 1028 refinedstorage:creative_controller if block 1027 150 1028 refinedstorage:1k_storage_block if block 1028 150 1027 refinedstorage:64b_fluid_storage_block unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_REAL_EMPTY_NETWORK
+cmd item replace entity tester hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={CoProduct:9601}] 2
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:gold_nugget[minecraft:custom_data={CoProduct:9602}] 2
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CoProductActor:9600}] 1
+await 12 Replaced a slot on tester
+await-cmd 35 \bRF_COPRODUCT_TWO_REAL_INPUT_OFFERS$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] run say RF_COPRODUCT_TWO_REAL_INPUT_OFFERS
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 82 minecraft:iron_nugget 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:iron_nugget 2$
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 10 slot 83 minecraft:gold_nugget 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:gold_nugget 2$
+bot inventory-click 83 shift-left
+await 12 ^\[bot\] did: inventory-click 83 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_REAL_INPUT_BANK_PAID$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] unless data entity tester Inventory[{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data entity tester Inventory[{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] run say RF_COPRODUCT_TWO_REAL_INPUT_BANK_PAID
+# Three distinct real blank Pattern payments and physical ghost reference samples; samples never enter the network.
+cmd item replace entity tester hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={CoProduct:9601}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1025.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1027 north
+await 12 ^\[bot\] did: use 1027 150 1027 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_1$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_1
+bot expect inventory-within 10 slot 82 minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:iron_nugget 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_nugget 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_2$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_2
+bot expect inventory-within 10 cursor minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_nugget 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:amethyst_shard 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_3$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_3
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_4$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_4
+bot expect inventory-within 10 slot 84 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:water_bucket 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 12 ^\[bot\] did: inventory-click 10 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_5$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_5
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_A_REAL_EDITOR$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_REAL_EDITOR
+await-cmd 30 ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$ && data get block 1027 150 1027 refinedstorage_processing_editor.outputs[1]
+cmd item replace entity tester hotbar.1 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1025.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1027 150 1027 north
+await-all 14 ^\[bot\] did: use 1027 150 1027 north$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_COPRODUCT_TWO_A_REAL_ENCODED$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_REAL_ENCODED
+cmd tp tester 1032.5 150 1027.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1030.95 150.5 1027.5
+await 12 ^\[bot\] did: look-at 1030\.95 150\.5 1027\.5$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1030 150 1027 east
+await-all 14 ^\[bot\] did: use 1030 150 1027 east$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_COPRODUCT_TWO_A_REAL_CARD_PAID$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_REAL_CARD_PAID
+cmd item replace entity tester hotbar.1 with minecraft:gold_nugget[minecraft:custom_data={CoProduct:9602}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1024.5 150 1028.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1026.05 150.5 1028.5
+await 12 ^\[bot\] did: look-at 1026\.05 150\.5 1028\.5$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1026 150 1028 west
+await 12 ^\[bot\] did: use 1026 150 1028 west$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_6$ && execute if data block 1026 150 1028 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_6
+bot expect inventory-within 10 slot 82 minecraft:gold_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:gold_nugget 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:gold_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_nugget 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_7$ && execute if data block 1026 150 1028 refinedstorage_processing_editor.inputs[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_7
+bot expect inventory-within 10 cursor minecraft:gold_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:gold_nugget 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:quartz 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_8$ && execute if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_8
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_9$ && execute if data block 1026 150 1028 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_9
+bot expect inventory-within 10 slot 84 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:water_bucket 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 10 left
+await 12 ^\[bot\] did: inventory-click 10 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_10$ && execute if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_10
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_B_REAL_EDITOR$ && execute if data block 1026 150 1028 refinedstorage_processing_editor.inputs[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity tester Inventory[{Slot:1b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_REAL_EDITOR
+await-cmd 30 ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$ && data get block 1026 150 1028 refinedstorage_processing_editor.outputs[1]
+cmd item replace entity tester hotbar.1 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await 12 Replaced a slot on tester
+cmd tp tester 1024.5 150 1028.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1026.05 150.5 1028.5
+await 12 ^\[bot\] did: look-at 1026\.05 150\.5 1028\.5$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1026 150 1028 west
+await-all 14 ^\[bot\] did: use 1026 150 1028 west$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_COPRODUCT_TWO_B_REAL_ENCODED$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_REAL_ENCODED
+cmd tp tester 1030.5 150 1029.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1032.05 150.5 1029.5
+await 12 ^\[bot\] did: look-at 1032\.05 150\.5 1029\.5$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1032 150 1029 west
+await-all 14 ^\[bot\] did: use 1032 150 1029 west$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_COPRODUCT_TWO_B_REAL_CARD_PAID$ && execute if data block 1032 150 1029 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1032 150 1029 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1032 150 1029 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_REAL_CARD_PAID
+cmd item replace entity tester hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:emerald[minecraft:custom_data={CoProduct:9620}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1029 south
+await 12 ^\[bot\] did: use 1027 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_11$ && execute if data block 1027 150 1029 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_11
+bot expect inventory-within 10 slot 82 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:amethyst_shard 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_12$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_12
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:quartz 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_13$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_13
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 84 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:emerald 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_14$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.outputs[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_14
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_15$ && execute if data block 1027 150 1029 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_TWO_EDITOR_WITNESS_15
+bot expect inventory-within 10 slot 85 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:water_bucket 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_16$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_16
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 85 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:water_bucket 1$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 3 left
+await 12 ^\[bot\] did: inventory-click 3 left$
+await-cmd 30 \bRF_COPRODUCT_TWO_EDITOR_WITNESS_17$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_TWO_EDITOR_WITNESS_17
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 85 left
+await 12 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_REAL_EDITOR$ && execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.outputs[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_REAL_EDITOR
+await-cmd 30 ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$ && data get block 1027 150 1029 refinedstorage_processing_editor.inputs[2]
+await-cmd 30 ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$ && data get block 1027 150 1029 refinedstorage_processing_editor.inputs[3]
+cmd item replace entity tester hotbar.1 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.4 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1029\.95$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1027 150 1029 south
+await-all 14 ^\[bot\] did: use 1027 150 1029 south$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_REAL_ENCODED$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_REAL_ENCODED
+cmd tp tester 1036.5 150 1027.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.95 150.5 1027.5
+await 12 ^\[bot\] did: look-at 1034\.95 150\.5 1027\.5$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1034 150 1027 east
+await-all 14 ^\[bot\] did: use 1034 150 1027 east$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_REAL_CARD_PAID$ && execute if data block 1034 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1034 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1034 150 1027 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_REAL_CARD_PAID
+cmd tp tester 1032.5 150 1027.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1030.95 150.5 1027.5
+await 12 ^\[bot\] did: look-at 1030\.95 150\.5 1027\.5$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1030 150 1027 east
+await 12 ^\[bot\] did: use 1030 150 1027 east$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 52 minecraft:tripwire_hook 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:tripwire_hook 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:repeater 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:repeater 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:hopper 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:chest 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13002: [0-9]+ tick\(s\)$ && tick query completed 13002
+await-cmd 35 \bRF_COPRODUCT_TWO_A_ALL_OUTPUTS_SELECTED$ && execute if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_ALL_OUTPUTS_SELECTED
+cmd tp tester 1030.5 150 1029.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1032.05 150.5 1029.5
+await 12 ^\[bot\] did: look-at 1032\.05 150\.5 1029\.5$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1032 150 1029 west
+await 12 ^\[bot\] did: use 1032 150 1029 west$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:quartz 1$
+bot expect inventory-within 10 slot 52 minecraft:tripwire_hook 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:tripwire_hook 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:repeater 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:repeater 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:hopper 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:chest 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:redstone_block 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:redstone_block 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13003: [0-9]+ tick\(s\)$ && tick query completed 13003
+await-cmd 35 \bRF_COPRODUCT_TWO_B_HIGH_SIGNAL_DISABLED$ && execute if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_HIGH_SIGNAL_DISABLED
+cmd tp tester 1036.5 150 1027.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.95 150.5 1027.5
+await 12 ^\[bot\] did: look-at 1034\.95 150\.5 1027\.5$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1034 150 1027 east
+await 12 ^\[bot\] did: use 1034 150 1027 east$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:emerald 1$
+bot expect inventory-within 10 slot 52 minecraft:tripwire_hook 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:tripwire_hook 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:repeater 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:repeater 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:hopper 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 52 left
+await 12 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 52 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 52 minecraft:chest 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13004: [0-9]+ tick\(s\)$ && tick query completed 13004
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_ALL_OUTPUTS_SELECTED$ && execute if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_ALL_OUTPUTS_SELECTED
+cmd tp tester 1034.5 150 1024.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1026.05
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1026\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1034 150 1026 north
+await 12 ^\[bot\] did: use 1034 150 1026 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 39 minecraft:lever 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:lever 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13005: [0-9]+ tick\(s\)$ && tick query completed 13005
+bot expect inventory-within 10 slot 39 minecraft:redstone_torch 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:redstone_torch 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_INTERFACE_PHYSICAL_HIGH$ && execute if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1034 150 1026 refinedstorage_interface.stock."0" if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] run say RF_COPRODUCT_TWO_ROOT_INTERFACE_PHYSICAL_HIGH
+await-cmd 35 \bRF_COPRODUCT_TWO_ALL_PATTERNS_PAID_BEFORE_REQUEST$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data entity tester Inventory[1] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_TWO_ALL_PATTERNS_PAID_BEFORE_REQUEST
+# Real wired Grid Max preview pays two iterations; all three exact recipe outputs are selected by name.
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 51 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:hopper 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 51 left
+await 12 ^\[bot\] did: inventory-click 51 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 51 minecraft:name_tag 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:name_tag 1$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 1 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 1$
+bot expect inventory-within 10 slot 2 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:quartz 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 45 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 45 minecraft:hopper 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:emerald 2$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+await-cmd 35 \bRF_COPRODUCT_TWO_MAX_PREVIEW_TWO_UNPAID$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_MAX_PREVIEW_TWO_UNPAID
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await-all 14 ^\[bot\] did: inventory-click 49 left$ && Autocrafting task started
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13006: [0-9]+ tick\(s\)$ && tick query completed 13006
+await-cmd 35 \bRF_COPRODUCT_TWO_A_FIRST_ITERATION_PAID_B_RESERVED$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_FIRST_ITERATION_PAID_B_RESERVED
+await-cmd 35 -?[0-9]+L$ && data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+await-cmd 45 ^Completed overworld game time 13007: [0-9]+ tick\(s\)$ && tick query completed 13007
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13008: [0-9]+ tick\(s\)$ && tick query completed 13008
+await-cmd 45 ^Completed overworld game time 13009: [0-9]+ tick\(s\)$ && tick query completed 13009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_COPRODUCT_TWO_LOCKED_FIRST_NO_EARLY_SECOND$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_LOCKED_FIRST_NO_EARLY_SECOND
+await-cmd 35 \bRF_COPRODUCT_TWO_WRONG_ITEM_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_WRONG_ITEM_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9699}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:amethyst_shard 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13010: [0-9]+ tick\(s\)$ && tick query completed 13010
+await-cmd 35 \bRF_COPRODUCT_TWO_WRONG_EXACT_COMPONENT_STORED_NOT_CLAIMED$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_WRONG_EXACT_COMPONENT_STORED_NOT_CLAIMED
+await-cmd 35 \bRF_COPRODUCT_TWO_A_FIRST_ITEM_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_FIRST_ITEM_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:amethyst_shard 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13011: [0-9]+ tick\(s\)$ && tick query completed 13011
+await-cmd 35 \bRF_COPRODUCT_TWO_A_FIRST_ITEM_ONLY_WATER_STILL_REQUIRED$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} unless data entity tester Inventory[{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_FIRST_ITEM_ONLY_WATER_STILL_REQUIRED
+await-cmd 35 \bRF_COPRODUCT_TWO_A_FIRST_WATER_OFFER$ && execute unless data entity tester Inventory[{Slot:4b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_FIRST_WATER_OFFER
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1034.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1029\.95$
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot use 1034 150 1029 south
+await 12 ^\[bot\] did: use 1034 150 1029 south$
+await-cmd 35 \bRF_COPRODUCT_TWO_A_FIRST_WATER_PAID_CAULDRON$ && execute if block 1034 150 1029 minecraft:water_cauldron[level=3] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_FIRST_WATER_PAID_CAULDRON
+cmd setblock 1033 150 1029 refinedstorage:importer[facing=east]
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13012: [0-9]+ tick\(s\)$ && tick query completed 13012
+await-cmd 35 \bRF_COPRODUCT_TWO_A_SECOND_PAID_ONLY_AFTER_FIRST_COMPLETE$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_SECOND_PAID_ONLY_AFTER_FIRST_COMPLETE
+await-cmd 35 -?[0-9]+L$ && data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 13013: [0-9]+ tick\(s\)$ && tick query completed 13013
+await-cmd 35 \bRF_COPRODUCT_TWO_LOADED_2$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_TWO_LOADED_2
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_COPRODUCT_TWO_COLD_A_SECOND_ALREADY_PAID$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_COLD_A_SECOND_ALREADY_PAID
+await-cmd 35 -?[0-9]+L$ && data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+await-cmd 45 ^Completed overworld game time 13014: [0-9]+ tick\(s\)$ && tick query completed 13014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13015: [0-9]+ tick\(s\)$ && tick query completed 13015
+await-cmd 45 ^Completed overworld game time 13016: [0-9]+ tick\(s\)$ && tick query completed 13016
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_COPRODUCT_TWO_COLD_NO_A_OR_DISABLED_B_REPAY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_COLD_NO_A_OR_DISABLED_B_REPAY
+await-cmd 35 \bRF_COPRODUCT_TWO_A_SECOND_ITEM_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_SECOND_ITEM_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:amethyst_shard 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13017: [0-9]+ tick\(s\)$ && tick query completed 13017
+await-cmd 35 \bRF_COPRODUCT_TWO_A_SECOND_ITEM_WAITS_OWN_WATER$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{fluid:"minecraft:water"},amount:1000L}]}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}]}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_SECOND_ITEM_WAITS_OWN_WATER
+await-cmd 35 \bRF_COPRODUCT_TWO_A_SECOND_WATER_OFFER$ && execute unless data entity tester Inventory[{Slot:1b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_SECOND_WATER_OFFER
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1034.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1029\.95$
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot use 1034 150 1029 south
+await 12 ^\[bot\] did: use 1034 150 1029 south$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13018: [0-9]+ tick\(s\)$ && tick query completed 13018
+await-cmd 35 \bRF_COPRODUCT_TWO_A_BOTH_COMPLETED_B_UNDISPATCHED$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_A_BOTH_COMPLETED_B_UNDISPATCHED
+await-cmd 35 \bRF_COPRODUCT_TWO_EARLY_EXTRA_WATER_OFFER$ && execute unless data entity tester Inventory[{Slot:5b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_EARLY_EXTRA_WATER_OFFER
+cmd item replace entity tester hotbar.5 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1034.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1029\.95$
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+bot use 1034 150 1029 south
+await 12 ^\[bot\] did: use 1034 150 1029 south$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13019: [0-9]+ tick\(s\)$ && tick query completed 13019
+await-cmd 35 \bRF_COPRODUCT_TWO_UNPAID_B_WATER_REFUSED_TO_TASK$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:2L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_UNPAID_B_WATER_REFUSED_TO_TASK
+cmd tp tester 1030.5 150 1029.5 270 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1032.5 151.2 1029.5
+await 12 ^\[bot\] did: look-at 1032\.5 151\.2 1029\.5$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot use 1032 151 1029 west
+await 12 ^\[bot\] did: use 1032 151 1029 west$
+await-cmd 35 \bRF_COPRODUCT_TWO_B_REAL_LEVER_HIGH$ && execute if block 1032 151 1029 minecraft:lever[face=floor,facing=west,powered=true] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_REAL_LEVER_HIGH
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13020: [0-9]+ tick\(s\)$ && tick query completed 13020
+await-cmd 35 \bRF_COPRODUCT_TWO_B_BOTH_REAL_ITERATIONS_PAID$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:2000L}]}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_BOTH_REAL_ITERATIONS_PAID
+await-cmd 35 \bRF_COPRODUCT_TWO_B_FIRST_WATER_OFFER$ && execute unless data entity tester Inventory[{Slot:2b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_FIRST_WATER_OFFER
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1034.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1029\.95$
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot use 1034 150 1029 south
+await 12 ^\[bot\] did: use 1034 150 1029 south$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13021: [0-9]+ tick\(s\)$ && tick query completed 13021
+await-cmd 35 \bRF_COPRODUCT_TWO_B_FIRST_WATER_ROOT_STILL_WAITS_ITEM$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:2L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:2L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:3000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:2L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_FIRST_WATER_ROOT_STILL_WAITS_ITEM
+await-cmd 35 \bRF_COPRODUCT_TWO_B_FIRST_ITEM_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_FIRST_ITEM_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:quartz 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13022: [0-9]+ tick\(s\)$ && tick query completed 13022
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_FIRST_JOIN_PAID_EXACTLY_ONCE$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] unless data entity tester Inventory[{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_FIRST_JOIN_PAID_EXACTLY_ONCE
+await-cmd 35 \bRF_COPRODUCT_TWO_B_SECOND_WATER_OFFER$ && execute unless data entity tester Inventory[{Slot:6b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_SECOND_WATER_OFFER
+cmd item replace entity tester hotbar.6 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd tp tester 1034.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1029\.95$
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+bot use 1034 150 1029 south
+await 12 ^\[bot\] did: use 1034 150 1029 south$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13023: [0-9]+ tick\(s\)$ && tick query completed 13023
+await-cmd 35 \bRF_COPRODUCT_TWO_B_SECOND_MEASURE_NO_PREMATURE_ROOT_REPAY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_SECOND_MEASURE_NO_PREMATURE_ROOT_REPAY
+await-cmd 35 \bRF_COPRODUCT_TWO_B_SECOND_ITEM_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_SECOND_ITEM_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:quartz 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:quartz 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:quartz 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13024: [0-9]+ tick\(s\)$ && tick query completed 13024
+await-cmd 35 \bRF_COPRODUCT_TWO_B_BOTH_COMPLETE_ROOT_LOCKED$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_B_BOTH_COMPLETE_ROOT_LOCKED
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_FIRST_REAL_RESULT_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_FIRST_REAL_RESULT_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={CoProduct:9620}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:emerald 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13025: [0-9]+ tick\(s\)$ && tick query completed 13025
+cmd tick sprint 10t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13026: [0-9]+ tick\(s\)$ && tick query completed 13026
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_SECOND_PAID_AFTER_FIRST_REAL_RESULT$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_SECOND_PAID_AFTER_FIRST_REAL_RESULT
+await-cmd 35 -?[0-9]+L$ && data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 13027: [0-9]+ tick\(s\)$ && tick query completed 13027
+await-cmd 35 \bRF_COPRODUCT_TWO_LOADED_3$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_TWO_LOADED_3
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_COPRODUCT_TWO_COLD_ROOT_SECOND_WAITING_ONLY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_COLD_ROOT_SECOND_WAITING_ONLY
+await-cmd 35 -?[0-9]+L$ && data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+await-cmd 45 ^Completed overworld game time 13028: [0-9]+ tick\(s\)$ && tick query completed 13028
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13029: [0-9]+ tick\(s\)$ && tick query completed 13029
+await-cmd 45 ^Completed overworld game time 13030: [0-9]+ tick\(s\)$ && tick query completed 13030
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_COPRODUCT_TWO_COLD_ROOT_NO_REPAY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_COLD_ROOT_NO_REPAY
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_SECOND_REAL_RESULT_OFFER$ && execute unless data entity tester Inventory[{Slot:0b}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_SECOND_REAL_RESULT_OFFER
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={CoProduct:9620}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1036.5 150 1030.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1036.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1036\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1036 150 1028 south
+await 12 ^\[bot\] did: use 1036 150 1028 south$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 54 minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:emerald 1$
+bot inventory-click 54 left
+await 12 ^\[bot\] did: inventory-click 54 left$
+bot expect inventory-within 10 cursor minecraft:emerald 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 30t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13031: [0-9]+ tick\(s\)$ && tick query completed 13031
+cmd tick sprint 10t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13032: [0-9]+ tick\(s\)$ && tick query completed 13032
+await-cmd 35 \bRF_COPRODUCT_TWO_ROOT_BOTH_RESULTS_STOCK_AND_UNLOCK$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_ROOT_BOTH_RESULTS_STOCK_AND_UNLOCK
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 13033: [0-9]+ tick\(s\)$ && tick query completed 13033
+await-cmd 35 \bRF_COPRODUCT_TWO_LOADED_4$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_TWO_LOADED_4
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 13034: [0-9]+ tick\(s\)$ && tick query completed 13034
+await-cmd 35 \bRF_COPRODUCT_TWO_FINAL_COLD_REAL_TWO_NO_REPAY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:2L}] unless data entity tester Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_FINAL_COLD_REAL_TWO_NO_REPAY
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 51 minecraft:name_tag 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 51 minecraft:name_tag 1$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 1 minecraft:emerald 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 2$
+bot inventory-click 1 shift-left
+await 12 ^\[bot\] did: inventory-click 1 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_COPRODUCT_TWO_FINAL_REAL_TWO_PHYSICAL_NO_COPY$ && execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:2,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:2,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:4000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if data entity tester Inventory[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_TWO_FINAL_REAL_TWO_PHYSICAL_NO_COPY
+await-cmd 35 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:emerald 0
+await-cmd 35 ^Found 5 matching item\(s\) on player tester$ && clear tester minecraft:bucket 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
