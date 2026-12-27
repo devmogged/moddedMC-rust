@@ -20,7 +20,7 @@ MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "ver
          "render-locked-saved-banks", "render-locked-native-screen-slots",
          "render-locked-boolean-variants",
          "render-locked-native-stack-limits",
-         "render-locked-native-machine-owner-unions", "initial-modules",
+         "render-locked-native-machine-owner-unions", "render-locked-native-armor-components", "initial-modules",
          "render-locked-native-item-fuel-defaults",
          "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
@@ -32,7 +32,7 @@ PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-se
             "render-locked-saved-banks-preview", "render-locked-native-screen-slots-preview",
             "render-locked-boolean-variants-preview",
             "render-locked-native-stack-limits-preview",
-            "render-locked-native-machine-owner-unions-preview")
+            "render-locked-native-machine-owner-unions-preview", "render-locked-native-armor-components-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
@@ -115,7 +115,7 @@ def run(main, tool):
                 "render-locked-saved-banks", "render-locked-native-screen-slots",
                 "render-locked-boolean-variants",
                 "render-locked-native-stack-limits",
-                "render-locked-native-machine-owner-unions") and "--write" not in args:
+                "render-locked-native-machine-owner-unions", "render-locked-native-armor-components") and "--write" not in args:
         mode += "-preview"
     try:
         resources = port_capacity.snapshot(ROOT)

@@ -88,6 +88,61 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     Ok(())
 }
 
+fn armor_base_components(
+    armor: &Armor,
+    id: &str,
+    asset: &str,
+    sound: &str,
+    profile: Option<items::ArmorDefaults>,
+) -> Result<HashMap<String, Value>, RegistrationError> {
+    let slot = match armor.slot {
+        "feet" => items::ArmorSlot::Feet,
+        "legs" => items::ArmorSlot::Legs,
+        "chest" => items::ArmorSlot::Chest,
+        "head" => items::ArmorSlot::Head,
+        _ => return Err(RegistrationError::InvalidDefinition),
+    };
+    let (defense, toughness, knockback, enchantable) =
+        profile.map_or((3.0, 3.0, 0.1, 15), |facts| {
+            let facts = facts.at(slot);
+            (
+                f64::from(facts.defense),
+                f64::from(facts.toughness),
+                f64::from(facts.knockback),
+                facts.enchantability,
+            )
+        });
+    Ok(crate::release_tool_properties::native_armor_components(
+        [id, armor.slot, sound, asset],
+        [defense, toughness, knockback],
+        [armor.durability, enchantable],
+        Vec::new(),
+        |_, _, _| {},
+    ))
+}
+
+fn armor_finish_components(
+    mut components: HashMap<String, Value>,
+    id: &str,
+    repair: &str,
+    netherite: bool,
+    deferred: bool,
+) -> HashMap<String, Value> {
+    if !deferred {
+        components.insert("minecraft:repairable".into(), nbt!({"items": repair}));
+    }
+    if netherite {
+        components.insert(
+            "minecraft:damage_resistant".into(),
+            nbt!({"types": "#minecraft:is_fire"}),
+        );
+    }
+    if let Some((key, value)) = crate::release_item_maps::item_fuel_component(id) {
+        components.insert(key.into(), value);
+    }
+    components
+}
+
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = DEFAULTS.get().ok_or(RegistrationError::InvalidDefinition)?;
     let anvil = moddedmc_api::anvil::require().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -114,64 +169,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 None, // The released netherite variants use the vanilla material.
             ),
         };
-        let modifier = |attribute: &str, amount: f64| {
-            nbt!({
-                "id": &id,
-                "type": attribute,
-                "amount": amount,
-                "operation": "add_value",
-                "slot": armor.slot,
-            })
-        };
-        let slot = match armor.slot {
-            "feet" => items::ArmorSlot::Feet,
-            "legs" => items::ArmorSlot::Legs,
-            "chest" => items::ArmorSlot::Chest,
-            "head" => items::ArmorSlot::Head,
-            _ => return Err(RegistrationError::InvalidDefinition),
-        };
-        let (defense, toughness, knockback, enchantable) =
-            profile.map_or((3.0, 3.0, 0.1, 15), |facts| {
-                let facts = facts.at(slot);
-                (
-                    f64::from(facts.defense),
-                    f64::from(facts.toughness),
-                    f64::from(facts.knockback),
-                    facts.enchantability,
-                )
-            });
-        let mut attributes = vec![modifier("minecraft:armor", defense)];
-        for (name, value) in [
-            ("minecraft:armor_toughness", toughness),
-            ("minecraft:knockback_resistance", knockback),
-        ] {
-            if value != 0.0 {
-                attributes.push(modifier(name, value));
-            }
-        }
-        let mut components = HashMap::from([
-            ("minecraft:max_stack_size", Value::Int(1)),
-            ("minecraft:max_damage", Value::Int(armor.durability)),
-            ("minecraft:damage", Value::Int(0)),
-            ("minecraft:enchantable", nbt!({"value": enchantable})),
-            ("minecraft:attribute_modifiers", Value::List(attributes)),
-            (
-                "minecraft:equippable",
-                nbt!({"slot": armor.slot, "equip_sound": sound, "asset_id": asset}),
-            ),
-        ]);
-        if !anvil.defer_mod_material(registry, &id, repair)? {
-            components.insert("minecraft:repairable", nbt!({"items": repair}));
-        }
-        if netherite {
-            components.insert(
-                "minecraft:damage_resistant",
-                nbt!({"types": "#minecraft:is_fire"}),
-            );
-        }
-        if let Some((key, value)) = crate::release_item_maps::item_fuel_component(&id) {
-            components.insert(key, value);
-        }
+        let components = armor_base_components(&armor, &id, asset, sound, profile)?;
+        let deferred = anvil.defer_mod_material(registry, &id, repair)?;
+        let components = armor_finish_components(components, &id, repair, netherite, deferred);
         let carrier = "minecraft:paper";
         let stack = fastnbt::to_bytes(&nbt!({"id": carrier, "components": components}))
             .map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -253,5 +253,118 @@ pub(crate) fn fire_resistant(bytes: &[u8]) -> bool {
             .iter()
             .any(|id| matches!(id, Value::String(id) if is_fire(id))),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod native_armor_tests {
+    use super::*;
+
+    fn previous_base(
+        armor: &Armor,
+        id: &str,
+        asset: &str,
+        sound: &str,
+        profile: Option<items::ArmorDefaults>,
+    ) -> Result<HashMap<String, Value>, RegistrationError> {
+        let modifier = |attribute: &str, amount: f64| {
+            nbt!({
+                "id": &id,
+                "type": attribute,
+                "amount": amount,
+                "operation": "add_value",
+                "slot": armor.slot,
+            })
+        };
+        let slot = match armor.slot {
+            "feet" => items::ArmorSlot::Feet,
+            "legs" => items::ArmorSlot::Legs,
+            "chest" => items::ArmorSlot::Chest,
+            "head" => items::ArmorSlot::Head,
+            _ => return Err(RegistrationError::InvalidDefinition),
+        };
+        let (defense, toughness, knockback, enchantable) =
+            profile.map_or((3.0, 3.0, 0.1, 15), |facts| {
+                let facts = facts.at(slot);
+                (
+                    f64::from(facts.defense),
+                    f64::from(facts.toughness),
+                    f64::from(facts.knockback),
+                    facts.enchantability,
+                )
+            });
+        let mut attributes = vec![modifier("minecraft:armor", defense)];
+        for (name, value) in [
+            ("minecraft:armor_toughness", toughness),
+            ("minecraft:knockback_resistance", knockback),
+        ] {
+            if value != 0.0 {
+                attributes.push(modifier(name, value));
+            }
+        }
+        let components = HashMap::from([
+            ("minecraft:max_stack_size", Value::Int(1)),
+            ("minecraft:max_damage", Value::Int(armor.durability)),
+            ("minecraft:damage", Value::Int(0)),
+            ("minecraft:enchantable", nbt!({"value": enchantable})),
+            ("minecraft:attribute_modifiers", Value::List(attributes)),
+            (
+                "minecraft:equippable",
+                nbt!({"slot": armor.slot, "equip_sound": sound, "asset_id": asset}),
+            ),
+        ]);
+        Ok(components.into_iter().map(|(key, value)| (key.to_owned(), value)).collect())
+    }
+
+    #[test]
+    fn generated_native_armor_components_preserve_create_registered_and_vanilla_defaults() {
+        for armor in ARMOR {
+            let id = format!("create:{}", armor.path);
+            let (asset, sound, repair, profile) = match armor.material {
+                Material::Cardboard => (
+                    "create:cardboard",
+                    "minecraft:item.armor.equip_leather",
+                    crate::release_repair::CARDBOARD,
+                    Some(crate::release_tool_properties::CARDBOARD_ARMOR_PROFILE),
+                ),
+                Material::Copper => (
+                    "create:copper_diving",
+                    "create:copper_armor_equip",
+                    crate::release_repair::COPPER,
+                    Some(crate::release_tool_properties::COPPER_ARMOR_PROFILE),
+                ),
+                Material::Netherite => (
+                    "create:netherite_diving",
+                    "minecraft:item.armor.equip_netherite",
+                    "minecraft:netherite_ingot",
+                    None, // The released netherite variants use the vanilla material.
+                ),
+            };
+            let netherite = armor.material == Material::Netherite;
+            for deferred in [false, true] {
+                let actual = armor_base_components(&armor, &id, asset, sound, profile).unwrap();
+                let actual = armor_finish_components(actual, &id, repair, netherite, deferred);
+                let mut previous = previous_base(&armor, &id, asset, sound, profile).unwrap();
+                if !deferred {
+                    previous.insert("minecraft:repairable".into(), nbt!({"items": repair}));
+                }
+                if netherite {
+                    previous.insert(
+                        "minecraft:damage_resistant".into(),
+                        nbt!({"types": "#minecraft:is_fire"}),
+                    );
+                }
+                if let Some((key, value)) = crate::release_item_maps::item_fuel_component(&id) {
+                    previous.insert(key.into(), value);
+                }
+                let actual = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": actual})).unwrap();
+                let previous = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": previous})).unwrap();
+                assert_eq!(
+                    fastnbt::from_bytes::<Value>(&actual).unwrap(),
+                    fastnbt::from_bytes::<Value>(&previous).unwrap(),
+                    "{id}, deferred={deferred}",
+                );
+            }
+        }
     }
 }
