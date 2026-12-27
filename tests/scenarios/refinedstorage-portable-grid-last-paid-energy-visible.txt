@@ -1,0 +1,250 @@
+# -Seed 12345
+# Distinct held item-grid active-to-inactive threshold with retained second physical stock and ordinary paid recharge.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/refinedstorage.mmc
+start
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded create && moddedmc: loaded createaddition
+cmd forceload add 1020 1020 1035 1035
+await-cmd 30 \bRF_PORTABLE_LAST_LOADED_1$ && execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_PORTABLE_LAST_LOADED_1
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1035 149 1035 minecraft:stone
+cmd fill 1020 150 1020 1035 156 1035 minecraft:air
+cmd setworldspawn 1025 150 1029
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 8101: [0-9]+ tick\(s\)$ && tick query completed 8101
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd tp tester 1025.5 150 1022.5 180 -35
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.3
+await-cmd 30 \bRF_PORTABLE_LAST_EMPTY_ARENA$ && execute if block 1025 150 1025 minecraft:air unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_EMPTY_ARENA
+cmd item replace entity tester hotbar.0 with refinedstorage:portable_grid[minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:20L}] 1
+await 15 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with refinedstorage:1k_storage_disk[minecraft:custom_data={PortableLastDisk:9731}] 1
+await 15 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={PortableLastDiamond:9732}] 2
+await 15 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:emerald[minecraft:custom_data={PortableLastEmerald:9733}] 3
+await 15 Replaced a slot on tester
+cmd item replace entity tester hotbar.6 with minecraft:diamond_pickaxe[minecraft:custom_data={PortableLastTool:9734}] 1
+await 15 Replaced a slot on tester
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={PortableLastActor:9730}] 1
+await 15 Replaced a slot on tester
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_DEVICE_DISK_AND_TWO_OFFERS$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:20L}}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:20L}}}].components."minecraft:block_entity_data".inv if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity tester Inventory[6] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_REAL_DEVICE_DISK_AND_TWO_OFFERS
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 47 minecraft:hopper 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 47 minecraft:hopper 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 12 ^\[bot\] did: inventory-click 47 left$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 0 refinedstorage:1k_storage_disk 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 refinedstorage:1k_storage_disk 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 49 refinedstorage:1k_storage_disk 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 refinedstorage:1k_storage_disk 1$
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_DISK_INSTALLED$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_REAL_DISK_INSTALLED
+bot expect inventory-within 10 slot 0 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 2$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:emerald 3$
+await-cmd 30 \bRF_PORTABLE_LAST_FIRST_PHYSICAL_DEPOSIT$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:10L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:10L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:10L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableLastDiamond:9732}}},amount:2L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:10L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:10L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_FIRST_PHYSICAL_DEPOSIT
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+await-cmd 30 \bRF_PORTABLE_LAST_BOTH_PHYSICAL_DEPOSITS$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:5L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:5L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:5L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableLastDiamond:9732}}},amount:2L}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:5L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:5L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[2] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_BOTH_PHYSICAL_DEPOSITS
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 47 left
+await 12 ^\[bot\] did: inventory-click 47 left$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:diamond 2$
+bot expect inventory-within 10 slot 1 minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:emerald 3$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:diamond 2$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+await-cmd 30 \bRF_PORTABLE_LAST_LAST_FE_PAID_OTHER_STOCK_HIDDEN$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] unless data entity tester Inventory[{id:"minecraft:diamond"}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_LAST_FE_PAID_OTHER_STOCK_HIDDEN
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:diamond 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:diamond 2$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+await-cmd 30 \bRF_PORTABLE_LAST_HIDDEN_ROW_REFUSED_SAME_CARRIER$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:0L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_HIDDEN_ROW_REFUSED_SAME_CARRIER
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp tester 1025.5 150 1022.5 180 50
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.3
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1025.5 149.999 1025.5
+await 12 ^\[bot\] did: look-at 1025\.5 149\.999 1025\.5$
+bot input sneak
+await 12 ^\[bot\] did: input sneak$
+cmd tick sprint 2t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 8102: [0-9]+ tick\(s\)$ && tick query completed 8102
+bot use 1025 149 1025 up main 0.5 1 0.5
+await 12 ^\[bot\] did: use 1025 149 1025 up main 0\.5 1 0\.5$
+await-cmd 30 \bRF_PORTABLE_LAST_PAID_PHYSICAL_PLACEMENT$ && execute if block 1025 150 1025 refinedstorage:portable_grid if data block 1025 150 1025 {stored:0L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}}} if data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] unless data entity tester Inventory[{id:"refinedstorage:portable_grid"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_PAID_PHYSICAL_PLACEMENT
+bot input none
+await 12 ^\[bot\] did: input none$
+cmd setblock 1025 149 1025 createaddition:modular_accumulator
+await 15 Changed the block
+await-cmd 45 ^Completed overworld game time 8103: [0-9]+ tick\(s\)$ && tick query completed 8103
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 8104: [0-9]+ tick\(s\)$ && tick query completed 8104
+await-cmd 45 ^Completed overworld game time 8105: [0-9]+ tick\(s\)$ && tick query completed 8105
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if data block 1025 149 1025 EnergyCapacity
+cmd data merge block 1025 149 1025 {EnergyContent:{energy:22}}
+await 15 Modified block data
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_FINITE_CHARGER_OFFER$ && execute if block 1025 150 1025 refinedstorage:portable_grid if data block 1025 150 1025 {stored:0L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}}} if data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data block 1025 149 1025 {EnergyContent:{energy:22}} if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_REAL_FINITE_CHARGER_OFFER
+await-cmd 45 ^Completed overworld game time 8106: [0-9]+ tick\(s\)$ && tick query completed 8106
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 8107: [0-9]+ tick\(s\)$ && tick query completed 8107
+await-cmd 45 ^Completed overworld game time 8108: [0-9]+ tick\(s\)$ && tick query completed 8108
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_CHARGER_PAID_22$ && execute if block 1025 150 1025 refinedstorage:portable_grid if data block 1025 150 1025 {stored:22L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}}} if data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data block 1025 150 1025 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data block 1025 149 1025 {EnergyContent:{energy:0}} unless data entity tester Inventory[{id:"refinedstorage:portable_grid"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_REAL_CHARGER_PAID_22
+cmd tp tester 1025.5 150 1022.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.3
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+bot look-at 1025.5 150.5 1025.05
+await 12 ^\[bot\] did: look-at 1025\.5 150\.5 1025\.05$
+await-cmd 45 ^Completed overworld game time 8109: [0-9]+ tick\(s\)$ && tick query completed 8109
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick unfreeze
+await 12 The game is running normally
+bot dig start 1025 150 1025 north
+await 12 ^\[bot\] did: dig start 1025 150 1025 north$
+wait 2
+bot dig finish
+await 12 ^\[bot\] did: dig finish$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] UUID
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_MINED_DROP_READY$ && execute if block 1025 150 1025 minecraft:air if data block 1025 149 1025 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={OnGround:1b,PickupDelay:0s,Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] if data entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] Item.components."minecraft:block_entity_data"{stored:22L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}}} if data entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] Item.components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] Item.components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:portable_grid"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[3] run say RF_PORTABLE_LAST_REAL_MINED_DROP_READY
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"refinedstorage:portable_grid",count:1}},limit=1] UUID
+cmd tp tester @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={OnGround:1b,PickupDelay:0s,Item:{id:"refinedstorage:portable_grid",count:1}},limit=1]
+await 15 Teleported tester
+await-cmd 30 \bRF_PORTABLE_LAST_PHYSICALLY_RECOVERED_CHARGED_GRID$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] if data block 1025 149 1025 {EnergyContent:{energy:0}} if block 1025 150 1025 minecraft:air run say RF_PORTABLE_LAST_PHYSICALLY_RECOVERED_CHARGED_GRID
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 8110: [0-9]+ tick\(s\)$ && tick query completed 8110
+await-cmd 45 ^Completed overworld game time 8111: [0-9]+ tick\(s\)$ && tick query completed 8111
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded create && moddedmc: loaded createaddition
+cmd forceload add 1020 1020 1035 1035
+await-cmd 30 \bRF_PORTABLE_LAST_LOADED_2$ && execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_PORTABLE_LAST_LOADED_2
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 8112: [0-9]+ tick\(s\)$ && tick query completed 8112
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 \bRF_PORTABLE_LAST_REAL_CHARGED_GRID_COLD$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{PortableLastEmerald:9733}}},amount:3L}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:22L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[1] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] if data block 1025 149 1025 {EnergyContent:{energy:0}} if block 1025 150 1025 minecraft:air run say RF_PORTABLE_LAST_REAL_CHARGED_GRID_COLD
+cmd tp tester 1025.5 150 1022.5 180 -35
+await-all 12 Teleported tester && \[bot\] teleported to
+wait 0.3
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await-all 15 \[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+ && ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:emerald 3$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:emerald 3$
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:air 0$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 84 minecraft:emerald 3
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:emerald 3$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 30 \bRF_PORTABLE_LAST_RECHARGED_OTHER_STOCK_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] if data block 1025 149 1025 {EnergyContent:{energy:0}} if block 1025 150 1025 minecraft:air run say RF_PORTABLE_LAST_RECHARGED_OTHER_STOCK_PAID
+bot quit
+stop
+start
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded create && moddedmc: loaded createaddition
+cmd forceload add 1020 1020 1035 1035
+await-cmd 30 \bRF_PORTABLE_LAST_LOADED_3$ && execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_PORTABLE_LAST_LOADED_3
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 45 ^Completed overworld game time 8113: [0-9]+ tick\(s\)$ && tick query completed 8113
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 30 \bRF_PORTABLE_LAST_FINAL_COLD_EXACT_CUSTODY$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}] if data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:12L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] if data block 1025 149 1025 {EnergyContent:{energy:0}} if block 1025 150 1025 minecraft:air run say RF_PORTABLE_LAST_FINAL_COLD_EXACT_CUSTODY
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
