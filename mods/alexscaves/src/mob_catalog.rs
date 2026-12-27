@@ -80,6 +80,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
         Some(crate::underzealot::GLOOMOTH) => crate::underzealot::tick_prey(world, mob),
         Some(crate::underzealot::VESPER) => {
+            crate::vesper::tick_grounding(world, mob);
             crate::underzealot::tick_prey(world, mob);
             crate::forlorn_spawns::maintain_vesper_roost(world, mob);
         }

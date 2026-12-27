@@ -3,7 +3,10 @@ mod ambient;
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock},
+    sync::{
+        Arc, Mutex, OnceLock, Weak,
+        atomic::{AtomicU16, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -34,6 +37,7 @@ const BITE_LENGTH: i64 = 15;
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
         WorldExtension::GameTime,
+        WorldExtension::Dimension,
         WorldExtension::Surface,
         WorldExtension::BlockSolid,
         WorldExtension::FluidId,
@@ -291,29 +295,100 @@ fn airborne<T>(f: impl FnOnce(&mut HashSet<[u8; 16]>) -> T) -> T {
         .unwrap_or_else(|lock| lock.into_inner()))
 }
 
-fn grounding() -> &'static Mutex<HashMap<[u8; 16], i64>> {
-    static ENDS: OnceLock<Mutex<HashMap<[u8; 16], i64>>> = OnceLock::new();
-    ENDS.get_or_init(Mutex::default)
+// The released groundedFor is a live body countdown, not saved data or
+// a world-time deadline. A selector instance owns its transient lease.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct GroundKey {
+    dimension: &'static str,
+    runtime: i32,
+    uuid: [u8; 16],
 }
 
-fn ground(mob: Entity<'_>, now: i64, until: i64) {
-    if let Some(id) = mobs::require().ok().and_then(|native| native.uuid(mob)) {
-        let mut ends = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
-        ends.retain(|_, end| *end > now);
-        ends.insert(id, until);
+type Groundings = HashMap<GroundKey, Weak<AtomicU16>>;
+
+fn ground_key(world: World<'_>, mob: Entity<'_>) -> Option<GroundKey> {
+    Some(GroundKey {
+        dimension: world.dimension_id()?,
+        runtime: mob.id(),
+        uuid: mobs::require().ok()?.uuid(mob)?,
+    })
+}
+
+fn grounding() -> &'static Mutex<Groundings> {
+    static ACTIVE: OnceLock<Mutex<Groundings>> = OnceLock::new();
+    ACTIVE.get_or_init(Mutex::default)
+}
+
+fn remove_grounding(entries: &mut Groundings, key: GroundKey, counter: &Arc<AtomicU16>) {
+    if entries
+        .get(&key)
+        .is_some_and(|active| active.ptr_eq(&Arc::downgrade(counter)))
+    {
+        entries.remove(&key);
     }
 }
 
-fn is_grounded(mob: Entity<'_>, now: i64) -> bool {
-    let Some(id) = mobs::require().ok().and_then(|native| native.uuid(mob)) else {
-        return false;
+#[derive(Default)]
+struct GroundLease(Option<(GroundKey, Arc<AtomicU16>)>);
+
+impl GroundLease {
+    fn set(&mut self, world: World<'_>, mob: Entity<'_>, ticks: u16) {
+        let Some(key) = ground_key(world, mob) else {
+            return;
+        };
+        let counter = Arc::new(AtomicU16::new(ticks));
+        let mut entries = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
+        if let Some((old_key, old)) = self.0.replace((key, Arc::clone(&counter))) {
+            remove_grounding(&mut entries, old_key, &old);
+        }
+        entries.insert(key, Arc::downgrade(&counter));
+    }
+}
+
+impl Drop for GroundLease {
+    fn drop(&mut self) {
+        if let Some((key, counter)) = self.0.take() {
+            let mut entries = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
+            remove_grounding(&mut entries, key, &counter);
+        }
+    }
+}
+
+fn grounding_counter(key: GroundKey) -> Option<Arc<AtomicU16>> {
+    grounding()
+        .lock()
+        .unwrap_or_else(|lock| lock.into_inner())
+        .get(&key)
+        .and_then(Weak::upgrade)
+}
+
+fn is_grounded(world: World<'_>, mob: Entity<'_>) -> bool {
+    ground_key(world, mob)
+        .and_then(grounding_counter)
+        .is_some_and(|counter| counter.load(Ordering::Relaxed) > 0)
+}
+
+fn decrement_grounding(counter: &AtomicU16) -> bool {
+    counter
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+            left.checked_sub(1)
+        })
+        .unwrap_or_else(|left| left)
+        <= 1
+}
+
+/// The existing Vesper body lifecycle runs after its native living tick.
+/// Even a stopped attack goal retains the released live grounding budget.
+pub(crate) fn tick_grounding(world: World<'_>, mob: Entity<'_>) {
+    let Some(key) = ground_key(world, mob) else {
+        return;
     };
-    let mut ends = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
-    if ends.get(&id).is_some_and(|&until| until > now) {
-        true
-    } else {
-        ends.remove(&id);
-        false
+    let Some(counter) = grounding_counter(key) else {
+        return;
+    };
+    if decrement_grounding(&counter) {
+        let mut entries = grounding().lock().unwrap_or_else(|lock| lock.into_inner());
+        remove_grounding(&mut entries, key, &counter);
     }
 }
 
@@ -427,6 +502,7 @@ impl Orbit {
 
 #[derive(Default)]
 struct Ambush {
+    grounding: GroundLease,
     flight: Flight,
     target: Option<i32>,
     depart: Option<i64>,
@@ -467,7 +543,7 @@ impl StatefulGoal for Ambush {
             self.target = Some(id);
             self.strike = None;
         }
-        let flying = !is_grounded(mob, now);
+        let flying = !is_grounded(world, mob);
         if flying && self.flight.lease.is_none() {
             self.depart = Some(now);
         }
@@ -522,8 +598,11 @@ impl StatefulGoal for Ambush {
                         );
                     let hit = ai.attack(world, mob, id, damage as f32);
                     if hit && lured && target.flags() & ENTITY_ALIVE == 0 {
-                        if let Some(extra) = mob.combat_random_int(40) {
-                            ground(mob, now, now + 100 + i64::from(extra));
+                        if let Some(extra) = mob
+                            .combat_random_int(40)
+                            .and_then(|value| u16::try_from(value).ok())
+                        {
+                            self.grounding.set(world, mob, 100 + extra);
                         }
                         self.flight.set(mob, ai, false);
                         self.depart = None;
@@ -544,8 +623,11 @@ impl StatefulGoal for Ambush {
                             };
                             target.player_damage_blocking_item(wear);
                         }
-                        if let Some(extra) = mob.combat_random_int(40) {
-                            ground(mob, now, now + 60 + i64::from(extra));
+                        if let Some(extra) = mob
+                            .combat_random_int(40)
+                            .and_then(|value| u16::try_from(value).ok())
+                        {
+                            self.grounding.set(world, mob, 60 + extra);
                         }
                         self.flight.set(mob, ai, false);
                         self.depart = None;
@@ -578,6 +660,49 @@ impl StatefulGoal for Ambush {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grounded_budget_decrements_only_on_explicit_body_ticks() {
+        for initial in [60, 99, 100, 139] {
+            let counter = AtomicU16::new(initial);
+            assert_eq!(counter.load(Ordering::Relaxed), initial);
+            for remaining in (1..initial).rev() {
+                assert!(!decrement_grounding(&counter));
+                assert_eq!(counter.load(Ordering::Relaxed), remaining);
+            }
+            assert!(decrement_grounding(&counter));
+            assert!(decrement_grounding(&counter));
+            assert_eq!(counter.load(Ordering::Relaxed), 0);
+        }
+    }
+
+    #[test]
+    fn retiring_old_lease_cannot_clear_replacement_or_another_runtime_body() {
+        let key = GroundKey {
+            dimension: "minecraft:overworld",
+            runtime: 21,
+            uuid: [9; 16],
+        };
+        let next_body = GroundKey { runtime: 22, ..key };
+        let old = Arc::new(AtomicU16::new(80));
+        let current = Arc::new(AtomicU16::new(60));
+        let other = Arc::new(AtomicU16::new(99));
+        let mut entries = Groundings::new();
+        entries.insert(key, Arc::downgrade(&old));
+        entries.insert(key, Arc::downgrade(&current));
+        entries.insert(next_body, Arc::downgrade(&other));
+        remove_grounding(&mut entries, key, &old);
+        assert_eq!(
+            entries.get(&key).and_then(Weak::upgrade).unwrap().load(Ordering::Relaxed),
+            60
+        );
+        remove_grounding(&mut entries, key, &current);
+        assert!(!entries.contains_key(&key));
+        assert_eq!(
+            entries.get(&next_body).and_then(Weak::upgrade).unwrap().load(Ordering::Relaxed),
+            99
+        );
+    }
 
     #[test]
     fn target_columns_and_aerial_search_are_distinct() {

@@ -109,12 +109,12 @@ fn approaching(ceiling: Pos, origin: [f64; 3]) -> bool {
     (0.0..=4.).contains(&dy) && (x - origin[0]).powi(2) + (z - origin[2]).powi(2) < 4.
 }
 
-fn eligible(mob: Entity<'_>, now: i64) -> bool {
+fn eligible(world: World<'_>, mob: Entity<'_>) -> bool {
     mob.vehicle().is_none()
         && mob.controlling_passenger().is_none()
         && retained(mob).is_none()
         && !vesper_is_roosting(mob)
-        && !super::is_grounded(mob, now)
+        && !super::is_grounded(world, mob)
 }
 
 impl StatefulGoal for Ambient {
@@ -122,7 +122,7 @@ impl StatefulGoal for Ambient {
         let (Some(now), Some(view)) = (world.game_time(), mob.view()) else {
             return false;
         };
-        if !eligible(mob, now)
+        if !eligible(world, mob)
             || (self.airborne_since.is_none() && mob.combat_random_int(70) != Some(0))
         {
             return false;
@@ -148,8 +148,8 @@ impl StatefulGoal for Ambient {
     }
 
     fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        world.game_time().is_some_and(|now| {
-            eligible(mob, now)
+        world.game_time().is_some_and(|_| {
+            eligible(world, mob)
                 && (self.wants_to_hang || self.airborne_since.is_some())
                 && (mob_ai::require().is_ok_and(|ai| ai.navigating(mob))
                     || self.roost.zip(mob.view()).is_some_and(|(ceiling, view)| {
@@ -226,7 +226,7 @@ impl StatefulGoal for Ambient {
             }
             if world
                 .game_time()
-                .is_some_and(|now| !eligible(mob, now) && !vesper_is_roosting(mob))
+                .is_some_and(|_| !eligible(world, mob) && !vesper_is_roosting(mob))
             {
                 self.flight.set(mob, ai, false);
                 self.airborne_since = None;

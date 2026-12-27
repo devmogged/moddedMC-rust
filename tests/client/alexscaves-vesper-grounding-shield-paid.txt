@@ -1,0 +1,1311 @@
+# Actual ordinary Vesper first raised shield contact, released live grounding range, and terminal extra wear with cold transient reset. Real two marked eggs and two ordinary marked wooden-sword wounds establish native Revenge; the only actor setup is NoAI isolation until actual raised shield, then enable ordinary AI. No authored health, damage, position, motion, goal, grounded data or random value. At each completed one-tick sample the real unchanged product fields are read; a player-only relocation occurs once only after actual wear and nonflying state, never as a substitute for first contact. The elevated pad retains an ordinary nearby survival target; the later player-only departure is conditional on actual returned flight. Qualification requires exact per-run UUID, health, full marked Inventory, actual target/goal/raw position and same completed ages, first exact observed transition in [60,99] loaded ticks and cold actual earlier-than-old-minimum flight with terminal shield absent; no silence, continuing shield, light-kill, same-process unload, movement path or presentation claim.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 149 1024 1039 158 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1008 1008 1055 1055
+cmd forceload add 1088 1008 1135 1055
+cmd forceload add 1184 1024 1199 1039
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 1032 150 1032 if loaded 1112 150 1032 if loaded 1192 150 1032 unless entity @e[type=alexscaves:vesper] run say VESPER_GROUND_ALL_ARENAS_LOADED
+expect \bVESPER_GROUND_ALL_ARENAS_LOADED$
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1039 158 1039 minecraft:air
+cmd fill 1104 149 1024 1119 149 1039 minecraft:smooth_stone
+cmd fill 1104 150 1024 1119 158 1039 minecraft:air
+cmd fill 1184 149 1024 1199 149 1039 minecraft:smooth_stone
+cmd fill 1184 150 1024 1199 158 1039 minecraft:air
+cmd fill 1031 150 1028 1031 153 1039 minecraft:smooth_stone
+cmd fill 1034 150 1028 1034 153 1039 minecraft:smooth_stone
+cmd fill 1032 150 1028 1033 153 1028 minecraft:smooth_stone
+cmd fill 1032 150 1038 1033 153 1038 minecraft:smooth_stone
+cmd fill 1032 154 1036 1033 154 1037 minecraft:smooth_stone
+cmd fill 1111 150 1028 1111 153 1039 minecraft:smooth_stone
+cmd fill 1114 150 1028 1114 153 1039 minecraft:smooth_stone
+cmd fill 1112 150 1028 1113 153 1028 minecraft:smooth_stone
+cmd fill 1112 150 1038 1113 153 1038 minecraft:smooth_stone
+cmd fill 1112 154 1036 1113 154 1037 minecraft:smooth_stone
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_vesper[minecraft:custom_data={VesperGround:71041}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_vesper[minecraft:custom_data={VesperGround:71042}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:shield[minecraft:custom_data={VesperGround:71043},minecraft:damage=100] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:shield[minecraft:custom_data={VesperGround:71044},minecraft:damage=329] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:custom_data={VesperGround:71045},minecraft:damage=7] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:wooden_sword[minecraft:custom_data={VesperGround:71046},minecraft:damage=7] 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vesper",count:1,components:{"minecraft:custom_data":{VesperGround:71041}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":7}}] unless entity @e[type=alexscaves:vesper,tag=!vesper_known] unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_EGG_PREIMAGE
+expect \bVESPER_GROUND_A_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=alexscaves:vesper,tag=!vesper_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:vesper,tag=!vesper_known,limit=1] add vesper_A
+cmd tag @e[type=alexscaves:vesper,tag=vesper_A,limit=1] add vesper_known
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] Health
+expect entity data: 16(?:\.0)?f$
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71041}}}] if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:16f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_EGG_PAID
+expect \bVESPER_GROUND_A_EGG_PAID$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":5}
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+client look_at {"pos":[1032.5,151.4025,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] Health
+expect entity data: 12(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 5$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":100}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_REAL_REVENGE_WOUND_PAID
+expect \bVESPER_GROUND_A_REAL_REVENGE_WOUND_PAID$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1032.5,151.4025,1032.5]}
+client-step 15 use {"phase":"hold","ticks":10}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 2$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":100}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":8}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_REAL_RAISED_PREIMAGE
+expect \bVESPER_GROUND_A_REAL_RAISED_PREIMAGE$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] ticks_since_last_hurt_by_mob
+expect entity data: [0-9]+$
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoAI:0b}
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] ticks_since_last_hurt_by_mob
+expect entity data: [0-9]+$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1032.5 150 1030.5 if entity @a[name=TestClient,distance=..5] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} run tp TestClient 1032.5 155 1036.5 180 0
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.01,gamemode=survival] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoGravity:1b} unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_FIRST_CONTACT_AND_MARKED_CUSTODY
+expect \bVESPER_GROUND_A_FIRST_CONTACT_AND_MARKED_CUSTODY$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+client wait_position {"pos":[1032.5,155,1036.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client-step 2 use {"phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 32
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,OnGround:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} run say VESPER_GROUND_A_STILL_GROUNDED_BEFORE_RELEASE_WINDOW
+expect \bVESPER_GROUND_A_STILL_GROUNDED_BEFORE_RELEASE_WINDOW$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_A,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1032.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_A,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] run tp TestClient 1192.5 150 1032.5 0 0
+cmd execute positioned 1192.5 150 1032.5 if entity @a[name=TestClient,distance=..0.01,gamemode=survival] if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {NoAI:1b} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_A_ACTUAL_RETURNED_FLIGHT_AND_SAFE_CUSTODY
+expect \bVESPER_GROUND_A_ACTUAL_RETURNED_FLIGHT_AND_SAFE_CUSTODY$
+client wait_position {"pos":[1192.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd tp TestClient 1112.5 150 1030.5 0 0
+client wait_position {"pos":[1112.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_vesper",count:1,components:{"minecraft:custom_data":{VesperGround:71042}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71044},"minecraft:damage":329}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":7}}] unless entity @e[type=alexscaves:vesper,tag=!vesper_known] unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_EGG_PREIMAGE
+expect \bVESPER_GROUND_B_EGG_PREIMAGE$
+client look_at {"pos":[1112.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1112,149,1032],"face":"up"}}
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if entity @e[type=alexscaves:vesper,tag=!vesper_known]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:vesper,tag=!vesper_known,limit=1] add vesper_B
+cmd tag @e[type=alexscaves:vesper,tag=vesper_B,limit=1] add vesper_known
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] Health
+expect entity data: 16(?:\.0)?f$
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71042}}}] if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:16f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71044},"minecraft:damage":329}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":7}}] unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_EGG_PAID
+expect \bVESPER_GROUND_B_EGG_PAID$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":6}
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+client look_at {"pos":[1112.5,151.4025,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client attack {"phase":"tap"}
+client wait_ticks {"ticks":3}
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] Health
+expect entity data: 12(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 6$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71044},"minecraft:damage":329}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_REAL_REVENGE_WOUND_PAID
+expect \bVESPER_GROUND_B_REAL_REVENGE_WOUND_PAID$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1112.5,151.4025,1032.5]}
+client-step 15 use {"phase":"hold","ticks":10}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 3$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71044},"minecraft:damage":329}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":8}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_REAL_RAISED_PREIMAGE
+expect \bVESPER_GROUND_B_REAL_RAISED_PREIMAGE$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] ticks_since_last_hurt_by_mob
+expect entity data: [0-9]+$
+cmd data merge entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:0b}
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] ticks_since_last_hurt_by_mob
+expect entity data: [0-9]+$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute positioned 1112.5 150 1030.5 if entity @a[name=TestClient,distance=..5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} run tp TestClient 1112.5 155 1036.5 180 0
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.01,gamemode=survival] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoGravity:1b} unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_FIRST_CONTACT_AND_MARKED_CUSTODY
+expect \bVESPER_GROUND_B_FIRST_CONTACT_AND_MARKED_CUSTODY$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+client wait_position {"pos":[1112.5,155,1036.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client-step 2 use {"phase":"release","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:vesper]
+expect ^Test passed\. Count: 2$
+cmd execute if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoGravity:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":8}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_TERMINAL_BREAK_SAVED_GROUNDED
+expect \bVESPER_GROUND_B_TERMINAL_BREAK_SAVED_GROUNDED$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1112.5,155,1036.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] {Health:12f,PersistenceRequired:1b} if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoGravity:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":8}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_COLD_SAME_TERMINAL_SHIELD_ABSENT
+expect \bVESPER_GROUND_COLD_SAME_TERMINAL_SHIELD_ABSENT$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+tick 1
+completed-clock
+cmd data get entity @e[tag=vesper_B,limit=1]
+expect following entity data: \{.*\}$
+cmd moddedmc goals alexscaves:vesper
+expect ^goals alexscaves:vesper id=[0-9]+ at=.*running=\[.*\].*$
+cmd execute positioned 1112.5 155 1036.5 if entity @a[name=TestClient,distance=..0.1] if data entity @e[tag=vesper_B,limit=1] {NoGravity:1b} if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] run tp TestClient 1192.5 150 1032.5 0 0
+cmd execute positioned 1192.5 150 1032.5 if entity @a[name=TestClient,distance=..0.01,gamemode=survival] if data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {Health:12f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_B_ACTUAL_RETURNED_FLIGHT_AND_SAFE_CUSTODY
+expect \bVESPER_GROUND_B_ACTUAL_RETURNED_FLIGHT_AND_SAFE_CUSTODY$
+client wait_position {"pos":[1192.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd execute if entity @e[type=alexscaves:vesper]
+expect ^Test passed\. Count: 2$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71041}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71042}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{VesperGround:71044}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:shield",count:1,components:{"minecraft:custom_data":{VesperGround:71043},"minecraft:damage":108}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71045},"minecraft:damage":8}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:custom_data":{VesperGround:71046},"minecraft:damage":8}}] if data entity TestClient {Health:20f} unless entity @e[type=minecraft:item] run say VESPER_GROUND_FINAL_NO_COPIES
+expect \bVESPER_GROUND_FINAL_NO_COPIES$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:vesper,tag=vesper_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+stop
