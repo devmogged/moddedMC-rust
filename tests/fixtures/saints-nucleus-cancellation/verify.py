@@ -17,6 +17,11 @@ UUID = re.compile(r"following entity data: \[I;\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),
 CLOCK = re.compile(r"The game time is (\d+) tick\(s\)$")
 LONG = re.compile(r"(\d+)L$")
 PACKAGED = re.compile(r"\[scenario\] packaged-assets-only: 2 complete normal boots, 0 local asset JAR admission/failure lines, log SHA256=([a-fA-F0-9]{64})$")
+INFO = r"(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?"
+READY = re.compile(INFO + r"Started server; took(?:\s|$)")
+PACKAGE_LOADED = re.compile(INFO + r"moddedmc: loaded (\S+) \S+ from (.+)$")
+LOAD_SUMMARY = re.compile(INFO + r"moddedmc: loaded (\d+) mods in ")
+SERVER_MARKER = re.compile(INFO + r"\[Not Secure\] .+ (NC_[A-Z_]+)$")
 A = "1026 200 1027"
 B = "1033 200 1033"
 MARKERS = ("NC_OWNER", "NC_STARTED", "NC_SPAWNED", "NC_ACTUAL_MEMBER",
@@ -91,27 +96,59 @@ def parse_value(line, pos, kind):
 
 
 def verify_packages(log, expected):
+    """Retain each actual ready-to-normal-stop raw response epoch."""
     if re.fullmatch(r"[0-9a-f]{64}", expected) is None:
         raise ValueError("invalid expected package digest")
     pending = False
-    boots = 0
-    for line in log.decode("utf-8-sig").splitlines():
+    state = 0
+    loaded = summary = False
+    epochs = []
+    for raw in log.decode("utf-8-sig").splitlines():
+        line = ANSI.sub("", raw).strip()
+        if re.search(r"moddedmc: (?:using local |cannot read local asset JAR)|panicked|could not register|\[bot\] error",
+                     line, re.IGNORECASE):
+            raise ValueError("forbidden native log admission/failure")
         if line.startswith("[mods] SHA256 "):
             match = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) saints-dragons\.mmc", line)
-            if pending or match is None or match[1].lower() != expected:
+            if state or pending or match is None or match[1].lower() != expected:
                 raise ValueError("wrong or repeated actual package stamp")
             pending = True
         elif line.startswith("[scenario] packaged-assets-only="):
-            boots += 1
-            if not pending or line != f"[scenario] packaged-assets-only=1 boot={boots}":
+            if (state or not pending or len(epochs) >= 2 or
+                    line != f"[scenario] packaged-assets-only=1 boot={len(epochs) + 1}"):
                 raise ValueError("missing/misplaced actual package stamp")
             pending = False
-    if pending or boots != 2:
-        raise ValueError("expected two exact actual boot packages")
+            state = 1
+            loaded = summary = False
+            epochs.append([])
+        elif match := PACKAGE_LOADED.fullmatch(line):
+            name, path = match.groups()
+            if (state != 1 or loaded or name != "saints-dragons" or
+                    re.split(r"[/\\]", path)[-1] != "saints-dragons.mmc"):
+                raise ValueError("wrong or repeated actual loaded package")
+            loaded = True
+        elif match := LOAD_SUMMARY.match(line):
+            if state != 1 or summary or match[1] != "1":
+                raise ValueError("wrong actual package count")
+            summary = True
+        elif READY.match(line):
+            if state != 1 or not loaded or not summary:
+                raise ValueError("missing/repeated native readiness")
+            state = 2
+        elif line.startswith("[scenario] normal-stop exit-code="):
+            if state != 2 or line != "[scenario] normal-stop exit-code=0":
+                raise ValueError("missing/failed actual normal stop")
+            state = 0
+        elif state == 2:
+            epochs[-1].append(line)
+    if state or pending or len(epochs) != 2:
+        raise ValueError("expected two complete actual normal boot epochs")
+    return epochs
 
 
 def verify(transcript, log, package_sha):
-    verify_packages(log, package_sha)
+    epochs = verify_packages(log, package_sha)
+    raw_cursor = [0, 0]
     expected = directives()
     seen = []
     markers = []
@@ -124,6 +161,8 @@ def verify(transcript, log, package_sha):
     passed = 0
     for raw in transcript.splitlines():
         line = ANSI.sub("", raw).strip()
+        if line.startswith("FAIL:"):
+            raise ValueError("failed scenario step")
         if line.startswith("> "):
             if pending is not None:
                 raise ValueError("missing command-owned reply")
@@ -142,24 +181,41 @@ def verify(transcript, log, package_sha):
                     raise ValueError("stop before start")
                 active_boot = None
                 boots.append("stop")
-            elif directive.startswith("await-cmd "):
-                query = directive.split(" && ", 1)[1]
-                if query in QUERIES:
-                    pending = QUERIES[query]
-                elif query.startswith("execute ") and query.rsplit(" run say ", 1)[-1] in MARKERS:
-                    pending = ("marker", None, query.rsplit(" run say ", 1)[-1])
-                if pending is not None and active_boot is None:
+            elif directive.startswith(("await ", "await-cmd ")):
+                verb, _, expectation = directive.split(" ", 2)
+                query_info = None
+                if verb == "await-cmd":
+                    expectation, query = expectation.split(" && ", 1)
+                    if query in QUERIES:
+                        query_info = QUERIES[query]
+                    elif query.startswith("execute ") and query.rsplit(" run say ", 1)[-1] in MARKERS:
+                        query_info = ("marker", None, query.rsplit(" run say ", 1)[-1])
+                if active_boot is None:
                     raise ValueError("receipt outside a boot")
+                pending = (expectation, query_info)
             continue
         if line.startswith("ok:") and pending is not None:
-            name, pos, kind = pending
+            expectation, info = pending
             pending = None
+            reply = line[3:].strip()
+            if re.search(expectation, reply, re.IGNORECASE) is None:
+                raise ValueError("actual reply did not match its authored command")
+            index = active_boot - 1
+            try:
+                matched = epochs[index].index(reply, raw_cursor[index])
+            except ValueError as error:
+                raise ValueError("transcript reply absent/out of order in actual ready boot") from error
+            raw_cursor[index] = matched + 1
+            if info is None:
+                continue
+            name, pos, kind = info
             if name == "marker":
-                if "[bot]" in line or not line.endswith(kind):
+                match = SERVER_MARKER.fullmatch(reply)
+                if match is None or match[1] != kind:
                     raise ValueError("wrong native marker")
                 markers.append((active_boot, kind))
             else:
-                values[name].append((active_boot, parse_value(line, pos, kind)))
+                values[name].append((active_boot, parse_value(reply, pos, kind)))
         elif match := PACKAGED.fullmatch(line):
             if active_boot is not None:
                 raise ValueError("packaged receipt before stop")

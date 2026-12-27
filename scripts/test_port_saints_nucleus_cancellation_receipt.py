@@ -13,11 +13,6 @@ SPEC.loader.exec_module(receipt)
 PACKAGE_SHA = "a" * 64
 OWNER = bytes(range(128, 144))
 MEMBER = bytes(range(10, 26))
-LOG = ("".join(
-    f"[mods] SHA256 {PACKAGE_SHA} saints-dragons.mmc\n"
-    f"[scenario] packaged-assets-only=1 boot={number}\n"
-    for number in (1, 2)
-)).encode()
 
 
 def byte_list(value):
@@ -28,7 +23,12 @@ def entity_uuid(value):
     return "[I; " + ", ".join(map(str, struct.unpack(">iiii", value))) + "]"
 
 
-def authored_transcript(overrides=None):
+def stamp(log):
+    return ("[scenario] packaged-assets-only: 2 complete normal boots, 0 local asset JAR "
+            "admission/failure lines, log SHA256=" + hashlib.sha256(log).hexdigest())
+
+
+def authored_receipt(overrides=None):
     samples = {
         "player": [OWNER],
         "member": [MEMBER],
@@ -44,38 +44,72 @@ def authored_transcript(overrides=None):
     }
     samples.update(overrides or {})
     counts = dict.fromkeys(samples, 0)
-    lines = []
+    lines, raw = [], []
+    boot = 0
     for directive in receipt.directives():
         lines.append("> " + directive)
-        if directive.startswith("await-cmd "):
-            query = directive.split(" && ", 1)[1]
-            if query in receipt.QUERIES:
-                field, pos, kind = receipt.QUERIES[query]
-                value = samples[field][counts[field]]
-                counts[field] += 1
-                if kind == "uuid":
-                    reply = "Actor has the following entity data: " + entity_uuid(value)
-                elif kind == "clock":
-                    reply = f"The game time is {value} tick(s)"
+        if directive == "start":
+            boot += 1
+            raw.extend((
+                f"[mods] SHA256 {PACKAGE_SHA} saints-dragons.mmc",
+                f"[scenario] packaged-assets-only=1 boot={boot}",
+                "moddedmc: loaded saints-dragons 0.9.88 from mods/saints-dragons.mmc",
+                "moddedmc: loaded 1 mods in 1ms",
+                "Started server; took 1s",
+            ))
+        elif directive == "stop":
+            raw.append("[scenario] normal-stop exit-code=0")
+        elif directive.startswith(("await ", "await-cmd ")):
+            verb, _, pattern = directive.split(" ", 2)
+            if verb == "await-cmd":
+                _, query = pattern.split(" && ", 1)
+                if query in receipt.QUERIES:
+                    field, pos, kind = receipt.QUERIES[query]
+                    value = samples[field][counts[field]]
+                    counts[field] += 1
+                    if kind == "uuid":
+                        reply = "Actor has the following entity data: " + entity_uuid(value)
+                    elif kind == "clock":
+                        reply = f"The game time is {value} tick(s)"
+                    else:
+                        data = (byte_list(value) if kind == "bytes" else
+                                f"{value}L" if kind == "long" else "[]")
+                        reply = ", ".join(pos.split()) + " has the following block data: " + data
+                elif query.startswith("execute ") and query.rsplit(" run say ", 1)[-1] in receipt.MARKERS:
+                    reply = "[Not Secure] [Server] " + query.rsplit(" run say ", 1)[-1]
                 else:
-                    data = (byte_list(value) if kind == "bytes" else
-                            f"{value}L" if kind == "long" else "[]")
-                    reply = ", ".join(pos.split()) + " has the following block data: " + data
-                lines.append("  ok: " + reply)
-            elif query.startswith("execute ") and query.rsplit(" run say ", 1)[-1] in receipt.MARKERS:
-                lines.append("  ok: [Server] " + query.rsplit(" run say ", 1)[-1])
-    lines.append("[scenario] packaged-assets-only: 2 complete normal boots, 0 local asset JAR "
-                 "admission/failure lines, log SHA256=" + hashlib.sha256(LOG).hexdigest())
-    lines.append("all checks passed; log: synthetic")
-    return "\n".join(lines)
+                    reply = "Test passed. Count: 1"
+            elif "joined as tester" in pattern:
+                reply = "[bot] joined as tester"
+            elif "teleported to Vector3" in pattern:
+                reply = "[bot] teleported to Vector3 { x: 1026.5, y: 200.0, z: 1025.5 }"
+            elif "Successfully filled" in pattern:
+                reply = "Successfully filled 256 blocks"
+            elif "NC_START_FENCE" in pattern:
+                reply = "[bot] chat: %NC_START_FENCE"
+            elif "NC_CANCEL_FENCE" in pattern:
+                reply = "[bot] chat: %NC_CANCEL_FENCE"
+            elif "sprint" in pattern:
+                reply = "commands.tick.sprint.report"
+            elif "Saved the game" in pattern:
+                reply = "Saved the game"
+            else:
+                raise AssertionError("missing synthetic reply for " + directive)
+            lines.append("  ok: " + reply)
+            raw.append(reply)
+    log = ("\n".join(raw) + "\n").encode()
+    lines.extend((stamp(log), "all checks passed; log: synthetic"))
+    return "\n".join(lines), log
+
+
+def rebased_log(transcript, old_log, new_log):
+    return transcript.replace(stamp(old_log), stamp(new_log))
 
 
 class NucleusCancellationReceipt(unittest.TestCase):
     def test_valid_exact_synthetic_transcript(self):
-        self.assertEqual(
-            receipt.verify(authored_transcript(), LOG, PACKAGE_SHA),
-            (OWNER, MEMBER, 325),
-        )
+        transcript, log = authored_receipt()
+        self.assertEqual(receipt.verify(transcript, log, PACKAGE_SHA), (OWNER, MEMBER, 325))
 
     def test_actual_uuid_and_member_must_correlate_across_all_reads(self):
         cases = (
@@ -87,7 +121,8 @@ class NucleusCancellationReceipt(unittest.TestCase):
         )
         for overrides in cases:
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
-                receipt.verify(authored_transcript(overrides), LOG, PACKAGE_SHA)
+                transcript, log = authored_receipt(overrides)
+                receipt.verify(transcript, log, PACKAGE_SHA)
 
     def test_clock_and_cooldown_discriminate_spawn_and_cancel_windows(self):
         for overrides in (
@@ -98,31 +133,56 @@ class NucleusCancellationReceipt(unittest.TestCase):
             {"cooldown": [1525, 1526]},
         ):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
-                receipt.verify(authored_transcript(overrides), LOG, PACKAGE_SHA)
+                transcript, log = authored_receipt(overrides)
+                receipt.verify(transcript, log, PACKAGE_SHA)
 
     def test_refuses_wrong_command_missing_reply_and_bot_quote(self):
-        valid = authored_transcript()
+        valid, log = authored_receipt()
         for modified in (
             valid.replace("bot use-item main", "bot use-item off", 1),
-            valid.replace("ok: [Server] NC_PRE_CANCEL", "ok: [Server] NC_SPAWNED"),
-            valid.replace("ok: [Server] NC_PRE_CANCEL", ""),
-            valid.replace("ok: [Server] NC_PRE_CANCEL", "ok: [bot] chat: NC_PRE_CANCEL"),
+            valid.replace("ok: [Not Secure] [Server] NC_PRE_CANCEL", "ok: [Not Secure] [Server] NC_SPAWNED"),
+            valid.replace("ok: [Not Secure] [Server] NC_PRE_CANCEL", ""),
+            valid.replace("ok: [Not Secure] [Server] NC_PRE_CANCEL", "ok: [bot] chat: NC_PRE_CANCEL"),
+            valid.replace("ok: [bot] chat: %NC_CANCEL_FENCE", ""),
             valid.replace("1026, 200, 1027 has the following block data:",
                           "1033, 200, 1033 has the following block data:", 1),
-            valid.replace("-128b", "128b", 1),
         ):
             with self.subTest(modified=modified[-100:]), self.assertRaises(ValueError):
-                receipt.verify(modified, LOG, PACKAGE_SHA)
+                receipt.verify(modified, log, PACKAGE_SHA)
 
-    def test_refuses_other_package_or_incomplete_log(self):
-        valid = authored_transcript()
-        for log, sha in (
-            (LOG, "b" * 64),
-            (LOG.replace(b"boot=2", b"boot=1"), PACKAGE_SHA),
-            (LOG + b"changed\n", PACKAGE_SHA),
+    def test_correct_log_hash_alone_cannot_replace_actual_raw_replies(self):
+        valid, log = authored_receipt()
+        reply = b"[Not Secure] [Server] NC_PRE_CANCEL\n"
+        self.assertEqual(log.count(reply), 1)
+        removed = log.replace(reply, b"", 1)
+        moved = removed.replace(b"[Not Secure] [Server] NC_COLD\n", reply + b"[Not Secure] [Server] NC_COLD\n")
+        for changed in (removed, moved, log.replace(b"[bot] chat: %NC_CANCEL_FENCE\n", b"", 1)):
+            with self.subTest(changed=changed[-100:]), self.assertRaises(ValueError):
+                receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)
+        alternative = bytes(range(30, 46))
+        coherent_but_unobserved = valid.replace(entity_uuid(MEMBER), entity_uuid(alternative))
+        coherent_but_unobserved = coherent_but_unobserved.replace(byte_list(MEMBER), byte_list(alternative))
+        with self.assertRaises(ValueError):
+            receipt.verify(coherent_but_unobserved, log, PACKAGE_SHA)
+        with self.assertRaises(ValueError):
+            receipt.parse_value("1026, 200, 1027 has the following block data: "
+                                + byte_list(OWNER).replace("-128b", "128b", 1), receipt.A, "bytes")
+
+    def test_refuses_wrong_package_or_incomplete_actual_boot(self):
+        valid, log = authored_receipt()
+        with self.assertRaises(ValueError):
+            receipt.verify(valid, log, "b" * 64)
+        for changed in (
+            log.replace(b"boot=2", b"boot=1"),
+            log.replace(b"Started server; took 1s\n", b"", 1),
+            log.replace(b"[scenario] normal-stop exit-code=0\n", b"", 1),
+            log.replace(b"loaded 1 mods", b"loaded 2 mods", 1),
+            log + b"moddedmc: using local unwanted.jar\n",
         ):
-            with self.subTest(log=log, sha=sha), self.assertRaises(ValueError):
-                receipt.verify(valid, log, sha)
+            with self.subTest(changed=changed[-100:]), self.assertRaises(ValueError):
+                receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)
+        with self.assertRaises(ValueError):
+            receipt.verify(valid, log + b"unbound\n", PACKAGE_SHA)
 
 
 if __name__ == "__main__":
