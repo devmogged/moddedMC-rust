@@ -1,4 +1,4 @@
-"""Verify the stock client's pinned 26.3 Loom files without starting Gradle."""
+"""Verify the stock client's pinned 26.4.1 Loom files without starting Gradle."""
 
 import hashlib
 import json
@@ -11,8 +11,10 @@ import tempfile
 from port_jar import safe_path
 
 LOOM = Path("caches/fabric-loom")
-CLIENT = ("26.3/minecraft-client.jar", 41483720, "e877b6a07acd633fb3bb475002175cec036e7b87")
-INDEX = ("assets/indexes/26.3-34.json", 597235, "0b9be8fc031e484f62c8f5604f7cb04b61e48cbd")
+# Mojang release 26.4.1 version metadata SHA-1: 2e78ccd27d8b41f8450ba452a9d47689ee544578.
+# Loom names its asset index by the Minecraft version and Mojang asset-index ID.
+CLIENT = ("26.4.1/minecraft-client.jar", 42629497, "c51ee711a01fe08367403248f57ab6be85b372ac")
+INDEX = ("assets/indexes/26.4.1-36.json", 626816, "0ce67b61b37acccf33b9851b92095c2b8343f9a9")
 DIST = Path("wrapper/dists/gradle-9.9.1-bin/3ls9ph24bttoftw55f7whsyo0")
 
 
