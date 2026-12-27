@@ -1,0 +1,228 @@
+# packages: sophisticated-backpacks.mmc
+# .2294 ordinary dry non-tag Sleeping Bag key deployment: blacklisted and no-layout refusals, two physical glass/top-slab camps, exact marked cold return.
+seed 26081
+area 1024 148 1024 1055 157 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-backpacks-interaction-terrain.json sophisticated-backpacks/storage.json
+start
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1028 150 1028 if loaded 1040 150 1028 run say CAMP2294_ARENA_LOADED
+expect \bCAMP2294_ARENA_LOADED$
+cmd fill 1024 149 1024 1055 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd fill 1025 149 1024 1031 149 1031 minecraft:air
+cmd fill 1028 149 1026 1028 149 1028 minecraft:glass
+cmd setblock 1028 149 1028 minecraft:terracotta
+cmd fill 1040 149 1026 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false]
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 1028 149 1028 minecraft:terracotta if block 1028 149 1027 minecraft:glass if block 1028 149 1026 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_EMPTY_ARENA
+expect \bCAMP2294_EMPTY_ARENA$
+cmd tp TestClient 1028.5 150 1032.5 180 20
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Camp2294Shell:4201}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={Camp2294Upgrade:4202}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={Camp2294Cargo:4203}] 7
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_OFFER
+expect \bCAMP2294_4201_OFFER$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,156,1032.5]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_PAID
+expect \bCAMP2294_4201_PAID$
+client look_at {"pos":[1028.5,149.98,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1028,149,1028],"face":"up"}}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 1028 149 1028 minecraft:terracotta if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_BLACKLIST_REFUSED
+expect \bCAMP2294_BLACKLIST_REFUSED$
+cmd setblock 1028 149 1028 minecraft:glass
+cmd fill 1028 149 1026 1028 149 1027 minecraft:air
+client look_at {"pos":[1028.5,149.98,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1028,149,1028],"face":"up"}}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 1028 149 1028 minecraft:glass if block 1028 149 1027 minecraft:air if block 1028 149 1026 minecraft:air if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_LAYOUT_REFUSED
+expect \bCAMP2294_LAYOUT_REFUSED$
+cmd fill 1028 149 1026 1028 149 1027 minecraft:glass
+client look_at {"pos":[1028.5,149.98,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1028,149,1028],"face":"up"}}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 1028 149 1028 minecraft:glass if block 1028 149 1027 minecraft:glass if block 1028 149 1026 minecraft:glass if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_GLASS_PAID
+expect \bCAMP2294_GLASS_PAID$
+cmd data get block 1028 150 1028 carrier
+expect following block data: \[B;.*\]$
+cmd data get block 1028 150 1027 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1027 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1026 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1026 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd tp TestClient 1040.5 150 1032.5 180 20
+client wait_position {"pos":[1040.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Camp2294Shell:4211}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={Camp2294Upgrade:4212}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={Camp2294Cargo:4213}] 4
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_OFFER
+expect \bCAMP2294_4211_OFFER$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1040.5,156,1032.5]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_PAID
+expect \bCAMP2294_4211_PAID$
+client look_at {"pos":[1040.5,149.98,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,149,1028],"face":"up"}}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 149 1027 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 149 1026 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_TOP_SLAB_PAID
+expect \bCAMP2294_TOP_SLAB_PAID$
+cmd data get block 1040 150 1028 carrier
+expect following block data: \[B;.*\]$
+cmd data get block 1040 150 1027 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1027 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1026 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1026 deployment
+expect (?i)following block data: -?[0-9]+l$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd forceload add 1024 1024 1055 1039
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if loaded 1028 150 1028 if loaded 1040 150 1028 if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1028 149 1028 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_COLD_BOTH
+expect \bCAMP2294_COLD_BOTH$
+cmd data get block 1028 150 1028 carrier
+expect following block data: \[B;.*\]$
+cmd data get block 1028 150 1027 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1027 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1026 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1028 150 1026 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1028 carrier
+expect following block data: \[B;.*\]$
+cmd data get block 1040 150 1027 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1027 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1026 backpack
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 1040 150 1026 deployment
+expect (?i)following block data: -?[0-9]+l$
+cmd tp TestClient 1028.5 150 1032.5 180 30
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,150.25,1028.97]}
+client assert_pick {"expected":{"type":"block","block_pos":[1028,150,1028],"face":"south"}}
+cmd execute if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_PICKUP_READY
+expect \bCAMP2294_4201_PICKUP_READY$
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_RETURNED
+expect \bCAMP2294_4201_RETURNED$
+cmd tp TestClient 1040.5 150 1032.5 180 30
+client wait_position {"pos":[1040.5,150,1032.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":4}
+client look_at {"pos":[1040.5,150.25,1028.97]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,150,1028],"face":"south"}}
+cmd execute if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if data entity TestClient {SelectedItemSlot:4} unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_PICKUP_READY
+expect \bCAMP2294_4211_PICKUP_READY$
+client-step 8 sneak {"ticks":4,"phase":"hold"}
+client-step 24 use {"ticks":1}
+client-step 6 sneak {"ticks":1,"phase":"release"}
+cmd execute if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_RETURNED
+expect \bCAMP2294_4211_RETURNED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,156,1032.5]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_CARGO_RETURN
+expect \bCAMP2294_4201_CARGO_RETURN$
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_UPGRADE_RETURN
+expect \bCAMP2294_4201_UPGRADE_RETURN$
+client-step 8 close_screen
+client hotbar_select {"slot":4}
+client look_at {"pos":[1040.5,156,1032.5]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_CARGO_RETURN
+expect \bCAMP2294_4211_CARGO_RETURN$
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:sleeping_upgrade"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_UPGRADE_RETURN
+expect \bCAMP2294_4211_UPGRADE_RETURN$
+client-step 8 close_screen
+cmd execute if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air if block 1028 149 1028 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_FINAL_NO_COPY
+expect \bCAMP2294_FINAL_NO_COPY$
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect ^Found 2 matching item
+cmd clear TestClient sophisticatedbackpacks:sleeping_upgrade 0
+expect ^Found 2 matching item
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 7 matching item
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 4 matching item
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
