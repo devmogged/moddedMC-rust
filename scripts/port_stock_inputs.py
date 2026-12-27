@@ -23,6 +23,8 @@ except ImportError:
 from port_jar import safe_path
 
 LOOM = Path("caches/fabric-loom")
+# Mojang release 26.4.1 version metadata SHA-1: 2e78ccd27d8b41f8450ba452a9d47689ee544578.
+# Loom names its asset index by the Minecraft version and Mojang asset-index ID.
 CLIENT = ("26.4.1/minecraft-client.jar", 42629497, "c51ee711a01fe08367403248f57ab6be85b372ac")
 INDEX = ("assets/indexes/26.4.1-36.json", 626816, "0ce67b61b37acccf33b9851b92095c2b8343f9a9")
 DIST = Path("wrapper/dists/gradle-9.9.1-bin/3ls9ph24bttoftw55f7whsyo0")
@@ -155,6 +157,7 @@ def _private_directory(path):
 
 def _publish(path, data):
     # A concurrent restore must never overwrite an object or expose partial bytes.
+    safe_path(path)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     safe_path(path)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
@@ -169,7 +172,7 @@ def _publish(path, data):
         Path(tmp.name).unlink()
 
 
-def _private_restore_targets(home, source, needed):
+def _private_restore_targets(home, source, needed, *, destinations=()):
     _private_directory(home)
     # The home may be ignored by an outer checkout while a nested checkout
     # inside a needed object prefix ignores nothing. Check every actual
@@ -179,6 +182,14 @@ def _private_restore_targets(home, source, needed):
     for prefix in needed:
         target = source / "assets/objects" / prefix
         directories.update(parent for parent in (target, *target.parents)
+                           if parent != home and parent.is_relative_to(home))
+    # Archive recovery also has direct client/index/object swaps. Bind each
+    # exact destination to its actual safe parent before the first swap.
+    for path in destinations:
+        if not path.is_relative_to(home) or path == home:
+            raise ValueError("stock install destination outside private home")
+        safe_path(path)
+        directories.update(parent for parent in path.parents
                            if parent != home and parent.is_relative_to(home))
     for directory in sorted(directories):
         try:
@@ -266,7 +277,9 @@ def _try_lock_fd(fd):
 
 
 def _acquire_recovery_lock(lock_path, timeout_s=300.0):
+    safe_path(lock_path)
     lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    safe_path(lock_path)
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
     deadline = time.monotonic() + timeout_s
     while True:
@@ -339,6 +352,7 @@ def _is_verified_file(path, size, digest):
 
 
 def _atomic_install_bytes(data, dst):
+    safe_path(dst)
     dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     safe_path(dst)
     tmp = tempfile.NamedTemporaryFile(dir=dst.parent, prefix=".stock-install.", delete=False)
@@ -359,6 +373,10 @@ def _validate_archive_member(rel_path):
     parts = [p for p in norm.split("/") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
         raise ValueError(f"archive member escapes staging directory: {rel_path}")
+    # A nested checkout would make an otherwise ignored staging tree a new
+    # Git context. No pinned game file or split part needs a Git marker.
+    if any(p.rstrip(" .").casefold() == ".git" for p in parts):
+        raise ValueError("stock archive contains a Git checkout marker")
     return Path(*parts)
 
 
@@ -451,6 +469,7 @@ def _download_archive(dest, *, drive_id=None, url=None, timeout_s=600.0):
 
 
 def _atomic_install_file(src, dst):
+    safe_path(dst)
     dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     safe_path(dst)
     tmp = tempfile.NamedTemporaryFile(dir=dst.parent, prefix=".stock-install.", delete=False)
@@ -490,65 +509,82 @@ def _locate_parts_root(staging_dir):
     return None
 
 
-def _verify_and_install_parts(home, parts_dir, *, repair_corrupted=True):
-    """Verify every candidate part completely before atomically replacing missing or corrupted objects."""
-    home = safe_path(home.absolute(), directory=True)
+def _plan_verified_parts(home, parts_dir, index_bytes, *, staged_destinations=(),
+                         repair_corrupted=True):
+    """Plan verified missing/damaged objects against the prospective pinned index."""
     source = home / LOOM
-    index_path = source / INDEX[0]
-    client_path = source / CLIENT[0]
-    if not (_is_verified_file(index_path, INDEX[1], INDEX[2]) and _is_verified_file(client_path, CLIENT[1], CLIENT[2])):
-        return 0, 0
     folder = safe_path(Path(parts_dir).absolute(), directory=True)
     if not folder.is_dir():
-        return 0, 0
-    objects = _objects(index_path.read_bytes())
-    parts = {}
-    needed = set()
-    corrupted_paths = set()
+        return []
+    objects = _objects(index_bytes)
+    staged = set(staged_destinations)
+    parts, pending = {}, {}
     for digest, size in sorted(objects.items()):
+        if type(size) is not int or not 0 <= size <= _MAX_ARCHIVE_BYTES:
+            raise ValueError("invalid stock object size")
         prefix = digest[:2]
         parts.setdefault(prefix, []).append((digest, size))
-        dst = source / _object_name(digest)
+        dst = safe_path(source / _object_name(digest))
+        if dst in staged:
+            continue
         if not dst.exists():
-            needed.add(prefix)
+            pending[digest] = (dst, False)
         elif repair_corrupted and not _is_verified_file(dst, size, digest):
-            needed.add(prefix)
-            corrupted_paths.add(digest)
+            pending[digest] = (dst, True)
+    needed = set(digest[:2] for digest in pending)
     if not needed:
-        return 0, 0
-    _private_restore_targets(home, source, needed)
+        return []
+    if len(pending) > _MAX_ARCHIVE_MEMBERS:
+        raise ValueError("stock parts exceed safe member bound")
 
-    # Pass 1: verify every needed part completely in memory before touching home.
+    # Check all bytes in every available needed part before publication,
+    # including entries already present or scheduled as direct swaps.
     verified_payloads = []
+    candidate_bytes = 0
     for prefix in sorted(needed):
         part = safe_path(folder / _part_name(prefix))
         if not part.is_file():
             continue
-        if part.stat().st_size != sum(size for _, size in parts[prefix]):
+        expected = sum(size for _, size in parts[prefix])
+        candidate_bytes += expected
+        if candidate_bytes > _MAX_ARCHIVE_BYTES:
+            raise ValueError("stock parts exceed safe byte bound")
+        if part.stat().st_size != expected:
             raise ValueError(f"stock asset part size mismatch: {part.name}")
         with part.open("rb") as stream:
             for digest, size in parts[prefix]:
                 data = stream.read(size)
                 if len(data) != size or hashlib.sha1(data).hexdigest() != digest:
                     raise ValueError(f"stock asset part SHA-1 mismatch: {part.name}")
-                dst = source / _object_name(digest)
-                if not dst.exists() or (repair_corrupted and digest in corrupted_paths):
-                    verified_payloads.append((digest, dst, data))
+                if digest in pending:
+                    dst, was_corrupted = pending[digest]
+                    verified_payloads.append((dst, data, was_corrupted))
+    return verified_payloads
 
-    # Pass 2: atomically swap verified payloads into place.
-    installed = 0
-    repaired = 0
-    for digest, dst, data in verified_payloads:
-        was_corrupted = digest in corrupted_paths
+
+def _install_verified_parts(payloads):
+    for dst, data, _ in payloads:
         _atomic_install_bytes(data, dst)
-        installed += 1
-        if was_corrupted:
-            repaired += 1
-    return installed, repaired
+    return len(payloads), sum(was_corrupted for _, _, was_corrupted in payloads)
+
+
+def _verify_and_install_parts(home, parts_dir, *, repair_corrupted=True):
+    """Verify every needed part completely before atomically replacing its objects."""
+    home = safe_path(home.absolute(), directory=True)
+    source = home / LOOM
+    index_path = safe_path(source / INDEX[0])
+    client_path = safe_path(source / CLIENT[0])
+    if not (_is_verified_file(index_path, INDEX[1], INDEX[2]) and _is_verified_file(client_path, CLIENT[1], CLIENT[2])):
+        return 0, 0
+    payloads = _plan_verified_parts(home, parts_dir, index_path.read_bytes(),
+                                    repair_corrupted=repair_corrupted)
+    if payloads:
+        _private_restore_targets(home, source, (), destinations=(dst for dst, _, _ in payloads))
+    return _install_verified_parts(payloads)
 
 
 def _install_from_staging(home, staging_dir, *, repair_corrupted=True):
-    """Verify staged archive contents completely before atomically swapping into home."""
+    """Admit only pinned game files and parts, not executable Gradle distributions."""
     home = safe_path(home.absolute(), directory=True)
     source = home / LOOM
 
@@ -557,72 +593,69 @@ def _install_from_staging(home, staging_dir, *, repair_corrupted=True):
     if loom_root is None and parts_root is None:
         raise ValueError("extracted archive did not contain pinned Minecraft 26.4.1 Loom files or asset parts")
 
-    # Pass 1: strictly verify all staged pinned files BEFORE modifying anything in home.
+    # Pass 1: independently verify the prospective index/client and all
+    # supplied pinned files before touching home. The wrapper and dependencies
+    # are provisioned separately; an archive hash or marker is not a Gradle
+    # distribution verification, so no archive wrapper bytes are installed.
     staged_swaps = []  # (src_path, dst_path, was_corrupted)
-    wrapper_copies = []
-    index_bytes = None
+    index_path = safe_path(source / INDEX[0])
+    client_path = safe_path(source / CLIENT[0])
+    index_bytes = (index_path.read_bytes()
+                   if _is_verified_file(index_path, INDEX[1], INDEX[2]) else None)
+    client_ready = _is_verified_file(client_path, CLIENT[1], CLIENT[2])
     if loom_root is not None:
-        archive_home = (loom_root.parent.parent
-                        if loom_root.name == "fabric-loom" and loom_root.parent.name == "caches"
-                        else staging_dir)
-        wrapper_src = archive_home / DIST
-        if wrapper_src.is_dir():
-            for rel_file in sorted(p for p in wrapper_src.rglob("*") if p.is_file()):
-                dst = home / DIST / rel_file.relative_to(wrapper_src)
-                if not dst.exists():
-                    wrapper_copies.append((rel_file, dst))
-
         for name, size, digest in (INDEX, CLIENT):
             cand = loom_root / name
             if not cand.is_file():
                 continue
-            data = cand.read_bytes()
-            if len(data) != size or hashlib.sha1(data).hexdigest() != digest:
+            if not _is_verified_file(cand, size, digest):
                 raise ValueError(f"archive file failed pinned SHA-1 check: {name}")
-            if name == INDEX[0]:
-                index_bytes = data
-            dst = source / name
-            if not dst.exists():
-                staged_swaps.append((cand, dst, False))
-            elif repair_corrupted and not _is_verified_file(dst, size, digest):
-                staged_swaps.append((cand, dst, True))
-
-        if index_bytes is None and _is_verified_file(source / INDEX[0], INDEX[1], INDEX[2]):
-            index_bytes = (source / INDEX[0]).read_bytes()
+            dst = safe_path(source / name)
+            existing_valid = index_bytes is not None if name == INDEX[0] else client_ready
+            install = not dst.exists() or (repair_corrupted and not existing_valid)
+            if install:
+                staged_swaps.append((cand, dst, dst.exists()))
+                if name == INDEX[0]:
+                    index_bytes = cand.read_bytes()
+                else:
+                    client_ready = True
 
         if index_bytes is not None:
-            objects = _objects(index_bytes)
-            for digest, size in sorted(objects.items()):
+            for digest, size in sorted(_objects(index_bytes).items()):
                 rel = _object_name(digest)
                 cand = loom_root / rel
                 if not cand.is_file():
                     continue
-                data = cand.read_bytes()
-                if len(data) != size or hashlib.sha1(data).hexdigest() != digest:
+                if not _is_verified_file(cand, size, digest):
                     raise ValueError(f"archive object failed pinned SHA-1 check: {rel}")
-                dst = source / rel
+                dst = safe_path(source / rel)
                 if not dst.exists():
                     staged_swaps.append((cand, dst, False))
                 elif repair_corrupted and not _is_verified_file(dst, size, digest):
                     staged_swaps.append((cand, dst, True))
 
-    # Pass 2: all staged files passed pinned verification; atomically swap into place.
-    installed = 0
-    repaired = 0
-    for src_file, dst_file in wrapper_copies:
-        _atomic_install_file(src_file, dst_file)
-    for src_file, dst_file, was_corrupted in staged_swaps:
-        _atomic_install_file(src_file, dst_file)
-        installed += 1
-        if was_corrupted:
-            repaired += 1
-
+    # Parts in this same archive must be checked against prospective pinned
+    # inputs before any direct file is installed. Missing parts may still be
+    # supplied later. Already planned direct files need no second installation.
+    payloads = []
     if parts_root is not None:
-        p_inst, p_rep = _verify_and_install_parts(home, parts_root, repair_corrupted=repair_corrupted)
-        installed += p_inst
-        repaired += p_rep
+        if index_bytes is None or not client_ready:
+            raise ValueError("archive parts require the prospective pinned index and client")
+        payloads = _plan_verified_parts(home, parts_root, index_bytes,
+                                       staged_destinations=(dst for _, dst, _ in staged_swaps),
+                                       repair_corrupted=repair_corrupted)
 
-    return installed, repaired
+    destinations = [dst for _, dst, _ in staged_swaps]
+    destinations.extend(dst for dst, _, _ in payloads)
+    if destinations:
+        _private_restore_targets(home, source, (), destinations=destinations)
+
+    # Pass 2: admission is complete for all supplied candidate writes. Atomic
+    # per-file publication preserves prior bytes until their replacement is ready.
+    for src_file, dst_file, _ in staged_swaps:
+        _atomic_install_file(src_file, dst_file)
+    p_inst, p_rep = _install_verified_parts(payloads)
+    return len(staged_swaps) + p_inst, sum(was_corrupted for _, _, was_corrupted in staged_swaps) + p_rep
 
 
 def auto_recover(
@@ -644,6 +677,7 @@ def auto_recover(
     and Colab VM resets; never commits or exposes credentials or private archive names.
     """
     home = safe_path(Path(home).absolute(), directory=True)
+    _private_directory(home)
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_directory(home)
 
@@ -655,7 +689,11 @@ def auto_recover(
         return dict(pre, status="ready", already_ready=True, recovered=False,
                     wrapper_present=wrapper_present(home))
 
-    lock_root = Path(lock_dir).resolve() if lock_dir else home.parent
+    # Updated workers lock the actual private home by default; older
+    # workers using the sibling-parent lock are not coordinated by it.
+    # An explicit shared lock directory must independently be private.
+    lock_root = safe_path(Path(lock_dir).absolute(), directory=True) if lock_dir else home
+    _private_directory(lock_root)
     lock_fd = _acquire_recovery_lock(lock_root / _RECOVERY_LOCK, timeout_s=min(300.0, timeout_s))
     try:
         # Re-check under the lock in case a sibling worker just completed recovery.
@@ -694,7 +732,7 @@ def auto_recover(
                 if expected_sha256 is not None and _file_sha256(arch) != expected_sha256:
                     raise ValueError("stock assets archive SHA-256 checksum mismatch")
                 source_used = "archive"
-                with tempfile.TemporaryDirectory(dir=home.parent, prefix=".stock-stage-") as tmp:
+                with tempfile.TemporaryDirectory(dir=home, prefix=".stock-stage-") as tmp:
                     staging = Path(tmp)
                     _private_directory(staging)
                     _safe_extract_archive(arch, staging)
@@ -704,7 +742,7 @@ def auto_recover(
             elif drive_id or url:
                 if not expected_sha256:
                     raise ValueError("remote stock archive recovery requires a pinned SHA-256 checksum")
-                with tempfile.TemporaryDirectory(dir=home.parent, prefix=".stock-dl-") as tmp:
+                with tempfile.TemporaryDirectory(dir=home, prefix=".stock-dl-") as tmp:
                     tmp_path = Path(tmp)
                     _private_directory(tmp_path)
                     downloaded = tmp_path / "stock-assets.archive"
