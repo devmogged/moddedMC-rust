@@ -86,11 +86,9 @@ mod tests {
         let recipe = EmptyingRecipe::parse(load(), &mut |_| panic!("literal input")).unwrap();
         let native = fastnbt::to_bytes(&recipe.output).unwrap();
         let info = |_: &[u8]| Some((1, 64));
-        assert!(fluid_item_output_matches_host(
-            &recipe.output,
-            info,
-            |_| Some(native)
-        ));
+        assert!(fluid_item_output_matches_host(&recipe.output, info, |_| {
+            Some(native)
+        }));
         let mut transient = load();
         transient
             .results
