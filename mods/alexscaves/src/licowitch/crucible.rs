@@ -360,10 +360,12 @@ impl StatefulGoal for Cook {
             return;
         }
         let at = center(pos);
-        let distance = squared(at, view.position);
+        // The released cooking goal measures horizontal distance to the bowl,
+        // not three-dimensional squared distance against linear thresholds.
+        let distance = horizontal_distance(at, view.position);
         if distance < 8. {
             let mut gaze = at;
-            gaze[1] += 0.5 - (f64::from(self.near_ticks) * 0.2).sin() * 0.2;
+            gaze[1] += 1.0 - (f64::from(self.near_ticks) * 0.2).sin() * 0.2;
             ai.look_at(witch, gaze);
         }
         if distance > 2.5 {
@@ -495,8 +497,8 @@ fn feet(at: [f64; 3]) -> Pos {
     }
 }
 
-fn squared(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum()
+fn horizontal_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
 fn cell_distance(a: Pos, b: Pos) -> u64 {
@@ -534,23 +536,63 @@ fn toss(world: World<'_>, witch: Entity<'_>, pos: Pos) -> Option<i32> {
     } else {
         0.25
     };
-    let offset = [side * cos + 0.45 * sin, 1.45, 0.45 * cos - side * sin];
-    let from = std::array::from_fn(|i| view.position[i] + offset[i]);
-    let at = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
+    let forward = f64::from(0.45_f32);
+    let offset = [
+        side * cos + forward * sin,
+        f64::from(1.45_f32),
+        forward * cos - side * sin,
     ];
+    let from = std::array::from_fn(|i| view.position[i] + offset[i]);
+    let motion = ingredient_motion(pos, from)?;
+    let data = fastnbt::to_bytes(&essence()).ok()?;
+    stacks::require().ok()?.spawn(world, from, motion, &data)
+}
+
+// The held approach and the projected ingredient share the real block
+// coordinate, but the release aims the throw at its three-axis center.
+fn ingredient_motion(pos: Pos, from: [f64; 3]) -> Option<[f64; 3]> {
+    let at = center(pos);
     let diff: [f64; 3] = std::array::from_fn(|i| at[i] - from[i]);
     let len = (diff[0].powi(2) + diff[1].powi(2) + diff[2].powi(2)).sqrt();
     if len == 0. {
         return None;
     }
-    let motion = [
-        diff[0] * 0.13 / len,
-        diff[1] * 0.13 / len + 0.4,
-        diff[2] * 0.13 / len,
-    ];
-    let data = fastnbt::to_bytes(&essence()).ok()?;
-    stacks::require().ok()?.spawn(world, from, motion, &data)
+    let speed = f64::from(0.13_f32);
+    Some([
+        diff[0] / len * speed,
+        diff[1] / len * speed + f64::from(0.4_f32),
+        diff[2] / len * speed,
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooking_ranges_are_linear_and_ignore_vertical_offset() {
+        let origin = [18.5, 150.5, 0.5];
+        assert_eq!(horizontal_distance(origin, [16.0, 150.0, 0.5]), 2.5);
+        assert_eq!(horizontal_distance(origin, [17.25, 160.0, 0.5]), 1.25);
+        assert_eq!(horizontal_distance(origin, [18.5, 140.0, 8.5]), 8.0);
+        assert_eq!(horizontal_distance(origin, [15.5, 150.0, 4.5]), 5.0);
+        assert!(horizontal_distance(origin, [15.999, 150.0, 0.5]) > 2.5);
+        assert!(horizontal_distance(origin, [16.001, 150.0, 0.5]) < 2.5);
+    }
+
+    #[test]
+    fn ingredient_aims_at_the_three_axis_center_with_released_coefficients() {
+        let bowl = Pos { x: 18, y: 150, z: 0 };
+        let speed = f64::from(0.13_f32);
+        let boost = f64::from(0.4_f32);
+        assert_eq!(
+            ingredient_motion(bowl, [16.5, 150.5, 0.5]),
+            Some([speed, boost, 0.])
+        );
+        assert_eq!(
+            ingredient_motion(bowl, [18.5, 149.5, 0.5]),
+            Some([0., boost + speed, 0.])
+        );
+        assert_eq!(ingredient_motion(bowl, [18.5, 150.5, 0.5]), None);
+    }
 }

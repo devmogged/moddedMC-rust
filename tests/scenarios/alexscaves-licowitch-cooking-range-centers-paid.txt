@@ -1,0 +1,467 @@
+# -Seed 12345
+# Released Licowitch ordinary paid bowl: approach uses horizontal linear distance.
+# The exact live physical bowl is remembered as controlled preimage only, not an
+# acquisition claim. Neither mode, fill, actor movement, throw nor cooldown is injected.
+# Capture repeated same-clock full native actor and bowl images and actual ingredient
+# actor NBT. A strict run additionally checks real horizontal position at fresh lease
+# renewals; a generic positive mode or sound alone is insufficient.
+# All actual measured live and fixed tick clocks, payer/cook/item UUIDs and cold
+# custody must be independently compared. No stop departure or cardinal teleport claim.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -16 47 15
+await-cmd 25 \bLICO_RANGE_ARENA_LOADED$ && execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say LICO_RANGE_ARENA_LOADED
+cmd fill 2 149 -15 34 149 15 minecraft:smooth_stone
+cmd fill 2 150 -15 34 162 15 minecraft:air
+cmd setblock 10 150 0 alexscaves:conversion_crucible
+cmd data merge block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+botstart cook_payer
+await 30 \[bot\] joined as cook_payer
+bot physics manual
+cmd gamemode survival cook_payer
+cmd tp cook_payer 20.5 150 0.5 90 39
+await 15 \[bot\] teleported to .*20\.5.*0\.5
+bot expect pos 20.5 150 0.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 20 149 0 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 20 149 0 smooth_stone$
+bot expect block-within 25 18 149 0 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 18 149 0 smooth_stone$
+cmd item replace entity cook_payer hotbar.0 with alexscaves:conversion_crucible[minecraft:custom_data={LicowitchRange:1041}] 1
+cmd item replace entity cook_payer hotbar.1 with alexscaves:spawn_egg_licowitch[minecraft:custom_data={LicowitchRange:1042}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity cook_payer {SelectedItemSlot:0}
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cook_payer UUID
+await-cmd 25 \bLICO_RANGE_MARKED_PHYSICAL_FUNDS$ && execute if entity @a[name=cook_payer,gamemode=survival,limit=1] if data entity cook_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicowitchRange:1041}}}] if data entity cook_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicowitchRange:1042}}}] if block 18 150 0 minecraft:air unless entity @e[type=alexscaves:licowitch] unless entity @e[type=minecraft:item] run say LICO_RANGE_MARKED_PHYSICAL_FUNDS
+bot look-at 18.5 149.99 0.5
+await 8 ^\[bot\] did: look-at
+await-cmd 45 ^Completed overworld game time 1042001: [0-9]+ tick\(s\)$ && tick query completed 1042001
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot place 18 149 0 up
+await 8 ^\[bot\] did: place 18 149 0 up$
+cmd tick sprint 6t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042002: [0-9]+ tick\(s\)$ && tick query completed 1042002
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bLICO_RANGE_REAL_BOWL_PAID$ && execute if block 18 150 0 alexscaves:conversion_crucible unless data entity cook_payer Inventory[{Slot:0b,id:"alexscaves:conversion_crucible",count:1,components:{"minecraft:custom_data":{LicowitchRange:1041}}}] if data entity cook_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicowitchRange:1042}}}] unless data block 18 150 0 WitchModeDuration unless entity @e[type=minecraft:item] run say LICO_RANGE_REAL_BOWL_PAID
+cmd tp cook_payer 15.5 150 0.5 90 39
+await 15 \[bot\] teleported to .*15\.5.*0\.5
+bot expect pos 15.5 150 0.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 15 149 0 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 15 149 0 smooth_stone$
+bot expect block-within 25 13 149 0 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 13 149 0 smooth_stone$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 25 ^Test passed$ && execute if data entity cook_payer {SelectedItemSlot:1}
+bot look-at 13.5 149.99 0.5
+await 8 ^\[bot\] did: look-at
+await-cmd 45 ^Completed overworld game time 1042003: [0-9]+ tick\(s\)$ && tick query completed 1042003
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 13 149 0 up
+await 8 ^\[bot\] did: use 13 149 0 up$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042004: [0-9]+ tick\(s\)$ && tick query completed 1042004
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:licowitch]
+cmd tag @e[type=alexscaves:licowitch,limit=1] add range_cook
+cmd data merge entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] {PersistenceRequired:1b,data:{"alexscaves:licowitch_crucible":[B;18b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+await-cmd 25 \bLICO_RANGE_REAL_ACTOR_AND_EGG_PAID$ && execute if entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] if entity @a[name=cook_payer,gamemode=survival,limit=1] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1041}}}] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1042}}}] if block 18 150 0 alexscaves:conversion_crucible unless data block 18 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item] run say LICO_RANGE_REAL_ACTOR_AND_EGG_PAID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 following entity data: \[.*\]$ && data get entity cook_payer Inventory
+cmd gamemode creative cook_payer
+cmd tp cook_payer 23.5 150 4.5 125 0
+await 15 \[bot\] teleported to .*23\.5.*4\.5
+bot expect pos 23.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 23 149 4 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 23 149 4 smooth_stone$
+await-cmd 45 ^Completed overworld game time 1042005: [0-9]+ tick\(s\)$ && tick query completed 1042005
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bLICO_RANGE_ACTIVE_COOK_PREIMAGE$ && execute if entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] if entity @a[name=cook_payer,gamemode=creative,limit=1] if block 18 150 0 alexscaves:conversion_crucible unless data block 18 150 0 WitchModeDuration if data block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"} unless data block 10 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] NoAI unless entity @e[type=minecraft:item] run say LICO_RANGE_ACTIVE_COOK_PREIMAGE
+cmd tick unfreeze
+await 80 \[bot\] sound: alexscaves:conversion_crucible_add
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042006: [0-9]+ tick\(s\)$ && tick query completed 1042006
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bLICO_RANGE_REAL_FIRST_REFRESH$ && execute if entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] if block 18 150 0 alexscaves:conversion_crucible if data block 18 150 0 WitchModeDuration if data block 18 150 0 {FilledLevel:0} if data block 18 150 0 {WantStack:{id:"alexscaves:licowitch_radiant_essence",count:1}} unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" if entity @a[name=cook_payer,gamemode=creative,limit=1] if data block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"} unless data block 10 150 0 WitchModeDuration run say LICO_RANGE_REAL_FIRST_REFRESH
+await-cmd 25 goals alexscaves:licowitch id=[0-9]+ .*running=\[[^\]]*custom:7811884358711801187[^\]]*\].*$ && moddedmc goals alexscaves:licowitch
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042007: [0-9]+ tick\(s\)$ && tick query completed 1042007
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042008: [0-9]+ tick\(s\)$ && tick query completed 1042008
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042009: [0-9]+ tick\(s\)$ && tick query completed 1042009
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042010: [0-9]+ tick\(s\)$ && tick query completed 1042010
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042011: [0-9]+ tick\(s\)$ && tick query completed 1042011
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042012: [0-9]+ tick\(s\)$ && tick query completed 1042012
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042013: [0-9]+ tick\(s\)$ && tick query completed 1042013
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042014: [0-9]+ tick\(s\)$ && tick query completed 1042014
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042015: [0-9]+ tick\(s\)$ && tick query completed 1042015
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042016: [0-9]+ tick\(s\)$ && tick query completed 1042016
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042017: [0-9]+ tick\(s\)$ && tick query completed 1042017
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042018: [0-9]+ tick\(s\)$ && tick query completed 1042018
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042019: [0-9]+ tick\(s\)$ && tick query completed 1042019
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042020: [0-9]+ tick\(s\)$ && tick query completed 1042020
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042021: [0-9]+ tick\(s\)$ && tick query completed 1042021
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042022: [0-9]+ tick\(s\)$ && tick query completed 1042022
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042023: [0-9]+ tick\(s\)$ && tick query completed 1042023
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042024: [0-9]+ tick\(s\)$ && tick query completed 1042024
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042025: [0-9]+ tick\(s\)$ && tick query completed 1042025
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042026: [0-9]+ tick\(s\)$ && tick query completed 1042026
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042027: [0-9]+ tick\(s\)$ && tick query completed 1042027
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042028: [0-9]+ tick\(s\)$ && tick query completed 1042028
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042029: [0-9]+ tick\(s\)$ && tick query completed 1042029
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042030: [0-9]+ tick\(s\)$ && tick query completed 1042030
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042031: [0-9]+ tick\(s\)$ && tick query completed 1042031
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042032: [0-9]+ tick\(s\)$ && tick query completed 1042032
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042033: [0-9]+ tick\(s\)$ && tick query completed 1042033
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042034: [0-9]+ tick\(s\)$ && tick query completed 1042034
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042035: [0-9]+ tick\(s\)$ && tick query completed 1042035
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042036: [0-9]+ tick\(s\)$ && tick query completed 1042036
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042037: [0-9]+ tick\(s\)$ && tick query completed 1042037
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042038: [0-9]+ tick\(s\)$ && tick query completed 1042038
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+cmd tick sprint 2t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1042039: [0-9]+ tick\(s\)$ && tick query completed 1042039
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}}]
+await-cmd 25 (?:No entity was found|following entity data: \{.*\})$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:licowitch_radiant_essence"}},limit=1]
+await-cmd 25 \bLICO_RANGE_FIRST_REAL_INGREDIENT_PAID$ && execute if entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] if block 18 150 0 alexscaves:conversion_crucible if data block 18 150 0 {FilledLevel:1} if data block 18 150 0 WitchModeDuration if data block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"} unless data block 10 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1041}}}] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1042}}}] run say LICO_RANGE_FIRST_REAL_INGREDIENT_PAID
+await-cmd 25 goals alexscaves:licowitch id=[0-9]+ .*running=\[[^\]]*custom:7811884358711801187[^\]]*\].*$ && moddedmc goals alexscaves:licowitch
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 following block data: \{.*\}$ && data get block 10 150 0
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cook_payer UUID
+await-cmd 25 following entity data: \[.*\]$ && data get entity cook_payer Inventory
+await-cmd 45 ^Completed overworld game time 1042040: [0-9]+ tick\(s\)$ && tick query completed 1042040
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded alexscaves
+cmd forceload add 0 -16 47 15
+botstart cook_payer
+await 30 \[bot\] joined as cook_payer
+bot physics manual
+await-cmd 25 \bLICO_RANGE_COLD_REAL_ARENA_LOADED$ && execute if loaded 2 150 -15 if loaded 18 150 -15 if loaded 34 150 -15 if loaded 2 150 15 if loaded 18 150 15 if loaded 34 150 15 run say LICO_RANGE_COLD_REAL_ARENA_LOADED
+await-cmd 45 ^Completed overworld game time 1042041: [0-9]+ tick\(s\)$ && tick query completed 1042041
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:licowitch]
+await-cmd 25 \bLICO_RANGE_COLD_REAL_CUSTODY$ && execute if entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] if entity @a[name=cook_payer,gamemode=creative,limit=1] if block 18 150 0 alexscaves:conversion_crucible if data block 18 150 0 {FilledLevel:1} if data block 18 150 0 WitchModeDuration if data block 10 150 0 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"} unless data block 10 150 0 WitchModeDuration unless data entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] data."alexscaves:licowitch_teleport_cooldown" unless entity @e[type=minecraft:item] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1041}}}] unless data entity cook_payer Inventory[{components:{"minecraft:custom_data":{LicowitchRange:1042}}}] run say LICO_RANGE_COLD_REAL_CUSTODY
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:licowitch,tag=range_cook,limit=1]
+await-cmd 25 following block data: \{.*\}$ && data get block 18 150 0
+await-cmd 25 following block data: \{.*\}$ && data get block 10 150 0
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cook_payer UUID
+await-cmd 25 following entity data: \[.*\]$ && data get entity cook_payer Inventory
+await-cmd 45 ^Completed overworld game time 1042042: [0-9]+ tick\(s\)$ && tick query completed 1042042
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
