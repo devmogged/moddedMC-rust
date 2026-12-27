@@ -521,6 +521,50 @@ fn settle_depot(
     Some(())
 }
 
+fn ground_motion(side: u8) -> [f64; 3] {
+    let [x, _, z] = FACES[usize::from(side)].map(f64::from);
+    [x / 8.0, 1.0 / 8.0, z / 8.0]
+}
+
+/// Settle the same ordinary open-air outlet geometry and a complete paid
+/// source removal through the native one-cell output journal. Only selected
+/// loaded air is in this scope; legacy partial blocks and other receivers
+/// retain their existing route. The journal fences the paying cell; the
+/// neighboring air is re-read but is not itself a journal participant.
+fn settle_ground(
+    world: World<'_>,
+    pos: Pos,
+    target: Pos,
+    item: &TransportedItemStack,
+    previous: &Value,
+    side: u8,
+    air: u32,
+) -> Option<()> {
+    let source = world.entity_snapshot(pos)?;
+    if !super::runtime::is_item_drain(source.state)
+        || world.block_state(target) != Some(air)
+        || world.face_sturdy(target, side ^ 1)
+    {
+        return None;
+    }
+    let source_saved = prepare_chain_departure(&source.nbt, previous, item)?;
+    let bytes = item.bytes()?;
+    multi_entity_cas::require_output()
+        .ok()?
+        .compare(
+            world,
+            &[Participant {
+                position: pos,
+                expected: &source,
+                replacement: &source_saved,
+            }],
+            &[&bytes],
+            position(pos, 1.25, side),
+            ground_motion(side),
+        )
+        .then_some(())
+}
+
 fn export(
     world: World<'_>,
     kinetics: &mut Kinetics,
@@ -597,6 +641,28 @@ fn export(
     }
     if let Some(accepted) = crate::basin::insert(world, next, &forwarded.item, false) {
         return ExportResult::Legacy(accepted, false);
+    }
+    // When no prior receiver owns the outlet, a known open air cell can
+    // publish one exact paid stack. Denial retains the source; never fall back
+    // to the independent legacy spawn after a selected journal attempt.
+    if count(&item.item) == 1
+        && let Some(air) = crate::CONTENT
+            .get()
+            .and_then(|&content| content.state("minecraft:air"))
+        && state[0] == air
+    {
+        return if previous_pos.is_some_and(|previous_pos| {
+            let mut before_move = forwarded.clone();
+            before_move.prev_pos = previous_pos;
+            let Ok(previous) = fastnbt::to_value(&before_move) else {
+                return false;
+            };
+            settle_ground(world, pos, next, &forwarded, &previous, side, air).is_some()
+        }) {
+            ExportResult::Committed { chained: false }
+        } else {
+            ExportResult::Legacy(0, false)
+        };
     }
     let (Some(stacks), Some(bytes)) = (STACKS.get(), item.bytes()) else {
         return ExportResult::Legacy(0, false);
@@ -784,6 +850,36 @@ pub fn use_item_on(
 #[cfg(test)]
 mod chain_tests {
     use super::*;
+
+    #[test]
+    fn open_air_outlet_retains_the_ordinary_geometry_and_exact_paid_image() {
+        let marked = fastnbt::nbt!({
+            "id":"minecraft:amethyst_shard","count":1i32,
+            "components":{"minecraft:custom_data":{"DrainGround":1002i32}}
+        });
+        let mut item = TransportedItemStack::new(marked.clone());
+        item.pos = 1.0;
+        item.prev_pos = 0.875;
+        item.in_direction = 3;
+        let previous = fastnbt::to_value(&item).unwrap();
+        let mut fields = HashMap::from([
+            ("HeldItem".to_owned(), previous.clone()),
+            ("ProcessingTicks".to_owned(), Value::Int(0)),
+            ("Unrelated".to_owned(), Value::Int(14)),
+        ]);
+        let before = fastnbt::to_bytes(&fields).unwrap();
+        item.prev_pos = item.pos;
+        let after = prepare_chain_departure(&before, &previous, &item).unwrap();
+        fields.remove("HeldItem");
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap(), fields);
+        assert_eq!(fastnbt::from_bytes::<Value>(&item.bytes().unwrap()).unwrap(), marked);
+        let pos = Pos { x: 5, y: 150, z: 9 };
+        assert_eq!(position(pos, 1.25, 3), [5.5, 150.9375, 10.25]);
+        assert_eq!(ground_motion(2), [0.0, 0.125, -0.125]);
+        assert_eq!(ground_motion(3), [0.0, 0.125, 0.125]);
+        assert_eq!(ground_motion(4), [-0.125, 0.125, 0.0]);
+        assert_eq!(ground_motion(5), [0.125, 0.125, 0.0]);
+    }
 
     #[test]
     fn ordinary_chain_prepares_exact_departure_and_copied_transport() {
