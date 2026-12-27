@@ -252,7 +252,7 @@ await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
 await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
 await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
 await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
-await-cmd 30 Found 2 matching items && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 2 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
 await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
 await-cmd 45 ^Completed overworld game time 6822023: [0-9]+ tick\(s\)$ && tick query completed 6822023
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
@@ -274,7 +274,7 @@ await-cmd 30 following block data: \{.*\}$ && data get block 9 152 5
 await-cmd 30 following entity data: \[.*\]$ && data get entity tester Inventory
 await-cmd 30 following block data: 0(?:\.0)?f$ && data get block 5 151 5 Bearing.Angle
 await-cmd 30 following block data: [0-9]+$ && data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
-await-cmd 30 Found 2 matching items && clear tester minecraft:water_bucket 0
+await-cmd 30 Found 2 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
 await-cmd 30 Found 1 matching item && clear tester minecraft:lava_bucket 0
 await-cmd 45 ^Completed overworld game time 6822025: [0-9]+ tick\(s\)$ && tick query completed 6822025
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime

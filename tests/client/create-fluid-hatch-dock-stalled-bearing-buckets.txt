@@ -355,7 +355,7 @@ expect following block data: 0(?:\.0)?f$
 cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
 expect following block data: [0-9]+$
 cmd clear TestClient minecraft:water_bucket 0
-expect Found 2 matching items
+expect Found 2 matching item\(s\) on player TestClient$
 cmd clear TestClient minecraft:lava_bucket 0
 expect Found 1 matching item
 completed-clock
@@ -386,7 +386,7 @@ expect following block data: 0(?:\.0)?f$
 cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"create:fluid_tank"}}].Data.TankContent.Fluid.amount
 expect following block data: [0-9]+$
 cmd clear TestClient minecraft:water_bucket 0
-expect Found 2 matching items
+expect Found 2 matching item\(s\) on player TestClient$
 cmd clear TestClient minecraft:lava_bucket 0
 expect Found 1 matching item
 completed-clock
