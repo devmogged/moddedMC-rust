@@ -275,6 +275,7 @@ impl Mod for AlexsCaves {
         gummy_bear::require(content)?;
         aquatic_life::require(content)?;
         actor_catalog::require()?;
+        abyssal_waves::require_ortholance()?;
         mine_guardian::require(content)?;
         vessels::require()?;
         submarine::require()?;
@@ -430,6 +431,7 @@ impl Mod for AlexsCaves {
         confection_oven::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
+        abyssal_waves::register_ortholance(registry)?;
         mine_guardian::register(registry)?;
         vessels::register(registry)?;
         volcanic_core::register(registry)?;

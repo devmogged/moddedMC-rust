@@ -1,15 +1,19 @@
-//! The Mage's five physical travelling WaveEntity casts from Alex's Caves 2.0.2.
+//! Released physical waves: the Mage fan and an ordinary player's Sea Swing.
 use moddedmc_api::{
-    RegistrationError, Registry,
+    InterfaceUnavailable, RegistrationError, Registry,
     abi::{EntityChange, SET_MOTION},
     content::World,
     entities::{self, ENTITY_ALIVE, ENTITY_NON_LIVING, Entity},
+    equipment::{self, PostMeleeWear},
     mobs,
     native_entity::{Event, Phase},
     projectile_world::{self, ProjectileFactory},
 };
 
 pub(crate) const ID: &str = "alexscaves:wave";
+pub(crate) const ORTHOLANCE: &str = "alexscaves:ortholance";
+const SEA_SWING: &str = "alexscaves:sea_swing";
+const SEA_SWING_SPELL: &str = "alexscaves:ortholance_sea_swing";
 const SLAM_TICKS: u8 = 10;
 
 struct Factory;
@@ -29,6 +33,20 @@ pub(crate) fn register(
     projectile_world::require_named_actors()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_physical::<Factory>(reg, ID, width, height)
+}
+
+pub(crate) fn require_ortholance() -> Result<(), InterfaceUnavailable> {
+    equipment::require()?.require_successful_weapon_wear()?;
+    projectile_world::require_named()?;
+    mobs::require()?;
+    entities::require()?;
+    Ok(())
+}
+
+pub(crate) fn register_ortholance(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    equipment::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .on_successful_weapon_wear(reg, ORTHOLANCE, sea_swing)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -113,6 +131,69 @@ pub(crate) fn spawn_waves(world: World<'_>, mage: Entity<'_>, target: [f64; 3]) 
     any
 }
 
+fn sea_swing_plan(
+    owner: [u8; 16],
+    position: [f64; 3],
+    target_y: f64,
+    yaw: f32,
+) -> ([f64; 3], Wave) {
+    (
+        [position[0], target_y, position[2]],
+        Wave {
+            spell: SEA_SWING_SPELL.into(),
+            owner: uuid_words(owner),
+            // atan2 of the released view vector is the wrapped horizontal yaw.
+            yaw: (yaw + 180.).rem_euclid(360.) - 180.,
+            lifespan: 5,
+            active: 0,
+            slamming: false,
+            slam: 0,
+        },
+    )
+}
+
+fn sea_swing(
+    world: World<'_>,
+    item: &str,
+    player: Entity<'_>,
+    quarry: Entity<'_>,
+    _: f32,
+    outcome: PostMeleeWear<'_>,
+) {
+    // The original hurtEnemy applies wear before reading Sea Swing. A
+    // multipart legacy callback does not lend a committed intact image.
+    let PostMeleeWear::Surviving(stack) = outcome else {
+        return;
+    };
+    if item != ORTHOLANCE
+        || player.as_player().is_none()
+        || crate::weapon_enchantments::level_in_archive(stack, SEA_SWING) <= 0
+    {
+        return;
+    }
+    let (Ok(mobs), Ok(named), Some(view), Some(target)) = (
+        mobs::require(),
+        projectile_world::require_named(),
+        player.view(),
+        quarry.view(),
+    ) else {
+        return;
+    };
+    let Some(owner) = mobs.uuid(player) else {
+        return;
+    };
+    let (position, wave) = sea_swing_plan(owner, view.position, target.position[1], view.yaw);
+    let Ok(data) = fastnbt::to_bytes(&wave) else {
+        return;
+    };
+    let mut uuid = rand::random::<[u8; 16]>();
+    uuid[6] = uuid[6] & 0x0f | 0x40;
+    uuid[8] = uuid[8] & 0x3f | 0x80;
+    // One original wave is an effect of the already-accepted native melee
+    // hit. Do not apply extra wear, or mint a second held item.
+    named.spawn(world, ID, uuid, position, &data);
+}
+
 pub(crate) fn is_deep_one(entity: Entity<'_>) -> bool {
     matches!(
         crate::mob_catalog::logical_entity_id(entity),
@@ -137,20 +218,38 @@ fn hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, wave: &Wave) -> b
     ) {
         contacted |= entities
             .with_entity(world, id, |victim| {
-                if victim.id() == owner.id()
-                    || victim.flags() & ENTITY_ALIVE == 0
-                    || crate::deep_one_reputation::friendly_to(world, owner, victim)
-                {
+                if victim.id() == owner.id() || victim.flags() & ENTITY_ALIVE == 0 {
+                    return false;
+                }
+                let player_wave = wave.spell == SEA_SWING_SPELL;
+                let friendly = if player_wave {
+                    is_deep_one(victim) || mobs.allied(actor, victim) || mobs.allied(owner, victim)
+                } else {
+                    crate::deep_one_reputation::friendly_to(world, owner, victim)
+                };
+                if friendly {
                     return false;
                 }
                 mobs.hurt_from(
                     victim,
                     actor,
                     owner,
-                    "minecraft:indirect_magic",
+                    if player_wave {
+                        "minecraft:mob_projectile"
+                    } else {
+                        "minecraft:indirect_magic"
+                    },
                     amount + 1.,
                 );
-                mobs.projectile_knockback(victim, 0.1 + 0.5 * f64::from(amount), [sin, -cos], None);
+                // The SDK accepts the outward vector; the original living
+                // knockback subtracts its supplied vector. Preserve the old
+                // Mage route, and translate the new player's released sign.
+                let direction = if player_wave {
+                    [-sin, cos]
+                } else {
+                    [sin, -cos]
+                };
+                mobs.projectile_knockback(victim, 0.1 + 0.5 * f64::from(amount), direction, None);
                 true
             })
             .unwrap_or(false);
@@ -171,12 +270,15 @@ fn step(world: World<'_>, actor: Entity<'_>, wave: &mut Wave) {
         }
     }
     if let Some(owner) = read_uuid(&wave.owner).and_then(|uuid| mobs.by_uuid(world, &uuid)) {
-        // Only a real, same-world living Mage is an indirect source; the
-        // actor remains the native direct source seen by combat callbacks.
+        // Every wave has its actual same-world living source; the existing
+        // Mage path stays exact, and only the new Sea Swing admits a player.
         wave.slamming |= entities.with_entity(world, owner, |owner| {
-            crate::mob_catalog::logical_entity_id(owner) == "alexscaves:deep_one_mage"
-                && owner.flags() & ENTITY_ALIVE != 0
-                && hit(world, actor, owner, wave)
+            let correct_owner = if wave.spell == SEA_SWING_SPELL {
+                owner.as_player().is_some()
+            } else {
+                crate::mob_catalog::logical_entity_id(owner) == "alexscaves:deep_one_mage"
+            };
+            correct_owner && owner.flags() & ENTITY_ALIVE != 0 && hit(world, actor, owner, wave)
         }) == Some(true);
     }
     let mut velocity = view.motion;
@@ -223,7 +325,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     else {
         return false;
     };
-    if wave.spell != ID {
+    if !matches!(wave.spell.as_str(), ID | SEA_SWING_SPELL) {
         return false;
     }
     match event.phase {
@@ -253,5 +355,23 @@ mod tests {
             0xFE, 0x27, 0x00, 0xFF, 0x8A, 0x42, 0x41, 0xFF, 0x81, 0xFA, 1, 8, 9, 10, 254, 12,
         ];
         assert_eq!(read_uuid(&uuid_words(uuid)), Some(uuid));
+    }
+
+    #[test]
+    fn sea_swing_uses_owner_horizontal_position_and_quarry_height() {
+        let owner = [0x2a; 16];
+        let (position, wave) = sea_swing_plan(owner, [1.25, 2., -7.5], 9., -80.);
+        assert_eq!(position, [1.25, 9., -7.5]);
+        assert_eq!(wave.spell, SEA_SWING_SPELL);
+        assert_eq!(read_uuid(&wave.owner), Some(owner));
+        assert_eq!(wave.yaw, -80.);
+        assert_eq!(
+            sea_swing_plan(owner, [1.25, 2., -7.5], 9., 280.).1.yaw,
+            -80.
+        );
+        assert_eq!(
+            (wave.lifespan, wave.active, wave.slamming, wave.slam),
+            (5, 0, false, 0)
+        );
     }
 }
