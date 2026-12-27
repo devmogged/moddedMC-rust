@@ -1,6 +1,6 @@
 //! Default-rate heat transport and thermal machines from the published 1.2.0 release.
 use crate::machines::{FACES, face_axis, look_face, orientation, preferred, relative};
-use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SAVED_CONTENTS, FUEL_SLOTS};
+use crate::release_layouts::{FUEL_ITEM_TAG, FUEL_OUTPUT, FUEL_SAVED_CONTENTS_FIXED, FUEL_SLOTS};
 use crate::release_models::Blaze;
 use crate::stirling_visual::Flywheel;
 use crate::thermal_model::{self, PumpState};
@@ -802,7 +802,7 @@ fn rollback(content: Content, world: World<'_>, peers: &[&Saved], expected: f32)
 type FuelSlots = [Option<Tag>; FUEL_SLOTS];
 
 fn fuel_slots(tag: &Tag) -> Option<FuelSlots> {
-    FUEL_SAVED_CONTENTS.read(tag, |fields| {
+    FUEL_SAVED_CONTENTS_FIXED.read(tag, |fields| {
         (count(&fields) > 0 && item_id(&fields).is_some()).then_some(fields)
     })
 }
@@ -823,7 +823,7 @@ fn item_id(stack: &Tag) -> Option<&str> {
     }
 }
 fn put_fuel_slots(tag: &mut Tag, slots: FuelSlots) {
-    let _ = FUEL_SAVED_CONTENTS.store(tag, &slots);
+    let _ = FUEL_SAVED_CONTENTS_FIXED.store(tag, &slots);
 }
 
 fn fuel_insert_slot(slots: &FuelSlots, one: &Tag, max: i32) -> Option<usize> {
@@ -1847,5 +1847,51 @@ mod saved_heat_tests {
         let restored = fastnbt::from_bytes::<Tag>(&wire).unwrap();
         assert_eq!(heater_saved_heat(&restored).to_bits(), heat.to_bits());
         assert_eq!(restored.get("unrelated"), Some(&Value::Int(17)));
+    }
+}
+
+#[cfg(test)]
+mod fixed_saved_bank_tests {
+    use super::*;
+    use crate::release_layouts::FUEL_SAVED_CONTENTS;
+
+    #[test]
+    fn generated_fuel_bank_preserves_fixed_native_holes_and_malformed_refusals() {
+        let marked = Tag::from([
+            ("id".into(), Value::String("create_new_age:nuclear_fuel".into())),
+            ("count".into(), Value::Int(2)),
+            (
+                "components".into(),
+                Value::Compound(Tag::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Tag::from([("FuelBankCase".into(), Value::Int(37))])),
+                )])),
+            ),
+        ]);
+        let hole = Value::Compound(Tag::new());
+        let values = [
+            None,
+            Some(Value::Int(9)),
+            Some(Value::List(vec![hole.clone(), Value::Compound(marked.clone())])),
+            Some(Value::List(vec![hole.clone(), hole.clone(), hole.clone(), hole.clone()])),
+            Some(Value::List(vec![Value::Int(1)])),
+            Some(Value::List(vec![Value::Compound(Tag::from([("id".into(), Value::Int(7))]))])),
+        ];
+        for value in values {
+            let mut data = Tag::from([("Unrelated".into(), Value::Int(17))]);
+            if let Some(value) = value {
+                data.insert(FUEL_SAVED_CONTENTS.key().into(), value);
+            }
+            let legacy: Option<FuelSlots> = FUEL_SAVED_CONTENTS.read(&data, |fields| {
+                (count(&fields) > 0 && item_id(&fields).is_some()).then_some(fields)
+            });
+            assert_eq!(fuel_slots(&data), legacy);
+            if let Some(slots) = legacy {
+                let mut expected = data.clone();
+                assert!(FUEL_SAVED_CONTENTS.store(&mut expected, &slots));
+                put_fuel_slots(&mut data, slots);
+                assert_eq!(data, expected);
+            }
+        }
     }
 }

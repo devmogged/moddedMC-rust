@@ -464,12 +464,20 @@ def binding_current(path):
     return raw
 
 
+LOCKED_BINDINGS = {
+    "settings": "settings",
+    "machine": "machine results",
+    "layouts": "fixed saved banks",
+}
+
+
 def prepare_locked_binding(port, revision, head, target_family):
     """Render a narrow native binding while preserving every protected source receipt."""
-    if target_family not in {"settings", "machine"}:
+    if target_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
     settings = target_family == "settings"
-    label = "settings" if settings else "machine results"
+    machine = target_family == "machine"
+    label = LOCKED_BINDINGS[target_family]
     prior, inputs = {}, {}
 
     def observe(relative, digest=None, *, mutable=False):
@@ -538,7 +546,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     # This is retained protected proof for the *existing* settings
                     # module only. Never extract it, rewrite it, or select a provider tuple.
                     observe(provider_name, record["rules"][provider_name])
-            else:
+            elif machine:
                 if record["rules"].keys() != {rule}:
                     raise ValueError("render-only machine results require the primary machine policy")
                 # The machine family owns generated datapack members as well as
@@ -548,6 +556,8 @@ def prepare_locked_binding(port, revision, head, target_family):
                     if relative in mutable or not relative.startswith("resources/data/"):
                         raise ValueError("retained machine resource overlaps or escapes its data path")
                     retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
+            elif record["rules"].keys() != {rule} or record.get("resources"):
+                raise ValueError("render-only fixed saved banks require the prior layout policy")
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
             raise ValueError(f"retained sibling overlaps the mutable {label} paths")
@@ -583,7 +593,11 @@ def prepare_locked_binding(port, revision, head, target_family):
         raise ValueError(f"render-only {label} require exact raw current rule bytes")
     after = decode(reviewed_rules, port / rule)[0]
     old_output = observe(output, record["sha256"], mutable=True)
-    render = port_settings.render_locked_json_groups if settings else port_recipes.render_locked_machine_result_binding
+    render = {
+        "settings": port_settings.render_locked_json_groups,
+        "machine": port_recipes.render_locked_machine_result_binding,
+        "layouts": port_layouts.render_locked_fixed_saved_banks,
+    }[target_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
                           rules={**record["rules"], rule: port_sync.digest(reviewed_rules)})
@@ -598,8 +612,11 @@ def prepare_locked_binding(port, revision, head, target_family):
         files = {}
     else:
         raise ValueError(f"{port}: {label} output and lock are not the exact old or complete rendered pair")
-    evidence = ("retained protected settings literals; binding render only" if settings
-                else "retained protected machine codec; native result binding render only")
+    evidence = {
+        "settings": "retained protected settings literals; binding render only",
+        "machine": "retained protected machine codec; native result binding render only",
+        "layouts": "retained protected physical width and saved bank wire; binding render only",
+    }[target_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
                prior_commit=revision, primary_sha256=old["sha256"],
@@ -609,7 +626,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                retained_siblings=sorted(old["modules"].keys() - {target_family}))
     if settings and provider_name in record["rules"]:
         row["retained_settings_provider_receipt_sha256"] = record["rules"][provider_name]
-    if not settings:
+    if machine:
         row["retained_machine_resources"] = dict(record.get("resources", {}))
     return row, inputs, prior, files
 
@@ -620,9 +637,9 @@ def prepare_locked_json_settings(port, revision, head):
 
 def render_locked_binding(entries, revision, target_family, *, write=False):
     """Separate explicit parent-only batch, not a fallback for normal archive qualification."""
-    if target_family not in {"settings", "machine"}:
+    if target_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
-    label = "settings" if target_family == "settings" else "machine results"
+    label = LOCKED_BINDINGS[target_family]
     refs = protected_binding_revision(revision)
     if (not isinstance(entries, list) or not 1 <= len(entries) <= 32
             or any(not isinstance(entry, dict) or entry.keys() != {"port"}
@@ -665,6 +682,10 @@ def render_locked_json_settings(entries, revision, *, write=False):
 
 def render_locked_machine_results(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "machine", write=write)
+
+
+def render_locked_saved_banks(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "layouts", write=write)
 
 
 def check_machine_extension_policies(before, after):
