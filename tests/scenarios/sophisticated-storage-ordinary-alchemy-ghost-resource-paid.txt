@@ -1,0 +1,663 @@
+# -Seed 2098
+# Ordinary Alchemy ItemResource admission: actual nonpaying ghost samples, same resource refused, distinct same-item component replacement, retained rule and physical dose, cold bank and returned marked custody. No direct archive/item-component mutation or other target/mode claim.
+mods target/mods/sophisticated-storage.mmc
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 6321001: [0-9]+ tick\(s\)$ && tick query completed 6321001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 ^The game is sprinting$
+await-cmd 45 ^Completed overworld game time 6321002: [0-9]+ tick\(s\)$ && tick query completed 6321002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 4 150 1
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+await-cmd 30 \bSTGHOST_ARENA_LOADED$ && execute if loaded 4 150 4 if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_ARENA_LOADED
+botstart StoreGhost
+await 30 \[bot\] joined as StoreGhost
+bot physics manual
+cmd gamemode survival StoreGhost
+cmd tp StoreGhost 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+await-cmd 30 Replaced a slot on StoreGhost with \[Barrel\]$ && item replace entity StoreGhost hotbar.0 with sophisticatedstorage:barrel 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Advanced Alchemy Upgrade\]$ && item replace entity StoreGhost hotbar.1 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={GhostLot:6321}] 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Honey Bottle\]$ && item replace entity StoreGhost hotbar.2 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6322}] 2
+await-cmd 30 Replaced a slot on StoreGhost with \[Honey Bottle\]$ && item replace entity StoreGhost hotbar.3 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6323}] 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Carrot\]$ && item replace entity StoreGhost hotbar.4 with minecraft:carrot[minecraft:custom_data={GhostLot:6324}] 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Honey Bottle\]$ && item replace entity StoreGhost hotbar.5 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6323}] 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Honey Bottle\]$ && item replace entity StoreGhost hotbar.6 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6322}] 1
+await-cmd 30 Replaced a slot on StoreGhost with \[Diamond\]$ && item replace entity StoreGhost hotbar.7 with minecraft:diamond[minecraft:custom_data={GhostLot:6327}] 2
+await-cmd 30 \bSTGHOST_REAL_FUNDING$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if data entity StoreGhost Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity StoreGhost Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[8] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_FUNDING
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot place 4 149 4 up
+await 15 ^\[bot\] did: place 4 149 4 up$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bSTGHOST_BARREL_PAID$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_BARREL_PAID
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 \bSTGHOST_WRAPPER_PAID$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] unless data entity StoreGhost Inventory[{Slot:1b}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_WRAPPER_PAID
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 74 minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 74 minecraft:honey_bottle 2$
+bot inventory-click 74 left
+await 15 ^\[bot\] did: inventory-click 74 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 cursor minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 2$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+# The complete same resource is refused in a different slot and in the same original slot; the real two-count cursor must remain.
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 cursor minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 2$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 cursor minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 2$
+bot inventory-click 74 left
+await 15 ^\[bot\] did: inventory-click 74 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 74 minecraft:honey_bottle 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 74 minecraft:honey_bottle 2$
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_DUPLICATE_REFUSED_ORIGINAL_NEVER$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_DUPLICATE_REFUSED_ORIGINAL_NEVER
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot expect inventory-within 12 slot 76 minecraft:carrot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 76 minecraft:carrot 1$
+bot inventory-click 76 left
+await 15 ^\[bot\] did: inventory-click 76 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:carrot 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:carrot 1$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot inventory-click 76 left
+await 15 ^\[bot\] did: inventory-click 76 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 76 minecraft:carrot 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 76 minecraft:carrot 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_INERT_REPLACEMENT_REFUSED$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_INERT_REPLACEMENT_REFUSED
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot expect inventory-within 12 slot 75 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 75 minecraft:honey_bottle 1$
+bot inventory-click 75 left
+await 15 ^\[bot\] did: inventory-click 75 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 1 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honey_bottle 1$
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 75 left
+await 15 ^\[bot\] did: inventory-click 75 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 75 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 75 minecraft:honey_bottle 1$
+# Clear only the second distinct ghost with an empty cursor, then replace the first rule.
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 75 left
+await 15 ^\[bot\] did: inventory-click 75 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot inventory-click 75 left
+await 15 ^\[bot\] did: inventory-click 75 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 75 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 75 minecraft:honey_bottle 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_DISTINCT_REPLACEMENT_RETAINS_NEVER$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_DISTINCT_REPLACEMENT_RETAINS_NEVER
+# Pay physical different-resource and matching-resource cargo separately. A real unrelated marked stack protects the rest of the bank.
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 slot 69 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 69 minecraft:honey_bottle 1$
+bot inventory-click 69 left
+await 15 ^\[bot\] did: inventory-click 69 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 69 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 69 minecraft:air 0$
+bot expect inventory-within 12 slot 68 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 68 minecraft:honey_bottle 1$
+bot inventory-click 68 left
+await 15 ^\[bot\] did: inventory-click 68 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 68 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 68 minecraft:air 0$
+bot expect inventory-within 12 slot 70 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 70 minecraft:diamond 2$
+bot inventory-click 70 left
+await 15 ^\[bot\] did: inventory-click 70 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 slot 70 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 70 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_REAL_CARGO_PAID$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data entity StoreGhost Inventory[{Slot:5b}] unless data entity StoreGhost Inventory[{Slot:6b}] unless data entity StoreGhost Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:glass_bottle"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_CARGO_PAID
+cmd effect give StoreGhost minecraft:speed 120 0 true
+cmd effect give StoreGhost minecraft:poison 120 0 true
+await-cmd 45 ^Completed overworld game time 6321003: [0-9]+ tick\(s\)$ && tick query completed 6321003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6321004: [0-9]+ tick\(s\)$ && tick query completed 6321004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_NEVER_REFUSES_REAL_DOSE$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data entity StoreGhost Inventory[{Slot:5b}] unless data entity StoreGhost Inventory[{Slot:6b}] unless data entity StoreGhost Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:glass_bottle"}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] if data entity StoreGhost active_effects[{id:"minecraft:poison"}] if data entity StoreGhost active_effects[{id:"minecraft:speed"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_NEVER_REFUSES_REAL_DOSE
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot inventory-click 8 left
+await 15 ^\[bot\] did: inventory-click 8 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 6321005: [0-9]+ tick\(s\)$ && tick query completed 6321005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6321006: [0-9]+ tick\(s\)$ && tick query completed 6321006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_REAL_MATCHING_DOSE_ONLY$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data entity StoreGhost Inventory[{Slot:5b}] unless data entity StoreGhost Inventory[{Slot:6b}] unless data entity StoreGhost Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity StoreGhost active_effects[{id:"minecraft:poison"}] if data entity StoreGhost active_effects[{id:"minecraft:speed"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_MATCHING_DOSE_ONLY
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity StoreGhost Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart StoreGhost
+await 30 \[bot\] joined as StoreGhost
+bot physics manual
+cmd gamemode survival StoreGhost
+cmd tp StoreGhost 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+await-cmd 30 \bSTGHOST_COLD_SAME_MARKED_CUSTODY$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data entity StoreGhost Inventory[{Slot:5b}] unless data entity StoreGhost Inventory[{Slot:6b}] unless data entity StoreGhost Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_COLD_SAME_MARKED_CUSTODY
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 33 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 33 minecraft:redstone 1$
+bot menu-mark
+await 15 ^\[bot\] did: menu-mark$
+bot inventory-click 33 left
+await 15 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 81
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 81$
+bot expect inventory-within 12 slot 41 minecraft:redstone 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 41 minecraft:redstone 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 8 minecraft:clock 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 8 minecraft:clock 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd effect give StoreGhost minecraft:poison 120 0 true
+await-cmd 45 ^Completed overworld game time 6321007: [0-9]+ tick\(s\)$ && tick query completed 6321007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 6321008: [0-9]+ tick\(s\)$ && tick query completed 6321008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_COLD_WRONG_RESOURCE_REFUSED$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data entity StoreGhost Inventory[{Slot:5b}] unless data entity StoreGhost Inventory[{Slot:6b}] unless data entity StoreGhost Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost active_effects[{id:"minecraft:poison"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_COLD_WRONG_RESOURCE_REFUSED
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot look-at 4.5 150.5 4.02
+await 15 ^\[bot\] did: look-at 4\.5 150\.5 4\.02$
+bot use 4 150 4 north
+await 15 ^\[bot\] did: use 4 150 4 north$
+cmd tick sprint 24t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 menu-after 72
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 72$
+bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 69 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 69 minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
+bot inventory-click 69 left
+await 15 ^\[bot\] did: inventory-click 69 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 69 minecraft:honey_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 69 minecraft:honey_bottle 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 68 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 68 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:glass_bottle 1$
+bot inventory-click 68 left
+await 15 ^\[bot\] did: inventory-click 68 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 68 minecraft:glass_bottle 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 68 minecraft:glass_bottle 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:diamond 2$
+bot expect inventory-within 12 slot 70 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 70 minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 2$
+bot inventory-click 70 left
+await 15 ^\[bot\] did: inventory-click 70 left$
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 70 minecraft:diamond 2
+await 15 ^\[bot\] did: expect inventory-within 12 slot 70 minecraft:diamond 2$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 30 \bSTGHOST_REAL_COLD_RETURN$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:1}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_COLD_RETURN
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity StoreGhost Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+botstart StoreGhost
+await 30 \[bot\] joined as StoreGhost
+bot physics manual
+cmd gamemode survival StoreGhost
+cmd tp StoreGhost 4.5 150 1.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 1.5 within 0.01
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+await-cmd 30 \bSTGHOST_FINAL_COLD_NO_COPY$ && execute if entity @a[name=StoreGhost,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity StoreGhost Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity StoreGhost Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] if data entity StoreGhost Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity StoreGhost Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity StoreGhost Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:1}] if data entity StoreGhost Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity StoreGhost Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity StoreGhost Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_FINAL_COLD_NO_COPY
+await-cmd 30 following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[(?:\{.*\})?\]$ && data get entity StoreGhost Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity StoreGhost UUID
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,614 @@
+# packages: sophisticated-storage.mmc
+# Ordinary Alchemy ItemResource admission: actual nonpaying ghost samples, same resource refused, distinct same-item component replacement, retained rule and physical dose, cold bank and returned marked custody. No direct archive/item-component mutation or other target/mode claim.
+seed 2098
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 4 150 1
+expect ^Test passed$
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if loaded 4 150 4 if block 4 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_ARENA_LOADED
+expect \bSTGHOST_ARENA_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel 1
+expect Replaced a slot on TestClient with \[Barrel\]$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={GhostLot:6321}] 1
+expect Replaced a slot on TestClient with \[Advanced Alchemy Upgrade\]$
+cmd item replace entity TestClient hotbar.2 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6322}] 2
+expect Replaced a slot on TestClient with \[Honey Bottle\]$
+cmd item replace entity TestClient hotbar.3 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6323}] 1
+expect Replaced a slot on TestClient with \[Honey Bottle\]$
+cmd item replace entity TestClient hotbar.4 with minecraft:carrot[minecraft:custom_data={GhostLot:6324}] 1
+expect Replaced a slot on TestClient with \[Carrot\]$
+cmd item replace entity TestClient hotbar.5 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6323}] 1
+expect Replaced a slot on TestClient with \[Honey Bottle\]$
+cmd item replace entity TestClient hotbar.6 with minecraft:honey_bottle[minecraft:custom_data={GhostLot:6322}] 1
+expect Replaced a slot on TestClient with \[Honey Bottle\]$
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond[minecraft:custom_data={GhostLot:6327}] 2
+expect Replaced a slot on TestClient with \[Diamond\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[8] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_FUNDING
+expect \bSTGHOST_REAL_FUNDING$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_BARREL_PAID
+expect \bSTGHOST_BARREL_PAID$
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_WRAPPER_PAID
+expect \bSTGHOST_WRAPPER_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/74/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/74/count","equals":2}
+client-step 20 slot_click {"slot":74,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When a harmful effect is active"}
+# The complete same resource is refused in a different slot and in the same original slot; the real two-count cursor must remain.
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":74,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/74/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/74/count","equals":2}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_DUPLICATE_REFUSED_ORIGINAL_NEVER
+expect \bSTGHOST_DUPLICATE_REFUSED_ORIGINAL_NEVER$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/76/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/76/count","equals":1}
+client-step 20 slot_click {"slot":76,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client-step 20 slot_click {"slot":76,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/76/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/76/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_INERT_REPLACEMENT_REFUSED
+expect \bSTGHOST_INERT_REPLACEMENT_REFUSED$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/75/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/75/count","equals":1}
+client-step 20 slot_click {"slot":75,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":75,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/75/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/75/count","equals":1}
+# Clear only the second distinct ghost with an empty cursor, then replace the first rule.
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":75,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client-step 20 slot_click {"slot":75,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/75/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/75/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data block 4 150 4 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_DISTINCT_REPLACEMENT_RETAINS_NEVER
+expect \bSTGHOST_DISTINCT_REPLACEMENT_RETAINS_NEVER$
+# Pay physical different-resource and matching-resource cargo separately. A real unrelated marked stack protects the rest of the bank.
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/69/count","equals":1}
+client-step 20 slot_click {"slot":69,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/69/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/68/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/68/count","equals":1}
+client-step 20 slot_click {"slot":68,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/68/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/68/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/70/count","equals":2}
+client-step 20 slot_click {"slot":70,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/70/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:glass_bottle"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_CARGO_PAID
+expect \bSTGHOST_REAL_CARGO_PAID$
+cmd effect give TestClient minecraft:speed 120 0 true
+cmd effect give TestClient minecraft:poison 120 0 true
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 100
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:glass_bottle"}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"never",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] if data entity TestClient active_effects[{id:"minecraft:poison"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_NEVER_REFUSES_REAL_DOSE
+expect \bSTGHOST_NEVER_REFUSES_REAL_DOSE$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Allow when effect is missing"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 100
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity TestClient active_effects[{id:"minecraft:poison"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_MATCHING_DOSE_ONLY
+expect \bSTGHOST_REAL_MATCHING_DOSE_ONLY$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_COLD_SAME_MARKED_CUSTODY
+expect \bSTGHOST_COLD_SAME_MARKED_CUSTODY$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client-step 20 slot_click {"slot":33,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:redstone"}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Allow when effect is missing"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd effect give TestClient minecraft:poison 120 0 true
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 100
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data block 4 150 4 Items[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data block 4 150 4 Items[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient active_effects[{id:"minecraft:poison"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_COLD_WRONG_RESOURCE_REFUSED
+expect \bSTGHOST_COLD_WRONG_RESOURCE_REFUSED$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/69/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":69,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/69/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/69/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/68/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/68/count","equals":0}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 20 slot_click {"slot":68,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/68/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/68/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/70/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":70,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/70/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/70/count","equals":2}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_REAL_COLD_RETURN
+expect \bSTGHOST_REAL_COLD_RETURN$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+tick 5
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{GhostLot:6321}}}] if data block 4 150 4 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",components:{"minecraft:custom_data":{GhostLot:6321,"sophisticatedstorage:filter_settings":{alchemy_rules:[{condition:"always",potion:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}}]}}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 4 150 4 Items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:2,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6323}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{GhostLot:6324}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{GhostLot:6322}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GhostLot:6327}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say STGHOST_FINAL_COLD_NO_COPY
+expect \bSTGHOST_FINAL_COLD_NO_COPY$
+cmd data get block 4 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop

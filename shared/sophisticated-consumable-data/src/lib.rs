@@ -84,6 +84,36 @@ pub fn removal_applies(
     }
 }
 
+fn filter_resource_id(raw: &[u8]) -> Option<String> {
+    let root: HashMap<String, Value> = fastnbt::from_bytes(raw).ok()?;
+    let Value::String(id) = root.get("id")? else {
+        return None;
+    };
+    (!id.is_empty()
+        && id != "minecraft:air"
+        && matches!(root.get("count"), Some(Value::Int(n)) if *n > 0))
+    .then(|| id.clone())
+}
+
+/// The released Alchemy filter rejects an already present ItemResource,
+/// including its own current slot. Counts are not part of that resource.
+/// Compare the logical item ID separately from the native effective
+/// components (including damage); never guess equality on a failed decode.
+pub fn alchemy_resource_absent<'a>(
+    sample: &[u8],
+    existing: impl IntoIterator<Item = &'a [u8]>,
+    mut identical_components: impl FnMut(&[u8], &[u8]) -> Option<bool>,
+) -> bool {
+    let Some(id) = filter_resource_id(sample) else {
+        return false;
+    };
+    existing.into_iter().all(|other| {
+        filter_resource_id(other).is_some_and(|other_id| {
+            other_id != id || identical_components(other, sample) == Some(false)
+        })
+    })
+}
+
 /// The component comes from the host's effective stack inspection, including
 /// vanilla defaults and explicit item overrides, not handwritten item IDs.
 pub fn first_effect(bytes: &[u8], admit_world_action: bool) -> Option<ConsumeEffect> {
@@ -222,6 +252,62 @@ mod tests {
             Some(ConsumeEffect::RemoveTag(id)) if id == "test:cures"
         ));
         assert!(first_effect(b"bad NBT", false).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn alchemy_ghost_resources_ignore_count_but_not_id_or_effective_components()
+    -> Result<(), fastnbt::error::Error> {
+        let item = |id: &str, count: i32, mark: i32| {
+            fastnbt::to_bytes(&HashMap::from([
+                ("id", Value::String(id.into())),
+                ("count", Value::Int(count)),
+                ("components", Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([("Lot".into(), Value::Int(mark))])),
+                )]))),
+            ]))
+        };
+        let sample = item("minecraft:honey_bottle", 1, 1)?;
+        let same = item("minecraft:honey_bottle", 3, 1)?;
+        let distinct = item("minecraft:honey_bottle", 1, 2)?;
+        let other = item("minecraft:milk_bucket", 1, 1)?;
+        let compare = |a: &[u8], b: &[u8]| {
+            let a: HashMap<String, Value> = fastnbt::from_bytes(a).ok()?;
+            let b: HashMap<String, Value> = fastnbt::from_bytes(b).ok()?;
+            Some(a.get("components") == b.get("components"))
+        };
+        assert!(!alchemy_resource_absent(
+            &sample,
+            [same.as_slice()],
+            compare
+        ));
+        assert!(alchemy_resource_absent(
+            &sample,
+            [distinct.as_slice()],
+            compare
+        ));
+        assert!(!alchemy_resource_absent(
+            &sample,
+            [distinct.as_slice(), same.as_slice()],
+            compare
+        ));
+        assert!(alchemy_resource_absent(
+            &sample,
+            [other.as_slice()],
+            |_, _| None
+        ));
+        assert!(!alchemy_resource_absent(
+            &sample,
+            [same.as_slice()],
+            |_, _| None
+        ));
+        assert!(!alchemy_resource_absent(
+            &sample,
+            [b"bad NBT".as_slice()],
+            compare
+        ));
+        assert!(!alchemy_resource_absent(b"bad NBT", [], compare));
         Ok(())
     }
 }

@@ -220,10 +220,37 @@ pub(super) fn set_template(
         let Some(kind) = Kind::of(raw) else {
             return false;
         };
+        let Some(one) = filters::ghost(raw) else {
+            return false;
+        };
+        let Some(host) = HOST.get() else {
+            return false;
+        };
+        if !sophisticated_consumable_data::alchemy_resource_absent(
+            &one,
+            filter.templates.iter().filter_map(Option::as_deref),
+            |a, b| host.stacks.matches_components(a, b, true, true),
+        ) {
+            return false;
+        }
+        // Generic consumables must still have an admitted action when they
+        // replace an occupied rule. Keep the existing rule for valid replacements.
+        let effects_condition = if kind == Kind::Effects {
+            let Some(effects) = consumable_filter(host, &one) else {
+                return false;
+            };
+            Some(if item_id(&one).as_deref() == Some("minecraft:golden_apple") {
+                Condition::Always
+            } else {
+                effects.condition()
+            })
+        } else {
+            None
+        };
         if previous.is_none() {
             let condition = match kind {
                 Kind::Potion | Kind::Splash => {
-                    let Some(effects) = filters::ghost(raw).and_then(|one| inspect(&one)) else {
+                    let Some(effects) = inspect(&one) else {
                         return false;
                     };
                     Rule::for_potion(&effects).condition
@@ -231,15 +258,10 @@ pub(super) fn set_template(
                 Kind::Ominous => Condition::Always,
                 Kind::Milk => Condition::NegativeEffect,
                 Kind::Effects => {
-                    let Some(effects) = HOST.get().and_then(|host| consumable_filter(host, raw))
-                    else {
+                    let Some(condition) = effects_condition else {
                         return false;
                     };
-                    if item_id(raw).as_deref() == Some("minecraft:golden_apple") {
-                        Condition::Always
-                    } else {
-                        effects.condition()
-                    }
+                    condition
                 }
             };
             Rule {

@@ -579,6 +579,27 @@ pub(crate) fn edit_rule(
             bottle.insert("count".into(), Value::Int(1));
             let raw = fastnbt::to_bytes(&bottle).ok()?;
             let condition = sample_kind(&bottle, &raw)?;
+            let mut existing = Vec::new();
+            for entry in &entries {
+                let Value::Compound(rule) = entry else {
+                    return None;
+                };
+                match rule.get("potion") {
+                    None => {}
+                    Some(Value::Compound(sample)) => {
+                        existing.push(fastnbt::to_bytes(sample).ok()?);
+                    }
+                    _ => return None,
+                }
+            }
+            let stacks = crate::API.get()?.stacks;
+            if !sophisticated_consumable_data::alchemy_resource_absent(
+                &raw,
+                existing.iter().map(Vec::as_slice),
+                |a, b| stacks.matches_components(a, b, true, true),
+            ) {
+                return None;
+            }
             let Value::Compound(rule) = &mut entries[index] else {
                 return None;
             };
