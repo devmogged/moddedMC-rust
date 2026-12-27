@@ -1,0 +1,227 @@
+# Opt-in future #3780/#2317 acceptance, exact displaced active wait only.
+# Use -Seed 1799152104185914547 and one authorized, source-matched native recruits package.
+mods target/mods/recruits.mmc
+start
+steps recruits-specialist-noble
+await-cmd 15 ^Seed: \[1799152104185914547\]$ && execute in minecraft:overworld run seed
+# Existing paid Noble→PatrolLeader admission; no direct registered leader spawn/state edit.
+bot cmd recruits admin nobleVillagerManager addNobleTrade patrol_leader 1 @e[tag=merchant,limit=1]
+await 20 Noble trades updated
+bot cmd recruits noble @e[tag=merchant,limit=1]
+await 15 recruits:patrol_leader: 64 minecraft:emerald \(1/1 available\)
+cmd summon minecraft:villager 1030.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+cmd summon minecraft:villager 1031.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+cmd summon minecraft:villager 1032.5 101 1027.5 {NoAI:1b,Age:0,Xp:40,Tags:["candidate"]}
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[tag=candidate]
+cmd item replace entity alice hotbar.0 with minecraft:emerald 64
+await 15 Replaced a slot on alice
+await-cmd 15 ^Found 64 matching item(?:\(s\)|s)?(?: on player alice)?\.?$ && clear alice minecraft:emerald 0
+bot hotbar 0
+bot cmd recruits noble @e[tag=merchant,limit=1] select patrol_leader blue
+await 15 Offer selected
+cmd tp @e[tag=merchant,limit=1] 1025.5 101 1025.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute positioned 1025.5 101 1025.5 if entity @e[tag=merchant,distance=..0.5]
+bot use-entity villager 1025.5 101 1025.5 main
+await 20 Noble hired recruits:patrol_leader for 64 minecraft:emerald
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[tag=candidate]
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}},limit=1] add patrol_wait_leader
+await 15 Added tag 'patrol_wait_leader'
+cmd clear alice minecraft:emerald 0
+await 10 ^No items were found on player alice\.?$
+bot cmd recruits group blue passive
+await 15 Order passive: updated 1/1
+cmd data get entity alice UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+# No army, tactic, mount, upkeep or target acquisition. Flat loaded ground from the shared setup.
+bot cmd recruits route create waitprobe
+await 15 Route saved
+bot cmd recruits route import waitprobe 1 "1034,101,1025,20;1046,101,1025,20"
+await 15 Route saved
+bot cmd recruits route assign waitprobe @e[tag=patrol_wait_leader,limit=1]
+await 15 Patrol route assigned and started
+await-cmd 60 ^Test passed\. Count: 1$ && execute positioned 1034.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..2.24]
+cmd tick freeze
+await 15 ^The game is frozen$
+# A separate non-food item far from the route witnesses actual native step completion.
+cmd summon minecraft:item 1044.5 101.2 1032.5 {Item:{id:"minecraft:stone",count:1},Age:0s,PickupDelay:2000s,Tags:["patrol_wait_clock"]}
+await-cmd 15 following entity data: 0s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
+cmd execute in minecraft:overworld run time query gametime
+await 15 ^The game time is \d+ tick\(s\)$
+cmd tick step 40t
+await-cmd 30 following entity data: 40s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
+# At least one due route update after arrival; prove the internal active wait, not just proximity.
+# Native NBT formatting folds byte arrays after byte 128. Read actual indexed suffix bytes
+# (base codec 11 under default spawn-bonus v27), not a fabricated full payload.
+cmd say PWAIT_BASE
+await 15 \[Not Secure\] .+ PWAIT_BASE$
+cmd execute in minecraft:overworld run time query gametime
+await 15 ^The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:villager,tag=patrol_wait_leader,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] Pos
+await 15 ^.+ has the following entity data: \[[^]]+\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state
+await 15 ^.+ has the following entity data: \[B;\s*(?:-?\d+b,\s*){128}<\.\.\.>\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-33]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-73]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-72]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-71]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-70]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-41]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-40]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-39]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-38]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-37]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-36]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-35]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-34]
+await 15 ^.+ has the following entity data: -?\d+b$
+# Intentional displacement of the original actor only: squared distance 9, between arrival 5 and correction 25.
+cmd tp @e[tag=patrol_wait_leader,limit=1] 1037.5 101 1025.5
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1037.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..0.05]
+cmd say PWAIT_DISPLACED
+await 15 \[Not Secure\] .+ PWAIT_DISPLACED$
+cmd execute in minecraft:overworld run time query gametime
+await 15 ^The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:villager,tag=patrol_wait_leader,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] Pos
+await 15 ^.+ has the following entity data: \[[^]]+\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state
+await 15 ^.+ has the following entity data: \[B;\s*(?:-?\d+b,\s*){128}<\.\.\.>\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-33]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-73]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-72]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-71]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-70]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-41]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-40]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-39]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-38]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-37]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-36]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-35]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-34]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd tick step 80t
+await-cmd 40 following entity data: 120s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
+# The old approach predicate walks back inside squared5. The new waiting guard must not.
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1037.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..0.5]
+cmd say PWAIT_WAITED
+await 15 \[Not Secure\] .+ PWAIT_WAITED$
+cmd execute in minecraft:overworld run time query gametime
+await 15 ^The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:villager,tag=patrol_wait_leader,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] Pos
+await 15 ^.+ has the following entity data: \[[^]]+\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state
+await 15 ^.+ has the following entity data: \[B;\s*(?:-?\d+b,\s*){128}<\.\.\.>\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-33]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-73]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-72]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-71]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-70]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-41]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-40]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-39]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-38]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-37]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-36]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-35]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-34]
+await 15 ^.+ has the following entity data: -?\d+b$
+# The remaining first wait expires and the same leader must take the second leg.
+# 480 ticks allow the new leg without consuming its full 20-second wait.
+cmd tick step 480t
+await-cmd 80 following entity data: 600s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1046.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..2.24]
+cmd say PWAIT_NEXT
+await 15 \[Not Secure\] .+ PWAIT_NEXT$
+cmd execute in minecraft:overworld run time query gametime
+await 15 ^The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:villager,tag=patrol_wait_leader,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}]
+await 15 ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] UUID
+await 15 ^.+ has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\s*\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] Pos
+await 15 ^.+ has the following entity data: \[[^]]+\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state
+await 15 ^.+ has the following entity data: \[B;\s*(?:-?\d+b,\s*){128}<\.\.\.>\]$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-33]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-73]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-72]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-71]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-70]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-41]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-40]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-39]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-38]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-37]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-36]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-35]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-34]
+await 15 ^.+ has the following entity data: -?\d+b$
+cmd clear alice minecraft:emerald 0
+await 10 ^No items were found on player alice\.?$
+bot quit
+stop
+reject-log (?i)panic|panicked|duplicate.*uuid|\[bot\] error|failed to restore
