@@ -2015,6 +2015,66 @@ def _forge_stack_operand(methods, rule, namespace):
     return literal_stack_operand(code[6:-2])
 
 
+def _neo_received_stack_operand(methods, rule, namespace):
+    """One exact received Properties update handed to a reviewed external superclass.
+
+    Its literal stack operand is evidence; the external parent's implementation
+    and effective runtime item admission are not inferred.
+    """
+    import port_items
+    from port_classfile import constructor, straight_line
+
+    owner, item_class, parent = rule["owner"], rule["item_class"], rule["parent"]
+    registry_owner, registry_field = rule["registry_owner"], rule["registry_field"]
+    neo = port_items.NEO
+    items = neo + "$Items"
+    deferred_item = "net/neoforged/neoforge/registries/DeferredItem"
+    props = f"L{PROPS};"
+    ident = "Lnet/minecraft/resources/Identifier;"
+    key = "Lnet/minecraft/resources/ResourceKey;"
+    function = "Ljava/util/function/Function;"
+    string = "Ljava/lang/String;"
+    holder, chain, target = _stack_registration(methods, rule)
+    if (holder != ("GETSTATIC", registry_owner, registry_field, f"L{items};")
+            or target != ("PUTSTATIC", owner, rule["field"], f"L{deferred_item};")
+            or len(chain) != 2
+            or len(chain[0]) != 7
+            or chain[0][:5] != ("LAMBDA", "apply", "()" + function, "STATIC", owner)
+            or chain[0][-1] != f"({ident})L{rule['factory_return']};"
+            or chain[1] != ("INVOKEVIRTUAL", items, "register", f"({string}{function})L{deferred_item};")):
+        raise ValueError("unreviewed NeoForge identifier item registration")
+    # Require the exact literal item registry initialization, not a similarly
+    # named other registry, an injected holder or a conditional alias.
+    root_code = methods.get((registry_owner, "<clinit>", "()V"), [])
+    write = ("PUTSTATIC", *holder[1:])
+    if root_code.count(write) != 1:
+        raise ValueError("missing unique NeoForge item registry initializer")
+    at = root_code.index(write)
+    if (at < 3 or root_code[:1] != [("STATIC",)] or root_code[-1:] != [("RETURN",)]
+            or not straight_line(root_code[1:at+1])
+            or any(op[0].endswith("RETURN") for op in root_code[1:-1])
+            or root_code[at-2:at] != [("STRING", namespace),
+                ("INVOKESTATIC", neo, "createItems", f"({string})L{items};")]
+            or port_items.registries(methods, "ITEM").get(holder[1:]) != namespace):
+        raise ValueError("unreviewed direct NeoForge item registry root")
+    body = methods.get(chain[0][4:], [])
+    if body != [("STATIC",), ("NEW", item_class), ("DUP",), *constructor(PROPS),
+                ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM", key), load(0),
+                ("INVOKESTATIC", "net/minecraft/resources/ResourceKey", "create", f"({key}{ident}){key}"),
+                ("INVOKEVIRTUAL", PROPS, "setId", f"({key}){props}"),
+                ("INVOKESPECIAL", item_class, "<init>", f"({props})V"), ("ARETURN",)]:
+        raise ValueError("unreviewed direct fresh identifier item factory")
+    ctor_rows = list(owner_method_items(methods, item_class, "<init>"))
+    type_rows = list(owner_method_items(methods, item_class, "<type>"))
+    if len(ctor_rows) != 1 or ctor_rows[0][0][2] != f"({props})V" or len(type_rows) != 1 or type_rows[0][0][2] != parent:
+        raise ValueError("unreviewed received item properties constructor")
+    code = ctor_rows[0][1]
+    if (len(code) != 7 or code[:3] != [("INSTANCE",), load(0), load(1)]
+            or code[5:] != [("INVOKESPECIAL", parent, "<init>", f"({props})V"), ("RETURN",)]):
+        raise ValueError("expected one direct literal property operand to the selected parent")
+    return literal_stack_operand(code[3:5])
+
+
 def _registrate_stack_tail(methods, rule, tail):
     import port_registrate as reg
 
@@ -2312,6 +2372,17 @@ def released_stack_limits_module(jar, policy, expected=None):
                 owners.add(reg.CREATE)
                 referenced.add(row["model_class"])
             paths = [row["path"]]
+        elif row["dialect"] == "neo_received_operand":
+            if (row.keys() != common | {"path", "field", "item_class", "registry_owner", "registry_field", "parent",
+                                       "factory_return"}
+                    or not path_name(row["path"]) or row["path"].upper() != name or row["field"] != name
+                    or row["factory_return"] not in (row["item_class"], ITEM)
+                    or not field_name(row["field"]) or not field_name(row["registry_field"])
+                    or not all(class_name(row[k]) for k in {"owner", "item_class", "registry_owner", "parent"})
+                    or len({row["owner"], row["item_class"], row["registry_owner"], row["parent"]}) != 4):
+                raise ValueError("invalid reviewed NeoForge received stack operand")
+            owners.update(row[k] for k in {"owner", "item_class", "registry_owner"})
+            paths = [row["path"]]
         elif row.get("dialect") == "fabric_boolean_pair":
             if (row.keys() != {"dialect", "bindings"} | fabric_roles
                     or not all(class_name(row[key]) for key in fabric_roles)
@@ -2357,6 +2428,11 @@ def released_stack_limits_module(jar, policy, expected=None):
                     "net/minecraft/world/level/block/DispenserBlock", "net/minecraft/core/dispenser/DispenseItemBehavior",
                     "net/minecraft/world/level/ItemLike", "java/util/Objects",
                     "java/lang/Record", "java/lang/Object", "java/util/function/Supplier"}
+        neo_profiles = [row for row in policy["profiles"].values() if row["dialect"] == "neo_received_operand"]
+        if neo_profiles:
+            external.update({port_items.NEO, port_items.NEO + "$Items",
+                             "net/neoforged/neoforge/registries/DeferredItem", "java/util/function/Function",
+                             *(row["parent"] for row in neo_profiles)})
         if owners & external or any(("class", cls + ".class") in release.hashes or cls in index.versioned
                                     for cls in external):
             raise ValueError("release shadows the reviewed item stack API")
@@ -2385,6 +2461,8 @@ def released_stack_limits_module(jar, policy, expected=None):
                 value = _forge_stack_operand(methods, row, namespace)
             elif form == "registrate":
                 value = _registrate_stack_operand(methods, row, namespace)
+            elif form == "neo_received_operand":
+                value = _neo_received_stack_operand(methods, row, namespace)
             else:
                 value = _fabric_stack_operand(methods, row, namespace, metadata)
             if type(value) is not int or not 1 <= value <= 99:
