@@ -114,8 +114,12 @@ bot inventory-click 39 right
 await 12 ^\[bot\] did: inventory-click 39 right$
 bot expect inventory-within 10 slot 39 minecraft:emerald 2
 await 12 ^\[bot\] did: expect inventory-within 10 slot 39 minecraft:emerald 2$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
 bot inventory-click 41 left
 await 12 ^\[bot\] did: inventory-click 41 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
 bot inventory-close
 await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 SSN_RETURN_REAL_RECIPE$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:2}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] unless data block 1023 150 1025 Items[1] unless data block 1026 150 1026 Items[0] run say SSN_RETURN_REAL_RECIPE
@@ -401,8 +405,12 @@ bot expect inventory-within 10 cursor minecraft:air 0
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
 bot expect inventory-within 10 slot 82 minecraft:emerald 1
 await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:emerald 1$
+bot menu-mark
+await 12 ^\[bot\] did: menu-mark$
 bot inventory-click 41 left
 await 12 ^\[bot\] did: inventory-click 41 left$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
 bot inventory-close
 await 12 ^\[bot\] did: inventory-close$
 await-cmd 20 SSN_RETURN_SINGLE_RECIPE$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ProcessingActor:9999}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:emerald",count:1}] unless data entity tester Inventory[{Slot:1b}].components."minecraft:custom_data" unless entity @e[type=minecraft:item,x=1021,y=149,z=1021,dx=12,dy=8,dz=12] if data block 1026 150 1025 storagenetwork_filter{nbt:1b,needsRedstone:1b} if data block 1026 150 1025 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1026 150 1025 storagenetwork_filter.process.outputs[{id:"minecraft:emerald",count:1}] unless data block 1026 150 1025 storagenetwork_filter.process.outputs[0].components."minecraft:custom_data" unless data block 1026 150 1025 storagenetwork_filter.process.outputs[1] if data block 1026 150 1025 storagenetwork_filter.process{phase:"exporting",pending:1,index:0,progress:0} unless data block 1026 150 1025 storagenetwork_filter.process.escrow if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{ProcessingMark:9102}}}] if data block 1023 150 1025 Items[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ProcessingMark:9101}}}] if data block 1023 150 1025 Items[{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{ProcessingMark:9201}}}] unless data block 1023 150 1025 Items[3] run say SSN_RETURN_SINGLE_RECIPE
