@@ -273,6 +273,63 @@ cmd tick sprint 1t
 await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
 await-cmd 45 ^Completed overworld game time 9761022: [0-9]+ tick\(s\)$ && tick query completed 9761022
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+probe stool_t14_red_stool execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false]
+expect ^\[probe\] stool_t14_red_stool=[01]$
+probe stool_t14_yellow_stool execute if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false]
+expect ^\[probe\] stool_t14_yellow_stool=[01]$
+probe stool_t14_living_present execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_present=[01]$
+probe stool_t14_item_present execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_present=[01]$
+probe stool_t14_item_mark_query_fence execute if loaded 4 150 4
+expect ^\[probe\] stool_t14_item_mark_query_fence=[01]$
+await-cmd 25 (?:\bTest (?:passed|failed)(?:[.,]\s*[Cc]ount:\s*[0-9]+)?|No entity was found)$ && execute if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}
+probe stool_t14_no_other_living execute unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living]
+expect ^\[probe\] stool_t14_no_other_living=[01]$
+probe stool_t14_no_other_item execute unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving]
+expect ^\[probe\] stool_t14_no_other_item=[01]$
+probe stool_t14_living_ground0_query_fence execute if loaded 4 150 4
+expect ^\[probe\] stool_t14_living_ground0_query_fence=[01]$
+await-cmd 25 (?:\bTest (?:passed|failed)(?:[.,]\s*[Cc]ount:\s*[0-9]+)?|No entity was found)$ && execute if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b}
+probe stool_t14_item_ground0_query_fence execute if loaded 4 150 4
+expect ^\[probe\] stool_t14_item_ground0_query_fence=[01]$
+await-cmd 25 (?:\bTest (?:passed|failed)(?:[.,]\s*[Cc]ount:\s*[0-9]+)?|No entity was found)$ && execute if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b}
+probe stool_t14_living_count execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
+expect ^\[probe\] stool_t14_living_count=\d+$
+probe stool_t14_living_full_fence execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_full_fence=[01]$
+await-cmd 25 (?:\bArmor Stand has the following entity data: \{.*\}|\bNo entity was found)$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+probe stool_t14_living_UUID_fence execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_UUID_fence=[01]$
+await-cmd 25 (?:\bArmor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|\bNo entity was found|Can't get UUID; tag doesn't exist)$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+probe stool_t14_living_Pos_fence execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_Pos_fence=[01]$
+await-cmd 25 (?:\bArmor Stand has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]|\bNo entity was found|Can't get Pos; tag doesn't exist)$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos
+probe stool_t14_living_Motion_fence execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_Motion_fence=[01]$
+await-cmd 25 (?:\bArmor Stand has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]|\bNo entity was found|Can't get Motion; tag doesn't exist)$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion
+probe stool_t14_living_OnGround_fence execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] stool_t14_living_OnGround_fence=[01]$
+await-cmd 25 (?:\bArmor Stand has the following entity data: -?\d+b|\bNo entity was found|Can't get OnGround; tag doesn't exist)$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] OnGround
+probe stool_t14_item_count execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving]
+expect ^\[probe\] stool_t14_item_count=\d+$
+probe stool_t14_item_full_fence execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_full_fence=[01]$
+await-cmd 25 (?:\bItem has the following entity data: \{.*\}|\bNo entity was found)$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+probe stool_t14_item_UUID_fence execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_UUID_fence=[01]$
+await-cmd 25 (?:\bItem has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|\bNo entity was found|Can't get UUID; tag doesn't exist)$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+probe stool_t14_item_Pos_fence execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_Pos_fence=[01]$
+await-cmd 25 (?:\bItem has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]|\bNo entity was found|Can't get Pos; tag doesn't exist)$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos
+probe stool_t14_item_Motion_fence execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_Motion_fence=[01]$
+await-cmd 25 (?:\bItem has the following entity data: \[[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d,\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?d\]|\bNo entity was found|Can't get Motion; tag doesn't exist)$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion
+probe stool_t14_item_OnGround_fence execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] stool_t14_item_OnGround_fence=[01]$
+await-cmd 25 (?:\bItem has the following entity data: -?\d+b|\bNo entity was found|Can't get OnGround; tag doesn't exist)$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] OnGround
+await-cmd 45 ^Completed overworld game time 9761053: [0-9]+ tick\(s\)$ && tick query completed 9761053
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 25 \bQUARK_STOOL_T14$ && execute if block 4 150 4 quark:red_stool[big=false,sat_in=false,waterlogged=false] if block 8 150 4 quark:yellow_stool[big=false,sat_in=false,waterlogged=false] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}} unless entity @e[type=minecraft:armor_stand,tag=!quark_stool_living] unless entity @e[type=minecraft:item,tag=!quark_stool_nonliving] if data entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] {OnGround:0b} if data entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] {OnGround:0b} run say QUARK_STOOL_T14
 await-cmd 25 following entity data: (?:151\.430213070[0-9]*|151\.430213070*|151\.430213071[0-9]*|151\.430213072[0-9]*|151\.430213073[0-9]*|151\.430213074[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
 await-cmd 25 following entity data: (?:0\.012171044[0-9]*|0\.012171045[0-9]*|0\.012171046[0-9]*|0\.012171047[0-9]*|0\.012171048[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
