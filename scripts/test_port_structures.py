@@ -1534,6 +1534,51 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "two-heights.zip", release, report, files)
 
+    def test_same_kind_height_order_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        # Dimension-independent order. Below-top offsets run in the opposite
+        # direction from absolute, above-bottom and relative-to-sea-level.
+        valid = [
+            ("uniform", -10, dict(absolute=0)),
+            ("trapezoid", dict(below_top=5), dict(below_top=2)),
+            ("very_biased_to_bottom", dict(above_bottom=10), dict(above_bottom=20)),
+            ("uniform", dict(relative_to_sea_level=-2), dict(relative_to_sea_level=1)),
+            ("trapezoid", dict(below_top=2), dict(below_top=2)),
+            ("uniform", 4, dict(absolute=4)),
+            # Mixed anchors cannot be ordered without the dimension.
+            ("very_biased_to_bottom", dict(above_bottom=20), dict(below_top=40)),
+        ]
+        invalid = [
+            ("uniform", 12, 11),
+            ("trapezoid", dict(absolute=12), 11),
+            ("uniform", 12, dict(absolute=11)),
+            ("very_biased_to_bottom", dict(above_bottom=3), dict(above_bottom=2)),
+            ("uniform", dict(below_top=2), dict(below_top=3)),
+            ("trapezoid", dict(below_top=2), dict(below_top=3)),
+            ("very_biased_to_bottom", dict(relative_to_sea_level=3), dict(relative_to_sea_level=2)),
+        ]
+        for i, (kind, low, high) in enumerate(valid + invalid):
+            allowed = i < len(valid)
+            with self.subTest(kind=kind, low=low, high=high, allowed=allowed):
+                rows = data()
+                rows["worldgen/structure/town.json"]["start_height"] = dict(
+                    type="minecraft:" + kind, min_inclusive=low, max_inclusive=high)
+                release = self.jar("height-order.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                output = self.root / f"height-order-{i}.zip"
+                if allowed:
+                    self.assertNotIn("review", row)
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/" + path),
+                                         json.dumps(rows[path.removeprefix("demo/")]).encode())
+                else:
+                    self.assertIn("inverted structure height range", row["review"][path])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                    self.assertFalse(output.exists())
+
     def test_raw_placement_metadata_requires_native_field_types_before_staging(self):
         path = "demo/worldgen/structure_set/town.json"
         invalid = [
