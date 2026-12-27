@@ -448,6 +448,110 @@ pub(crate) fn entity_inside(world: World<'_>, pos: Pos, block: SawBlock, entity:
     });
 }
 
+fn manual_image(
+    bytes: &[u8],
+    live: Option<&Processing>,
+) -> Option<Option<(Value, Vec<u8>)>> {
+    use crate::manual_machine_pickup::stack_shape;
+    let mut saved: std::collections::HashMap<String, Value> =
+        fastnbt::from_bytes(bytes).ok()?;
+    let raw = saved.get("SawProcessing")?;
+    let decoded = fastnbt::from_value::<SawData>(raw).ok()?;
+    if decoded.items.len() > INVENTORY_SLOTS || !decoded.items.iter().all(stack_shape) {
+        return None;
+    }
+    if let Some(live) = live
+        && packed_data(&live.data)? != packed_data(&decoded)?
+    {
+        return None;
+    }
+    let Some(item) = decoded.items.first().cloned() else {
+        return Some(None);
+    };
+    let Value::Compound(data) = saved.get_mut("SawProcessing")? else {
+        return None;
+    };
+    let Value::List(items) = data.get_mut("Items")? else {
+        return None;
+    };
+    if items.first() != Some(&item) {
+        return None;
+    }
+    items.remove(0);
+    if items.is_empty() {
+        // Preserve Filter and RecipeIndex. Use the existing serialized
+        // reset-cycle defaults without re-encoding unrelated raw fields.
+        let Value::Compound(mut defaults) = packed_data(&SawData::default())? else {
+            return None;
+        };
+        for key in ["Remaining", "Duration", "Applied"] {
+            if let Some(value) = defaults.remove(key) {
+                data.insert(key.to_owned(), value);
+            } else {
+                data.remove(key);
+            }
+        }
+    }
+    Some(Some((item, fastnbt::to_bytes(&saved).ok()?)))
+}
+
+pub(crate) fn pickup_without_item(
+    kinetics: &mut Kinetics,
+    context: &UseBlock<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+    block: SawBlock,
+) -> BlockUseResult {
+    use crate::manual_machine_pickup::{give, next_snapshot};
+    let (world, pos) = (context.world, context.position);
+    let Some(mut expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state
+        || crate::states().and_then(|states| states.kind(expected.state)) != Some(Kind::Saw(block))
+    {
+        return BlockUseResult::Consume;
+    }
+    let mut live = match kinetics.get_mut(pos) {
+        None => None,
+        Some(be) if be.kind == Kind::Saw(block) && !be.dirty => {
+            let Some(saw) = be.saw_processing.as_deref_mut() else {
+                return BlockUseResult::Consume;
+            };
+            Some(saw)
+        }
+        _ => return BlockUseResult::Consume,
+    };
+    let mut given = false;
+    for _ in 0..INVENTORY_SLOTS {
+        let Some(next) = manual_image(&expected.nbt, live.as_deref()) else {
+            return if given { BlockUseResult::Success } else { BlockUseResult::Consume };
+        };
+        let Some((item, replacement)) = next else {
+            break;
+        };
+        if !give(world, pos, player, &expected, &replacement, &item) {
+            return if given { BlockUseResult::Success } else { BlockUseResult::Consume };
+        }
+        given = true;
+        if let Some(live) = live.as_deref_mut() {
+            live.data.items.remove(0);
+            if !live.displays.is_empty()
+                && let Some(display) = live.displays.remove(0)
+            {
+                belt_inventory::remove_display(world, &display);
+            }
+            if live.data.items.is_empty() {
+                live.reset_cycle();
+            }
+        }
+        let Some(current) = next_snapshot(world, pos, &expected, &replacement) else {
+            break;
+        };
+        expected = current;
+    }
+    BlockUseResult::Success
+}
+
 pub(crate) fn use_block(
     kinetics: &mut Kinetics,
     context: &mut UseBlock<'_>,
@@ -492,4 +596,58 @@ pub(crate) fn use_block(
     }
     be.dirty = true;
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod manual_pickup_tests {
+    use super::*;
+
+    #[test]
+    fn manual_saw_resets_only_the_final_cycle_and_retains_filter() {
+        let data = SawData {
+            items: vec![
+                fastnbt::nbt!({"id": "minecraft:paper", "count": 1_i32}),
+                fastnbt::nbt!({"id": "minecraft:brick", "count": 2_i32}),
+            ],
+            remaining: Some(9.0),
+            duration: 20.0,
+            applied: true,
+            recipe_index: 3,
+            ..SawData::default()
+        };
+        let Value::Compound(mut saved) = packed_data(&data).unwrap() else {
+            panic!("saved saw data is a compound");
+        };
+        saved.insert("Unrelated".into(), Value::Int(7));
+        let raw = std::collections::HashMap::from([
+            ("SawProcessing".to_owned(), Value::Compound(saved)),
+            ("Speed".to_owned(), Value::Float(0.0)),
+        ]);
+        let bytes = fastnbt::to_bytes(&raw).unwrap();
+        let live = Processing::load(data);
+        let (_, first) = manual_image(&bytes, Some(&live)).unwrap().unwrap();
+        let first_saved: std::collections::HashMap<String, Value> =
+            fastnbt::from_bytes(&first).unwrap();
+        let first_data: SawData = fastnbt::from_value(&first_saved["SawProcessing"]).unwrap();
+        assert_eq!(first_data.remaining, Some(9.0));
+        assert!(first_data.applied);
+        assert!(manual_image(&first, Some(&live)).is_none());
+        let (_, second) = manual_image(&first, None).unwrap().unwrap();
+        let after: std::collections::HashMap<String, Value> = fastnbt::from_bytes(&second).unwrap();
+        let Value::Compound(fields) = &after["SawProcessing"] else {
+            panic!("saved saw data is a compound");
+        };
+        let final_data: SawData = fastnbt::from_value(&after["SawProcessing"]).unwrap();
+        assert!(final_data.items.is_empty());
+        assert_eq!(final_data.remaining, None);
+        assert_eq!(final_data.duration, 0.0);
+        assert!(!final_data.applied);
+        assert_eq!(final_data.recipe_index, 3);
+        assert_eq!(fields.get("Unrelated"), Some(&Value::Int(7)));
+        assert_eq!(after.get("Speed"), Some(&Value::Float(0.0)));
+        let Value::Compound(original) = &raw["SawProcessing"] else {
+            panic!("saved saw data is a compound");
+        };
+        assert_eq!(fields.get("Filter"), original.get("Filter"));
+    }
 }

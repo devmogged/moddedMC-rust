@@ -179,6 +179,7 @@ mod logistics_table;
 mod logistics_transport;
 mod manual_application;
 mod metal_ladder;
+mod manual_machine_pickup;
 mod millstone;
 mod mixer;
 mod piston;
@@ -3787,6 +3788,37 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 });
             }
             _ => {}
+        }
+    }
+    // The real empty-main normal callback has no borrowed stack. Admit only
+    // the two newly durable ordinary machine retrieval paths, never their
+    // legacy nonempty or filter-setting routes.
+    if !context.with_item
+        && context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && let Some(player) = context.player
+        && !player.is_simulated_player()
+        && player.may_build()
+        && let Some(kind) = states().and_then(|states| states.kind(context.state))
+    {
+        let eligible = match kind {
+            Kind::Millstone => true,
+            Kind::Saw(block) => block.facing == 1 && context.face == 1,
+            _ => false,
+        };
+        if eligible {
+            match manual_machine_pickup::selected_empty(player) {
+                Some(true) => return with_world(context.world, |kinetics| match kind {
+                    Kind::Millstone => millstone::pickup_without_item(kinetics, context, player),
+                    Kind::Saw(block) => {
+                        saw_processing::pickup_without_item(kinetics, context, player, block)
+                    }
+                    _ => BlockUseResult::Pass,
+                }),
+                Some(false) => return BlockUseResult::Pass,
+                None => return BlockUseResult::Consume,
+            }
         }
     }
     if !context.with_item {

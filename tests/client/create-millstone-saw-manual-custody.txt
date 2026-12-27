@@ -1,0 +1,232 @@
+# Ordinary frozen main-empty retrieval from a real Millstone and upward Saw.
+# Eight-tick controlled released milling leaves processed clay balls and a second marked clay. A real paid filtered Saw produces shaft output held by a filled Depot.
+# Nonempty ordinary hand stays intact. Real controlled client taps exercise Millstone output-first, cold input fallback and cold Saw retrieval. Exact native frozen timing is qualified separately; no full-inventory claim.
+seed 20261210
+area 0 148 0 15 156 14
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 14
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+tick 8
+cmd execute if loaded 4 149 10 if loaded 10 149 10 if loaded 10 149 9 if entity @a[name=TestClient,gamemode=survival] run say MachineManualArena
+expect MachineManualArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd fill 0 148 0 15 148 14 minecraft:smooth_stone
+cmd fill 0 149 0 15 156 14 minecraft:air
+cmd setblock 4 149 10 create:millstone
+cmd setblock 4 148 10 create:creative_motor[facing=up]
+cmd setblock 10 149 10 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 9 149 10 create:creative_motor[facing=east]
+cmd setblock 10 149 9 create:depot
+tick 12
+cmd kinetics 4 148 10 0
+expect ^create:creative_motor.*4 148 10 Speed=-?0
+cmd kinetics 9 149 10 0
+expect ^create:creative_motor.*9 149 10 Speed=-?0
+cmd tp TestClient 10.5 149 8.5 0 35
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.3 with create:shaft[minecraft:custom_data={MachineManual:972}] 1
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient {SelectedItemSlot:3} run say MachineManualFilterPayer
+expect MachineManualFilterPayer$
+client look_at {"pos":[10.6875,149.75,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+tick 3
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} run say MachineManualFilterSet
+expect MachineManualFilterSet$
+cmd tp TestClient 10.5 149 7.5 0 35
+client wait_position {"pos":[10.5,149,7.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone[minecraft:custom_data={MachineManual:973}] 2
+client hotbar_select {"slot":2}
+client look_at {"pos":[10.5,149.8125,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,9],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+tick 6
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:2b}] if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualDepotPaid
+expect MachineManualDepotPaid$
+cmd item replace entity TestClient hotbar.0 with minecraft:clay[minecraft:custom_data={MachineManual:971}] 2
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}] if data entity TestClient {SelectedItemSlot:0} unless data block 4 149 10 InputInventory.Items[0] unless data block 4 149 10 OutputInventory.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualClayPayer
+expect MachineManualClayPayer$
+cmd tp TestClient 4.5 151 10.5 0 90
+client wait_position {"pos":[4.5,151,10.5],"tolerance":0.2}
+client look_at {"pos":[4.5,149.5,10.5]}
+cmd execute if data entity TestClient {Pos:[4.5d,151d,10.5d]} run say MachineManualClayDropAim
+expect MachineManualClayDropAim$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+tick 20
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:0b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualClayBanked
+expect MachineManualClayBanked$
+cmd kinetics 9 149 10 24
+expect ^create:creative_motor.*9 149 10 Speed=-?24
+cmd item replace entity TestClient hotbar.1 with create:andesite_alloy[minecraft:custom_data={MachineManual:974}] 1
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:1b,id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}] if data entity TestClient {SelectedItemSlot:1} if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawPayer
+expect MachineManualSawPayer$
+cmd tp TestClient 10.5 151 10.5 0 90
+client wait_position {"pos":[10.5,151,10.5],"tolerance":0.2}
+client look_at {"pos":[10.5,149.5,10.5]}
+cmd execute if data entity TestClient {Pos:[10.5d,151d,10.5d]} run say MachineManualSawDropAim
+expect MachineManualSawDropAim$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 10.5 149 8.5 0 35
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+tick 20
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 149 10 SawProcessing.Items[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawBanked
+expect MachineManualSawBanked$
+cmd kinetics 4 148 10 128
+expect ^create:creative_motor.*4 148 10 Speed=-?128
+cmd kinetics 9 149 10 192
+expect ^create:creative_motor.*9 149 10 Speed=-?192
+tick 8
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data block 4 149 10 OutputInventory.Items[{Slot:0,id:"minecraft:clay_ball",count:4}] unless data block 4 149 10 OutputInventory.Items[1] unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillFirstResult
+expect MachineManualMillFirstResult$
+cmd kinetics 4 148 10 0
+expect ^create:creative_motor.*4 148 10 Speed=-?0
+tick 40
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data block 4 149 10 OutputInventory.Items[{Slot:0,id:"minecraft:clay_ball",count:4}] unless data block 4 149 10 OutputInventory.Items[1] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawResultHeld
+expect MachineManualSawResultHeld$
+cmd kinetics 9 149 10 0
+expect ^create:creative_motor.*9 149 10 Speed=-?0
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.4 with minecraft:feather[minecraft:custom_data={MachineManual:975}] 1
+client hotbar_select {"slot":4}
+client look_at {"pos":[4.5,150,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+cmd tp TestClient 10.5 149 8.5 0 35
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+client look_at {"pos":[10.5,149.75,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data block 4 149 10 OutputInventory.Items[{Slot:0,id:"minecraft:clay_ball",count:4}] unless data block 4 149 10 OutputInventory.Items[1] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualNonemptyRefused
+expect MachineManualNonemptyRefused$
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data block 4 149 10 OutputInventory.Items[{Slot:0,id:"minecraft:clay_ball",count:4}] unless data block 4 149 10 OutputInventory.Items[1] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillOutputPayer
+expect MachineManualMillOutputPayer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+client look_at {"pos":[4.5,150,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillOutputImmediate
+expect MachineManualMillOutputImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+cmd execute if loaded 4 149 10 if loaded 10 149 10 if loaded 10 149 9 if entity @a[name=TestClient,gamemode=survival] run say MachineManualFirstColdArena
+expect MachineManualFirstColdArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] unless data entity TestClient Inventory[{Slot:1b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillOutputCold
+expect MachineManualMillOutputCold$
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillInputPayer
+expect MachineManualMillInputPayer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+client look_at {"pos":[4.5,150,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 InputInventory.Items[0] unless data block 4 149 10 OutputInventory.Items[0] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualMillInputImmediate
+expect MachineManualMillInputImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+cmd tp TestClient 10.5 149 8.5 0 35
+client wait_position {"pos":[10.5,149,8.5],"tolerance":0.2}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data block 10 149 10 SawProcessing.Items[{id:"create:shaft",count:6}] unless data block 10 149 10 SawProcessing.Items[1] if data block 10 149 10 SawProcessing{Applied:1b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawOutputPayer
+expect MachineManualSawOutputPayer$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get block 10 149 10
+expect following block data: \{.*\}$
+client look_at {"pos":[10.5,149.75,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,149,10],"face":"up"}}
+client-step 3 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:shaft",count:6}] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] unless data block 4 149 10 InputInventory.Items[0] unless data block 4 149 10 OutputInventory.Items[0] unless data block 10 149 10 SawProcessing.Items[0] unless data block 10 149 10 SawProcessing.Remaining if data block 10 149 10 SawProcessing{Duration:0.0f,Applied:0b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawOutputImmediate
+expect MachineManualSawOutputImmediate$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 10 149 10
+expect following block data: \{.*\}$
+client disconnect
+restart
+cmd forceload add 0 0 15 14
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 4.5 149 8.5 0 35
+client wait_position {"pos":[4.5,149,8.5],"tolerance":0.2}
+cmd execute if loaded 4 149 10 if loaded 10 149 10 if loaded 10 149 9 if entity @a[name=TestClient,gamemode=survival] run say MachineManualFinalColdArena
+expect MachineManualFinalColdArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:clay_ball",count:4}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:clay",count:1,components:{"minecraft:custom_data":{MachineManual:971}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:shaft",count:6}] if data entity TestClient Inventory[{Slot:3b,id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:feather",count:1,components:{"minecraft:custom_data":{MachineManual:975}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] if data entity TestClient Inventory[4] unless data entity TestClient Inventory[5] unless data block 4 149 10 InputInventory.Items[0] unless data block 4 149 10 OutputInventory.Items[0] unless data block 10 149 10 SawProcessing.Items[0] unless data block 10 149 10 SawProcessing.Remaining if data block 10 149 10 SawProcessing{Duration:0.0f,Applied:0b} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualFinalCold
+expect MachineManualFinalCold$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get block 4 149 10
+expect following block data: \{.*\}$
+cmd data get block 10 149 10
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+stop

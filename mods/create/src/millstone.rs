@@ -470,6 +470,108 @@ pub fn extract(
     Some(item)
 }
 
+/// Exact empty-main retrieval: release chooses the populated output bank at
+/// entry, or input only if output was empty. Each successful debit is durable.
+fn manual_image(
+    bytes: &[u8],
+    choice: Option<bool>,
+    live: Option<&Millstone>,
+) -> Option<(bool, Option<(usize, Value, Vec<u8>)>)> {
+    use crate::manual_machine_pickup::handler_rows;
+    let mut saved: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    let input = handler_rows::<MILLSTONE_INPUT_SLOTS>(&saved, MILLSTONE_SAVED_INPUT.key())?;
+    let output = handler_rows::<MILLSTONE_OUTPUT_SLOTS>(&saved, MILLSTONE_SAVED_OUTPUT.key())?;
+    if let Some(live) = live {
+        let actual = Millstone::load(fastnbt::from_bytes::<MillstoneData>(bytes).ok()?);
+        if live.timer != actual.timer
+            || live.input != actual.input
+            || live.output != actual.output
+            || live.pending_output != actual.pending_output
+        {
+            return None;
+        }
+    }
+    let take_output = choice.unwrap_or_else(|| output.iter().any(Option::is_some));
+    let (key, rows): (&str, &[Option<(usize, Value)>]) = if take_output {
+        (MILLSTONE_SAVED_OUTPUT.key(), &output)
+    } else {
+        (MILLSTONE_SAVED_INPUT.key(), &input)
+    };
+    let Some((slot, (row, item))) = rows
+        .iter()
+        .enumerate()
+        .find_map(|(slot, entry)| Some((slot, entry.as_ref()?)))
+    else {
+        return Some((take_output, None));
+    };
+    let Value::Compound(bank) = saved.get_mut(key)? else {
+        return None;
+    };
+    let Value::List(items) = bank.get_mut("Items")? else {
+        return None;
+    };
+    items.remove(*row);
+    Some((
+        take_output,
+        Some((slot, item.clone(), fastnbt::to_bytes(&saved).ok()?)),
+    ))
+}
+
+pub(crate) fn pickup_without_item(
+    kinetics: &mut Kinetics,
+    context: &UseBlock<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+) -> BlockUseResult {
+    use crate::manual_machine_pickup::{give, next_snapshot};
+    let (world, pos) = (context.world, context.position);
+    let Some(mut expected) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if expected.state != context.state || !is_millstone(expected.state) {
+        return BlockUseResult::Consume;
+    }
+    // A frozen restart may not have delivered LOADED yet. If a cache is
+    // present, it must still agree with this complete native saved record.
+    let mut live = match kinetics.get_mut(pos) {
+        None => None,
+        Some(be) if be.kind == Kind::Millstone && !be.dirty => {
+            let Some(mill) = be.millstone.as_deref_mut() else {
+                return BlockUseResult::Consume;
+            };
+            Some(mill)
+        }
+        _ => return BlockUseResult::Consume,
+    };
+    let mut choice = None;
+    let mut given = false;
+    for _ in 0..MILLSTONE_OUTPUT_SLOTS {
+        let Some((take_output, next)) = manual_image(&expected.nbt, choice, live.as_deref())
+        else {
+            return if given { BlockUseResult::Success } else { BlockUseResult::Consume };
+        };
+        choice = Some(take_output);
+        let Some((slot, item, replacement)) = next else {
+            break;
+        };
+        if !give(world, pos, player, &expected, &replacement, &item) {
+            return if given { BlockUseResult::Success } else { BlockUseResult::Consume };
+        }
+        given = true;
+        if let Some(live) = live.as_deref_mut() {
+            if take_output {
+                live.output[slot] = None;
+            } else {
+                live.input = None;
+            }
+        }
+        let Some(current) = next_snapshot(world, pos, &expected, &replacement) else {
+            break;
+        };
+        expected = current;
+    }
+    BlockUseResult::Success
+}
+
 pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> BlockUseResult {
     if context.stack.read().is_some() {
         return BlockUseResult::TryEmptyHand;
@@ -578,6 +680,45 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         be.dirty |= take_landed_items(world, pos, millstone, &recipes);
     }
     kinetics.recycle_positions(positions);
+}
+
+#[test]
+fn manual_millstone_keeps_the_initial_bank_and_raw_unrelated_fields() {
+    let raw = fastnbt::nbt!({
+        "Timer": 33_i32,
+        "InputInventory": {"Size": 1_i32, "Items": [
+            {"Slot": 0_i32, "id": "minecraft:clay", "count": 1_i32,
+             "components": {"minecraft:custom_data": {"mark": 7_i32}}}
+        ]},
+        "OutputInventory": {"Size": 9_i32, "Items": [
+            {"Slot": 2_i32, "id": "minecraft:iron_nugget", "count": 1_i32},
+            {"Slot": 0_i32, "id": "minecraft:clay_ball", "count": 4_i32}
+        ]},
+        "PendingOutput": [{"id": "minecraft:paper", "count": 1_i32}],
+        "Unrelated": 12_i32
+    });
+    let bytes = fastnbt::to_bytes(&raw).unwrap();
+    let live = Millstone::load(fastnbt::from_bytes(&bytes).unwrap());
+    let (output, Some((0, first, one))) = manual_image(&bytes, None, Some(&live)).unwrap() else {
+        panic!("expected lowest output slot");
+    };
+    assert!(output);
+    assert_eq!(crate::processing_recipes::item_id(&first), Some("minecraft:clay_ball"));
+    let (output, Some((2, _, two))) = manual_image(&one, Some(output), None).unwrap() else {
+        panic!("expected second output");
+    };
+    assert!(output);
+    assert!(manual_image(&two, Some(output), None).unwrap().1.is_none());
+    let (output, Some((0, input, three))) = manual_image(&two, None, None).unwrap() else {
+        panic!("new interaction may take the input after output is empty");
+    };
+    assert!(!output);
+    assert_eq!(crate::processing_recipes::item_id(&input), Some("minecraft:clay"));
+    let after: HashMap<String, Value> = fastnbt::from_bytes(&three).unwrap();
+    assert_eq!(after.get("Timer"), Some(&Value::Int(33)));
+    assert_eq!(after.get("Unrelated"), Some(&Value::Int(12)));
+    assert!(after.contains_key("PendingOutput"));
+    assert!(manual_image(&one, None, Some(&live)).is_none());
 }
 
 #[test]
