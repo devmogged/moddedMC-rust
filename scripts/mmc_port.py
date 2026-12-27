@@ -208,7 +208,7 @@ def check_selection(args):
                 stock.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), setup=setup,
                                   status="pending", case=case))
         except (OSError, RuntimeError, ValueError) as error:
-            case["issue"] = str(error)[:300]
+            case["issue"] = str(error)[:800]
     for row, missing in port_clients.setup_packages(stock, installed, directory):
         case = row["case"]
         case["setup_leads"] = missing
@@ -219,7 +219,7 @@ def check_selection(args):
     for row in stock:
         case = row["case"]
         if row["status"] == "blocked":
-            case["issue"] = row["reason"][:300]
+            case["issue"] = row["reason"][:800]
         elif args.harness:
             case["syntax_checked"] = True
         if not (kit or case.get("declared_packages")):

@@ -151,6 +151,37 @@ impl Items {
         self.write("tests/client/demo/paid-mill.txt", "config-file missing.txt input.txt\nstart\nclient join\nstop\n")
         self.assertIn("missing", self.run_cli("checks", "demo", "excess")["cases"][1]["issue"])
 
+    def test_checks_surface_all_tp_wait_position_pairs_and_testkit_errors_without_harness(self):
+        self.write("tests/client/demo/multi-tp.txt", "\n".join([
+            "# packages: demo.mmc",
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 8 0 35",
+            'client wait_position {"pos":[12.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 11 0 35",
+            'client wait_position {"pos":[12.5,152,11],"tolerance":0.2}',
+            "cmd tp TestClient 4.5 152 11 0 35",
+            'client wait_position {"pos":[4.5,152,11],"tolerance":0.2}',
+            "stop",
+        ]) + "\n")
+        self.write("tests/client/demo/good.txt", "\n".join([
+            "# packages: demo.mmc",
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8.0 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "stop",
+        ]) + "\n")
+        report = self.run_cli("checks", "demo", "--stock", "demo/multi-tp", "--stock", "demo/good")
+        self.assertEqual((report["selected"], report["issues"], report["batch_count"]), (2, 1, 1))
+        rows = {c["name"]: c for c in report["cases"]}
+        issue = rows["demo/multi-tp"]["issue"]
+        for snippet in ("4 preflight issues", "lines 4->5:", "lines 6->7:", "lines 8->9:", "lines 10->11:",
+                        "use Z=8.0", "use Z=11.0"):
+            self.assertIn(snippet, issue)
+        self.assertNotIn("issue", rows["demo/good"])
+        self.assertEqual(report["batches"][0]["selection_args"], ["--scenario", "demo/good"])
+
     def test_checks_route_alternate_profiles_and_never_offer_a_partial_page(self):
         header = "mods target/mods/demo.mmc\n"
         for name, body in (("one", "start\nstop"), ("two", "start\nstop"),
