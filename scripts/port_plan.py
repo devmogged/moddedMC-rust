@@ -199,6 +199,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, chosen = released_strength_module(entry["jar"], policy, entry["sha256"])
                 row.update(block_strengths=chosen)
+                if products is not None:
+                    products["block_strengths_source"] = chosen
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
