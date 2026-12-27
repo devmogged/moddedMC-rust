@@ -1118,6 +1118,23 @@ pub(crate) fn plain_registered_export_source(
     local: World<'_>,
     net: &crate::network::Network,
 ) -> Option<Option<OutboundExternal>> {
+    plain_registered_machine_provider(api, local, net, false)
+}
+
+pub(crate) fn plain_registered_import_target(
+    api: Runtime,
+    local: World<'_>,
+    net: &crate::network::Network,
+) -> Option<Option<OutboundExternal>> {
+    plain_registered_machine_provider(api, local, net, true)
+}
+
+fn plain_registered_machine_provider(
+    api: Runtime,
+    local: World<'_>,
+    net: &crate::network::Network,
+    insert: bool,
+) -> Option<Option<OutboundExternal>> {
     // Some(None) means a known absent/unselected leaf. None means an
     // unresolved selected route; never use it as proof that lower stock may pay.
     let mut senders = net
@@ -1184,7 +1201,8 @@ pub(crate) fn plain_registered_export_source(
             }
             let endpoint = crate::transfer::endpoint(site, node.face)?;
             let policy = crate::transfer::load_external(remote, site)?;
-            if !policy.can_extract || !policy.enabled(remote.has_neighbor_signal(site)) {
+            let enabled = if insert { policy.can_insert } else { policy.can_extract };
+            if !enabled || !policy.enabled(remote.has_neighbor_signal(site)) {
                 return Some(None);
             }
             let mut state = [content::UNLOADED_STATE];
@@ -1224,6 +1242,27 @@ impl Outbound {
         priority: i32,
         visit: impl FnOnce(World<'_>, &crate::transfer::External, EntitySnapshot) -> Option<R>,
     ) -> Option<R> {
+        self.with_plain_registered_machine(api, local, (endpoint, priority, false), visit)
+    }
+
+    pub(crate) fn with_plain_registered_import<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        endpoint: crate::transfer::Endpoint,
+        priority: i32,
+        visit: impl FnOnce(World<'_>, &crate::transfer::External, EntitySnapshot) -> Option<R>,
+    ) -> Option<R> {
+        self.with_plain_registered_machine(api, local, (endpoint, priority, true), visit)
+    }
+
+    fn with_plain_registered_machine<R>(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        (endpoint, priority, insert): (crate::transfer::Endpoint, i32, bool),
+        visit: impl FnOnce(World<'_>, &crate::transfer::External, EntitySnapshot) -> Option<R>,
+    ) -> Option<R> {
         if !matches!(self.storage, LeafStorage::ItemGrid) {
             return None;
         }
@@ -1235,10 +1274,13 @@ impl Outbound {
             {
                 return None;
             }
-            let mut external = leaf_external(world, &nodes, false).into_iter();
+            let mut external = leaf_external(world, &nodes, insert).into_iter();
             let (live, policy) = external.next()?;
-            if live != endpoint || external.next().is_some()
-                || !policy.can_extract || policy.extract_priority != priority
+            let enabled = if insert { policy.can_insert } else { policy.can_extract };
+            if live != endpoint
+                || external.next().is_some()
+                || !enabled
+                || policy.priority(insert) != priority
             {
                 return None;
             }

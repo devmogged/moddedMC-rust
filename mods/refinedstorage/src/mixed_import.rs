@@ -58,7 +58,23 @@ pub(crate) fn import(
                         )
                     })
                     .unwrap_or(0),
-                (Provider::Physical(target, policy), _)
+                (
+                    Provider::Physical(target, policy),
+                    Some(crate::bridge::MachineLink::Outbound(link)),
+                ) => {
+                    // The selected ordinary foreign receiver is not a local
+                    // coordinate alias. A failed exact quote stops this turn.
+                    if remaining != 1 {
+                        return None;
+                    }
+                    native.as_ref()?.move_registered_import(
+                        api,
+                        (link, *target, policy.insert_priority),
+                        (slot, &item),
+                    )?
+                }
+                (Provider::Physical(_, _), Some(_)) => return None,
+                (Provider::Physical(target, policy), None)
                     if policy.can_insert && policy.allows(&item) =>
                 {
                     transfer::move_to(io, source, slot, *target, &item, remaining)

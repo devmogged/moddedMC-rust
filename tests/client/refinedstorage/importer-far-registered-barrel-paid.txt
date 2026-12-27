@@ -1,0 +1,496 @@
+# Released Controller-side Importer pays one native source into an ordinary registered far Barrel in normal insertion priority.
+# Two actual configured slots; same marked cargo fills the high bank first, known Full and physical cut fall through, actual owner lock is Unknown and must NOT fall through. All cargo and the reusable tool are originally physical player funds.
+seed 47
+area 1016 95 1016 1035 110 1035
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/external-bulk-two-slots.json sophisticated-storage/storage-slots.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 50
+cmd execute if loaded 1021 99 1021 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1030 run say RF_FAR_IMPORT_LOADED
+expect \bRF_FAR_IMPORT_LOADED$
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 106 1021 1030 106 1030 minecraft:glass
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1025 100 1026 refinedstorage:grid[facing=west]
+cmd setblock 1024 100 1024 refinedstorage:importer[facing=north]
+cmd setblock 1024 100 1023 minecraft:barrel
+cmd data merge block 1024 100 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[]}}
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1026 100 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 100 1027 sophisticatedstorage:barrel[facing=north]
+cmd setworldspawn 1025 100 1023
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if block 1024 101 1024 minecraft:air unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] unless data block 1024 100 1023 Items[{Slot:1b}] unless data block 1024 100 1023 Items[0] unless data block 1026 100 1027 Items[0] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 Items[0] if block 1026 100 1026 minecraft:air run say RF_FAR_IMPORT_EMPTY
+expect \bRF_FAR_IMPORT_EMPTY$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card[minecraft:custom_data={FarImportCard:8710}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 63
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone[minecraft:custom_data={FarImportOther:8712}] 64
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:emerald[minecraft:custom_data={FarImport:8711}] 1
+cmd item replace entity TestClient hotbar.8 with sophisticatedstorage:storage_tool[minecraft:custom_data={FarImportTool:8715,toolMode:"LOCK"}] 1
+cmd item replace entity TestClient inventory.0 with minecraft:emerald[minecraft:custom_data={FarImportWrong:8714}] 2
+cmd item replace entity TestClient inventory.1 with minecraft:gold_ingot[minecraft:custom_data={FarImportActor:8713}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] unless data entity TestClient Inventory[11] run say RF_FAR_IMPORT_REAL_FUNDS
+expect \bRF_FAR_IMPORT_REAL_FUNDS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 20
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.5,100.5,1025.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 20
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] in minecraft:the_nether if block 1025 100 1025 refinedstorage:network_receiver if block 1026 100 1025 refinedstorage:cable unless data block 1026 100 1027 Items[0] run say RF_FAR_IMPORT_CARD_PAID
+expect \bRF_FAR_IMPORT_CARD_PAID$
+cmd execute in minecraft:the_nether run setblock 1026 100 1026 refinedstorage:external_storage[facing=south]
+cmd execute in minecraft:the_nether run data merge block 1026 100 1026 {refinedstorage_external:{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+client camera {"pos":[1023.5,100,1026.5],"yaw":-90,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.001,100.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":63}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client close_screen
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] unless data block 1024 100 1023 Items[{Slot:1b}] unless data block 1024 100 1023 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data block 1026 100 1027 Items[0] in minecraft:the_nether if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] run say RF_FAR_IMPORT_FAR_GRID_FUNDED
+expect \bRF_FAR_IMPORT_FAR_GRID_FUNDED$
+client camera {"pos":[1022.5,100,1024.5],"yaw":-90,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":7}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.001,100.5,1024.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1024]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] unless data block 1024 100 1023 Items[{Slot:1b}] unless data block 1024 100 1023 Items[0] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item]  in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FILTER_RETAINED
+expect \bRF_FAR_IMPORT_FILTER_RETAINED$
+# First paid source and distinct excluded component go through real vanilla Barrel menu.
+client camera {"pos":[1024.5,100,1021.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.5,100.5,1023.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1023]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/27/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 12 slot_click {"slot":27,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:9b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FIRST_SOURCE_PAID
+expect \bRF_FAR_IMPORT_FIRST_SOURCE_PAID$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:9b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_HIGHER_FAR_FIRST_PAID
+expect \bRF_FAR_IMPORT_HIGHER_FAR_FIRST_PAID$
+cmd setblock 1024 101 1024 minecraft:air
+# Both real registered slots are now full. Only that actual known capacity may use the lower bank.
+client camera {"pos":[1024.5,100,1021.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.5,100.5,1023.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1023]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FULL_OFFER_PAID
+expect \bRF_FAR_IMPORT_FULL_OFFER_PAID$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:4b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_KNOWN_FULL_FALLBACK_PAID
+expect \bRF_FAR_IMPORT_KNOWN_FULL_FALLBACK_PAID$
+cmd setblock 1024 101 1024 minecraft:air
+# Physically take the original high bank's 64 out through the Root Grid before the cut.
+client camera {"pos":[1023.5,100,1026.5],"yaw":-90,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.001,100.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/82/count","equals":64}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FAR_ROOM_PAID_RETURN
+expect \bRF_FAR_IMPORT_FAR_ROOM_PAID_RETURN$
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+client camera {"pos":[1024.5,100,1021.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.5,100.5,1023.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1023]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/59/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/59/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:5b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 minecraft:air if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_CUT_SOURCE_PAID
+expect \bRF_FAR_IMPORT_CUT_SOURCE_PAID$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 60
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:5b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 minecraft:air if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_KNOWN_CUT_FALLBACK_PAID
+expect \bRF_FAR_IMPORT_KNOWN_CUT_FALLBACK_PAID$
+cmd setblock 1024 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+# The player toggles the actual ordinary provider lock with the real retained Storage Tool. Its owner capacity no longer attests Full or AcceptsOne; this new narrow route must fail closed, not use the lower stock.
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1029.5 180 20
+client wait_position {"pos":[1026.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1026.5,100.5,1027.999]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1027]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:overworld run tp TestClient 1024.5 100 1021.5 0 20
+client wait_position {"pos":[1024.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} if data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_OWNER_POLICY_UNKNOWN
+expect \bRF_FAR_IMPORT_OWNER_POLICY_UNKNOWN$
+client camera {"pos":[1024.5,100,1021.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.5,100.5,1023.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1023]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/60/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/60/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":60,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} if data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_UNKNOWN_SOURCE_PAID
+expect \bRF_FAR_IMPORT_UNKNOWN_SOURCE_PAID$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} if data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_UNKNOWN_WARM_UNPAID
+expect \bRF_FAR_IMPORT_UNKNOWN_WARM_UNPAID$
+cmd setblock 1024 101 1024 minecraft:air
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 50
+cmd execute if loaded 1021 99 1021 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1030
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} if data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_COLD_UNKNOWN_PREIMAGE
+expect \bRF_FAR_IMPORT_COLD_UNKNOWN_PREIMAGE$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} if data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_UNKNOWN_COLD_UNPAID
+expect \bRF_FAR_IMPORT_UNKNOWN_COLD_UNPAID$
+cmd setblock 1024 101 1024 minecraft:air
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1029.5 180 20
+client wait_position {"pos":[1026.5,100,1029.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1026.5,100.5,1027.999]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1027]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:overworld run tp TestClient 1024.5 100 1021.5 0 20
+client wait_position {"pos":[1024.5,100,1021.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1024 100 1023 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[2] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_OWNER_POLICY_RESTORED
+expect \bRF_FAR_IMPORT_OWNER_POLICY_RESTORED$
+cmd setblock 1024 101 1024 minecraft:redstone_block
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1024 101 1024 minecraft:redstone_block if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{FarImport:8711}}},amount:5L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] unless data entity TestClient Inventory[{Slot:6b}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} if data block 1026 100 1027 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[2] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_COLD_FAR_PAID
+expect \bRF_FAR_IMPORT_COLD_FAR_PAID$
+cmd setblock 1024 101 1024 minecraft:air
+client camera {"pos":[1023.5,100,1026.5],"yaw":-90,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.001,100.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":6}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/84/count","equals":6}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{FarImport:8711}}}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] if data block 1026 100 1027 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] unless data block 1026 100 1027 Items[1] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_SIX_ACTUALLY_RETURNED
+expect \bRF_FAR_IMPORT_SIX_ACTUALLY_RETURNED$
+client camera {"pos":[1023.5,100,1026.5],"yaw":-90,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.001,100.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1026]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/83/count","equals":64}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] if data block 1024 100 1023 Items[{Slot:1b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data block 1024 100 1023 Items[1] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] unless data block 1026 100 1027 Items[{Slot:1b}] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_OTHER_BANK_RETURNED
+expect \bRF_FAR_IMPORT_OTHER_BANK_RETURNED$
+client camera {"pos":[1024.5,100,1021.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1024.5,100.5,1023.001]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1023]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/58/count","equals":2}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] unless data block 1024 100 1023 Items[{Slot:1b}] unless data block 1024 100 1023 Items[0] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[7] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] unless data block 1026 100 1027 Items[{Slot:1b}] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FINAL_PHYSICAL_NO_COPY
+expect \bRF_FAR_IMPORT_FINAL_PHYSICAL_NO_COPY$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 50
+cmd execute if loaded 1021 99 1021 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1030
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{FarImportCard:8710,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1025,y:100,z:1025}}}} unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1024 refinedstorage_port{allow:1b,signal:1b,filters:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}]} unless data block 1024 100 1024 refinedstorage_port.filters[1].id unless data block 1024 100 1024 refinedstorage_port.filters[2].id unless data block 1024 100 1024 refinedstorage_port.filters[3].id unless data block 1024 100 1024 refinedstorage_port.filters[4].id unless data block 1024 100 1024 refinedstorage_port.filters[5].id unless data block 1024 100 1024 refinedstorage_port.filters[6].id unless data block 1024 100 1024 refinedstorage_port.filters[7].id unless data block 1024 100 1024 refinedstorage_port.filters[8].id if data entity TestClient Inventory[{Slot:7b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FarImportActor:8713}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:storage_tool",count:1,components:{"minecraft:custom_data":{FarImportTool:8715,toolMode:"LOCK"}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1023 Items[{Slot:0b}] unless data block 1024 100 1023 Items[{Slot:1b}] unless data block 1024 100 1023 Items[0] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{FarImport:8711}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{FarImportOther:8712}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{FarImportWrong:8714}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[7] in minecraft:the_nether if data block 1026 100 1027 {storageInventorySlots:2} unless data block 1026 100 1027 {locked:1b} unless data block 1026 100 1027 Items[{Slot:0b}] unless data block 1026 100 1027 Items[{Slot:1b}] unless data block 1026 100 1027 Items[0] unless entity @e[type=minecraft:item] if block 1026 100 1025 refinedstorage:cable if block 1026 100 1026 refinedstorage:external_storage[facing=south] if data block 1026 100 1026 refinedstorage_external{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b} run say RF_FAR_IMPORT_FINAL_COLD_NO_COPY
+expect \bRF_FAR_IMPORT_FINAL_COLD_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

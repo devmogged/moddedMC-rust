@@ -328,6 +328,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
     let mut networks = Vec::<Network>::new();
     let mut outbound = HashMap::new();
     let mut registered_outbound = HashMap::new();
+    let mut registered_import_outbound = HashMap::new();
     for (site, block_state) in sites.into_iter().zip(states) {
         if block_state == content::UNLOADED_STATE {
             continue;
@@ -608,6 +609,49 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         && (!policy.allowlist || policy.filters.iter().any(Option::is_some))
                 })
                 .collect();
+            // The new ordinary registered leaf shares the released insertion
+            // priority with owned banks. No processing receipt is admitted by
+            // this route; its source is the one real native Barrel slot.
+            if external.is_empty()
+                && linked.is_empty()
+                && digital.iter().all(|target| !target.is_interface())
+                && !net.nodes.values().any(|node| node.role == Role::Autocrafter)
+                && policy.allowlist
+                && !policy.fuzzy
+                && policy.upgrades.is_empty()
+                && policy.fluid_filters.iter().all(Option::is_none)
+            {
+                let mut state = [content::UNLOADED_STATE];
+                if world.read(&[attached.pos], &mut state)
+                    && api.content.describe_state(state[0]).is_some_and(|description| {
+                        description.split('[').next() == Some("minecraft:barrel")
+                    })
+                    && world.entity_snapshot(attached.pos).is_none()
+                {
+                    match registered_import_outbound
+                        .entry(net.controller)
+                        .or_insert_with(|| bridge::plain_registered_import_target(api, world, net))
+                    {
+                        Some(Some(target)) => {
+                            let mut targets =
+                                transfer::machine_providers(&external, &digital, linked, true);
+                            targets.push(transfer::MachineProvider {
+                                provider: transfer::Provider::Physical(target.endpoint, &target.policy),
+                                link: Some(bridge::MachineLink::Outbound(target.link)),
+                            });
+                            targets.sort_by_key(|target| target.provider.order(true));
+                            // An unavailable active target or declined exact
+                            // material compare must not use another resource
+                            // or a separate legacy transfer on this turn.
+                            let _ =
+                                mixed_import::import(api, &mut io, attached, &targets, &policy);
+                            continue;
+                        }
+                        Some(None) => {}
+                        None => continue,
+                    }
+                }
+            }
             let waiting = waiting_tasks(world, net);
             let claimed = waiting.as_ref().and_then(|tasks| {
                 mixed_import::typed_child_output(api, &mut io, attached, &policy, net, tasks)

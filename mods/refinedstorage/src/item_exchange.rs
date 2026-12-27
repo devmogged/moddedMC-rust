@@ -362,6 +362,62 @@ impl<'w> ExternalSlots<'w> {
         Some(0)
     }
 
+    /// Pay one ordinary Importer offer into an admitted registered foreign
+    /// Barrel. A proven Full or a known external filter refusal may fall
+    /// through; an unknown capacity, changed snapshot or failed compare may not.
+    pub(super) fn move_registered_import(
+        &self,
+        api: Runtime,
+        (link, target, priority): (crate::bridge::Outbound, Endpoint, i32),
+        (slot, item): (u32, &Stack),
+    ) -> Option<u32> {
+        if self.world.entity_snapshot(self.endpoint.pos).is_some()
+            || api.content.describe_state(self.state)?.split('[').next()? != "minecraft:barrel"
+        {
+            return None;
+        }
+        let (offered, 1, edit @ Change::Slot { .. }) =
+            self.plan(slot, &External::default(), item, 1, false, false)?
+        else {
+            return None;
+        };
+        let raw = native_stack(&offered, 1)?;
+        let plans = containers::require_snapshot_item_plans().ok()?;
+        let capacity = containers::require_snapshot_item_capacity().ok()?;
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        link.with_plain_registered_import(
+            api,
+            self.world,
+            target,
+            priority,
+            |world, policy, before| {
+                if !policy.permits_item(item, true) {
+                    return Some(0);
+                }
+                let cell = snapshot_cell(world, target, &before);
+                match capacity.capacity(cell, &raw) {
+                    containers::SnapshotCapacity::Full => return Some(0),
+                    containers::SnapshotCapacity::Unknown => return None,
+                    containers::SnapshotCapacity::AcceptsOne => {}
+                }
+                let replacement = plans.insert(cell, &raw)?;
+                if ordinary_credit(&before.nbt, &replacement, item) != Some(Some(1)) {
+                    return None;
+                }
+                let credit = containers::LinkedItemEnd::Content(Participant {
+                    position: target.pos,
+                    expected: &before,
+                    replacement: &replacement,
+                });
+                if !transfer.compare(self.world, edit.storage(), world, credit, &raw) {
+                    return None;
+                }
+                world.update_comparator_output(target.pos);
+                Some(1)
+            },
+        )
+    }
+
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),
@@ -1327,6 +1383,10 @@ mod registered_export_tests {
         assert_eq!(ordinary_credit(&image(2, 1, 1)?, &before, &paid), None);
         assert_eq!(ordinary_credit(&image(2, 2, 0)?, &before, &paid), None);
         assert_eq!(ordinary_credit(&image(3, 2, 1)?, &before, &paid), Some(Some(0)));
+        assert_eq!(ordinary_credit(&before, &image(4, 2, 1)?, &paid), Some(Some(1)));
+        assert_eq!(ordinary_credit(&before, &image(4, 1, 1)?, &paid), None);
+        assert_eq!(ordinary_credit(&before, &image(4, 2, 0)?, &paid), None);
+        assert_eq!(ordinary_credit(&before, &before, &paid), Some(Some(0)));
         Ok(())
     }
 }
