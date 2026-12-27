@@ -87,7 +87,7 @@ tick 2
 cmd execute if data block 12 152 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}} unless data entity TestClient Inventory[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSpoutPlainPaid
 expect TypedFluidProductsSpoutPlainPaid$
 # Hand Item Drain: exact component predicate and component-bearing output.
-cmd tp TestClient 4.5 152 8 0 35
+cmd tp TestClient 4.5 152 8.0 0 35
 client wait_position {"pos":[4.5,152,8],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.0 with minecraft:paper[minecraft:custom_data={FluidInput:921}] 1
 client hotbar_select {"slot":0}
@@ -100,7 +100,7 @@ client wait_ticks {"ticks":3}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] unless data entity TestClient Inventory[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921}}}] if data block 4 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 152 10 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsExactDrainPaid
 expect TypedFluidProductsExactDrainPaid$
 # Same marker with an extra component is not the exact recipe; wrong selected mark also refuses.
-cmd tp TestClient 12.5 152 8 0 35
+cmd tp TestClient 12.5 152 8.0 0 35
 client wait_position {"pos":[12.5,152,8],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.1 with minecraft:paper[minecraft:custom_data={FluidInput:921},minecraft:enchantment_glint_override=true] 1
 client hotbar_select {"slot":1}
@@ -146,7 +146,7 @@ cmd data modify block 8 152 10 Tanks[0].TankContent.Fluid.amount set value 1375
 cmd execute if data block 8 152 10 HeldItem.Item{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1375} unless data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSelectedReady
 expect TypedFluidProductsSelectedReady$
 # Ordinary container branch is not a typed recipe.
-cmd tp TestClient 12.5 152 11 0 35
+cmd tp TestClient 12.5 152 11.0 0 35
 client wait_position {"pos":[12.5,152,11],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket 1
 client hotbar_select {"slot":4}
@@ -159,7 +159,7 @@ client wait_ticks {"ticks":3}
 cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] if data block 12 152 13 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 12 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsPlainDrainPaid
 expect TypedFluidProductsPlainDrainPaid$
 # Existing released plain explicit Emptying still accepts a harmless marked bottle.
-cmd tp TestClient 4.5 152 11 0 35
+cmd tp TestClient 4.5 152 11.0 0 35
 client wait_position {"pos":[4.5,152,11],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.7 with minecraft:honey_bottle[minecraft:custom_data={FluidInput:925}] 1
 client hotbar_select {"slot":7}
