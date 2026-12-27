@@ -32,6 +32,10 @@ MAX_NATIVE_I32 = (1 << 31) - 1
 # A small chain leaves headroom for the existing nested IntProvider budget and
 # serde_json's normal input nesting limit; this is an importer review bound.
 MAX_CAPPED_CHAIN = 16
+# Native raw Jigsaw list elements recurse through an object and a child array.
+# Leave headroom under serde_json's normal nesting limit; this conservative
+# importer review bound is not an exact codec or whole-document depth check.
+MAX_JIGSAW_LIST_DEPTH = 32
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
@@ -1429,7 +1433,7 @@ def pool_processors(value):
         raise ValueError("invalid pool processor reference")
 
 
-def elements(row, *, nested=False):
+def elements(row, *, nested=False, list_depth=0):
     kind = key(obj(row).get("element_type"))
     if kind == "minecraft:empty_pool_element":
         return
@@ -1441,8 +1445,10 @@ def elements(row, *, nested=False):
             # An empty list has no resolvable template in native placement.
             # Preserve the explicit empty-pool-element form instead.
             raise ValueError("review empty Jigsaw list element")
+        if list_depth >= MAX_JIGSAW_LIST_DEPTH:
+            raise ValueError("review Jigsaw list nesting limit")
         for child in children:
-            yield from elements(child, nested=True)
+            yield from elements(child, nested=True, list_depth=list_depth + 1)
     elif kind in {"minecraft:single_pool_element", "minecraft:legacy_single_pool_element"}:
         yield TEMPLATE, row.get("location")
         yield from pool_processors(row.get("processors"))
