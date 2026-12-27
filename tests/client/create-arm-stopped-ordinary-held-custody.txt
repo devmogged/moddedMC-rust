@@ -280,6 +280,15 @@ cmd data get block 8 150 9
 expect following block data: \{.*\}$
 cmd data get block 10 150 9
 expect following block data: \{.*\}$
+cmd data get block 8 149 8
+expect following block data: \{.*\}$
+cmd data get block 8 150 8
+expect following block data: \{.*\}$
+cmd execute if block 8 149 8 create:creative_motor[facing=up] if data block 8 149 8 {Speed:0f,ScrollValue:0} if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if data block 8 150 8 {Speed:0f}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 tick 1
 completed-clock
 cmd time query gametime
@@ -288,6 +297,10 @@ cmd kinetics 9 150 8
 expect ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$
 cmd execute if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f,Arm:{Phase:"SearchInputs",MovementProgress:0.0f}} unless data block 9 150 8 Arm.HeldItem
 expect ^Test passed$
+cmd kinetics 8 149 8
+expect ^create:creative_motor\[facing=up\] at 8 149 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$
+cmd kinetics 8 150 8
+expect ^create:cogwheel\[axis=y,waterlogged=false\] at 8 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$
 cmd kinetics 8 149 8 256
 expect ^create:creative_motor\[facing=up\] at 8 149 8 Speed=256 Stress=[0-9.]+ Capacity=[0-9.]+$
 cmd kinetics 9 150 8
