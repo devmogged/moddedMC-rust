@@ -383,8 +383,11 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
             try:
                 _, _, command, patterns, _ = parse_assertion(verb, arg)
-                if verb == "await-cmd" and (issue := item_replace_feedback_issue(command, patterns[0])):
-                    raise ValueError(issue)
+                if verb == "await-cmd":
+                    issue = (item_replace_feedback_issue(command, patterns[0])
+                             or uuid_cardinality_feedback_issue(command, patterns[0]))
+                    if issue:
+                        raise ValueError(issue)
                 # The owner sends the completed sprint report only to connected
                 # players. Before the first botstart, its immediate console ACK
                 # is distinct from completion. Recognize only the two observed
@@ -439,6 +442,28 @@ def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None
     if (len(words) == 7 and words[:3] == ["item", "replace", "entity"]
             and words[3] == match[1] and words[5] == "with"):
         return "item replace entity success includes ' with [item name]'; matcher ends at the player name"
+    return None
+
+
+def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """The two observed exact three-word matchers cannot match entity UUIDs."""
+    if command is None or pattern not in (
+            r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$",
+            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]"):
+        return None
+    words = command.split(None, 3)
+    if len(words) != 4 or words[:3] != ["data", "get", "entity"]:
+        return None
+    query = words[3].rsplit(None, 1)
+    if len(query) != 2:
+        return None
+    target, field = query
+    # Entity::write_nbt and ItemEntity::write_custom_nbt use put_uuid, whose
+    # IntArray encoding has exactly four signed i32 words. Thrower is
+    # optional; recognize only a direct item selector, not arbitrary NBT.
+    if ((field == "UUID" and re.fullmatch(r"(?:[A-Za-z0-9_]{1,16}|@e\[.+\])", target))
+            or (field == "Thrower" and re.fullmatch(r"@e\[type=minecraft:item(?:,.+)?\]", target))):
+        return f"entity {field} needs 4 signed integer UUID IntArray entries; matcher requires three"
     return None
 
 
