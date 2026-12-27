@@ -423,6 +423,7 @@ def locked_binding_main(argv, family):
         "settings": ("render-locked-json-settings", "settings"),
         "maps": ("render-locked-native-item-fuel-defaults", "native item fuel defaults"),
         "machine": ("render-locked-machine-results", "machine results"),
+        "machine_envelopes": ("render-locked-native-machine-envelopes", "native machine envelopes"),
         "models": ("render-locked-native-pose-rows", "native pose rows"),
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
@@ -439,7 +440,11 @@ def locked_binding_main(argv, family):
     parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
     parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
     parser.add_argument("--json", action="store_true", help="include retained evidence and exact output digests")
+    parser.add_argument("--receipt-patch", action="store_true",
+                        help="include bounded reversible generated file byte patches in the JSON receipt")
     args = parser.parse_args(argv)
+    if args.receipt_patch and not args.json:
+        parser.error("--receipt-patch requires --json")
     try:
         import port_modules
         from port_jar import safe_path
@@ -453,13 +458,18 @@ def locked_binding_main(argv, family):
             "settings": port_modules.render_locked_json_settings,
             "maps": port_modules.render_locked_native_item_fuel_defaults,
             "machine": port_modules.render_locked_machine_results,
+            "machine_envelopes": port_modules.render_locked_native_machine_envelopes,
             "models": port_modules.render_locked_native_pose_rows,
             "layouts": port_modules.render_locked_saved_banks,
             "block_defaults": port_modules.render_locked_boolean_variants,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
             "machine_owners": port_modules.render_locked_native_machine_owner_unions,
         }[family]
-        rows = render(entries, args.prior_commit, write=args.write)
+        if args.receipt_patch:
+            rows = port_modules.render_locked_binding(entries, args.prior_commit, family,
+                                                      write=args.write, receipt_patch=True)
+        else:
+            rows = render(entries, args.prior_commit, write=args.write)
         if args.json:
             print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
         else:
@@ -500,6 +510,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "maps")
     if argv[:1] == ["--render-locked-machine-results"]:
         return locked_binding_main(argv[1:], "machine")
+    if argv[:1] == ["--render-locked-native-machine-envelopes"]:
+        return locked_binding_main(argv[1:], "machine_envelopes")
     if argv[:1] == ["--render-locked-native-pose-rows"]:
         return locked_binding_main(argv[1:], "models")
     if argv[:1] == ["--render-locked-saved-banks"]:

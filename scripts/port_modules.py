@@ -1,5 +1,6 @@
 """Refresh reviewed Rust modules in existing ports. The generator owns no other files."""
 
+import base64
 import hashlib
 import json
 import re
@@ -478,6 +479,7 @@ LOCKED_BINDINGS = {
     "settings": "settings",
     "maps": "native item fuel defaults",
     "machine": "machine results",
+    "machine_envelopes": "native machine envelopes",
     "models": "native pose rows",
     "layouts": "fixed saved banks",
     "block_defaults": "native boolean variants",
@@ -488,12 +490,14 @@ LOCKED_BINDINGS = {
 
 def prepare_locked_binding(port, revision, head, target_family):
     """Render a narrow native binding while preserving every protected source receipt."""
-    if target_family not in LOCKED_BINDINGS:
+    binding_family = target_family
+    if binding_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
+    target_family = "machine" if binding_family == "machine_envelopes" else binding_family
     settings = target_family == "settings"
     machine = target_family == "machine"
     poses = target_family == "models"
-    label = LOCKED_BINDINGS[target_family]
+    label = LOCKED_BINDINGS[binding_family]
     prior, inputs = {}, {}
 
     def observe(relative, digest=None, *, mutable=False):
@@ -638,12 +642,13 @@ def prepare_locked_binding(port, revision, head, target_family):
         "settings": port_settings.render_locked_json_groups,
         "maps": port_item_maps.render_locked_native_item_fuel_defaults,
         "machine": port_recipes.render_locked_machine_result_binding,
+        "machine_envelopes": port_recipes.render_locked_native_machine_envelope_binding,
         "models": port_state_models.render_locked_native_pose_rows,
         "layouts": port_layouts.render_locked_fixed_saved_banks,
         "block_defaults": port_blocks.render_locked_boolean_variants,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
         "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
-    }[target_family]
+    }[binding_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
                           rules={**record["rules"], rule: port_sync.digest(reviewed_rules)})
@@ -662,12 +667,13 @@ def prepare_locked_binding(port, revision, head, target_family):
         "settings": "retained protected settings literals; binding render only",
         "maps": "retained protected standalone item fuel operands; native defaults render only",
         "machine": "retained protected machine codec; native result binding render only",
+        "machine_envelopes": "retained protected machine family and compiled defaults; native envelope render only",
         "models": "retained protected model pose selectors; native registration rows render only",
         "layouts": "retained protected physical width and saved bank wire; binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
         "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
-    }[target_family]
+    }[binding_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
                prior_commit=revision, primary_sha256=old["sha256"],
@@ -688,8 +694,75 @@ def prepare_locked_json_settings(port, revision, head):
     return prepare_locked_binding(port, revision, head, "settings")
 
 
-def render_locked_binding(entries, revision, target_family, *, write=False):
+# Only the actual generated pair may be included in this opt-in receipt.
+LOCKED_PATCH_RECEIPT_MAX = 64 << 10
+
+
+def _locked_patch_splice(relative, before, after, budget):
+    """Canonical reversible byte splice, never a normalized text diff."""
+    if not isinstance(before, bytes) or not isinstance(after, bytes) or before == after:
+        raise ValueError("expected one changed exact retained binding file")
+    limit = min(len(before), len(after))
+    offset = limit if before[:limit] == after[:limit] else next(
+        i for i in range(limit) if before[i] != after[i])
+    remaining = limit - offset
+    tail = next((i for i in range(remaining)
+                 if before[len(before) - 1 - i] != after[len(after) - 1 - i]), remaining)
+    remove_count = len(before) - offset - tail
+    insert_count = len(after) - offset - tail
+    used = remove_count + insert_count
+    if used > budget:
+        raise ValueError("locked binding patch receipt exceeds the aggregate changed byte bound")
+    removed = before[offset:offset + remove_count]
+    inserted = after[offset:offset + insert_count]
+    if (before[:offset] + inserted + before[offset + remove_count:] != after
+            or after[:offset] + removed + after[offset + insert_count:] != before):
+        raise ValueError("locked binding patch receipt is not exactly reversible")
+    return dict(
+        path=relative, format="byte-splice-v1", offset=offset,
+        before_bytes=len(before), before_sha256=hashlib.sha256(before).hexdigest(),
+        after_bytes=len(after), after_sha256=hashlib.sha256(after).hexdigest(),
+        removed_b64=base64.b64encode(removed).decode("ascii"),
+        inserted_b64=base64.b64encode(inserted).decode("ascii"),
+    ), used
+
+
+def _locked_patch_receipts(rows, prepared):
+    remaining = LOCKED_PATCH_RECEIPT_MAX
+    for row, (port, inputs, _, planned) in zip(rows, prepared, strict=True):
+        row["patch_receipt"] = []
+        if not planned:
+            continue
+        output = output_path(port, row["modules"][0])
+        owned = {port / output, port / LOCK}
+        if (not output.startswith("src/") or not output.endswith(".rs")
+                or set(planned) != owned or len(row["changes"]) != 2
+                or {port / name for name in row["changes"]} != owned):
+            raise ValueError("patch receipt requires the exact selected generated Rust and lock pair")
+        for relative in row["changes"]:
+            path = port / relative
+            before, after = inputs.get(path), planned[path]
+            if not isinstance(before, bytes) or not isinstance(after, bytes):
+                raise ValueError("patch receipt requires exact generated pair bytes")
+            if relative == LOCK:
+                old, new = json.loads(before), json.loads(after)
+                family = row["modules"][0]
+                canonical_old = (json.dumps(old, sort_keys=True, indent=2) + "\n").encode()
+                canonical_new = (json.dumps(new, sort_keys=True, indent=2) + "\n").encode()
+                if (before != canonical_old or after != canonical_new
+                        or new != {**old, "modules": {**old["modules"], family: new["modules"][family]}}):
+                    raise ValueError("patch receipt requires canonical lock bytes and only the selected lock row")
+            elif not after.startswith(before):
+                raise ValueError("patch receipt requires the exact prior generated Rust prefix")
+            record, used = _locked_patch_splice(relative, before, after, remaining)
+            remaining -= used
+            row["patch_receipt"].append(record)
+
+
+def render_locked_binding(entries, revision, target_family, *, write=False, receipt_patch=False):
     """Separate explicit parent-only batch, not a fallback for normal archive qualification."""
+    if type(receipt_patch) is not bool:
+        raise ValueError("expected explicit Boolean patch receipt selection")
     if target_family not in LOCKED_BINDINGS:
         raise ValueError("unsupported retained native binding family")
     label = LOCKED_BINDINGS[target_family]
@@ -708,6 +781,8 @@ def render_locked_binding(entries, revision, target_family, *, write=False):
         row, inputs, prior, files = prepare_locked_binding(port, revision, refs[1], target_family)
         rows.append(row)
         prepared.append((port, inputs, prior, files))
+    if receipt_patch:
+        _locked_patch_receipts(rows, prepared)
     if protected_binding_revision(revision) != refs:
         raise ValueError("protected or current revision changed during binding rendering")
     for port, inputs, prior, _ in prepared:
@@ -739,6 +814,10 @@ def render_locked_native_item_fuel_defaults(entries, revision, *, write=False):
 
 def render_locked_machine_results(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "machine", write=write)
+
+
+def render_locked_native_machine_envelopes(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "machine_envelopes", write=write)
 
 
 def render_locked_native_pose_rows(entries, revision, *, write=False):

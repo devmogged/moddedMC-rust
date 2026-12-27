@@ -122,9 +122,9 @@
     "machine": {
       "path": "src/release_machine_recipes.rs",
       "rules": {
-        "machine-rules.json": "ed5412eabb942118b59e217e757d71df3eb28e131bd88016e5dc2e23cbada0b6"
+        "machine-rules.json": "c119e67d31a2ad0f9034bcabb78944558feddd343030d4035110c576b9e6b685"
       },
-      "sha256": "c821637793630931a2852aadac318fbdfd48e59e3e5fef17a0d13806e695504d"
+      "sha256": "99f90d78077b1a60525789e4e58f31d4331d487167b27284e43d31a32fe87d10"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",

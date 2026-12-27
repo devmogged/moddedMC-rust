@@ -29,5 +29,10 @@
         "createaddition:rolling"
       ]
     }
+  },
+  "native_envelope_bindings": {
+    "rolling": {
+      "mode": "enabled_single_pair"
+    }
   }
 }
