@@ -99,3 +99,18 @@ pub(crate) mod rolling {
         Some(book)
     }
 }
+
+pub(crate) fn decode_item_result(raw: &serde_json::Value) -> Option<(Vec<u8>, f64)> {
+    let (id, count, chance) = result_fields(raw)?;
+    if !(1..=64).contains(&count)
+        || !(0.0..=1.0).contains(&chance)
+        || raw
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count" | "chance" | "components"))
+    {
+        return None;
+    }
+    let stack = result_template(id, raw.get("components"))?;
+    Some((moddedmc_processing_results::stack_bytes(stack, count)?, chance))
+}
