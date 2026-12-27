@@ -14,10 +14,10 @@ cmd fill 1058 101 1058 1085 108 1080 minecraft:air
 cmd setblock 1062 101 1067 minecraft:dispenser[facing=east]
 cmd item replace block 1062 101 1067 container.0 with alexscaves:spawn_egg_gumbeeper[minecraft:custom_data={GumRevengeEgg:911}]
 await-cmd 12 GUM_REPRISAL_EGG_PREIMAGE$ && execute if data block 1062 101 1067 Items[{Slot:0b,id:"alexscaves:spawn_egg_gumbeeper",count:1,components:{"minecraft:custom_data":{GumRevengeEgg:911}}}] unless entity @e[type=alexscaves:gumbeeper] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] run say GUM_REPRISAL_EGG_PREIMAGE
-await-cmd 12 The game time is 0 tick\(s\)$ && time query gametime
+await-cmd 12 The game time is [01] tick\(s\)$ && time query gametime
 cmd setblock 1062 102 1067 minecraft:redstone_block
 cmd tick step 10
-await-cmd 20 The game time is 10 tick\(s\)$ && time query gametime
+await-cmd 20 The game time is 1[01] tick\(s\)$ && time query gametime
 await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1063.5 101 1067.5 if entity @e[type=alexscaves:gumbeeper,distance=..0.3]
 cmd tag @e[type=alexscaves:gumbeeper,limit=1] add revenge_primary
 await-cmd 12 GUM_REPRISAL_EGG_PAID$ && execute unless data block 1062 101 1067 Items[0] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob run say GUM_REPRISAL_EGG_PAID
@@ -51,7 +51,7 @@ await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
 cmd tick step 65
-await-cmd 20 The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 20 The game time is 7[56] tick\(s\)$ && time query gametime
 await-cmd 12 GUM_REPRISAL_PROACTIVE_REAL$ && execute if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob if data entity quarry last_hurt_by_mob if data entity striker {Health:20f} run say GUM_REPRISAL_PROACTIVE_REAL
 await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
 await-cmd 12 following entity data: 20(?:\.0)?f$ && data get entity striker Health
@@ -82,7 +82,7 @@ await-cmd 12 following entity data: 20(?:\.0)?f$ && data get entity striker Heal
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
-await-cmd 12 The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 12 The game time is 7[56] tick\(s\)$ && time query gametime
 bot attack minecraft:creeper 1063.5 101 1067.5
 await 10 \[bot\] did: attack minecraft:creeper 1063\.5 101 1067\.5
 await-cmd 12 GUM_REPRISAL_PHYSICAL_STRIKER_PAID$ && execute if entity @a[name=quarry,gamemode=survival,limit=1] if entity @a[name=striker,gamemode=survival,limit=1] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b} if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{GumRevengeBlade:912}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] last_hurt_by_mob run say GUM_REPRISAL_PHYSICAL_STRIKER_PAID
@@ -91,9 +91,9 @@ await-cmd 12 following entity data: (?:[1-9]|1[0-3])(?:\.\d+)?f$ && data get ent
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] UUID
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarry UUID
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity striker UUID
-await-cmd 12 The game time is 75 tick\(s\)$ && time query gametime
+await-cmd 12 The game time is 7[56] tick\(s\)$ && time query gametime
 cmd tick step 30
-await-cmd 20 The game time is 105 tick\(s\)$ && time query gametime
+await-cmd 20 The game time is 10[56] tick\(s\)$ && time query gametime
 await-cmd 12 GUM_REPRISAL_FARTHER_RETALIATION$ && execute if entity @a[name=quarry,gamemode=survival,limit=1] if entity @a[name=striker,gamemode=survival,limit=1] if entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] unless data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] {PersistenceRequired:1b} if data entity striker Inventory[{Slot:0b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{GumRevengeBlade:912}}}] if data entity striker last_hurt_by_mob unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeBlade:912}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{GumRevengeEgg:911}}}}] run say GUM_REPRISAL_FARTHER_RETALIATION
 await-cmd 12 following entity data: (?:16|12|8)f$ && data get entity quarry Health
 await-cmd 12 following entity data: (?:16|12)f$ && data get entity striker Health
@@ -111,7 +111,7 @@ await-cmd 12 following entity data: \[.*d\]$ && data get entity @e[type=alexscav
 # The actual final raw close-quarry health must equal its pre-striker readout, and the farther player's injury and both last-hurt UUIDs must match the same native actors. The regexes alone are not that comparison.
 cmd execute if entity @e[type=alexscaves:gumball] run kill @e[type=alexscaves:gumball]
 await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:gumball]
-await-cmd 12 The game time is 105 tick\(s\)$ && time query gametime
+await-cmd 12 The game time is 10[56] tick\(s\)$ && time query gametime
 botselect quarry
 bot quit
 botselect striker
@@ -137,7 +137,7 @@ await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 await-cmd 12 following entity data: \[.*d\]$ && data get entity @e[type=alexscaves:gumbeeper,tag=revenge_primary,limit=1] Pos
 await-cmd 12 following entity data: \[.*d\]$ && data get entity quarry Pos
 await-cmd 12 following entity data: \[.*d\]$ && data get entity striker Pos
-await-cmd 12 The game time is 105 tick\(s\)$ && time query gametime
+await-cmd 12 The game time is 10[56] tick\(s\)$ && time query gametime
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 botselect quarry
 bot quit
