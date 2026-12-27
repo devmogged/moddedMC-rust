@@ -138,10 +138,10 @@ def review_methods(report, limit):
         print(f"  {len(changed) - limit} more. Use --json for all paths and signatures.")
 
 
-def native_report(entries):
+def native_report(entries, *, preloaded=None):
     from port_native import release_pairs
     releases, groups, seen = [], defaultdict(Counter), set()
-    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops")):
+    for entry, release, declarations, updates in release_pairs(entries, ("items", "blocks", "crops"), preloaded=preloaded):
         key = (Path(entry["port"]).resolve(), release.sha256)
         if key in seen:
             raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
@@ -160,12 +160,17 @@ def native_report(entries):
 
 def plan_report(entries, allowed):
     """Use the same release, method, registration and policy checks for every planning entry point."""
+    from concurrent.futures import ThreadPoolExecutor
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
         data = scan(entries, allowed, methods=True, allow_new=True)
-        return port_plan.build(data, native_report(entries), entries)
+        prescanned = port_plan.prescan(entries, data["releases"])
+        with ThreadPoolExecutor(max_workers=1) as hooks_pool:
+            hooks_future = hooks_pool.submit(port_plan.finish_hook_batches, prescanned)
+            native = native_report(entries, preloaded=prescanned["native"])
+            return port_plan.build(data, native, entries, prescanned=prescanned, hooks_future=hooks_future)
 
 
 def review_native(report, limit):

@@ -1874,17 +1874,17 @@ class _SurveyVisitor:
 
     def __init__(self, visit, sources):
         self.visit = visit
-        self.visit_selector = type(visit).__dict__.get("wants_release_member")
+        self.visit_selector = None if visit is None else type(visit).__dict__.get("wants_release_member")
         self.sources = sources
         self.refusal = None
 
     def wants_release_member(self, kind, name):
         return (kind == "class"
-                or self.visit_selector is None
-                or self.visit_selector(self.visit, kind, name))
+                or (self.visit is not None
+                    and (self.visit_selector is None or self.visit_selector(self.visit, kind, name))))
 
     def __call__(self, kind, name, raw):
-        if self.visit_selector is None or self.visit_selector(self.visit, kind, name):
+        if self.visit is not None and (self.visit_selector is None or self.visit_selector(self.visit, kind, name)):
             self.visit(kind, name, raw)
         if kind == "class" and self.refusal is None:
             try:

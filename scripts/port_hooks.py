@@ -452,6 +452,17 @@ class Batch:
         self.frames.extend(raw)
         self.pending.append((row, name))
 
+    def merge(self, other):
+        if not other.pending:
+            return
+        limit = MAX_FRAMES // 8 if self.trace else MAX_FRAMES
+        if self.pending and len(self.frames) + len(other.frames) > limit:
+            self.finish()
+        self.frames.extend(other.frames)
+        self.pending.extend(other.pending)
+        other.frames.clear()
+        other.pending.clear()
+
     def finish(self):
         if not self.pending:
             return
@@ -508,6 +519,28 @@ def scan(entries, trace=(), *, draft_settings=False, include_members=False):
         rows.append(row)
     for batch in batches:
         batch.finish()
+    return _finalize_rows(rows)
+
+
+def _init_row(entry):
+    port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
+    return dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
+                modules={}, config={}, links={}, edges=0)
+
+
+def _populate_row_metadata(row, release, *, include_members=False):
+    row["sha256"] = release.sha256
+    if include_members:
+        row["members"] = release.hashes
+    row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
+    row["classes"] = len(row["owners"])
+    row["effect_shadowed"] = {name.split("/", 3)[-1] for name in row["owners"]
+                              if name.startswith("META-INF/versions/") and name.count("/") >= 3}
+    row["nested"] = sorted(name for kind, name in release.hashes if kind == "nested")
+    row["loaders"] = sorted({LOADERS[name] for _, name in release.hashes if name in LOADERS})
+
+
+def _finalize_rows(rows):
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
@@ -1256,13 +1289,18 @@ def select(rows, patterns):
         raise ValueError(f"no reviewed handler matches {sorted(missing)}")
 
 
-def report(entries, patterns=(), comparisons=None, *, draft_settings=False):
-    trace = {i for i, entry in enumerate(comparisons or [])
-             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
-    current = scan(entries, trace, draft_settings=draft_settings)
-    before = [i for i, row in enumerate(current) if "against" in row]
-    previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
-                    {j for j, i in enumerate(before) if i in trace})
+def report(entries, patterns=(), comparisons=None, *, draft_settings=False, preloaded=None):
+    if preloaded is not None:
+        current_raw, previous_raw, before = preloaded
+        current = _finalize_rows(current_raw)
+        previous = _finalize_rows(previous_raw)
+    else:
+        trace = {i for i, entry in enumerate(comparisons or [])
+                 if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+        current = scan(entries, trace, draft_settings=draft_settings)
+        before = [i for i, row in enumerate(current) if "against" in row]
+        previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
+                        {j for j, i in enumerate(before) if i in trace})
     for row in current:
         port_actions.bind(row)
     mapping = aliases()

@@ -639,15 +639,112 @@ def factory_checks(outputs, events):
         output["checks"] = checks
 
 
-def build(data, native, entries):
+def prescan(entries, comparisons):
+    """Visit each release archive once across native, behavior, hooks and settings visitors."""
+    import os
+    trace = {i for i, entry in enumerate(comparisons or [])
+             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+    contracts = sorted(target for target, group in port_hooks.aliases().items() if group.get("kind") == "override")
+    jobs = []
+    for index, entry in enumerate(entries):
+        is_traced = index in trace
+        port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
+        need_settings = not (Path(port) / "settings-rules.json").exists()
+        jobs.append((index, False, entry, entry["jar"], is_traced, need_settings))
+        if "against" in entry:
+            prev_entry = dict(port=port, jar=entry["against"])
+            jobs.append((index, True, prev_entry, entry["against"], is_traced, False))
+
+    def scan_one(job):
+        index, is_against, entry, path, is_traced, need_settings = job
+        block_reg = port_blocks.BlockRegistrations()
+        voice_reg = port_mob_sounds.VoiceMethods(goals=True)
+        local_batch = port_hooks.Batch(is_traced, contracts)
+        row = port_hooks._init_row(entry)
+        row_visitor = port_hooks._RowVisitor(local_batch, row)
+        visitors = [block_reg, voice_reg, row_visitor]
+        guarded = port_settings._SurveyVisitor(None, port_settings.SettingsSources()) if need_settings else None
+        if guarded is not None:
+            visitors.append(guarded)
+        release = Release.visit_many(path, visitors, normalize=True)
+        port_hooks._populate_row_metadata(row, release)
+        return (index, is_against, path, is_traced, release, block_reg, voice_reg, local_batch, row, guarded)
+
+    scanned = [scan_one(job) for job in jobs]
+
+    native_preloaded = []
+    goals_preloaded = []
+    current_rows = []
+    previous_rows = []
+    before = []
+    settings_pending = []
+    current_batches = (port_hooks.Batch(False, contracts), port_hooks.Batch(True, contracts))
+    previous_batches = (port_hooks.Batch(False, contracts), port_hooks.Batch(True, contracts))
+    seen_current = set()
+    seen_previous = set()
+    for index, is_against, path, is_traced, release, block_reg, voice_reg, local_batch, row, sources in scanned:
+        native_preloaded.append((release, block_reg))
+        goals_preloaded.append((release, voice_reg))
+        key = (row["port"], release.sha256)
+        if not is_against:
+            if key in seen_current:
+                raise ValueError(f"duplicate release for {entries[index]['port']}")
+            seen_current.add(key)
+            current_rows.append(row)
+            current_batches[is_traced].merge(local_batch)
+            if sources is not None:
+                settings_pending.append((row, release, sources, path))
+        else:
+            if key in seen_previous:
+                raise ValueError(f"duplicate release for {row['port']}")
+            seen_previous.add(key)
+            before.append(index)
+            previous_rows.append(row)
+            previous_batches[is_traced].merge(local_batch)
+
+    return dict(
+        native=native_preloaded,
+        goals=goals_preloaded,
+        current_rows=current_rows,
+        previous_rows=previous_rows,
+        before=before,
+        current_batches=current_batches,
+        previous_batches=previous_batches,
+        settings_pending=settings_pending,
+    )
+
+
+def finish_hook_batches(prescanned):
+    for batch in prescanned["current_batches"]:
+        batch.finish()
+    for batch in prescanned["previous_batches"]:
+        batch.finish()
+
+
+def build(data, native, entries, *, prescanned=None, hooks_future=None):
     with reuse_release_metadata(), reuse_class_tables():
-        return _build(data, native, entries)
+        return _build(data, native, entries, prescanned=prescanned, hooks_future=hooks_future)
 
 
-def _build(data, native, entries):
+def _build(data, native, entries, *, prescanned=None, hooks_future=None):
     registries, hashes = port_registry.registries()
-    goals = port_goals.batch(entries, with_sounds=True)
-    hooks = port_hooks.report(entries, comparisons=data["releases"], draft_settings=True)
+    goals = port_goals.batch(entries, with_sounds=True,
+                             preloaded=prescanned["goals"] if prescanned is not None else None)
+    if prescanned is not None:
+        for row, release, sources, path in prescanned["settings_pending"]:
+            row["settings"] = port_settings.survey_from(release, sources.sources, sources.refusal)
+        if hooks_future is not None:
+            hooks_future.result()
+        else:
+            finish_hook_batches(prescanned)
+        hooks = port_hooks.report(
+            entries,
+            comparisons=data["releases"],
+            draft_settings=True,
+            preloaded=(prescanned["current_rows"], prescanned["previous_rows"], prescanned["before"]),
+        )
+    else:
+        hooks = port_hooks.report(entries, comparisons=data["releases"], draft_settings=True)
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
     peers = port_features.peers(data["releases"])
