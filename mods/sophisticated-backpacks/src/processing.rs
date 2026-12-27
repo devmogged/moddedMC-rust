@@ -338,6 +338,100 @@ mod crafting_component_tests {
     }
 
     #[test]
+    fn registered_rename_only_rejects_non_name_mutation_and_unpaid_additions() -> Result<(), String> {
+        let base = input(
+            "create:goggles",
+            "minecraft:custom_data",
+            Value::Compound(HashMap::from([("WorkMark".into(), Value::Int(51))])),
+        );
+        assert!(rename_only_annotations(&base));
+        let mut equip = HashMap::from([
+            ("slot".into(), Value::String("head".into())),
+            ("swappable".into(), Value::Byte(1)),
+            ("equip_on_interact".into(), Value::Byte(0)),
+        ]);
+        assert!(ordinary_humanoid_equippable(&equip));
+        equip.insert("allowed_entities".into(), Value::String("minecraft:horse".into()));
+        assert!(!ordinary_humanoid_equippable(&equip));
+        equip.remove("allowed_entities");
+        equip.insert("slot".into(), Value::String("body".into()));
+        assert!(!ordinary_humanoid_equippable(&equip));
+        equip.insert("slot".into(), Value::String("head".into()));
+        equip.insert("swappable".into(), Value::Byte(0));
+        assert!(!ordinary_humanoid_equippable(&equip));
+        assert!(!rename_only_annotations(&input(
+            "create:goggles",
+            "minecraft:custom_data",
+            Value::Compound(HashMap::from([("create:private".into(), Value::Int(51))])),
+        )));
+        assert!(!rename_only_annotations(&input(
+            "create:goggles",
+            "minecraft:equippable",
+            Value::Compound(HashMap::new()),
+        )));
+        assert!(!rename_only_annotations(&input(
+            "create:goggles",
+            "minecraft:damage",
+            Value::Int(1),
+        )));
+        let mut renamed = stack_fields(&base).ok_or("base")?;
+        let Some(Value::Compound(parts)) = renamed.get_mut("components") else {
+            return Err("components".into());
+        };
+        parts.insert(
+            "minecraft:custom_name".into(),
+            Value::String("Survey goggles".into()),
+        );
+        let result = fastnbt::to_bytes(&renamed).map_err(|_| "result")?;
+        let mut quote = crafting::AnvilResult {
+            result,
+            levels: 1,
+            base_count: 1,
+            addition_count: 0,
+        };
+        assert!(rename_only_annotations(&quote.result));
+        assert!(rename_only_result(&base, &quote));
+        let mut wrong_name = stack_fields(&quote.result).ok_or("result")?;
+        let Some(Value::Compound(parts)) = wrong_name.get_mut("components") else {
+            return Err("components".into());
+        };
+        parts.insert("minecraft:custom_name".into(), Value::Int(1));
+        let saved = std::mem::replace(
+            &mut quote.result,
+            fastnbt::to_bytes(&wrong_name).map_err(|_| "wrong name")?,
+        );
+        assert!(!rename_only_result(&base, &quote));
+        quote.result = saved;
+        quote.addition_count = 1;
+        assert!(!rename_only_result(&base, &quote));
+        quote.addition_count = 0;
+        quote.levels = 0;
+        assert!(!rename_only_result(&base, &quote));
+        quote.levels = 1;
+        quote.base_count = 2;
+        assert!(!rename_only_result(&base, &quote));
+        quote.base_count = 1;
+        quote.result = base.clone();
+        assert!(!rename_only_result(&base, &quote));
+        let Some(Value::Compound(parts)) = renamed.get_mut("components") else {
+            return Err("components".into());
+        };
+        parts.insert("minecraft:repair_cost".into(), Value::Int(1));
+        quote.result = fastnbt::to_bytes(&renamed).map_err(|_| "changed result")?;
+        assert!(!rename_only_result(&base, &quote));
+        let Some(Value::Compound(parts)) = renamed.get_mut("components") else {
+            return Err("components".into());
+        };
+        parts.remove("minecraft:repair_cost");
+        if let Some(Value::Compound(data)) = parts.get_mut("minecraft:custom_data") {
+            data.insert("WorkMark".into(), Value::Int(52));
+        }
+        quote.result = fastnbt::to_bytes(&renamed).map_err(|_| "changed marker")?;
+        assert!(!rename_only_result(&base, &quote));
+        Ok(())
+    }
+
+    #[test]
     fn native_equipment_results_preserve_all_non_anvil_components() {
         let base = input(
             "othermod:boots",
@@ -2425,10 +2519,12 @@ impl Anvil {
 
     pub fn preview(&self, player: moddedmc_api::Player<'_>) -> Option<crafting::AnvilResult> {
         let base = self.slots[0].as_deref()?;
-        if !anvil_input(0, base)
-            || self.slots[1]
-                .as_deref()
-                .is_some_and(|raw| !anvil_input(1, raw))
+        let admission = anvil_admission(0, base)?;
+        if self.slots[1]
+            .as_deref()
+            .is_some_and(|raw| !anvil_input(1, raw))
+            || (admission == AnvilAdmission::RenameOnly
+                && (self.slots[1].is_some() || self.name.is_none()))
         {
             return None;
         }
@@ -2438,6 +2534,9 @@ impl Anvil {
             self.slots[1].as_deref().unwrap_or_default(),
             self.name.as_deref(),
         )?;
+        if admission == AnvilAdmission::RenameOnly && !rename_only_result(base, &result) {
+            return None;
+        }
         // The release uses the actual vanilla AnvilMenu. When its base has
         // custom data, a paid result must return the same physical item and
         // verbatim tag values. Never synthesize them on a native result.
@@ -2607,33 +2706,33 @@ pub(super) fn safe_stack(raw: &[u8]) -> bool {
 /// stays on the base and on any unspent material. Other processing keeps its
 /// stricter recipe policy.
 pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
+    anvil_admission(slot, raw).is_some()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnvilAdmission {
+    Ordinary,
+    RenameOnly,
+}
+
+fn anvil_admission(slot: usize, raw: &[u8]) -> Option<AnvilAdmission> {
     if slot >= 2 || !processing_stack(raw, StackPolicy::anvil(slot)) {
-        return false;
+        return None;
     }
-    let Some(id) = item_id(raw) else {
-        return false;
-    };
+    let id = item_id(raw)?;
     if id.starts_with("minecraft:") {
-        return true;
+        return Some(AnvilAdmission::Ordinary);
     }
     // Ask about the registered item itself, not attributes written onto the offered stack.
-    let Some(host) = HOST.get() else {
-        return false;
-    };
-    let Some(reg) = host.stacks.registry_id(&id) else {
-        return false;
-    };
+    let host = HOST.get()?;
+    let reg = host.stacks.registry_id(&id)?;
     if host.stacks.registry_name(reg).as_deref() != Some(&id) {
-        return false;
+        return None;
     }
-    let Ok(plain) = fastnbt::to_bytes(&fastnbt::nbt!({"id": &id, "count": 1i32})) else {
-        return false;
-    };
-    let Some(info) = host.stacks.info(&plain) else {
-        return false;
-    };
+    let plain = fastnbt::to_bytes(&fastnbt::nbt!({"id": &id, "count": 1i32})).ok()?;
+    let info = host.stacks.info(&plain)?;
     if tier(&id).is_some() || upgrade(&id) {
-        return false;
+        return None;
     }
     // Some released repair ingredients are registered ordinary blocks. The
     // stack policy has already rejected carried inventories and private donor
@@ -2641,14 +2740,123 @@ pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
     // Likewise, a genuine durable mod tool may have no vanilla tool, weapon
     // or equippable component. Check the immutable prototype rather than
     // guessing from its carrier or accepting damage added to a plain item.
-    (slot == 1 && info.max_count > 1)
-        || (!info.block
-            && info.max_count == 1
-            && amount(raw) == Some(1)
-            && host
-                .stacks
-                .component(&plain, "minecraft:max_damage")
-                .is_some())
+    if slot == 1 && info.max_count > 1 {
+        return Some(AnvilAdmission::Ordinary);
+    }
+    if info.block || info.max_count != 1 || amount(raw) != Some(1) {
+        return None;
+    }
+    if host
+        .stacks
+        .component(&plain, "minecraft:max_damage")
+        .is_some()
+    {
+        return Some(AnvilAdmission::Ordinary);
+    }
+
+    // Ordinary nondurable wearable equipment, such as the released goggles,
+    // may enter only the base for a pure name change. The real registered
+    // prototype must be equippable without carrying an inline inventory.
+    (slot == 0
+        && info.count == 1
+        && rename_only_annotations(raw)
+        && rename_only_prototype(host.stacks, &plain))
+        .then_some(AnvilAdmission::RenameOnly)
+}
+
+fn rename_only_annotations(raw: &[u8]) -> bool {
+    let Some(fields) = stack_fields(raw) else {
+        return false;
+    };
+    if fields.get("count") != Some(&Value::Int(1))
+        || !fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+    {
+        return false;
+    }
+    match fields.get("components") {
+        None => true,
+        Some(Value::Compound(components)) => components.iter().all(|(key, value)| {
+            match key.as_str() {
+                "minecraft:custom_name" | "minecraft:item_name" => matches!(value, Value::String(_)),
+                "minecraft:lore" => {
+                    matches!(value, Value::List(lines) if lines.iter().all(|line| matches!(line, Value::String(_))))
+                }
+                "minecraft:custom_data" => simple_material_annotations(&fields),
+                "minecraft:repair_cost" => matches!(value, Value::Int(cost) if *cost > 0),
+                _ => false,
+            }
+        }),
+        _ => false,
+    }
+}
+
+fn ordinary_humanoid_equippable(equip: &HashMap<String, Value>) -> bool {
+    matches!(
+        equip.get("slot"),
+        Some(Value::String(slot)) if matches!(slot.as_str(), "head" | "chest" | "legs" | "feet")
+    ) && equip.get("swappable") == Some(&Value::Byte(1))
+        && equip.get("equip_on_interact") == Some(&Value::Byte(0))
+        && !equip.contains_key("allowed_entities")
+}
+
+fn rename_only_prototype(stacks: ItemStacks, plain: &[u8]) -> bool {
+    let Some(Value::Compound(equip)) = stacks
+        .component(plain, "minecraft:equippable")
+        .and_then(|bytes| fastnbt::from_bytes::<HashMap<String, Value>>(&bytes).ok())
+        .and_then(|mut root| root.remove("value"))
+    else {
+        return false;
+    };
+    ordinary_humanoid_equippable(&equip)
+        && stacks.component(plain, "minecraft:enchantments").is_some()
+        && [
+            "minecraft:container",
+            "minecraft:container_loot",
+            "minecraft:bundle_contents",
+            "minecraft:block_entity_data",
+            "minecraft:entity_data",
+            "minecraft:bucket_entity_data",
+            "minecraft:charged_projectiles",
+            "minecraft:custom_data",
+            "minecraft:food",
+            "minecraft:consumable",
+            "minecraft:use_remainder",
+            "minecraft:death_protection",
+            "minecraft:stored_enchantments",
+        ]
+        .iter()
+        .all(|key| stacks.component(plain, key).is_none())
+}
+
+fn rename_only_result(base: &[u8], quote: &crafting::AnvilResult) -> bool {
+    if quote.base_count != 1
+        || quote.addition_count != 0
+        || quote.levels <= 0
+        || !rename_only_annotations(&quote.result)
+    {
+        return false;
+    }
+    let without_name = |raw: &[u8]| {
+        let mut fields = stack_fields(raw)?;
+        if fields.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let mut name = None;
+        if let Some(Value::Compound(components)) = fields.get_mut("components") {
+            name = components.remove("minecraft:custom_name");
+            if components.is_empty() {
+                fields.remove("components");
+            }
+        }
+        Some((fields, name))
+    };
+    without_name(base).is_some_and(|(before, old_name)| {
+        without_name(&quote.result).is_some_and(|(after, new_name)| {
+            before == after && old_name != new_name
+        })
+    })
 }
 
 // The native Anvil owns damage, enchantments, prior work and an explicit rename.

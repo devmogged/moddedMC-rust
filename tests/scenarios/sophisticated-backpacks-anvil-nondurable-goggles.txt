@@ -1,0 +1,265 @@
+# -Seed 26079
+# Ordinary registered nondurable equippable: real base admission, refused donor/opaque input, no synthetic text/rename. The separate stock fixture exercises the actual paid rename input.
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+botstart GoggleSmith
+await 30 \[bot\] joined as GoggleSmith
+bot physics on
+await 12 ^\[bot\] did: physics on$
+await-cmd 20 \bGOGGLES_RENAME_AREA_LOADED$ && execute if loaded 1026 300 1026 if loaded 1030 300 1028 run say GOGGLES_RENAME_AREA_LOADED
+cmd fill 1024 299 1024 1033 299 1033 minecraft:smooth_stone
+cmd fill 1024 300 1024 1033 307 1033 minecraft:air
+cmd gamemode survival GoggleSmith
+cmd tp GoggleSmith 1027.5 300 1027.5 0 0
+await 15 \[bot\] teleported to .*1027\.5.*1027\.5
+await-cmd 20 \bGOGGLES_RENAME_GROUND$ && execute if data entity GoggleSmith {OnGround:1b} run say GOGGLES_RENAME_GROUND
+cmd item replace entity GoggleSmith hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={GogglesShell:3800}]
+cmd item replace entity GoggleSmith hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={GogglesAnvil:3801}]
+cmd item replace entity GoggleSmith hotbar.2 with create:goggles[minecraft:custom_data={GoggleMark:3802},minecraft:lore=["Field glass"]]
+cmd item replace entity GoggleSmith hotbar.3 with minecraft:enchanted_book[minecraft:custom_data={GoggleBook:3803},minecraft:stored_enchantments={"minecraft:unbreaking":1}]
+cmd item replace entity GoggleSmith hotbar.4 with create:goggles[minecraft:custom_data={GoggleMark:3804,"create:opaque":{Token:7}}]
+cmd experience set GoggleSmith 0 levels
+await-cmd 20 \bGOGGLES_RENAME_FUNDING$ && execute if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{GogglesAnvil:3801}}}] if data entity GoggleSmith Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] unless data entity GoggleSmith Inventory[{Slot:103b}] unless entity @e[type=minecraft:item] run say GOGGLES_RENAME_FUNDING
+await-cmd 15 ^GoggleSmith has 0 experience levels$ && experience query GoggleSmith levels
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 12 ^\[bot\] menu mark ok closed generation \d+$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot expect inventory-within 12 slot 10 minecraft:anvil 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:anvil 1$
+await-cmd 20 \bGOGGLES_ANVIL_WRAPPER_PAID$ && execute if data entity GoggleSmith Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:103b}] run say GOGGLES_ANVIL_WRAPPER_PAID
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 10 left
+await 15 ^\[bot\] did: inventory-click 10 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 85 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 create:goggles 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:goggles 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:goggles 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 slot 85 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 create:goggles 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bGOGGLES_OPAQUE_BASE_REFUSED$ && execute if data entity GoggleSmith Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:103b}] run say GOGGLES_OPAQUE_BASE_REFUSED
+await-cmd 15 ^GoggleSmith has 0 experience levels$ && experience query GoggleSmith levels
+bot expect inventory-within 12 slot 83 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 create:goggles 1$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 cursor create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:goggles 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 slot 0 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:goggles 1$
+bot expect inventory-within 12 slot 83 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+await-cmd 20 \bGOGGLES_REAL_NEW_BASE_PAID_TO_STATION$ && execute unless data entity GoggleSmith Inventory[{Slot:2b}] if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_REAL_NEW_BASE_PAID_TO_STATION
+bot expect inventory-within 12 slot 84 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:enchanted_book 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:enchanted_book 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 slot 1 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:enchanted_book 1$
+bot expect inventory-within 12 slot 84 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:goggles 1$
+bot expect inventory-within 12 slot 1 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:enchanted_book 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 15 ^GoggleSmith has 0 experience levels$ && experience query GoggleSmith levels
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:enchanted_book 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 slot 84 minecraft:enchanted_book 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:enchanted_book 1$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bGOGGLES_DONOR_RETURNED$ && execute unless data entity GoggleSmith Inventory[{Slot:2b}] if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_DONOR_RETURNED
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:goggles 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 15 ^GoggleSmith has 0 experience levels$ && experience query GoggleSmith levels
+await-cmd 20 \bGOGGLES_ZERO_XP_BASE_RETAINED$ && execute unless data entity GoggleSmith Inventory[{Slot:2b}] if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_ZERO_XP_BASE_RETAINED
+cmd experience set GoggleSmith 5 levels
+await-cmd 15 ^GoggleSmith has 5 experience levels$ && experience query GoggleSmith levels
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 slot 0 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 create:goggles 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:goggles 1$
+bot inventory-click 83 left
+await 15 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 12 slot 83 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 83 create:goggles 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 \bGOGGLES_NATIVE_NO_TEXT_NO_PAY$ && execute if data entity GoggleSmith Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] run say GOGGLES_NATIVE_NO_TEXT_NO_PAY
+await-cmd 15 ^GoggleSmith has 5 experience levels$ && experience query GoggleSmith levels
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+await-cmd 20 \bGOGGLES_NATIVE_EQUIPPED_UNCHANGED$ && execute if data entity GoggleSmith Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:2b}] run say GOGGLES_NATIVE_EQUIPPED_UNCHANGED
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity GoggleSmith UUID
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024 1039 1039
+botstart GoggleSmith
+await 30 \[bot\] joined as GoggleSmith
+bot physics on
+await 12 ^\[bot\] did: physics on$
+await-cmd 20 \bGOGGLES_COLD_LOADED$ && execute if loaded 1027 300 1027 run say GOGGLES_COLD_LOADED
+await-cmd 15 following entity data: \[I;.*\]$ && data get entity GoggleSmith UUID
+await-cmd 20 \bGOGGLES_NATIVE_COLD_EQUIPPED$ && execute if data entity GoggleSmith Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:2b}] run say GOGGLES_NATIVE_COLD_EQUIPPED
+await-cmd 15 ^GoggleSmith has 5 experience levels$ && experience query GoggleSmith levels
+bot expect inventory-within 12 slot 5 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 create:goggles 1$
+bot expect inventory-within 12 slot 38 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 cursor create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor create:goggles 1$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 slot 38 create:goggles 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 create:goggles 1$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 20 \bGOGGLES_NATIVE_COLD_RETURNED$ && execute if data entity GoggleSmith Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:103b}] run say GOGGLES_NATIVE_COLD_RETURNED
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+await-cmd 20 \bGOGGLES_NATIVE_FINAL_NO_COPY$ && execute if data entity GoggleSmith Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:damage" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:repair_cost" unless data entity GoggleSmith Inventory[{Slot:103b}].components."minecraft:custom_name" if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity GoggleSmith Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity GoggleSmith Inventory[{Slot:2b}] run say GOGGLES_NATIVE_FINAL_NO_COPY
+await-cmd 15 ^GoggleSmith has 5 experience levels$ && experience query GoggleSmith levels
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot menu-mark closed
+await 12 ^\[bot\] menu mark ok closed generation \d+$
+bot use-item main
+await 12 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot expect inventory-within 12 slot 82 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:paper 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 82 left
+await 15 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 82 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 82 minecraft:paper 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 \bGOGGLES_WRAPPER_RETURNED$ && execute if data entity GoggleSmith Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] if data entity GoggleSmith Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity GoggleSmith Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{GogglesAnvil:3801}}}] if data entity GoggleSmith Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity GoggleSmith Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}] unless entity @e[type=minecraft:item] run say GOGGLES_WRAPPER_RETURNED
+await-cmd 15 ^Found 2 matching item\(s\) on player GoggleSmith$ && clear GoggleSmith create:goggles 0
+await-cmd 15 ^Found 1 matching item\(s\) on player GoggleSmith$ && clear GoggleSmith minecraft:enchanted_book 0
+await-cmd 15 ^Found 1 matching item\(s\) on player GoggleSmith$ && clear GoggleSmith sophisticatedbackpacks:netherite_backpack 0
+await-cmd 15 ^Found 1 matching item\(s\) on player GoggleSmith$ && clear GoggleSmith sophisticatedbackpacks:anvil_upgrade 0
+bot quit
+stop
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
