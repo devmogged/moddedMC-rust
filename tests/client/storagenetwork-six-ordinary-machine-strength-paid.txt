@@ -135,7 +135,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_MASTER_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1025 150 1026 storagenetwork:master unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_MASTER_NOT_INSTANT$
@@ -144,7 +144,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_WARM_MASTER_BROKEN
 expect \bSSN_STRENGTH_WARM_MASTER_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -167,7 +167,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_REQUEST_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1029 150 1026 storagenetwork:request unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_REQUEST_NOT_INSTANT$
@@ -176,7 +176,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_BROKEN
 expect \bSSN_STRENGTH_WARM_REQUEST_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -199,7 +199,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT$
@@ -208,7 +208,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN
 expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -231,7 +231,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_INVENTORY_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1037 150 1026 storagenetwork:inventory unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT$
@@ -240,7 +240,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_WARM_INVENTORY_BROKEN
 expect \bSSN_STRENGTH_WARM_INVENTORY_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -263,7 +263,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_COLLECTOR_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1041 150 1026 storagenetwork:collector unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT$
@@ -272,7 +272,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_WARM_COLLECTOR_BROKEN
 expect \bSSN_STRENGTH_WARM_COLLECTOR_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -295,7 +295,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023
 expect \bSSN_STRENGTH_WARM_EXCHANGE_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT
 expect \bSSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT$
@@ -304,7 +304,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_WARM_EXCHANGE_BROKEN
 expect \bSSN_STRENGTH_WARM_EXCHANGE_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -435,7 +435,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_MASTER_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1025 150 1026 storagenetwork:master unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_MASTER_NOT_INSTANT$
@@ -444,7 +444,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_COLD_MASTER_BROKEN
 expect \bSSN_STRENGTH_COLD_MASTER_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -467,7 +467,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_REQUEST_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1029 150 1026 storagenetwork:request unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_REQUEST_NOT_INSTANT$
@@ -476,7 +476,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_BROKEN
 expect \bSSN_STRENGTH_COLD_REQUEST_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -499,7 +499,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT$
@@ -508,7 +508,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN
 expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -531,7 +531,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_INVENTORY_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1037 150 1026 storagenetwork:inventory unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT$
@@ -540,7 +540,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_COLD_INVENTORY_BROKEN
 expect \bSSN_STRENGTH_COLD_INVENTORY_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -563,7 +563,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_COLLECTOR_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1041 150 1026 storagenetwork:collector unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT$
@@ -572,7 +572,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_COLD_COLLECTOR_BROKEN
 expect \bSSN_STRENGTH_COLD_COLLECTOR_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$
@@ -595,7 +595,7 @@ cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023
 expect \bSSN_STRENGTH_COLD_EXCHANGE_MINER$
 live 5000
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 client attack {"phase":"hold","ticks":2}
 cmd execute if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT
 expect \bSSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT$
@@ -604,7 +604,7 @@ client attack {"phase":"release","ticks":1}
 cmd execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_COLD_EXCHANGE_BROKEN
 expect \bSSN_STRENGTH_COLD_EXCHANGE_BROKEN$
 cmd time query gametime
-expect ^The game time is \d+$
+expect ^The game time is \d+ tick\(s\)$
 freeze
 cmd execute if entity @e[type=minecraft:item]
 expect ^Test passed\. Count: 1$

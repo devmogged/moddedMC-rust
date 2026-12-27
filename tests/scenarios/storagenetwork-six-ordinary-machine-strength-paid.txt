@@ -83,7 +83,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_MASTER_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:master if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1025 150 1026 north
 await 8 \[bot\] did: dig start 1025 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_MASTER_NOT_INSTANT$ && execute if block 1025 150 1026 storagenetwork:master unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_NOT_INSTANT
@@ -91,7 +91,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_MASTER_BROKEN$ && execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_WARM_MASTER_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_MASTER_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}}] if block 1025 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:master"}] run say SSN_STRENGTH_WARM_MASTER_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},limit=1] UUID
@@ -102,7 +102,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1029 150 1026 storagenetwork:request if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1029 150 1026 north
 await 8 \[bot\] did: dig start 1029 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_NOT_INSTANT$ && execute if block 1029 150 1026 storagenetwork:request unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_NOT_INSTANT
@@ -110,7 +110,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_BROKEN$ && execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}}] if block 1029 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:request"}] run say SSN_STRENGTH_WARM_REQUEST_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},limit=1] UUID
@@ -121,7 +121,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1033 150 1026 storagenetwork:request_expanded if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1033 150 1026 north
 await 8 \[bot\] did: dig start 1033 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT$ && execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT
@@ -129,7 +129,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN$ && execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] if block 1033 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:request_expanded"}] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},limit=1] UUID
@@ -140,7 +140,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_INVENTORY_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1037 150 1026 storagenetwork:inventory if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1037 150 1026 north
 await 8 \[bot\] did: dig start 1037 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT$ && execute if block 1037 150 1026 storagenetwork:inventory unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT
@@ -148,7 +148,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_INVENTORY_BROKEN$ && execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_WARM_INVENTORY_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_INVENTORY_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}}] if block 1037 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:inventory"}] run say SSN_STRENGTH_WARM_INVENTORY_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},limit=1] UUID
@@ -159,7 +159,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_COLLECTOR_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1041 150 1026 storagenetwork:collector if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1041 150 1026 north
 await 8 \[bot\] did: dig start 1041 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT$ && execute if block 1041 150 1026 storagenetwork:collector unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT
@@ -167,7 +167,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_COLLECTOR_BROKEN$ && execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_WARM_COLLECTOR_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_COLLECTOR_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}}] if block 1041 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:collector"}] run say SSN_STRENGTH_WARM_COLLECTOR_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},limit=1] UUID
@@ -178,7 +178,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_WARM_EXCHANGE_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1045 150 1026 storagenetwork:exchange if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1045 150 1026 north
 await 8 \[bot\] did: dig start 1045 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT$ && execute if block 1045 150 1026 storagenetwork:exchange unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT
@@ -186,7 +186,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_WARM_EXCHANGE_BROKEN$ && execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_WARM_EXCHANGE_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_WARM_EXCHANGE_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}}] if block 1045 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:exchange"}] run say SSN_STRENGTH_WARM_EXCHANGE_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},limit=1] UUID
@@ -266,7 +266,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_MASTER_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:master if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1025 150 1026 north
 await 8 \[bot\] did: dig start 1025 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_MASTER_NOT_INSTANT$ && execute if block 1025 150 1026 storagenetwork:master unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_NOT_INSTANT
@@ -274,7 +274,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_MASTER_BROKEN$ && execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_COLD_MASTER_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_MASTER_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}}] if block 1025 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:master"}] run say SSN_STRENGTH_COLD_MASTER_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},limit=1] UUID
@@ -285,7 +285,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1029 150 1026 storagenetwork:request if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1029 150 1026 north
 await 8 \[bot\] did: dig start 1029 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_NOT_INSTANT$ && execute if block 1029 150 1026 storagenetwork:request unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_NOT_INSTANT
@@ -293,7 +293,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_BROKEN$ && execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}}] if block 1029 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:request"}] run say SSN_STRENGTH_COLD_REQUEST_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},limit=1] UUID
@@ -304,7 +304,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1033 150 1026 storagenetwork:request_expanded if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1033 150 1026 north
 await 8 \[bot\] did: dig start 1033 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT$ && execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT
@@ -312,7 +312,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN$ && execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] if block 1033 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:request_expanded"}] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},limit=1] UUID
@@ -323,7 +323,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_INVENTORY_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1037 150 1026 storagenetwork:inventory if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1037 150 1026 north
 await 8 \[bot\] did: dig start 1037 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT$ && execute if block 1037 150 1026 storagenetwork:inventory unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT
@@ -331,7 +331,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_INVENTORY_BROKEN$ && execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_COLD_INVENTORY_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_INVENTORY_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}}] if block 1037 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:inventory"}] run say SSN_STRENGTH_COLD_INVENTORY_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},limit=1] UUID
@@ -342,7 +342,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_COLLECTOR_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1041 150 1026 storagenetwork:collector if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1041 150 1026 north
 await 8 \[bot\] did: dig start 1041 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT$ && execute if block 1041 150 1026 storagenetwork:collector unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT
@@ -350,7 +350,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_COLLECTOR_BROKEN$ && execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_COLD_COLLECTOR_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_COLLECTOR_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}}] if block 1041 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:collector"}] run say SSN_STRENGTH_COLD_COLLECTOR_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},limit=1] UUID
@@ -361,7 +361,7 @@ await 12 \[bot\] teleported to
 bot hotbar 8
 await 8 \[bot\] did: hotbar 8$
 await-cmd 18 \bSSN_STRENGTH_COLD_EXCHANGE_MINER$ && execute if entity @a[name=tester,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity tester {OnGround:1b,SelectedItemSlot:8} unless data entity tester active_effects[0] unless data entity tester Inventory[{Slot:8b}] if block 1045 150 1026 storagenetwork:exchange if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_MINER
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 bot dig start 1045 150 1026 north
 await 8 \[bot\] did: dig start 1045 150 1026 north$
 await-cmd 18 \bSSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT$ && execute if block 1045 150 1026 storagenetwork:exchange unless data entity tester Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT
@@ -369,7 +369,7 @@ wait 0.75
 bot dig finish
 await 8 \[bot\] did: dig finish$
 await-cmd 18 \bSSN_STRENGTH_COLD_EXCHANGE_BROKEN$ && execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_COLD_EXCHANGE_BROKEN
-await-cmd 18 ^The game time is \d+$ && time query gametime
+await-cmd 18 ^The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 18 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
 await-cmd 18 \bSSN_STRENGTH_COLD_EXCHANGE_SOLE_DROP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}}] if block 1045 150 1026 minecraft:air if data entity tester Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity tester Inventory[{id:"storagenetwork:exchange"}] run say SSN_STRENGTH_COLD_EXCHANGE_SOLE_DROP
 await-cmd 18 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},limit=1] UUID
