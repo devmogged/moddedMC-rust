@@ -5,7 +5,7 @@ use moddedmc_api::{
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     block_ticks::{self, ScheduledBlock},
     content::{Content, World, placement},
-    effects, fluid_world,
+    effects,
     interaction::{self, InteractionExtension, PreUseRay},
     items, loaded_volume, tags,
 };
@@ -384,24 +384,16 @@ fn vent_state(
             0
         }
     });
-    let cap = above_state
-        .split_once('[')
-        .map_or(above_state.as_str(), |(id, _)| id);
-    // A waterlogged solid still caps the vent. Compare the actual block to
-    // the registered fluid block rather than accepting any fluid-bearing state.
+    // The released cap uses the actual state's blocksMotion predicate, not
+    // fluid presence or a list of air/liquid ids. Confirm the same loaded image.
+    let cap = crate::FLUIDS.get()?.inspect(world, above)?;
+    if cap.state != states[1] {
+        return None;
+    }
     let open = matches!(
-        cap,
-        "minecraft:air"
-            | "minecraft:cave_air"
-            | "minecraft:void_air"
-            | "minecraft:water"
-            | "minecraft:lava"
-    ) || world.fluid_id(above).is_some_and(|fluid| {
-        fluid_world::require_placement()
-            .ok()
-            .and_then(|registry| registry.definition(&fluid))
-            .is_some_and(|info| info.block == cap)
-    });
+        above_state.as_str(),
+        "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
+    ) || !cap.blocks_motion;
     let waterlogged = wet.map_or_else(String::new, |wet| format!(",waterlogged={wet}"));
     content.state(&format!(
         "{id}[smoke_type={smoke},spawning_particles={open}{waterlogged}]"

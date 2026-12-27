@@ -1,0 +1,278 @@
+# packages: alexscaves.mmc
+# Ordinary live-player strict-eight Magnetron body onset: stationary unformed actor isolates distance from melee/hurt, genuine marked Survival egg, one real live target with native pursuit, exactly ten known physical parts and protected inventory controls. All paired raw actor positions, UUIDs, completed clocks and complete byte predicates must agree; no movement, melee, renderer or other trigger proof.
+seed 12345
+area 1024 145 1024 1055 156 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 if loaded 1024 150 1055 if loaded 1055 150 1055 if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:magnetron] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_ARENA_LOADED
+expect \bMAGNETRON_NEAR_ARENA_LOADED$
+cmd fill 1025 146 1025 1055 155 1055 minecraft:air
+cmd fill 1025 149 1025 1055 149 1055 minecraft:bedrock
+cmd setblock 1039 150 1043 minecraft:anvil[facing=east]
+cmd setblock 1041 150 1043 minecraft:anvil[facing=east]
+cmd fill 1036 150 1045 1043 150 1045 minecraft:smooth_basalt
+cmd setblock 1042 150 1038 minecraft:obsidian
+cmd setblock 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false]{Items:[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}]}
+cmd setblock 1045 150 1036 minecraft:chest[facing=south]
+cmd item replace block 1045 150 1036 container.0 with minecraft:diamond[minecraft:custom_data={MagnetronProtected:7134}] 1
+cmd execute if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock if block 1040 150 1040 minecraft:air unless entity @e[type=alexscaves:magnetron] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_EXACT_TEN_AND_CONTROLS
+expect \bMAGNETRON_NEAR_EXACT_TEN_AND_CONTROLS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_magnetron[minecraft:custom_data={MagnetronNear:7132}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_magnetron",count:1,components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=alexscaves:magnetron] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_REAL_EGG_FUNDS
+expect \bMAGNETRON_NEAR_REAL_EGG_FUNDS$
+cmd tp TestClient 1040.5 150 1037.5 0 0
+client wait_position {"pos":[1040.5,150,1037.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[1040.5,149.99,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,149,1040]}
+client use {"ticks":1}
+client entity_bounds {"entity":{"pos":[1040.5,150,1040.5],"type":"minecraft:iron_golem"},"expected":{"logical_type":"alexscaves:magnetron","carrier_type":"minecraft:iron_golem"},"ranges":{"health":[30,30],"position_x":[1040.48,1040.52],"position_y":[149.98,150.02],"position_z":[1040.48,1040.52],"width":[0.7998,0.8002],"depth":[0.7998,0.8002],"height":[1.9998,2.0002],"eye_height":[1.0998,1.1002]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:magnetron,limit=1] add mag_near
+cmd data merge entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] {PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:30f},limit=1] unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_REAL_EGG_PAID
+expect \bMAGNETRON_NEAR_REAL_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:max_health base get
+expect (?:^|\s)30(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base get
+expect (?:^|\s)0\.2(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base set 0
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd tp TestClient 1049.5 150 1040.5 90 0
+client wait_position {"pos":[1049.5,150,1040.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 70
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150 1040.5 if entity @e[type=alexscaves:magnetron,tag=mag_near,distance=0,limit=1] if entity @a[name=TestClient,distance=9,gamemode=survival] if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:30f,OnGround:1b},limit=1] unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_REAL_TARGET_OUTSIDE
+expect \bMAGNETRON_NEAR_REAL_TARGET_OUTSIDE$
+cmd moddedmc goals alexscaves:magnetron
+expect goals alexscaves:magnetron id=\d+ .*running=\[[^\]]*custom:8604238574376938605[^\]]*\].*$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:max_health base get
+expect (?:^|\s)30(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd tp TestClient 1048.5 150 1040.5 90 0
+client wait_position {"pos":[1048.5,150,1040.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150 1040.5 if entity @e[type=alexscaves:magnetron,tag=mag_near,distance=0,limit=1] if entity @a[name=TestClient,distance=8,gamemode=survival] if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:30f,OnGround:1b},limit=1] unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_EXACT_EIGHT_BEFORE
+expect \bMAGNETRON_NEAR_EXACT_EIGHT_BEFORE$
+cmd moddedmc goals alexscaves:magnetron
+expect goals alexscaves:magnetron id=\d+ .*running=\[[^\]]*custom:8604238574376938605[^\]]*\].*$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150 1040.5 if entity @e[type=alexscaves:magnetron,tag=mag_near,distance=0,limit=1] if entity @a[name=TestClient,distance=8,gamemode=survival] if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:30f,OnGround:1b},limit=1] unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_EXACT_EIGHT_STILL_UNFORMED
+expect \bMAGNETRON_NEAR_EXACT_EIGHT_STILL_UNFORMED$
+cmd moddedmc goals alexscaves:magnetron
+expect goals alexscaves:magnetron id=\d+ .*running=\[[^\]]*custom:8604238574376938605[^\]]*\].*$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:max_health base get
+expect (?:^|\s)30(?:\.0+)?$
+cmd tp TestClient 1047.5 150 1040.5 90 0
+client wait_position {"pos":[1047.5,150,1040.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150 1040.5 if entity @e[type=alexscaves:magnetron,tag=mag_near,distance=0,limit=1] if entity @a[name=TestClient,distance=7,gamemode=survival] if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:30f,OnGround:1b},limit=1] unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:anvil[facing=east] if block 1041 150 1043 minecraft:anvil[facing=east] if block 1036 150 1045 minecraft:smooth_basalt if block 1037 150 1045 minecraft:smooth_basalt if block 1038 150 1045 minecraft:smooth_basalt if block 1039 150 1045 minecraft:smooth_basalt if block 1040 150 1045 minecraft:smooth_basalt if block 1041 150 1045 minecraft:smooth_basalt if block 1042 150 1045 minecraft:smooth_basalt if block 1043 150 1045 minecraft:smooth_basalt if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_INSIDE_SEVEN_NO_MELEE_OR_HIT
+expect \bMAGNETRON_NEAR_INSIDE_SEVEN_NO_MELEE_OR_HIT$
+cmd moddedmc goals alexscaves:magnetron
+expect goals alexscaves:magnetron id=\d+ .*running=\[[^\]]*custom:8604238574376938605[^\]]*\].*$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:80f},limit=1] if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:air if block 1041 150 1043 minecraft:air if block 1036 150 1045 minecraft:air if block 1037 150 1045 minecraft:air if block 1038 150 1045 minecraft:air if block 1039 150 1045 minecraft:air if block 1040 150 1045 minecraft:air if block 1041 150 1045 minecraft:air if block 1042 150 1045 minecraft:air if block 1043 150 1045 minecraft:air if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_ACTUAL_BODY_TEN_TAKEN
+expect \bMAGNETRON_NEAR_ACTUAL_BODY_TEN_TAKEN$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:max_health base get
+expect (?:^|\s)80(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:knockback_resistance base get
+expect (?:^|\s)1(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd execute if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] {data:{"alexscaves:magnetron_form":[B;123b,34b,114b,101b,97b,100b,121b,34b,58b,49b,51b,55b,44b,34b,112b,97b,114b,116b,115b,34b,58b,91b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,93b,125b]}} run say MAGNETRON_NEAR_WARM_EXACT_PARTS_137
+cmd execute if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] {data:{"alexscaves:magnetron_form":[B;123b,34b,114b,101b,97b,100b,121b,34b,58b,49b,51b,56b,44b,34b,112b,97b,114b,116b,115b,34b,58b,91b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,93b,125b]}} run say MAGNETRON_NEAR_WARM_EXACT_PARTS_138
+expect \bMAGNETRON_NEAR_WARM_EXACT_PARTS_(?:137|138)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:80f},limit=1] if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:air if block 1041 150 1043 minecraft:air if block 1036 150 1045 minecraft:air if block 1037 150 1045 minecraft:air if block 1038 150 1045 minecraft:air if block 1039 150 1045 minecraft:air if block 1040 150 1045 minecraft:air if block 1041 150 1045 minecraft:air if block 1042 150 1045 minecraft:air if block 1043 150 1045 minecraft:air if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_WARM_REAL_PART_CUSTODY
+expect \bMAGNETRON_NEAR_WARM_REAL_PART_CUSTODY$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 if loaded 1024 150 1055 if loaded 1055 150 1055 if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] run say MAGNETRON_NEAR_COLD_ARENA_LOADED
+expect \bMAGNETRON_NEAR_COLD_ARENA_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:magnetron,tag=mag_near,nbt={Health:80f},limit=1] if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] data."alexscaves:magnetron_form" unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] NoAI unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] last_hurt_by_mob if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if block 1039 150 1043 minecraft:air if block 1041 150 1043 minecraft:air if block 1036 150 1045 minecraft:air if block 1037 150 1045 minecraft:air if block 1038 150 1045 minecraft:air if block 1039 150 1045 minecraft:air if block 1040 150 1045 minecraft:air if block 1041 150 1045 minecraft:air if block 1042 150 1045 minecraft:air if block 1043 150 1045 minecraft:air if block 1043 150 1036 alexscaves:metal_barrel[facing=east,open=false] if data block 1043 150 1036 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7133}}}] if block 1045 150 1036 minecraft:chest[facing=south] if data block 1045 150 1036 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MagnetronProtected:7134}}}] if block 1042 150 1038 minecraft:obsidian if block 1040 149 1040 minecraft:bedrock unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MagnetronNear:7132}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:falling_block] run say MAGNETRON_NEAR_COLD_REAL_PART_CUSTODY
+expect \bMAGNETRON_NEAR_COLD_REAL_PART_CUSTODY$
+cmd execute if entity @e[type=alexscaves:magnetron]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[[^\]]+d,\s*[^\]]+d,\s*[^\]]+d\]$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:max_health base get
+expect (?:^|\s)80(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:knockback_resistance base get
+expect (?:^|\s)1(?:\.0+)?$
+cmd attribute @e[type=alexscaves:magnetron,tag=mag_near,limit=1] minecraft:movement_speed base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd execute if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] {data:{"alexscaves:magnetron_form":[B;123b,34b,114b,101b,97b,100b,121b,34b,58b,49b,51b,55b,44b,34b,112b,97b,114b,116b,115b,34b,58b,91b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,93b,125b]}} run say MAGNETRON_NEAR_COLD_EXACT_PARTS_137
+cmd execute if data entity @e[type=alexscaves:magnetron,tag=mag_near,limit=1] {data:{"alexscaves:magnetron_form":[B;123b,34b,114b,101b,97b,100b,121b,34b,58b,49b,51b,56b,44b,34b,112b,97b,114b,116b,115b,34b,58b,91b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,97b,110b,118b,105b,108b,91b,102b,97b,99b,105b,110b,103b,61b,101b,97b,115b,116b,93b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,44b,123b,34b,115b,116b,97b,116b,101b,34b,58b,34b,109b,105b,110b,101b,99b,114b,97b,102b,116b,58b,115b,109b,111b,111b,116b,104b,95b,98b,97b,115b,97b,108b,116b,34b,44b,34b,116b,97b,107b,101b,110b,34b,58b,116b,114b,117b,101b,125b,93b,125b]}} run say MAGNETRON_NEAR_COLD_EXACT_PARTS_138
+expect \bMAGNETRON_NEAR_COLD_EXACT_PARTS_(?:137|138)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

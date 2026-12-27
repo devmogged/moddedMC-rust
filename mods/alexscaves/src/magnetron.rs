@@ -378,12 +378,35 @@ fn form(world: World<'_>, mob: Entity<'_>) -> Option<Formation> {
     Some(frame)
 }
 
+// The released body tick independently starts forming for a live player
+// target strictly inside eight blocks in three dimensions. Melee's separate
+// tighter horizontal trigger and the accepted-hurt trigger remain unchanged.
+fn ordinary_player_near(own: [f64; 3], target: [f64; 3]) -> bool {
+    let dx = own[0] - target[0];
+    let dy = own[1] - target[1];
+    let dz = own[2] - target[2];
+    ((dx * dx + dy * dy + dz * dz).sqrt() as f32) < 8.
+}
+
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(es), Some(now)) = (mobs::require(), entities::require(), world.game_time())
     else {
         return;
     };
     if Formation::load(mob).is_some() {
+        return;
+    }
+    if let (Some(own), Ok(ai)) = (mob.view(), mob_ai::require())
+        && let Some(id) = ai.target(mob)
+        && es.with_entity(world, id, |target| {
+            target.flags() & (ENTITY_IS_PLAYER | ENTITY_ALIVE)
+                == (ENTITY_IS_PLAYER | ENTITY_ALIVE)
+                && target
+                    .view()
+                    .is_some_and(|view| ordinary_player_near(own.position, view.position))
+        }) == Some(true)
+        && form(world, mob).is_some()
+    {
         return;
     }
     let Some((attacker, hurt_at)) = mobs.last_hurt_by_mob(mob) else {
@@ -710,6 +733,16 @@ mod tests {
         assert_eq!(cells[1], at(0, 3, 1));
         assert_eq!(cells[2], at(0, 3, -1));
         assert!(cells.contains(&at(-14, -4, -14)));
+    }
+
+    #[test]
+    fn live_player_body_formation_uses_strict_spatial_eight() {
+        let origin = [0., 0., 0.];
+        assert!(ordinary_player_near(origin, [7., 0., 0.]));
+        assert!(!ordinary_player_near(origin, [8., 0., 0.]));
+        assert!(!ordinary_player_near(origin, [0., 8., 0.]));
+        assert!(!ordinary_player_near(origin, [6., 6., 0.]));
+        assert!(ordinary_player_near(origin, [3., 6., 3.]));
     }
 
     #[test]
