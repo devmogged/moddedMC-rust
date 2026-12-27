@@ -76,7 +76,7 @@ client use {"ticks":1}
 cmd execute if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FIRST_PEARL_PAID
 expect \bALTAR_MEMORY_FIRST_PEARL_PAID$
 cmd data get block 1056 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
 cmd data get entity TestClient Pos
@@ -241,7 +241,7 @@ client use {"ticks":1}
 cmd execute if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_NEARER_PAID
 expect \bALTAR_MEMORY_SECOND_NEARER_PAID$
 cmd data get block 1032 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd tp TestClient 1056.5 200 1030.5 180 0
 client wait_position {"pos":[1056.5,200,1030.5],"tolerance":0.3}
 client wait_chunks
@@ -254,9 +254,9 @@ client use {"ticks":1}
 cmd execute if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_BOTH_PAID_READY
 expect \bALTAR_MEMORY_SECOND_BOTH_PAID_READY$
 cmd data get block 1056 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd data get block 1032 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd data get block 1056 200 1028 AbyssalLastDeepOneTrade
 expect following block data: [0-9]+[lL]$
 cmd execute if entity @e[type=alexscaves:deep_one]
@@ -332,7 +332,7 @@ expect following (?:entity|block) data: \{.*\}$
 cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=true,waterlogged=false] if data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl"}} unless data block 1056 200 1028 AbyssalTradeClaim unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FAR_SECOND_REAL_TRADE_NEAR_UNSPENT
 expect \bALTAR_MEMORY_FAR_SECOND_REAL_TRADE_NEAR_UNSPENT$
 cmd data get block 1032 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd data get block 1032 200 1028 AbyssalOffering
 expect following (?:entity|block) data: \{.*\}$
 cmd data get block 1056 200 1028 AbyssalLastDeepOneTrade
@@ -382,7 +382,7 @@ expect following block data: "(?:minecraft:(?:kelp|fishing_rod|water_bucket|spon
 cmd data get block 1056 200 1028 AbyssalOffering
 expect following (?:entity|block) data: \{.*\}$
 cmd data get block 1032 200 1028 AbyssalOfferingPlayer
-expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+expect following block data: \[B;\s*(?:(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b,\s*){15}(?:-?(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|-128)b\]$
 cmd data get block 1032 200 1028 AbyssalOffering
 expect following (?:entity|block) data: \{.*\}$
 completed-clock
