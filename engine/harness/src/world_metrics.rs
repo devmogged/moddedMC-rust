@@ -1260,7 +1260,7 @@ mod pump_copy_tests {
             Block::GRASS_BLOCK.default_state.id.as_u32()
         );
         // Only the data version changes. Numeric block IDs are registry-specific.
-        payload[5..9].copy_from_slice(&5023_i32.to_be_bytes());
+        payload[5..9].copy_from_slice(&5023i32.to_be_bytes());
         assert!(matches!(
             observe_pchk(&payload, chunk, &wanted, 42),
             Err(message) if message == "unsupported saved PCHK version or mismatched chunk coordinates"
