@@ -81,7 +81,9 @@ fn still_fluid(id: &str) -> String {
 
 // Validate the authored identifier before a failed item-to-block lookup can
 // erase it from an otherwise valid catalyst union.
-fn catalyst_id(id: &str) -> Option<String> {
+// Shared lexical identity for CMR's own fan and spout operands. Borrow the
+// parts so a live tank read does not need a new canonical String.
+pub(super) fn resource_id_parts(id: &str) -> Option<(&str, &str)> {
     let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
     if namespace.is_empty()
         || path.is_empty()
@@ -94,6 +96,11 @@ fn catalyst_id(id: &str) -> Option<String> {
     {
         return None;
     }
+    Some((namespace, path))
+}
+
+fn catalyst_id(id: &str) -> Option<String> {
+    let (namespace, path) = resource_id_parts(id)?;
     Some(format!("{namespace}:{path}"))
 }
 

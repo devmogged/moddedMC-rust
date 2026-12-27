@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
+    content::{self, Block, Content, ContentEvent, Placement, State, World},
     interaction::{BlockUseResult, UseBlock},
     item_input::{Offer, Take},
 };
@@ -38,10 +38,7 @@ pub(crate) fn register(
             x: 0,
             y: 0,
             orientation: [0.0, 0.0, 0.0, 1.0],
-            shape: &[ShapeBox {
-                min: [1, 0, 1],
-                max: [15, 14, 15],
-            }],
+            shape: &[crate::release_block_shapes::CRATE_BLOCK],
         })
         .collect();
     content.add_block(
@@ -373,4 +370,14 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
     let mut filter = Filter::default();
     filter.stack = sample(&tag).cloned();
     filter.drop_item(world, event.position);
+}
+
+#[cfg(test)]
+mod released_geometry_tests {
+    #[test]
+    fn crate_box_keeps_the_existing_native_pixel_bounds() {
+        let shape = crate::release_block_shapes::CRATE_BLOCK;
+        assert_eq!(shape.min, [1, 0, 1]);
+        assert_eq!(shape.max, [15, 14, 15]);
+    }
 }

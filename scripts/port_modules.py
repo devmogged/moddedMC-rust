@@ -15,6 +15,7 @@ import port_entities
 import port_factories
 import port_factory_block_entities
 import port_factory_components
+import port_factory_strength
 from port_factory_receivers import reuse_class_tables
 import port_fluids
 import port_goal_bindings
@@ -44,9 +45,11 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
-            block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
+            block_defaults=port_blocks.BLOCK_DEFAULTS, block_shapes=port_blocks.BLOCK_SHAPES,
+            trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
+            item_stack_limits=port_item_profiles.ITEM_STACK_LIMITS_MODULE,
             effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
             tag_bindings=port_tags.BINDINGS_MODULE, damage_keys=port_tags.DAMAGE_KEYS_MODULE,
             world_tick_gates=port_hooks.WORLD_TICK_GATES, world_cues=port_mob_sounds.WORLD_CUES,
@@ -58,6 +61,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
+            block_strengths=port_factory_strength.OUTPUT,
             comparator=port_blocks.COMPARATORS,
             full_outline_materials="resources/assets/{namespace}/moddedmc/full_outline_materials.txt",
             entity="src/release_entities.rs", entity_traits=port_entities.TRAITS_OUTPUT, egg="src/release_eggs.rs", diet="src/release_diets.rs")
@@ -183,7 +187,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "block_defaults", "block_shapes", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -206,7 +210,7 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
 
 def prior_extension_rules(port, revision, family):
     """Read the exact previously tracked selected rule, never an arbitrary old file."""
-    if family not in {"block_defaults", "layouts"}:
+    if family not in {"block_defaults", "layouts", "machine_owners", "settings"}:
         raise ValueError("unsupported additive release extension")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("extension requires a full prior Git commit")
@@ -233,7 +237,7 @@ def prior_extension_rules(port, revision, family):
 
 
 def extension_policies(port, old, previous_rules, current_rules, family, layout_key=None):
-    """Verify additive rule shape before either new policy can select a source."""
+    """Verify additive rule shape before a new policy can select a source."""
     rule = port / f"{family}-rules.json"
     prior = old["modules"].get(family)
     if (not prior or prior.get("rules") != {rule.name: port_sync.digest(previous_rules)}
@@ -243,6 +247,12 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     after_policy = decode(current_rules, rule)[0]
     if family == "layouts":
         check_layout_extension_policies(before_policy, after_policy, layout_key or "constructor_widths")
+        return before_policy
+    if family == "machine_owners":
+        check_machine_extension_policies(before_policy, after_policy)
+        return before_policy
+    if family == "settings":
+        check_settings_extension_policies(before_policy, after_policy)
         return before_policy
     if family != "block_defaults":
         raise ValueError("unsupported additive release extension")
@@ -261,6 +271,84 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     if not added:
         raise ValueError("block-default extension needs at least one new exact rule")
     return before_policy
+
+
+def check_settings_extension_policies(before, after):
+    """Append only reviewed primary startup scalars or independent scalar sections."""
+    def exact(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    def scalar_names(mapping):
+        if (not isinstance(mapping, dict) or not mapping
+                or any(not isinstance(key, str) or not isinstance(rule, dict)
+                       or set(rule) != {"path", "rule"} for key, rule in mapping.items())):
+            raise ValueError("settings extension requires explicit scalar paths and rules")
+        return set(mapping)
+
+    def section_mode(section):
+        return (section["owner"], "catnip_bools" if "catnip_bools" in section else "startup_scalars")
+
+    forbidden = {"blocks", "provider", "startup_template"}
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or before.keys() & forbidden or after.keys() & forbidden):
+        raise ValueError("settings extension only supports primary, non-template scalar policies")
+    if "sections" in before:
+        prior = before["sections"]
+        current = after.get("sections")
+        if (before.keys() - {"sections", "startup_bindings"}
+                or exact({k: v for k, v in before.items() if k != "sections"})
+                != exact({k: v for k, v in after.items() if k != "sections"})
+                or not isinstance(prior, list) or not isinstance(current, list)
+                or not 2 <= len(prior) < len(current) <= 32
+                or exact(prior) != exact(current[:len(prior)])
+                or any(not isinstance(s, dict) or s.keys() & forbidden
+                       or not isinstance(s.get("owner"), str) for s in prior)):
+            raise ValueError("settings extension cannot change or retire an existing section")
+        modes = {section_mode(s) for s in prior}
+        names = set()
+        for section in current[len(prior):]:
+            if (not isinstance(section, dict) or not isinstance(section.get("owner"), str)
+                    or section_mode(section) in modes):
+                raise ValueError("settings extension needs a new independent section")
+            if (set(section) != {"owner", "startup_reader", "startup_scalars"}
+                    or section["startup_reader"] != "toml"):
+                raise ValueError("settings extension only appends scalar sections")
+            added = scalar_names(section["startup_scalars"])
+            if names & added:
+                raise ValueError("settings extension has ambiguous new names")
+            names.update(added)
+            modes.add(section_mode(section))
+        return names
+
+    if ("sections" in after or before.get("startup_reader") != "toml"
+            or exact({k: v for k, v in before.items() if k != "startup_scalars"})
+            != exact({k: v for k, v in after.items() if k != "startup_scalars"})):
+        raise ValueError("settings extension cannot change the existing owner, reader or other rule")
+    prior = before.get("startup_scalars")
+    current = after.get("startup_scalars")
+    if (not isinstance(prior, dict) or not isinstance(current, dict)
+            or any(name not in current or exact(current[name]) != exact(rule)
+                   for name, rule in prior.items())):
+        raise ValueError("settings extension cannot edit or retire an existing scalar")
+    return scalar_names({name: rule for name, rule in current.items() if name not in prior})
+
+
+def check_machine_extension_policies(before, after):
+    """Append exact new primary-release owner groups without changing old authority."""
+    def other(policy):
+        return json.dumps({k: v for k, v in policy.items() if k != "groups"},
+                          sort_keys=True, separators=(",", ":"))
+
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "archive" in before or "archive" in after or other(before) != other(after)):
+        raise ValueError("machine-owner extension requires unchanged primary registration rules")
+    prior, selected = before.get("groups"), after.get("groups")
+    if (not isinstance(prior, list) or not isinstance(selected, list)
+            or not 1 <= len(prior) < len(selected) <= 16
+            or not all(isinstance(group, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}", group)
+                       for group in selected)
+            or len(set(selected)) != len(selected) or selected[:len(prior)] != prior):
+        raise ValueError("machine-owner extension must append distinct groups")
 
 
 def layout_extension_spec(key):
@@ -313,6 +401,13 @@ def extension_before(port, current, old, inputs, extension_rules):
     before_policy = extension_policies(port, old, previous_rules, reviewed_rules, family, layout_key)
     if family == "block_defaults":
         before, proof = port_blocks.block_defaults_module(current["jar"], before_policy, current["sha256"])
+    elif family == "machine_owners":
+        proof = port_factory_block_entities.machine_owners(current["jar"], before_policy, expected=current["sha256"])
+        before = port_factory_block_entities.machine_module(proof)
+    elif family == "settings":
+        evidence = port_settings.scan(current["jar"], expected=current["sha256"])
+        proof = port_settings.select(evidence, before_policy)
+        before = port_settings.module(proof, startup_bindings=before_policy.get("startup_bindings"))
     else:
         # The selected actual layout families use only their unchanged primary
         # release for value-box proof. A separate library needs its own review.
@@ -338,11 +433,42 @@ def check_extension(port, new, products, inputs, extension_rules, original):
     rule = port / f"{family}-rules.json"
     if new["modules"][family]["rules"] != {rule.name: port_sync.digest(inputs[rule])}:
         raise ValueError("rules changed during extension rendering")
+    if family == "settings":
+        before_policy = decode(previous_rules, rule)[0]
+        after_policy = decode(reviewed_rules, rule)[0]
+        names = check_settings_extension_policies(before_policy, after_policy)
+        selected = products["settings_fields"]
+        if (set(selected) != set(proof) | names or set(proof) & names
+                or any(json.dumps(selected[key], sort_keys=True) != json.dumps(value, sort_keys=True)
+                       for key, value in proof.items())):
+            raise ValueError("settings extension changed an existing released scalar proof")
+        bindings = before_policy.get("startup_bindings")
+        retained = port_settings.module({key: selected[key] for key in proof}, startup_bindings=bindings)
+        if retained != before or products["settings"] != port_settings.module(selected, startup_bindings=bindings):
+            raise ValueError("settings extension changed existing generated defaults")
+        return
     selected = products[family + "_source"]
     if family == "block_defaults":
         if (any(selected.get(name) != value for name, value in proof.items())
                 or set(selected) <= set(proof)):
             raise ValueError("block-default extension changed existing released proof")
+        return
+
+    if family == "machine_owners":
+        after_policy = decode(reviewed_rules, rule)[0]
+        previous = {name: selected.get(name) for name in proof}
+        if (set(selected) != set(after_policy["groups"]) or set(proof) >= set(selected)
+                or json.dumps(previous, sort_keys=True) != json.dumps(proof, sort_keys=True)
+                or port_factory_block_entities.machine_module(previous) != before
+                or port_factory_block_entities.machine_module(selected) != products[family]):
+            raise ValueError("machine-owner extension changed existing released proof")
+        occupied = {ident for row in proof.values() for ident in row.get("native_blocks", row["blocks"])}
+        for name in sorted(selected.keys() - proof.keys()):
+            row = selected[name]
+            added = set(row.get("native_blocks", row["blocks"]))
+            if not added or occupied & added:
+                raise ValueError("machine-owner extension overlaps an existing physical block")
+            occupied.update(added)
         return
 
     # Require exact old layout proof and generated bytes apart from the new
@@ -578,6 +704,10 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
                 raise ValueError(f"{port}: review changed released block defaults before migrating worlds")
+            if "machine_owners" in names and before["machine_owners_source"] != products["machine_owners_source"]:
+                raise ValueError(f"{port}: review changed released machine owners before migrating worlds")
+            if "block_shapes" in names and before["block_shapes_source"] != products["block_shapes_source"]:
+                raise ValueError(f"{port}: review changed released block shapes before migrating worlds")
             if "scalar_components" in names and before["scalar_components_source"] != products["scalar_components_source"]:
                 raise ValueError(f"{port}: review changed released scalar component IDs or codecs before migrating stacks")
             if "book" in names:
@@ -818,7 +948,7 @@ def _initial_prepared(tasks, workers):
 # closure in the batch planner. Other generators may consult implicit
 # color, screen, sound or related port resources; use the ordinary
 # single-port writer until their exact input closure is separately added.
-_INITIAL_BATCH_FAMILIES = {"block_defaults", "machine"}
+_INITIAL_BATCH_FAMILIES = {"block_defaults", "block_shapes", "block_strengths", "item_stack_limits", "machine"}
 
 
 def initial_batch(entries, families, *, write=False, jobs=1):
@@ -943,17 +1073,20 @@ def _prepared_entries(entries, scans, planned_locks, adopt, regenerate, bind_fac
 
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
-            jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None):
+            jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
+            extend_settings=None, extend_machine_owners=None):
     """Check every port before writing; use bounded parallel evidence only for independent ports."""
     with reuse_release_metadata(), reuse_class_tables():
         return _refresh(entries, adopt, regenerate=regenerate, bind_factory=bind_factory,
                         factory_group=factory_group, write=write, explicit=explicit, jobs=jobs,
                         extend_block_defaults=extend_block_defaults, extend_constructor_widths=extend_constructor_widths,
-                        extend_inventory_limits=extend_inventory_limits)
+                        extend_inventory_limits=extend_inventory_limits, extend_settings=extend_settings,
+                        extend_machine_owners=extend_machine_owners)
 
 
 def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
-             jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None):
+             jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
+             extend_settings=None, extend_machine_owners=None):
     scans = []
     ports = set()
     for entry in entries:
@@ -980,6 +1113,8 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         ("block_defaults", extend_block_defaults, None),
         ("layouts", extend_constructor_widths, "constructor_widths"),
         ("layouts", extend_inventory_limits, "inventory_limits"),
+        ("machine_owners", extend_machine_owners, None),
+        ("settings", extend_settings, None),
     ) if revision is not None]
     if len(choices) > 1:
         raise ValueError("choose one additive extension family")
@@ -1002,9 +1137,9 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
                           for port, (family, _, reviewed, _) in extensions.items()}
     workers = max(1, int(jobs or 1))
     parallel = None
-    if extension is not None and extension[0] == "layouts":
-        # The selected layout extension pins every observed sibling archive
-        # even in the serial write path. Shared archives only change width.
+    if extension is not None and extension[0] in {"layouts", "machine_owners", "settings"}:
+        # These additive extensions pin every observed sibling archive even
+        # in the serial write path. Shared archives only affect worker width.
         alternates, observed, digests, isolated = _source_plan(
             entries, planned_locks, required_rules=required_rules)
         if not isolated or explicit or len(entries) < 2:

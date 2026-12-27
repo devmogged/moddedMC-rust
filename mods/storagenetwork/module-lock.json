@@ -11,6 +11,13 @@
       },
       "sha256": "b6a280160bb7b5d9b46a1685a404e09f131106f46a0031b97ccaaca4434567fa"
     },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "6a50791a7565182e1ab5dbd847c179116636f0cb01561a9527817adc456c2026"
+      },
+      "sha256": "aa043536bc9d17153e0d1d79c2967f8ade37ff7e29d4827533924d1e103434fb"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
@@ -21,9 +28,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "735e606af060134d0074c9225e91e055ebf66e355607960803048b76e5737a09"
+        "machine_owners-rules.json": "d65a67b6b9f9c6e26dfd9e5d63ec18349ba878b5c38ff12c8ee27b6cce5680d2"
       },
-      "sha256": "6f9736cf15f5195a6e98c296c63b0ef23f989e8829e6f449aa5772e23d806257"
+      "sha256": "bd927b44b781015af638ea8fb710c5172c45f0381275fec76314c8252039be5c"
     },
     "settings": {
       "path": "src/release_settings.rs",

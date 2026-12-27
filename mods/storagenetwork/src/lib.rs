@@ -25,6 +25,7 @@ mod preferences;
 mod process;
 mod receiver;
 mod release_admission;
+mod release_block_strengths;
 mod release_layouts;
 mod release_machine_owners;
 mod release_settings;

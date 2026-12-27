@@ -39,6 +39,7 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
+import dev.moddedmc.testkit.mixin.AdvancementsScreenAccess;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
 import dev.moddedmc.testkit.mixin.GameModeAccess;
 import dev.moddedmc.companion.ManagedRecipeProbe;
@@ -584,6 +585,13 @@ public final class Testkit implements FabricClientGameTest {
                 if (mc.player == null) throw blocked("PREREQUISITE", "No local player");
                 info.add("experience", Wire.object("level", mc.player.experienceLevel,
                     "progress", mc.player.experienceProgress));
+            }
+            if (screen instanceof AdvancementsScreen advancementsScreen) {
+                var tab = ((AdvancementsScreenAccess) advancementsScreen).testkitSelectedTab();
+                String selected = tab == null ? null : tab.getRootAdvancement().id().toString();
+                info.addProperty("advancement_tab", selected);
+                if (a.has("tab") && !Wire.string(a, "tab").equals(selected))
+                    throw fail("ASSERTION", "Expected advancement tab " + a.get("tab") + ", got " + selected);
             }
             if (screen instanceof AdvancementsScreen && a.has("advancement")) {
                 var advancements = mc.getConnection().getAdvancements();
@@ -2166,22 +2174,23 @@ public final class Testkit implements FabricClientGameTest {
             }
             case "open_screen" -> {
                 requireConnected();
-                ctx.runOnClient(mc -> mc.gui.setScreen(switch (Wire.string(a, "screen")) {
-                    case "inventory" -> new InventoryScreen(mc.player);
-                    case "chat" -> new ChatScreen("", false);
-                    case "pause" -> new PauseScreen(true);
-                    case "advancements" -> {
-                        var advancements = mc.getConnection().getAdvancements();
-                        if (a.has("tab")) {
-                            var node = advancements.tree().get(Identifier.parse(Wire.string(a, "tab")));
-                            if (node == null || !node.isRoot())
+                ctx.runOnClient(mc -> {
+                    switch (Wire.string(a, "screen")) {
+                        case "inventory" -> mc.gui.setScreen(new InventoryScreen(mc.player));
+                        case "chat" -> mc.gui.setScreen(new ChatScreen("", false));
+                        case "pause" -> mc.gui.setScreen(new PauseScreen(true));
+                        case "advancements" -> {
+                            var advancements = mc.getConnection().getAdvancements();
+                            var requested = a.has("tab") ? advancements.tree().get(Identifier.parse(Wire.string(a, "tab"))) : null;
+                            if (a.has("tab") && (requested == null || !requested.isRoot()))
                                 throw new IllegalArgumentException("Unknown advancement tab");
-                            advancements.setSelectedTab(node.holder(), true);
+                            mc.gui.setScreen(new AdvancementsScreen(advancements));
+                            // The screen builds its tabs and picks a default during initialization.
+                            if (requested != null) advancements.setSelectedTab(requested.holder(), true);
                         }
-                        yield new AdvancementsScreen(advancements);
+                        default -> throw new IllegalArgumentException("Unsupported screen");
                     }
-                    default -> throw new IllegalArgumentException("Unsupported screen");
-                }));
+                });
                 yield readScreen(a);
             }
             case "close_screen" -> {

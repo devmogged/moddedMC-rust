@@ -42,6 +42,9 @@ final class WornCargoInventory {
             screen = new Screen(player);
         } finally {
             access.moddedmc$wornInventoryMenu(base);
+            // 26.4 also assigns containerMenu in the InventoryScreen constructor.
+            // Keep the offer provisional until the server acknowledges it.
+            if (player.containerMenu == menu) player.containerMenu = base;
         }
         if (screen.getMenu() != menu || player.containerMenu != base || client.gui.screen() != source)
             return null;

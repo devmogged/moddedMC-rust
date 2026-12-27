@@ -3,6 +3,8 @@ import hashlib
 import importlib
 import io
 import json
+import os
+import stat
 import struct
 import unittest
 import zipfile
@@ -225,6 +227,137 @@ class RegistryCatalogChecks(unittest.TestCase):
                 progress.port_has("demo", mods, namespace="demo")
             (data / "recipes").unlink()
             self.assertFalse(progress.port_has("demo", mods, namespace="demo")("recipe", "linked"))
+
+    def test_port_source_inventory_refuses_linked_declarations_and_skips_linked_subtrees(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            port = mods / "demo"
+            src = port / "src"
+            src.mkdir(parents=True)
+            (src / "lib.rs").write_text('const ID: &str = "demo:ordinary";', encoding="utf-8")
+            (port / "build.rs").write_text('const ID: &str = "demo:build_marker";', encoding="utf-8")
+            (src / "catalog.json").write_text('{"id":"demo:embedded"}', encoding="utf-8")
+            recipe = port / "resources/data/demo/recipe"
+            recipe.mkdir(parents=True)
+            (recipe / "own.json").write_text("{}", encoding="utf-8")
+            outside = root / "outside"
+            outside.mkdir()
+            other_rs = outside / "foreign.rs"
+            other_json = outside / "foreign.json"
+            other_rs.write_text('const ID: &str = "demo:borrowed";', encoding="utf-8")
+            other_json.write_text('{"id":"demo:foreign_embedded"}', encoding="utf-8")
+            links = (src / "linked_tree", recipe / "linked_tree")
+            try:
+                for link in links:
+                    link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"symlinks unavailable: {error}")
+
+            read_text = Path.read_text
+            scandir = os.scandir
+
+            def owned_read(path, *args, **kwargs):
+                self.assertTrue(path.is_relative_to(port), path)
+                self.assertNotIn(path.name, ("linked.rs", "linked.json"))
+                self.assertFalse(any(path.is_relative_to(link) for link in links), path)
+                return read_text(path, *args, **kwargs)
+
+            def owned_scan(path):
+                path = Path(path)
+                self.assertTrue(path.is_relative_to(port), path)
+                self.assertFalse(any(path.is_relative_to(link) for link in links), path)
+                return scandir(path)
+
+            with (patch.object(Path, "read_text", owned_read),
+                  patch.object(progress.os, "scandir", owned_scan)):
+                has = progress.port_has("demo", mods, namespace="demo")
+                for item in ("ordinary", "build_marker", "embedded"):
+                    self.assertTrue(has("item", item), item)
+                self.assertTrue(has("recipe", "own"))
+                self.assertFalse(has("item", "borrowed"))
+                self.assertFalse(has("item", "foreign_embedded"))
+                self.assertFalse(has("recipe", "linked_tree/foreign"))
+
+                for leaf, target, message in [
+                    (src / "linked.rs", other_rs, "source inventory"),
+                    (src / "linked.json", other_json, "embedded source inventory"),
+                ]:
+                    with self.subTest(leaf=leaf):
+                        leaf.symlink_to(target)
+                        try:
+                            with self.assertRaisesRegex(ValueError, "linked or indirect " + message):
+                                progress.port_has("demo", mods, namespace="demo")
+                        finally:
+                            leaf.unlink()
+
+    def test_port_source_inventory_refuses_linked_crate_before_enumeration(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            mods.mkdir()
+            outside = root / "unrelated"
+            outside.mkdir()
+            (outside / "foreign.rs").write_text('const ID: &str = "demo:foreign";', encoding="utf-8")
+            try:
+                (mods / "demo").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"symlinks unavailable: {error}")
+            with (patch.object(progress.os, "scandir", side_effect=AssertionError("enumerated link")),
+                  patch.object(Path, "read_text", side_effect=AssertionError("source read")),
+                  self.assertRaisesRegex(ValueError, "linked or indirect source inventory")):
+                progress.port_has("demo", mods, namespace="demo")
+
+    def test_generated_declaration_refuses_linked_source_root_before_open(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            crate = mods / "create"
+            crate.mkdir(parents=True)
+            outside = root / "other-source"
+            outside.mkdir()
+            (outside / "decor_slab_data.rs").write_text('("bad_slab", "x"),', encoding="utf-8")
+            try:
+                (crate / "src").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(f"symlinks unavailable: {error}")
+            scandir = os.scandir
+
+            def owned_scan(path):
+                self.assertEqual(Path(path), crate)
+                return scandir(path)
+
+            with (patch.object(Path, "read_text", side_effect=AssertionError("source read")),
+                  patch.object(progress.os, "scandir", owned_scan),
+                  self.assertRaisesRegex(ValueError, "linked or indirect source inventory")):
+                progress.port_has("create", mods, namespace="create")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO unavailable")
+    def test_port_source_inventory_rejects_special_file_before_reading(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            mods = root / "mods"
+            src = mods / "demo/src"
+            src.mkdir(parents=True)
+            for name, label in [("special.rs", "source inventory"), ("special.json", "embedded source inventory")]:
+                with self.subTest(name=name):
+                    path = src / name
+                    os.mkfifo(path)
+                    try:
+                        with (patch.object(Path, "read_text", side_effect=AssertionError("source read")),
+                              self.assertRaisesRegex(ValueError, "not a regular file in " + label)):
+                            progress.port_has("demo", mods, namespace="demo")
+                    finally:
+                        path.unlink()
+
+    def test_inventory_metadata_recognizes_windows_reparse_attribute(self):
+        class Info:
+            st_mode = stat.S_IFDIR
+            st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+        self.assertTrue(progress._linked_inventory_stat(Info()))
+        Info.st_file_attributes = 0
+        self.assertFalse(progress._linked_inventory_stat(Info()))
 
     def test_matching_catalog_fails_closed_on_digest_schema_identity_or_path_mismatch(self):
         for overrides, error in [

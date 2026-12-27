@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -47,6 +48,14 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     @Inject(method = "init", at = @At("TAIL"))
     private void moddedmc$restoreSearch(CallbackInfo ci) {
         moddedmc$installSearch();
+    }
+
+    // The search box occupies the title row. In 26.4 labels draw after widgets.
+    @ModifyArg(method = "extractLabels", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"),
+            index = 1)
+    private Component moddedmc$physicalSearchTitle(Component title) {
+        return moddedmc$physicalSearch == null ? title : Component.empty();
     }
 
     @Inject(method = "containerTick", at = @At("TAIL"))
