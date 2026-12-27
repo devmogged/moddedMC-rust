@@ -1,0 +1,270 @@
+# Genuine ordinary registered nondurable Goggles: paid real Backpack Anvil text rename, donor refusal, zero XP refusal, exact retained re-equip and cold.
+seed 26079
+area 1023 298 1023 1034 309 1034
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1026 300 1026 if loaded 1030 300 1028 run say GOGGLES_RENAME_AREA_LOADED
+expect \bGOGGLES_RENAME_AREA_LOADED$
+cmd fill 1024 299 1024 1033 299 1033 minecraft:smooth_stone
+cmd fill 1024 300 1024 1033 307 1033 minecraft:air
+cmd gamemode survival TestClient
+cmd tp TestClient 1027.5 300 1027.5 0 0
+client wait_position {"pos":[1027.5,300,1027.5],"tolerance":0.25}
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if data entity TestClient {OnGround:1b} run say GOGGLES_RENAME_GROUND
+expect \bGOGGLES_RENAME_GROUND$
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={GogglesShell:3800}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={GogglesAnvil:3801}]
+cmd item replace entity TestClient hotbar.2 with create:goggles[minecraft:custom_data={GoggleMark:3802},minecraft:lore=["Field glass"]]
+cmd item replace entity TestClient hotbar.3 with minecraft:enchanted_book[minecraft:custom_data={GoggleBook:3803},minecraft:stored_enchantments={"minecraft:unbreaking":1}]
+cmd item replace entity TestClient hotbar.4 with create:goggles[minecraft:custom_data={GoggleMark:3804,"create:opaque":{Token:7}}]
+cmd experience set TestClient 0 levels
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{GogglesAnvil:3801}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] unless data entity TestClient Inventory[{Slot:103b}] unless entity @e[type=minecraft:item] run say GOGGLES_RENAME_FUNDING
+expect \bGOGGLES_RENAME_FUNDING$
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+client hotbar_select {"slot":0}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:anvil"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:103b}] run say GOGGLES_ANVIL_WRAPPER_PAID
+expect \bGOGGLES_ANVIL_WRAPPER_PAID$
+client-step 16 slot_click {"slot":10,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"]}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:repair_cost" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_name" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:103b}] run say GOGGLES_OPAQUE_BASE_REFUSED
+expect \bGOGGLES_OPAQUE_BASE_REFUSED$
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_REAL_NEW_BASE_PAID_TO_STATION
+expect \bGOGGLES_REAL_NEW_BASE_PAID_TO_STATION$
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:enchanted_book"}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:enchanted_book"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:enchanted_book"}
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Survey goggles"}
+client-step 10 screen_click {"dx":58,"dy":-90}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:enchanted_book"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:enchanted_book"}
+client-step 16 slot_click {"slot":84,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:enchanted_book"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_DONOR_RETURNED
+expect \bGOGGLES_DONOR_RETURNED$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/properties/name","equals":"Survey goggles"}
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd experience query TestClient levels
+expect ^TestClient has 0 experience levels$
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] unless entity @e[type=minecraft:item] run say GOGGLES_ZERO_XP_BASE_RETAINED
+expect \bGOGGLES_ZERO_XP_BASE_RETAINED$
+cmd experience set TestClient 5 levels
+cmd experience query TestClient levels
+expect ^TestClient has 5 experience levels$
+client-step 16 slot_click {"slot":2,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:repair_cost"  if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] run say GOGGLES_STOCK_RENAME_PAID
+expect \bGOGGLES_STOCK_RENAME_PAID$
+cmd experience query TestClient levels
+expect ^TestClient has 4 experience levels$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,304,1027.5]}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:repair_cost"  if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:2b}] run say GOGGLES_STOCK_REAL_NAMED_EQUIPPED
+expect \bGOGGLES_STOCK_REAL_NAMED_EQUIPPED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1027 300 1027 run say GOGGLES_COLD_LOADED
+expect \bGOGGLES_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:repair_cost"  if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:2b}] run say GOGGLES_STOCK_COLD_NAMED_EQUIPPED
+expect \bGOGGLES_STOCK_COLD_NAMED_EQUIPPED$
+cmd experience query TestClient levels
+expect ^TestClient has 4 experience levels$
+client-step 12 key_press {"mapping":"key.inventory","ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":0}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":38,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:repair_cost"  if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:103b}] run say GOGGLES_STOCK_COLD_NAMED_RETURNED
+expect \bGOGGLES_STOCK_COLD_NAMED_RETURNED$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,304,1027.5]}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:damage" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:enchantments" unless data entity TestClient Inventory[{Slot:103b}].components."minecraft:repair_cost"  if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item] unless data entity TestClient Inventory[{Slot:2b}] run say GOGGLES_STOCK_FINAL_NAMED_NO_COPY
+expect \bGOGGLES_STOCK_FINAL_NAMED_NO_COPY$
+cmd experience query TestClient levels
+expect ^TestClient has 4 experience levels$
+client hotbar_select {"slot":0}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":82,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:103b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3802},"minecraft:lore":["Field glass"],"minecraft:custom_name":"Survey goggles"}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{GogglesShell:3800}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:anvil_upgrade",count:1,components:{"minecraft:custom_data":{GogglesAnvil:3801}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{GoggleBook:3803},"minecraft:stored_enchantments":{"minecraft:unbreaking":1}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:goggles",count:1,components:{"minecraft:custom_data":{GoggleMark:3804,"create:opaque":{Token:7}}}] unless entity @e[type=minecraft:item] run say GOGGLES_WRAPPER_RETURNED
+expect \bGOGGLES_WRAPPER_RETURNED$
+cmd clear TestClient create:goggles 0
+expect ^Found 2 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:enchanted_book 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient sophisticatedbackpacks:anvil_upgrade 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop

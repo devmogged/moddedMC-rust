@@ -1348,6 +1348,9 @@ static LINKED_PROCESSING: Mutex<(u64, std::collections::BTreeSet<u64>)> =
 static NEXT_MENU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 struct ActiveView {
     context: Context,
+    // Observed by this view's native validity callback before the trial
+    // player inventory is borrowed. Never persisted or used for ticking.
+    registered_cooking_main: bool,
     pending_upgrade_redraw: bool,
     screen: Option<moddedmc_api::native_screen::View>,
     selector: Option<Vec<Stack>>,
@@ -2636,6 +2639,46 @@ fn unique_carrier(stacks: impl IntoIterator<Item = impl AsRef<[u8]>>, id: u64, t
     matching.next().and_then(|raw| single_bag(raw.as_ref())) == Some((id, tier))
         && matching.next().is_none()
 }
+// The native managed screen checks its validity synchronously before
+// constructing the physical player trial. Its change callback does not expose
+// the borrowed player's full inventory; reading it there would re-enter the
+// inventory lock. Keep only this exact active cooking view's admission hint.
+fn refresh_registered_cooking_main(context: Context, direct: bool) -> bool {
+    let Ok(mut views) = ACTIVE.lock() else {
+        return false;
+    };
+    let Some(view) = views.get_mut(&context.root().0) else {
+        return false;
+    };
+    if view.context != context {
+        return false;
+    }
+    view.registered_cooking_main = direct;
+    true
+}
+
+fn registered_cooking_main(context: Context) -> bool {
+    ACTIVE.lock().is_ok_and(|views| {
+        views
+            .get(&context.root().0)
+            .is_some_and(|view| view.context == context && view.registered_cooking_main)
+    })
+}
+
+fn direct_main_image(slots: &[Vec<u8>], id: u64, tier: u8) -> bool {
+    slots
+        .get(..36)
+        .is_some_and(|main| unique_carrier(main, id, tier))
+}
+
+fn direct_main_carrier(entity: Entity<'_>, id: u64, tier: u8) -> bool {
+    unique_carrier(
+        (0..36).filter_map(|slot| entity.player_inventory_stack(slot)),
+        id,
+        tier,
+    )
+}
+
 fn active(context: Context) -> bool {
     ACTIVE.has_entries()
         && ACTIVE.lock().is_ok_and(|active| {
@@ -3094,8 +3137,9 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
                 }
             }
             if cook {
-                changed |=
-                    processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
+                changed |= processing::smelting_tick_ordered(
+                    world, &mut store, member, &members, 20, false,
+                );
             }
         }
     }
@@ -3184,7 +3228,13 @@ fn tick_closed_containers(
             };
             changed |= cooked;
             xp = xp.saturating_add(earned);
-            changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
+            let registered = member == id
+                && linked.is_none()
+                && entity.as_player().is_some()
+                && direct_main_image(&snapshot.slots, id, tier);
+            changed |= processing::smelting_tick_ordered(
+                world, &mut store, member, &members, 20, registered,
+            );
             if member != id || linked.is_some() {
                 let (cooked, earned) =
                     processing::cooking_tick(world, store.bags.get_mut(&member)?, 20);
@@ -3701,6 +3751,25 @@ mod upgrade_redraw_tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn registered_cooking_main_image_excludes_equipment_and_short_images() -> Result<(), String> {
+        let root = marker("sophisticatedbackpacks:backpack").ok_or("root shell")?;
+        let root = with_new_identity(&root, 1729).ok_or("root identity")?;
+        let mut slots = vec![Vec::new(); 41];
+        for i in 0..41 {
+            slots[i] = root.clone();
+            assert_eq!(direct_main_image(&slots, 1729, 0), i < 36);
+            slots[i].clear();
+        }
+        slots[0] = root.clone();
+        assert!(!direct_main_image(&slots[..35], 1729, 0));
+        assert!(!direct_main_image(&slots, 1730, 0));
+        assert!(!direct_main_image(&slots, 1729, 1));
+        slots[35] = root;
+        assert!(!direct_main_image(&slots, 1729, 0));
+        Ok(())
     }
 
     #[test]

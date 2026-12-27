@@ -1,0 +1,658 @@
+# Real ordinary direct held native Create raw zinc smelting/blasting; no private donor, no synthesized cargo or recipe.
+properties save-player-data=true
+seed 26075
+area 1024 298 1024 1039 308 1039
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say BP_ZINC_ARENA_LOADED
+expect \bBP_ZINC_ARENA_LOADED$
+cmd fill 1024 299 1024 1039 299 1039 minecraft:smooth_stone
+cmd fill 1025 300 1025 1038 307 1038 minecraft:air
+cmd setworldspawn 1028 300 1028
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 300.25 1028.5 0 -45
+tick 20
+client wait_position {"pos":[1028.5,300,1028.5],"tolerance":0.1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_ZINC_REAL_GROUND
+expect \bBP_ZINC_REAL_GROUND$
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackZincShell:3600}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={PackZincUpgrade:3601}] 1
+cmd item replace entity TestClient hotbar.2 with create:raw_zinc[minecraft:custom_data={PackZincInput:3602}] 2
+cmd item replace entity TestClient hotbar.3 with create:raw_zinc[minecraft:custom_data={PackZincPrivate:3603,"create:opaque":{Cargo:1}}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={PackZincFuel:3604}] 1
+cmd item replace entity TestClient hotbar.5 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackZincShell:3610}] 1
+cmd item replace entity TestClient hotbar.6 with sophisticatedbackpacks:auto_smelting_upgrade[minecraft:custom_data={PackZincUpgrade:3611}] 1
+cmd item replace entity TestClient hotbar.7 with create:raw_zinc[minecraft:custom_data={PackZincInput:3612}] 3
+cmd item replace entity TestClient hotbar.8 with create:raw_zinc[minecraft:custom_data={PackZincInput:3613}] 2
+client hotbar_select {"slot":0}
+tick 6
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] if data entity TestClient {XpTotal:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3602}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3604}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3611}}}] if data entity TestClient Inventory[{Slot:7b,id:"create:raw_zinc",count:3,components:{"minecraft:custom_data":{PackZincInput:3612}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] unless entity @e[type=minecraft:item] run say BP_ZINC_REAL_FUNDING
+expect \bBP_ZINC_REAL_FUNDING$
+client look_at {"pos":[1028.5,304.5,1031.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client-step 22 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3602}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3604}}}] if data entity TestClient {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_ZINC_MANUAL_WRAPPER_PAID
+expect \bBP_ZINC_MANUAL_WRAPPER_PAID$
+client-step 22 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# Refuse the same logical ore carrying an unqualified namespace-owned compound, with the real payer and cursor unchanged.
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3602}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3604}}}] if data entity TestClient {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_ZINC_PRIVATE_ORE_REFUSED
+expect \bBP_ZINC_PRIVATE_ORE_REFUSED$
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3604}}}] if data entity TestClient {XpTotal:0} unless entity @e[type=minecraft:item] run say BP_ZINC_MANUAL_REAL_ORE_PAID
+expect \bBP_ZINC_MANUAL_REAL_ORE_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+tick 160
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_MANUAL_WARM_UNTAKEN
+expect \bBP_ZINC_MANUAL_WARM_UNTAKEN$
+client close_screen
+# The second separately marked physical shell runs the existing automatic smelting filter and cargo route.
+cmd item replace entity TestClient hotbar.4 with minecraft:coal[minecraft:custom_data={PackZincFuel:3614}] 1
+client hotbar_select {"slot":5}
+tick 6
+client look_at {"pos":[1028.5,304.5,1031.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client-step 22 slot_click {"slot":87,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"create:raw_zinc",count:3,components:{"minecraft:custom_data":{PackZincInput:3612}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3614}}}] unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_WRAPPER_PAID
+expect \bBP_ZINC_AUTO_WRAPPER_PAID$
+client-step 22 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:orange_stained_glass_pane"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 22 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"create:raw_zinc",count:3,components:{"minecraft:custom_data":{PackZincInput:3612}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_GHOST_NOT_PAYMENT
+expect \bBP_ZINC_AUTO_GHOST_NOT_PAYMENT$
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 22 slot_click {"slot":27,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3614}}}] if data entity TestClient Inventory[{Slot:7b,id:"create:raw_zinc",count:3,components:{"minecraft:custom_data":{PackZincInput:3612}}}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_FUEL_GHOST_NOT_PAYMENT
+expect \bBP_ZINC_AUTO_FUEL_GHOST_NOT_PAYMENT$
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/89/count","equals":2}
+client-step 16 slot_click {"slot":89,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:7b,id:"create:raw_zinc",count:3,components:{"minecraft:custom_data":{PackZincInput:3612}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{PackZincFuel:3614}}}] unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_UNMATCHED_REAL_CARGO_PAID
+expect \bBP_ZINC_AUTO_UNMATCHED_REAL_CARGO_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_REAL_CARGO_AND_FUEL_PAID
+expect \bBP_ZINC_AUTO_REAL_CARGO_AND_FUEL_PAID$
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 720
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_AUTO_WARM_UNTAKEN
+expect \bBP_ZINC_AUTO_WARM_UNTAKEN$
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect has the following entity data: \[B;
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+expect has the following entity data: \[B;
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 300 1024 if loaded 1039 300 1039 run say BP_ZINC_COLD_ARENA
+expect \bBP_ZINC_COLD_ARENA$
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=300,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_ZINC_COLD_REAL_GROUND
+expect \bBP_ZINC_COLD_REAL_GROUND$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] if data entity TestClient {XpTotal:0} unless data entity TestClient Inventory[{id:"create:zinc_ingot"}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_COLD_UNPAID
+expect \bBP_ZINC_COLD_UNPAID$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect has the following entity data: \[B;
+cmd data get entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+expect has the following entity data: \[B;
+client hotbar_select {"slot":0}
+tick 6
+client look_at {"pos":[1028.5,304.5,1031.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 22 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient {XpTotal:0} if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_MANUAL_COLD_OUTPUT_STILL_UNPAID
+expect \bBP_ZINC_MANUAL_COLD_OUTPUT_STILL_UNPAID$
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:2b,id:"create:zinc_ingot",count:2}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_MANUAL_REAL_OUTPUT_PAID
+expect \bBP_ZINC_MANUAL_REAL_OUTPUT_PAID$
+cmd data get entity TestClient XpTotal
+expect has the following entity data: (?:1|2)$
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd data get entity TestClient XpTotal
+expect has the following entity data: (?:1|2)$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"create:zinc_ingot",count:2}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_MANUAL_EMPTY_NO_ITEM_COPY
+expect \bBP_ZINC_MANUAL_EMPTY_NO_ITEM_COPY$
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3601}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_ZINC_MANUAL_WRAPPER_RETURNED
+expect \bBP_ZINC_MANUAL_WRAPPER_RETURNED$
+client close_screen
+client hotbar_select {"slot":5}
+tick 6
+client look_at {"pos":[1028.5,304.5,1031.5]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 22 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:coal"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:enchanted_book"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"tooltip_slot":49}
+client assert_result {"pointer":"/slots/49/tooltip/0","equals":"Match components: true"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 22 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/88/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/89/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":89,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/89/item","equals":"minecraft:raw_gold"}
+client assert_result {"pointer":"/slots/89/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] unless data entity TestClient Inventory[{Slot:7b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_AUTO_COLD_OUTPUT_AND_REFUSAL_RETURNED
+expect \bBP_ZINC_AUTO_COLD_OUTPUT_AND_REFUSAL_RETURNED$
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 22 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/87/properties/model","equals":"sophisticatedbackpacks:auto_smelting_upgrade"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3611}}}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item] run say BP_ZINC_AUTO_WRAPPER_RETURNED
+expect \bBP_ZINC_AUTO_WRAPPER_RETURNED$
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3600}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackZincShell:3610}}}] if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"create:raw_zinc",count:1,components:{"minecraft:custom_data":{PackZincPrivate:3603,"create:opaque":{Cargo:1}}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3601}}}] if data entity TestClient Inventory[{Slot:6b,id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{PackZincUpgrade:3611}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:zinc_ingot",count:2}] if data entity TestClient Inventory[{Slot:7b,id:"create:zinc_ingot",count:3}] if data entity TestClient Inventory[{Slot:8b,id:"create:raw_zinc",count:2,components:{"minecraft:custom_data":{PackZincInput:3613}}}] unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item] unless entity @e[type=minecraft:experience_orb] run say BP_ZINC_FINAL_EXACT_PHYSICAL_CUSTODY
+expect \bBP_ZINC_FINAL_EXACT_PHYSICAL_CUSTODY$
+cmd data get entity TestClient XpTotal
+expect has the following entity data: (?:1|2)$
+cmd clear TestClient create:zinc_ingot 0
+expect ^Found 5 matching item
+cmd clear TestClient create:raw_zinc 0
+expect ^Found 3 matching item
+client assert_no_render_errors
+client disconnect
+stop

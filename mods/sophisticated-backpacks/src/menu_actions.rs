@@ -851,6 +851,33 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
     } else {
         None
     };
+    // This new registered ghost is scoped to the already authorized direct
+    // owner and the real selected ordinary physical carrier, not worn cargo.
+    // Do not obtain a new native player image while holding the archive lock.
+    let selected_vesper = cursor
+        .as_deref()
+        .is_some_and(|raw| item_id(raw).as_deref() == Some(feeding::VESPER_STEW))
+        && ctx.parent.is_none()
+        && ctx.placed.is_none()
+        && ctx.link.is_none()
+        && ctx.guest_holder.is_none()
+        && !ctx.admin
+        && ctx.infinity == 0
+        && host
+            .entities
+            .with_entity(event.world, ctx.owner.entity, |entity| {
+                ctx.owner.matches(entity)
+                    && entity.as_player().is_some()
+                    && host.mobs.game_mode(entity) == Some(0)
+                    && entity
+                        .player_selected_slot()
+                        .filter(|&slot| slot < 9)
+                        .and_then(|slot| entity.player_inventory_stack(slot))
+                        .as_deref()
+                        .and_then(single_bag)
+                        == Some(ctx.root())
+            })
+            == Some(true);
     let Ok(_guard) = STORE_LOCK.lock() else {
         return;
     };
@@ -868,6 +895,7 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         return;
     }
     let canonical = store.canonical(ctx.bag);
+    let ordinary_vesper = selected_vesper && alchemy::ordinary_vesper_root(&store, ctx.root());
     let Some(bag) = store.bags.get_mut(&canonical) else {
         return;
     };
@@ -903,11 +931,17 @@ fn edit_filter(event: &Action<'_>, ctx: Context, slot: usize) {
         tag if kind == Kind::Alchemy => {
             let changed = if (GHOST..FILTER_MODE).contains(&tag) {
                 cursor.as_deref().is_some_and(|cursor| {
-                    alchemy::set_template(&mut filter, (tag - GHOST) as usize, cursor, |one| {
-                        moddedmc_api::stacks::require_inspection()
-                            .ok()?
-                            .potion_effects(one)
-                    })
+                    alchemy::set_template(
+                        &mut filter,
+                        (tag - GHOST) as usize,
+                        cursor,
+                        ordinary_vesper && !advanced,
+                        |one| {
+                            moddedmc_api::stacks::require_inspection()
+                                .ok()?
+                                .potion_effects(one)
+                        },
+                    )
                 })
             } else {
                 alchemy::edit(&mut filter, tag, ctx.placed.is_some(), advanced)

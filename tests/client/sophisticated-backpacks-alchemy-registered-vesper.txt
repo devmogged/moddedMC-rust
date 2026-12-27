@@ -1,0 +1,701 @@
+# packages: sophisticated-backpacks.mmc alexscaves.mmc
+# Actual ordinary held Basic Alchemy: exact plain Vesper ghost, one real paid Night Vision/bowl, independent marked vanilla and direct remaining stew.
+# Same actual 22 named predicates as Native after actor rename; real stock pointer, paid marked carrier, exact two bowls and cold no copy.
+seed 2093
+area 1024 97 1024 1055 106 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 1024 1024 1055 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say VESP_NEW_ARENA_LOADED
+expect \bVESP_NEW_ARENA_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 105 1039 minecraft:air
+cmd execute if block 1028 99 1028 minecraft:smooth_stone if block 1028 100 1028 minecraft:air if block 1028 101 1028 minecraft:air run say VESP_NEW_ARENA_READY
+expect \bVESP_NEW_ARENA_READY$
+cmd setworldspawn 1028 100 1030
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 100 1030.5 180 35
+tick 20
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.1}
+client wait_chunks
+client look_at {"pos":[1028.5,104.5,1028.5]}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={AlchemyVesper:3600}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:alchemy_upgrade[minecraft:custom_data={AlchemyVesper:3601}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:vesper_stew 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:vesper_stew 1
+cmd item replace entity TestClient hotbar.4 with minecraft:potion[minecraft:potion_contents={custom_effects:[{id:"minecraft:night_vision",duration:2400,show_particles:0b,show_icon:0b}]},minecraft:custom_data={AlchemyVesper:3604}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_FUNDING
+expect \bVESP_NEW_FUNDING$
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" run say VESP_NEW_WRAPPER_SELECTED
+expect \bVESP_NEW_WRAPPER_SELECTED$
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_WRAPPER_PAID
+expect \bVESP_NEW_WRAPPER_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":20,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_GHOST_ACCEPTED
+expect \bVESP_NEW_GHOST_ACCEPTED$
+# Disable only through the real Alchemy control while physically funding both bank slots.
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 16 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] run say VESP_NEW_CARGO_PAID
+expect \bVESP_NEW_CARGO_PAID$
+# With both real doses physically in the disabled bank, prove the exact selected view before arming.
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":20,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:gray_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 4 slot_click {"slot":50,"button":0,"mode":"pickup"}
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 80
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration run say VESP_NEW_MEASURED_PAID
+expect \bVESP_NEW_MEASURED_PAID$
+client close_screen
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration run say VESP_NEW_WARM_ONE_PAID
+expect \bVESP_NEW_WARM_ONE_PAID$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say VESP_NEW_COLD_AREA
+expect \bVESP_NEW_COLD_AREA$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1028.5 100 1030.5 180 35
+tick 20
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.1}
+client wait_chunks
+client look_at {"pos":[1028.5,104.5,1028.5]}
+client hotbar_select {"slot":0}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration run say VESP_NEW_FIRST_COLD_ONE_PAID
+expect \bVESP_NEW_FIRST_COLD_ONE_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/20/item","equals":"minecraft:comparator"}
+client assert_result {"pointer":"/slots/20/count","equals":1}
+client-step 16 slot_click {"slot":20,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/9/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# Clear only the ghost sample after warm and cold physical Vesper custody; then isolate the original vanilla control.
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd effect clear TestClient minecraft:night_vision
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3604}}}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_VANILLA_GHOST_INDEPENDENT
+expect \bVESP_NEW_VANILLA_GHOST_INDEPENDENT$
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] run say VESP_NEW_VANILLA_REAL_PAYER
+expect \bVESP_NEW_VANILLA_REAL_PAYER$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{id:"minecraft:potion"}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_particles:0b,show_icon:0b}] run say VESP_NEW_VANILLA_EFFECT_PAID
+expect \bVESP_NEW_VANILLA_EFFECT_PAID$
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] unless data entity TestClient Inventory[{id:"minecraft:bowl"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] if data entity TestClient active_effects[{id:"minecraft:night_vision"}] run say VESP_NEW_REAL_BOTTLE_IN_BANK
+expect \bVESP_NEW_REAL_BOTTLE_IN_BANK$
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:bowl"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/properties/model","equals":"alexscaves:vesper_stew"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_RETURNED_BOWL_STEW_BOTTLE
+expect \bVESP_NEW_RETURNED_BOWL_STEW_BOTTLE$
+cmd clear TestClient alexscaves:vesper_stew 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:bowl 0
+expect Found 1 matching item\(s\) on player TestClient\b
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_WRAPPER_RETURNED
+expect \bVESP_NEW_WRAPPER_RETURNED$
+client close_screen
+# Independently finish the one remaining returned plain Vesper on the real selected physical slot; prior marked vanilla effect cleared.
+cmd effect clear TestClient minecraft:night_vision
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:vesper_stew",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" run say VESP_NEW_DIRECT_STEW_READY
+expect \bVESP_NEW_DIRECT_STEW_READY$
+client-step 48 use {"ticks":40}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_DIRECT_BOWL_PAID
+expect \bVESP_NEW_DIRECT_BOWL_PAID$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_FINAL_WARM_CUSTODY
+expect \bVESP_NEW_FINAL_WARM_CUSTODY$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1039
+tick 20
+cmd execute if loaded 1024 100 1024 if loaded 1055 100 1039 if loaded 1028 100 1028 run say VESP_NEW_FINAL_COLD_AREA
+expect \bVESP_NEW_FINAL_COLD_AREA$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1028.5 100 1030.5 180 35
+tick 20
+client wait_position {"pos":[1028.5,100,1030.5],"tolerance":0.1}
+client wait_chunks
+client look_at {"pos":[1028.5,104.5,1028.5]}
+client hotbar_select {"slot":0}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3600}}}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyVesper:3601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bowl",count:1}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"alexscaves:vesper_stew"}] if data entity TestClient active_effects[{id:"minecraft:night_vision",show_icon:1b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].show_particles unless data entity TestClient active_effects[{id:"minecraft:night_vision"}].amplifier if data entity TestClient active_effects[{id:"minecraft:night_vision"}].duration unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:alchemy_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:vesper_stew"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potion"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bowl"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle"}}] run say VESP_NEW_FINAL_COLD_NO_COPY
+expect \bVESP_NEW_FINAL_COLD_NO_COPY$
+cmd clear TestClient sophisticatedbackpacks:netherite_backpack 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient sophisticatedbackpacks:alchemy_upgrade 0
+expect Found 1 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:bowl 0
+expect Found 2 matching item\(s\) on player TestClient\b
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item\(s\) on player TestClient\b
+client assert_no_render_errors
+client disconnect
+stop
