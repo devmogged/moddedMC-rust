@@ -202,7 +202,7 @@ cmd data get entity @e[tag=ortho_wave_deep,limit=1]
 expect following entity data: \{.*\}$
 cmd team join ortholance_ally @e[tag=ortho_wave_ally,limit=1]
 cmd team list ortholance_ally
-expect (?i)\bortholance_ally\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?=(?:[^,\r\n]*,\s*)*TestClient(?:,|$))(?:(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*,\s*){1}(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|TestClient)\s*$
+expect (?i)\bortholance_ally\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?:TestClient\s*,\s*[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\s*,\s*TestClient)\s*$
 cmd tp TestClient 1064.5 150 1030.5 0 0
 client wait_position {"pos":[1064.5,150,1030.5],"tolerance":0.2}
 client wait_chunks
