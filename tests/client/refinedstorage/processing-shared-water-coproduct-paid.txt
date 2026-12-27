@@ -1,0 +1,869 @@
+# packages: refinedstorage.mmc
+# Two independently required external co-products share exact plain water; no fake machine or task state.
+seed 12345
+area 1020 144 1020 1042 158 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_LOADED_1
+expect \bRF_COPRODUCT_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1022 149 1022 1039 149 1035 minecraft:stone
+cmd fill 1022 150 1022 1039 155 1035 minecraft:air
+cmd setblock 1028 150 1028 refinedstorage:creative_controller
+cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
+cmd setblock 1028 150 1027 refinedstorage:64b_fluid_storage_block
+cmd setblock 1028 150 1029 refinedstorage:grid[facing=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1026 150 1028 refinedstorage:pattern_grid[facing=west]
+cmd setblock 1027 150 1029 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1030 150 1027 refinedstorage:autocrafter[facing=north]
+cmd setblock 1030 150 1026 minecraft:barrel
+cmd setblock 1032 150 1029 refinedstorage:autocrafter[facing=south]
+cmd setblock 1032 150 1030 minecraft:barrel
+cmd setblock 1034 150 1027 refinedstorage:autocrafter[facing=north]
+cmd setblock 1034 150 1026 refinedstorage:interface
+cmd setblock 1035 150 1028 refinedstorage:importer[facing=east]
+cmd setblock 1036 150 1028 minecraft:barrel
+cmd setblock 1034 150 1029 minecraft:cauldron
+cmd setblock 1032 151 1029 minecraft:lever[face=floor,facing=west,powered=false]
+cmd fill 1029 150 1028 1034 150 1028 refinedstorage:cable
+cmd setworldspawn 1028 150 1032
+tick 30
+completed-clock
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1028 150 1028 refinedstorage:creative_controller if block 1027 150 1028 refinedstorage:1k_storage_block if block 1028 150 1027 refinedstorage:64b_fluid_storage_block unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_REAL_EMPTY_NETWORK
+expect \bRF_COPRODUCT_REAL_EMPTY_NETWORK$
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={CoProduct:9601}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:gold_nugget[minecraft:custom_data={CoProduct:9602}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CoProductActor:9600}] 1
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] run say RF_COPRODUCT_REAL_INPUT_OFFERS
+expect \bRF_COPRODUCT_REAL_INPUT_OFFERS$
+client camera {"pos":[1028.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_nugget"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] run say RF_COPRODUCT_REAL_INPUT_BANK_PAID
+expect \bRF_COPRODUCT_REAL_INPUT_BANK_PAID$
+# Three distinct real blank Pattern payments and physical ghost reference samples; samples never enter the network.
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={CoProduct:9601}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket 1
+client camera {"pos":[1027.5,150,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_EDITOR_WITNESS_1
+expect \bRF_COPRODUCT_EDITOR_WITNESS_1$
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:iron_nugget"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] run say RF_COPRODUCT_EDITOR_WITNESS_2
+expect \bRF_COPRODUCT_EDITOR_WITNESS_2$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_nugget"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] run say RF_COPRODUCT_EDITOR_WITNESS_3
+expect \bRF_COPRODUCT_EDITOR_WITNESS_3$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_EDITOR_WITNESS_4
+expect \bRF_COPRODUCT_EDITOR_WITNESS_4$
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_EDITOR_WITNESS_5
+expect \bRF_COPRODUCT_EDITOR_WITNESS_5$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_REAL_EDITOR
+expect \bRF_COPRODUCT_A_REAL_EDITOR$
+cmd data get block 1027 150 1027 refinedstorage_processing_editor.outputs[1]
+expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+cmd item replace entity TestClient hotbar.3 with minecraft:air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern 1
+client camera {"pos":[1027.5,150,1025.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_REAL_ENCODED
+expect \bRF_COPRODUCT_A_REAL_ENCODED$
+client camera {"pos":[1032.5,150,1027.5],"yaw":90,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1030.95,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1027]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_REAL_CARD_PAID
+expect \bRF_COPRODUCT_A_REAL_CARD_PAID$
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_nugget[minecraft:custom_data={CoProduct:9602}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket 1
+client camera {"pos":[1024.5,150,1028.5],"yaw":270,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1026.05,150.5,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_EDITOR_WITNESS_6
+expect \bRF_COPRODUCT_EDITOR_WITNESS_6$
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor.inputs[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] run say RF_COPRODUCT_EDITOR_WITNESS_7
+expect \bRF_COPRODUCT_EDITOR_WITNESS_7$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] run say RF_COPRODUCT_EDITOR_WITNESS_8
+expect \bRF_COPRODUCT_EDITOR_WITNESS_8$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_EDITOR_WITNESS_9
+expect \bRF_COPRODUCT_EDITOR_WITNESS_9$
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":10,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_EDITOR_WITNESS_10
+expect \bRF_COPRODUCT_EDITOR_WITNESS_10$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1026 150 1028 refinedstorage_processing_editor.inputs[{id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1026 150 1028 refinedstorage_processing_editor.outputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_REAL_EDITOR
+expect \bRF_COPRODUCT_B_REAL_EDITOR$
+cmd data get block 1026 150 1028 refinedstorage_processing_editor.outputs[1]
+expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+cmd item replace entity TestClient hotbar.3 with minecraft:air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern 1
+client camera {"pos":[1024.5,150,1028.5],"yaw":270,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1026.05,150.5,1028.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1028]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_REAL_ENCODED
+expect \bRF_COPRODUCT_B_REAL_ENCODED$
+client camera {"pos":[1030.5,150,1029.5],"yaw":270,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1032.05,150.5,1029.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1029]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1032 150 1029 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1032 150 1029 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1032 150 1029 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_REAL_CARD_PAID
+expect \bRF_COPRODUCT_B_REAL_CARD_PAID$
+cmd item replace entity TestClient hotbar.1 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={CoProduct:9620}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket 1
+client camera {"pos":[1027.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_COPRODUCT_EDITOR_WITNESS_11
+expect \bRF_COPRODUCT_EDITOR_WITNESS_11$
+client read_screen
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] run say RF_COPRODUCT_EDITOR_WITNESS_12
+expect \bRF_COPRODUCT_EDITOR_WITNESS_12$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] run say RF_COPRODUCT_EDITOR_WITNESS_13
+expect \bRF_COPRODUCT_EDITOR_WITNESS_13$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.outputs[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] run say RF_COPRODUCT_EDITOR_WITNESS_14
+expect \bRF_COPRODUCT_EDITOR_WITNESS_14$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor{enabled:1b,sampleFluid:1b} run say RF_COPRODUCT_EDITOR_WITNESS_15
+expect \bRF_COPRODUCT_EDITOR_WITNESS_15$
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_EDITOR_WITNESS_16
+expect \bRF_COPRODUCT_EDITOR_WITNESS_16$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] run say RF_COPRODUCT_EDITOR_WITNESS_17
+expect \bRF_COPRODUCT_EDITOR_WITNESS_17$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.inputs[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L}] if data block 1027 150 1029 refinedstorage_processing_editor.outputs[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_REAL_EDITOR
+expect \bRF_COPRODUCT_ROOT_REAL_EDITOR$
+cmd data get block 1027 150 1029 refinedstorage_processing_editor.inputs[2]
+expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+cmd data get block 1027 150 1029 refinedstorage_processing_editor.inputs[3]
+expect ^(?=.*amount:\s*81000L)(?=.*fluid:\s*"minecraft:water").+$
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+cmd item replace entity TestClient hotbar.4 with minecraft:air
+cmd item replace entity TestClient hotbar.3 with minecraft:air
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern 1
+client camera {"pos":[1027.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1029]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_REAL_ENCODED
+expect \bRF_COPRODUCT_ROOT_REAL_ENCODED$
+client camera {"pos":[1036.5,150,1027.5],"yaw":90,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.95,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1027]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1034 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1034 150 1027 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_REAL_CARD_PAID
+expect \bRF_COPRODUCT_ROOT_REAL_CARD_PAID$
+client camera {"pos":[1032.5,150,1027.5],"yaw":90,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1030.95,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:amethyst_shard"}
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:tripwire_hook"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client-step 8 close_screen
+completed-clock
+tick 20
+completed-clock
+cmd execute if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_ALL_OUTPUTS_SELECTED
+expect \bRF_COPRODUCT_A_ALL_OUTPUTS_SELECTED$
+client camera {"pos":[1030.5,150,1029.5],"yaw":270,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1032.05,150.5,1029.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:quartz"}
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:tripwire_hook"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:redstone_block"}
+client-step 8 close_screen
+completed-clock
+tick 20
+completed-clock
+cmd execute if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_HIGH_SIGNAL_DISABLED
+expect \bRF_COPRODUCT_B_HIGH_SIGNAL_DISABLED$
+client camera {"pos":[1036.5,150,1027.5],"yaw":90,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.95,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:tripwire_hook"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:repeater"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:chest"}
+client-step 8 close_screen
+completed-clock
+tick 20
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_ALL_OUTPUTS_SELECTED
+expect \bRF_COPRODUCT_ROOT_ALL_OUTPUTS_SELECTED$
+client camera {"pos":[1034.5,150,1024.5],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.5,150.5,1026.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1026]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:lever"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+completed-clock
+tick 20
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/39/item","equals":"minecraft:redstone_torch"}
+client assert_result {"pointer":"/slots/39/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1034 150 1026 refinedstorage_interface.stock."0" if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] run say RF_COPRODUCT_ROOT_INTERFACE_PHYSICAL_HIGH
+expect \bRF_COPRODUCT_ROOT_INTERFACE_PHYSICAL_HIGH$
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}},amount:1L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data entity TestClient Inventory[1] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_ALL_PATTERNS_PAID_BEFORE_REQUEST
+expect \bRF_COPRODUCT_ALL_PATTERNS_PAID_BEFORE_REQUEST$
+client camera {"pos":[1036.5,150,1027.5],"yaw":90,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.95,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+tick 40
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] unless data block 1030 150 1026 Items[1] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{CoProduct:9601}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:1L}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_A_DISPATCHED_B_STILL_RESERVED
+expect \bRF_COPRODUCT_A_DISPATCHED_B_STILL_RESERVED$
+cmd data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+expect -?[0-9]+L$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_DISABLED_B_NO_EARLY_DISPATCH
+expect \bRF_COPRODUCT_DISABLED_B_NO_EARLY_DISPATCH$
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_WRONG_ITEM_OFFER
+expect \bRF_COPRODUCT_WRONG_ITEM_OFFER$
+cmd item replace entity TestClient hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9699}] 1
+client camera {"pos":[1036.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1036.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+tick 30
+completed-clock
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_WRONG_COMPONENT_STORED_NOT_RECEIPT
+expect \bRF_COPRODUCT_WRONG_COMPONENT_STORED_NOT_RECEIPT$
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_A_ITEM_OFFER
+expect \bRF_COPRODUCT_A_ITEM_OFFER$
+cmd item replace entity TestClient hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CoProduct:9611}] 1
+client camera {"pos":[1036.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1036.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:amethyst_shard"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+tick 30
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{fluid:"minecraft:water"},amount:1000L}]}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]},progress:{expected:[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}]}}] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_A_ITEM_INTERCEPTED_WATER_STILL_REQUIRED
+expect \bRF_COPRODUCT_A_ITEM_INTERCEPTED_WATER_STILL_REQUIRED$
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_FIRST_WATER_OFFER
+expect \bRF_COPRODUCT_FIRST_WATER_OFFER$
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket 1
+client camera {"pos":[1034.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1029]}
+client hotbar_select {"slot":4}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1034 150 1029 minecraft:water_cauldron[level=3] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_FIRST_WATER_PAID_CAULDRON
+expect \bRF_COPRODUCT_FIRST_WATER_PAID_CAULDRON$
+cmd setblock 1033 150 1029 refinedstorage:importer[facing=east]
+tick 30
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if block 1034 150 1029 minecraft:cauldron if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_A_COMPLETE_ONE_SHARED_MEASURE
+expect \bRF_COPRODUCT_A_COMPLETE_ONE_SHARED_MEASURE$
+cmd execute unless data entity TestClient Inventory[{Slot:5b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_EARLY_EXTRA_WATER_OFFER
+expect \bRF_COPRODUCT_EARLY_EXTRA_WATER_OFFER$
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket 1
+client camera {"pos":[1034.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1029]}
+client hotbar_select {"slot":5}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 30
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_UNDISPATCHED_B_WATER_NOT_CLAIMED
+expect \bRF_COPRODUCT_UNDISPATCHED_B_WATER_NOT_CLAIMED$
+client disconnect
+restart
+completed-clock
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_LOADED_2
+expect \bRF_COPRODUCT_LOADED_2$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 1030 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_FIRST_COLD_PENDING_SHARED_CREDIT
+expect \bRF_COPRODUCT_FIRST_COLD_PENDING_SHARED_CREDIT$
+cmd data get block 1034 150 1027 refinedstorage_autocrafting.tasks[0].id
+expect -?[0-9]+L$
+tick 30
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel unless data block 1032 150 1030 Items[0] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}},amount:1L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:1b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:1L}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_COLD_DISABLED_NOT_REPAID
+expect \bRF_COPRODUCT_COLD_DISABLED_NOT_REPAID$
+client camera {"pos":[1030.5,150,1029.5],"yaw":270,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1032.5,151.2,1029.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,151,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1032 151 1029 minecraft:lever[face=floor,facing=west,powered=true] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_ACTUAL_LEVER_HIGH
+expect \bRF_COPRODUCT_B_ACTUAL_LEVER_HIGH$
+tick 40
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."0" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:gold_nugget",components:{"minecraft:custom_data":{CoProduct:9602}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:1000L}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1032 150 1029 refinedstorage_autocrafting{lm:4,locked:0b} if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L},{item:{fluid:"minecraft:water"},amount:1000L}]}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_B_DISPATCH_AFTER_PHYSICAL_HIGH
+expect \bRF_COPRODUCT_B_DISPATCH_AFTER_PHYSICAL_HIGH$
+cmd execute unless data entity TestClient Inventory[{Slot:6b}] if block 1034 150 1029 minecraft:cauldron if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_SECOND_WATER_OFFER
+expect \bRF_COPRODUCT_SECOND_WATER_OFFER$
+cmd item replace entity TestClient hotbar.6 with minecraft:water_bucket 1
+client camera {"pos":[1034.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1029]}
+client hotbar_select {"slot":6}
+client-step 12 use {"ticks":1}
+completed-clock
+tick 30
+completed-clock
+cmd execute if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"},amount:2000L}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}},amount:1L}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b,layout:{outputs:[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}},amount:1L}]},progress:{expected:[{item:{fluid:"minecraft:water"},amount:1000L}]}}] unless data block 1034 150 1026 refinedstorage_interface.stock."0" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} run say RF_COPRODUCT_B_WATER_INTERCEPTED_ROOT_WAITS_ITEM
+expect \bRF_COPRODUCT_B_WATER_INTERCEPTED_ROOT_WAITS_ITEM$
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_B_ITEM_OFFER
+expect \bRF_COPRODUCT_B_ITEM_OFFER$
+cmd item replace entity TestClient hotbar.0 with minecraft:quartz[minecraft:custom_data={CoProduct:9612}] 1
+client camera {"pos":[1036.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1036.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:quartz"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+tick 30
+completed-clock
+tick 30
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"minecraft:water"}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] if data block 1034 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,layout:{outputs:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]},progress:{toSend:0L,expected:[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}]}}] if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:1b} unless data entity TestClient Inventory[{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1030 150 1026 Items[1] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] run say RF_COPRODUCT_ROOT_EXACT_JOIN_PAID
+expect \bRF_COPRODUCT_ROOT_EXACT_JOIN_PAID$
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_COPRODUCT_ROOT_RESULT_OFFER
+expect \bRF_COPRODUCT_ROOT_RESULT_OFFER$
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={CoProduct:9620}] 1
+client camera {"pos":[1036.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1036.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1036,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+tick 30
+completed-clock
+tick 40
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1030 150 1026 Items[1] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] run say RF_COPRODUCT_ROOT_RESULT_ACTUAL_STOCK_AND_UNLOCK
+expect \bRF_COPRODUCT_ROOT_RESULT_ACTUAL_STOCK_AND_UNLOCK$
+client disconnect
+restart
+completed-clock
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_COPRODUCT_LOADED_3
+expect \bRF_COPRODUCT_LOADED_3$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+tick 40
+completed-clock
+cmd execute if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1030 150 1026 Items[1] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] run say RF_COPRODUCT_FINAL_COLD_NO_REPAY_AND_REAL_RESULT
+expect \bRF_COPRODUCT_FINAL_COLD_NO_REPAY_AND_REAL_RESULT$
+client camera {"pos":[1028.5,150,1031.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:lime_dye"}
+client-step 12 slot_click {"slot":52,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:red_dye"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{CoProduct:9620}}}] if block 1030 150 1026 minecraft:barrel if data block 1030 150 1026 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9601}}}] if block 1032 150 1030 minecraft:barrel if data block 1032 150 1030 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1,components:{"minecraft:custom_data":{CoProduct:9602}}}] if data block 1034 150 1026 refinedstorage_interface.stock."0"{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CoProduct:9611}}} if data block 1034 150 1026 refinedstorage_interface.stock."1"{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{CoProduct:9612}}} if data block 1034 150 1026 refinedstorage_interface.stock."2"[{id:"minecraft:water",amount:2000L}] unless data block 1034 150 1026 refinedstorage_interface.stock."3" if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9699}}},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald",components:{"minecraft:custom_data":{CoProduct:9620}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{CoProduct:9611}}}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:quartz",components:{"minecraft:custom_data":{CoProduct:9612}}}}] unless data block 1034 150 1027 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1027 refinedstorage_autocrafting{lm:3,locked:0b} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CoProductActor:9600}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] if data block 1034 150 1026 refinedstorage_interface{redstone:1b} unless data block 1030 150 1026 Items[1] unless data block 1032 150 1030 Items[1] unless data block 1034 150 1026 refinedstorage_interface.stock."4" unless data block 1034 150 1026 refinedstorage_interface.stock."5" unless data block 1034 150 1026 refinedstorage_interface.stock."6" unless data block 1034 150 1026 refinedstorage_interface.stock."7" unless data block 1034 150 1026 refinedstorage_interface.stock."8" unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] run say RF_COPRODUCT_FINAL_PHYSICAL_RESULT_NO_COPY
+expect \bRF_COPRODUCT_FINAL_PHYSICAL_RESULT_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop
+# Qualification requires all three complete normal server logs and no panics, traps or failed registrations.

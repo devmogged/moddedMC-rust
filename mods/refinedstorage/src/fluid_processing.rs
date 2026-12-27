@@ -101,7 +101,83 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
+        shared_water_coproduct(task, root).is_some(),
     )
+}
+
+fn selected_amount(pattern: &TaskPattern<Resource>, key: &Resource) -> Option<u64> {
+    pattern
+        .ingredients
+        .values()
+        .flat_map(|selected| selected.entries())
+        .filter(|(resource, _)| resource == key)
+        .try_fold(0u64, |total, (_, amount)| total.checked_add(*amount))
+}
+
+fn output_amount(layout: &Layout<Resource>, key: &Resource) -> Option<u64> {
+    layout
+        .outputs
+        .iter()
+        .filter(|(resource, _)| resource == key)
+        .try_fold(0u64, |total, (_, amount)| total.checked_add(*amount))
+}
+
+fn plain_water(resource: &Resource) -> bool {
+    matches!(resource, Resource::Fluid(fluid)
+        if fluid.id == "minecraft:water" && fluid.components.is_empty())
+}
+
+/// A released task keeps all dispatched child outputs in one exact resource
+/// list. Two already-required external producers may therefore supply the
+/// same plain water to one downstream iteration, without inventing an
+/// attribution or a second custody record. Both uniquely needed item
+/// co-products and the complete selected water must come from the children,
+/// not from an initial stock reservation. Other ambiguous graphs stay out.
+fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let first = children.next()?;
+    let second = children.next()?;
+    if children.next().is_some()
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern
+                    .layout
+                    .ingredients
+                    .iter()
+                    .all(|ingredient| ingredient.inputs.len() == 1)
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+    {
+        return None;
+    }
+    let water = Resource::Fluid(crate::fluid_storage::Resource::vanilla("minecraft:water"));
+    let first_water = output_amount(&first.layout, &water)?;
+    let second_water = output_amount(&second.layout, &water)?;
+    if first_water == 0
+        || second_water == 0
+        || task.initial_requirements.get(&water) != 0
+        || selected_amount(consumer, &water)? != first_water.checked_add(second_water)?
+    {
+        return None;
+    }
+    let necessary_item = |producer: &TaskPattern<Resource>, other: &TaskPattern<Resource>| {
+        producer.layout.outputs.iter().any(|(key, _)| {
+            matches!(key, Resource::Item(_))
+                && task.initial_requirements.get(key) == 0
+                && output_amount(&other.layout, key) == Some(0)
+                && output_amount(&consumer.layout, key) == Some(0)
+                && selected_amount(consumer, key).is_some_and(|amount| {
+                    amount > 0 && output_amount(&producer.layout, key) == Some(amount)
+                })
+        })
+    };
+    (necessary_item(first, second) && necessary_item(second, first)).then_some(())
 }
 
 fn connected_intermediates<'a>(
@@ -109,6 +185,7 @@ fn connected_intermediates<'a>(
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
+    shared_water: bool,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -158,12 +235,13 @@ fn connected_intermediates<'a>(
                     if produced != wanted {
                         continue;
                     }
-                    // Distinct exact alternatives can legitimately have
-                    // different providers. Still refuse competing producers
-                    // of the very same exact resource, and actual cycles.
+                    // The single measured co-product exception already proves
+                    // both producers have their own unique item dependency.
+                    // It needs no new graph edge or return attribution.
                     if provider == consumer
                         || provider == root
-                        || supplier.is_some_and(|known| known != provider)
+                        || (supplier.is_some_and(|known| known != provider)
+                            && !(shared_water && consumer == root && plain_water(wanted)))
                     {
                         return false;
                     }
@@ -1234,7 +1312,7 @@ mod chain_admission {
         count: usize,
         layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     ) -> bool {
-        super::connected_intermediates(root, count, layouts, |_, _| None)
+        super::connected_intermediates(root, count, layouts, |_, _| None, false)
     }
 
     fn fluid(id: &str) -> Resource {
@@ -1355,7 +1433,8 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            false
         ));
         // A permitted but unallocated output is not an edge.
         let unchosen = [(coal.clone(), 2)];
@@ -1363,7 +1442,8 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice()),
+            false
         ));
         let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
         let wrong = [(coal, 1), (absent, 1)];
@@ -1371,13 +1451,15 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice()),
+            false
         ));
         assert!(!super::connected_intermediates(
             0,
             3,
             [&root, &child, &child].into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            false
         ));
     }
 
@@ -1401,6 +1483,133 @@ mod chain_admission {
             3,
             [&first, &root, &second].into_iter()
         ));
+    }
+
+    struct CoproductGraph([Layout<Resource>; 3]);
+
+    impl crate::task::Repository<Resource> for CoproductGraph {
+        fn by_output(&self, key: &Resource) -> Vec<usize> {
+            self.0
+                .iter()
+                .enumerate()
+                .filter_map(|(index, layout)| {
+                    output_amount(layout, key)
+                        .is_some_and(|amount| amount > 0)
+                        .then_some(index)
+                })
+                .collect()
+        }
+
+        fn layout(&self, pattern: usize) -> &Layout<Resource> {
+            &self.0[pattern]
+        }
+    }
+
+    fn coproduct_task() -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
+        let item = |id| Stack::of(id).map(Resource::Item).ok_or("item");
+        let first_input = item("minecraft:iron_nugget")?;
+        let second_input = item("minecraft:gold_nugget")?;
+        let first_item = item("minecraft:amethyst_shard")?;
+        let second_item = item("minecraft:quartz")?;
+        let result = item("minecraft:emerald")?;
+        let water = fluid("minecraft:water");
+        let mut root = stage(first_item.clone(), result.clone());
+        root.ingredients.extend([
+            Ingredient {
+                amount: 1,
+                inputs: vec![second_item.clone()],
+            },
+            Ingredient {
+                amount: 1_000,
+                inputs: vec![water.clone()],
+            },
+            Ingredient {
+                amount: 1_000,
+                inputs: vec![water.clone()],
+            },
+        ]);
+        let mut first = stage(first_input.clone(), first_item.clone());
+        first.outputs.push((water.clone(), 1_000));
+        let mut second = stage(second_input.clone(), second_item.clone());
+        second.outputs.push((water.clone(), 1_000));
+        let repo = CoproductGraph([root, first, second]);
+        let mut stock = crate::task::List::default();
+        stock.add(&first_input, 1);
+        stock.add(&second_input, 1);
+        let plan = crate::task::calculate_plan(&repo, &stock, &result, 1)
+            .ok_or("both child patterns should be selected")?;
+        Ok((Task::new(&repo, plan), [first_item, second_item, water]))
+    }
+
+    fn paid_child_for_unit(job: &mut Task<Resource>, key: &Resource) -> Option<()> {
+        let pattern = job
+            .patterns
+            .iter_mut()
+            .find(|pattern| !pattern.root && output_amount(&pattern.layout, key) == Some(1))?;
+        let crate::task::Progress::External(work) = &mut pattern.progress else {
+            return None;
+        };
+        // Model only the already-paid dispatch boundary; the Survival cases
+        // observe the real machine input and the same saved receipts.
+        work.iterations_to_send = 0;
+        Some(())
+    }
+
+    #[test]
+    fn independently_required_children_share_only_dispatched_plain_water()
+    -> Result<(), &'static str> {
+        let (mut job, [first, second, water]) = coproduct_task()?;
+        assert!(supports(&job));
+        assert_eq!(job.before_insert(&water, 2_000), 0);
+
+        paid_child_for_unit(&mut job, &first).ok_or("first child")?;
+        assert_eq!(job.before_insert(&water, 2_000), 1_000);
+        assert_eq!(job.before_insert(&water, 1_000), 0);
+        assert_eq!(job.before_insert(&first, 1), 1);
+        assert_eq!(job.before_insert(&first, 1), 0);
+        assert_eq!(job.internal.get(&water), 1_000);
+
+        paid_child_for_unit(&mut job, &second).ok_or("second child")?;
+        assert_eq!(job.before_insert(&water, 1_000), 1_000);
+        assert_eq!(job.before_insert(&second, 1), 1);
+        assert_eq!(job.before_insert(&water, 1_000), 0);
+        assert_eq!(job.internal.get(&water), 2_000);
+        assert_eq!(job.internal.get(&first), 1);
+        assert_eq!(job.internal.get(&second), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn shared_water_exception_refuses_initial_credit_or_inexact_allocation()
+    -> Result<(), &'static str> {
+        let (job, [first, _, water]) = coproduct_task()?;
+        assert!(supports(&job));
+        let mut reserved = job.clone();
+        reserved.initial_requirements.add(&water, 1);
+        assert!(!supports(&reserved));
+        let mut reserved = job.clone();
+        reserved.initial_requirements.add(&first, 1);
+        assert!(!supports(&reserved));
+        let mut fuzzy = job.clone();
+        let root = fuzzy
+            .patterns
+            .iter_mut()
+            .find(|pattern| pattern.root)
+            .ok_or("root")?;
+        root.layout.ingredients[2].inputs.push(fluid("minecraft:lava"));
+        assert!(!supports(&fuzzy));
+        let mut short = job;
+        let root = short
+            .patterns
+            .iter_mut()
+            .find(|pattern| pattern.root)
+            .ok_or("root")?;
+        root.ingredients
+            .get_mut(&2)
+            .ok_or("water allocation")?
+            .remove(&water, 1);
+        assert!(!supports(&short));
+        Ok(())
     }
 
     #[test]
