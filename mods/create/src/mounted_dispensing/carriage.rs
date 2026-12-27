@@ -87,6 +87,14 @@ enum BucketPlacement {
     Blocked,
 }
 
+/// The released explicit bucket and bottle handlers both inherit the
+/// default native Container check before their fluid/hive action executes.
+/// Only the known ordinary rail-side Barrel is admitted in this slice.
+fn explicit_barrel_container(action: &Action, state: &str) -> bool {
+    matches!(action, Action::EmptyBucket | Action::Bottle)
+        && state.split('[').next() == Some("minecraft:barrel")
+}
+
 impl Visit {
     pub(crate) fn collect(body: &Blocks, before: Frame, after: Frame) -> Vec<Self> {
         body.dispensing_actors
@@ -119,6 +127,24 @@ impl Visit {
             return fallback(changed);
         };
         let paid = stack_without_slot(&raw, 1);
+        if world
+            .block_state(self.outlet.target())
+            .and_then(|state| CONTENT.get()?.describe_state(state))
+            .is_some_and(|state| explicit_barrel_container(&action, &state))
+        {
+            // The native receiver must admit the exact selected item before
+            // the staged carriage row is debited. A full, sealed, missing,
+            // wrong-face or stale Barrel cannot fall through to a loose item,
+            // a fluid mutation, or a bottle return on this chosen route.
+            let Some(effect @ Effect::Insert { .. }) =
+                self.delivery(world, &paid, OpenOutlet::Loose)
+            else {
+                return fallback(changed);
+            };
+            debit(body, self.block, slot, &raw)?;
+            // A successful container insertion has no open-outlet cue.
+            return Some((effect, false));
+        }
         let outlet = match action {
             Action::Firework => OpenOutlet::Rocket,
             Action::NativeDispense => OpenOutlet::Native(NativeOutput::Payload),
@@ -473,5 +499,22 @@ impl SpawnPlan {
                     )
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod explicit_container_tests {
+    use super::*;
+
+    #[test]
+    fn explicit_barrel_priority_only_selects_the_two_reviewed_actions() {
+        let barrel = "minecraft:barrel[facing=up,open=false]";
+        assert!(explicit_barrel_container(&Action::EmptyBucket, barrel));
+        assert!(explicit_barrel_container(&Action::Bottle, barrel));
+        assert!(!explicit_barrel_container(&Action::Bottle, "minecraft:beehive[honey_level=5]"));
+        assert!(!explicit_barrel_container(&Action::EmptyBucket, "minecraft:water[level=0]"));
+        assert!(!explicit_barrel_container(&Action::EmptyBucket, "minecraft:chest[facing=east,type=single]"));
+        assert!(!explicit_barrel_container(&Action::FilledBucket("minecraft:water".into()), barrel));
+        assert!(!explicit_barrel_container(&Action::Ordinary, barrel));
     }
 }

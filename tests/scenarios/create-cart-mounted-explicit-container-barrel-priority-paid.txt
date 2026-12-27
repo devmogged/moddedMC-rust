@@ -1,0 +1,566 @@
+# -Seed 20261232
+# Released rail-only explicit empty bucket/glass bottle: the real full ordinary Barrel neighbor refuses without loose fallback; the next known accepting Barrel receives one marked original input unchanged, no fluid/hive action or open cue. Real paid private Dispenser slot, transformed actual carrier, same player/cart identities and cold disassembly. No filled buckets, other receiving container types, nonrail, specialized projectiles or broad movement claim.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -16 -16 47 31
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 14 157 28 minecraft:air
+cmd fill -8 150 -6 14 150 28 minecraft:smooth_stone
+cmd fill 24 151 -6 46 157 28 minecraft:air
+cmd fill 24 150 -6 46 150 28 minecraft:smooth_stone
+cmd setworldspawn 2 151 2
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7711001: [0-9]+ tick\(s\)$ && tick query completed 7711001
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd gamemode survival tester
+await-cmd 35 Replaced a slot on tester with \[Netherite Sword\]$ && item replace entity tester hotbar.8 with minecraft:netherite_sword[minecraft:custom_data={CartBarrelPriority:8809}] 1
+cmd fill -4 151 1 5 151 1 minecraft:rail[shape=east_west]
+cmd fill 6 151 2 6 151 9 minecraft:rail[shape=north_south]
+cmd setblock 6 151 1 minecraft:rail[shape=south_west]
+cmd setblock 2 150 1 minecraft:redstone_block
+cmd setblock 2 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 5 minecraft:redstone_block
+cmd setblock 6 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 10 minecraft:stone
+cmd tick sprint 10t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711002: [0-9]+ tick\(s\)$ && tick query completed 7711002
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 Replaced a slot on tester with \[Cart Assembler\]$ && item replace entity tester hotbar.0 with create:cart_assembler 1
+cmd tp tester 0.5 151.0 -0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 0.5 151 -0.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot look-at 0.5 151.05 1.5
+await 8 ^\[bot\] did: look-at
+bot use 0 151 1 up main 0.5 0.125 0.5
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711003: [0-9]+ tick\(s\)$ && tick query completed 7711003
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketAssemblerPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true] unless data entity tester Inventory[{Slot:0b}]  run say CartBarrelBucketAssemblerPaid
+cmd setblock 0 150 1 minecraft:redstone_block
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
+await-cmd 35 Replaced a slot on tester with \[Bucket\]$ && item replace entity tester hotbar.0 with minecraft:bucket[minecraft:custom_data={CartBarrelPriority:8801}] 2
+cmd tp tester 0.5 151.0 -1.5 0 -20
+await 15 \[bot\] teleported to .*
+bot expect pos 0.5 151 -1.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at 0.5 153.5 1.06
+await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot use 0 153 1 north main 0.5 0.5 0.001
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711004: [0-9]+ tick\(s\)$ && tick query completed 7711004
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu-after 45
+await 12 \[bot\] did: expect inventory-within 10 menu-after 45$
+bot expect inventory-within 10 slot 36 minecraft:bucket 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:bucket 2$
+bot inventory-click 36 left
+await 12 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711005: [0-9]+ tick\(s\)$ && tick query completed 7711005
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711006: [0-9]+ tick\(s\)$ && tick query completed 7711006
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 7711007: [0-9]+ tick\(s\)$ && tick query completed 7711007
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketRealPrivatePaid$ && execute if entity @a[name=tester,gamemode=survival] if data block 0 153 1 Items[{Slot:4b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 0 153 1 Items[1] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketRealPrivatePaid
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 0 153 1 Items
+cmd setblock 0 153 0 minecraft:barrel[facing=up,open=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 0 153 0 0 153 0 1 153 0
+cmd setblock 2 153 0 minecraft:barrel[facing=up,open=false]
+cmd setblock 3 153 0 minecraft:hopper[facing=down,enabled=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 3 153 0 3 153 0 4 153 0
+cmd clone 3 153 0 3 153 0 5 153 0
+cmd clone 3 153 0 3 153 0 6 153 0
+cmd clone 3 153 0 3 153 0 7 153 2
+cmd clone 3 153 0 3 153 0 7 153 3
+cmd clone 3 153 0 3 153 0 7 153 4
+await-cmd 35 \bCartBarrelBucketReceiverPreimages$ && execute if entity @a[name=tester,gamemode=survival] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] if block 2 153 0 minecraft:barrel[facing=up,open=false] unless data block 2 153 0 Items[0] if data block 0 153 1 Items[{Slot:4b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketReceiverPreimages
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 0 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 1 153 0 Items
+cmd tp tester 9.6 151.0 7.0 90 0
+await 15 \[bot\] teleported to .*
+bot expect pos 9.6 151 7 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["bucket_priority_cart"],Motion:[0.4d,0d,0d]}
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712001: [0-9]+ tick\(s\)$ && tick query completed 7712001
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712002: [0-9]+ tick\(s\)$ && tick query completed 7712002
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712003: [0-9]+ tick\(s\)$ && tick query completed 7712003
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712004: [0-9]+ tick\(s\)$ && tick query completed 7712004
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712005: [0-9]+ tick\(s\)$ && tick query completed 7712005
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712006: [0-9]+ tick\(s\)$ && tick query completed 7712006
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712007: [0-9]+ tick\(s\)$ && tick query completed 7712007
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712008: [0-9]+ tick\(s\)$ && tick query completed 7712008
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712009: [0-9]+ tick\(s\)$ && tick query completed 7712009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712010: [0-9]+ tick\(s\)$ && tick query completed 7712010
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712011: [0-9]+ tick\(s\)$ && tick query completed 7712011
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712012: [0-9]+ tick\(s\)$ && tick query completed 7712012
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712013: [0-9]+ tick\(s\)$ && tick query completed 7712013
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712014: [0-9]+ tick\(s\)$ && tick query completed 7712014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712015: [0-9]+ tick\(s\)$ && tick query completed 7712015
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712016: [0-9]+ tick\(s\)$ && tick query completed 7712016
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+cmd tick sprint 18t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711008: [0-9]+ tick\(s\)$ && tick query completed 7711008
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketPaidReceiver$ && execute if entity @a[name=tester,gamemode=survival] if block 0 153 1 minecraft:air if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] if entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketPaidReceiver
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=bucket_priority_cart]
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 0 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 1 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 2 153 0 Items
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] UUID
+cmd tick sprint 70t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711009: [0-9]+ tick\(s\)$ && tick query completed 7711009
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketStopped$ && execute if entity @a[name=tester,gamemode=survival] if entity @e[type=minecraft:minecart,tag=bucket_priority_cart,x=6.5,y=151.0625,z=8.5,distance=..0.8,limit=1] if block 6 153 8 minecraft:air if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketStopped
+await-cmd 35 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+await-cmd 35 following entity data: \[0d,\s*0d,\s*0d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Motion
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -16 -16 47 31
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7711010: [0-9]+ tick\(s\)$ && tick query completed 7711010
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketColdOwned$ && execute if entity @a[name=tester,gamemode=survival] if entity @e[type=minecraft:minecart,tag=bucket_priority_cart,x=6.5,y=151.0625,z=8.5,distance=..0.8,limit=1] if block 6 153 8 minecraft:air if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketColdOwned
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] UUID
+await-cmd 35 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Pos
+await-cmd 35 following entity data: \[0d,\s*0d,\s*0d\]$ && data get entity @e[type=minecraft:minecart,tag=bucket_priority_cart,limit=1] Motion
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 0 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 1 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 2 153 0 Items
+cmd tp tester 8.5 151.0 8.48 90 30
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 151 8.48 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+bot look-at 6.5 151.32 8.48
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:minecart 6.5 151.0625 8.5
+await 12 ^\[bot\] did: attack
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711011: [0-9]+ tick\(s\)$ && tick query completed 7711011
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketRealDisassembled$ && execute if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:minecart,tag=bucket_priority_cart] if block 6 153 8 minecraft:dispenser[facing=east] if data block 6 153 8 Items[{Slot:4b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 6 153 8 Items[1] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketRealDisassembled
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 6 153 8 Items
+cmd tp tester 8.5 151.0 8.5 90 -20
+await 15 \[bot\] teleported to .*
+bot expect pos 8.5 151 8.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at 6.95 153.45 8.5
+await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot use 6 153 8 east main 0.999 0.45 0.5
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711012: [0-9]+ tick\(s\)$ && tick query completed 7711012
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu-after 45
+await 12 \[bot\] did: expect inventory-within 10 menu-after 45$
+bot expect inventory-within 10 slot 4 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:bucket 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711013: [0-9]+ tick\(s\)$ && tick query completed 7711013
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-click 39 left
+await 12 ^\[bot\] did: inventory-click 39 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711014: [0-9]+ tick\(s\)$ && tick query completed 7711014
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 7711015: [0-9]+ tick\(s\)$ && tick query completed 7711015
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBucketPhysicalRecovered$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 6 153 8 Items[0] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}]  run say CartBarrelBucketPhysicalRecovered
+await-cmd 35 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd fill 28 151 1 37 151 1 minecraft:rail[shape=east_west]
+cmd fill 38 151 2 38 151 9 minecraft:rail[shape=north_south]
+cmd setblock 38 151 1 minecraft:rail[shape=south_west]
+cmd setblock 34 150 1 minecraft:redstone_block
+cmd setblock 34 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 36 150 1 minecraft:redstone_block
+cmd setblock 36 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 38 150 3 minecraft:redstone_block
+cmd setblock 38 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 38 150 5 minecraft:redstone_block
+cmd setblock 38 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 38 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 38 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 38 151 10 minecraft:stone
+cmd tick sprint 10t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711016: [0-9]+ tick\(s\)$ && tick query completed 7711016
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 Replaced a slot on tester with \[Cart Assembler\]$ && item replace entity tester hotbar.0 with create:cart_assembler 1
+cmd tp tester 32.5 151.0 -0.5 0 35
+await 15 \[bot\] teleported to .*
+bot expect pos 32.5 151 -0.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot look-at 32.5 151.05 1.5
+await 8 ^\[bot\] did: look-at
+bot use 32 151 1 up main 0.5 0.125 0.5
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711017: [0-9]+ tick\(s\)$ && tick query completed 7711017
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottleAssemblerPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 32 151 1 create:cart_assembler[shape=east_west,backwards=true] unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleAssemblerPaid
+cmd setblock 32 150 1 minecraft:redstone_block
+cmd setblock 32 152 1 minecraft:slime_block
+cmd setblock 32 153 1 minecraft:dispenser[facing=north,triggered=false]
+await-cmd 35 Replaced a slot on tester with \[Glass Bottle\]$ && item replace entity tester hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={CartBarrelPriority:8802}] 2
+cmd tp tester 32.5 151.0 -1.5 0 -20
+await 15 \[bot\] teleported to .*
+bot expect pos 32.5 151 -1.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at 32.5 153.5 1.06
+await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot use 32 153 1 north main 0.5 0.5 0.001
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711018: [0-9]+ tick\(s\)$ && tick query completed 7711018
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu-after 45
+await 12 \[bot\] did: expect inventory-within 10 menu-after 45$
+bot expect inventory-within 10 slot 36 minecraft:glass_bottle 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 36 minecraft:glass_bottle 2$
+bot inventory-click 36 left
+await 12 ^\[bot\] did: inventory-click 36 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711019: [0-9]+ tick\(s\)$ && tick query completed 7711019
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711020: [0-9]+ tick\(s\)$ && tick query completed 7711020
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 7711021: [0-9]+ tick\(s\)$ && tick query completed 7711021
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottleRealPrivatePaid$ && execute if entity @a[name=tester,gamemode=survival] if data block 32 153 1 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 32 153 1 Items[1] unless data entity tester Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleRealPrivatePaid
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 32 153 1 Items
+cmd setblock 32 153 0 minecraft:barrel[facing=up,open=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 32 153 0 32 153 0 33 153 0
+cmd setblock 34 153 0 minecraft:barrel[facing=up,open=false]
+cmd setblock 35 153 0 minecraft:hopper[facing=down,enabled=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 35 153 0 35 153 0 36 153 0
+cmd clone 35 153 0 35 153 0 37 153 0
+cmd clone 35 153 0 35 153 0 38 153 0
+cmd clone 35 153 0 35 153 0 39 153 2
+cmd clone 35 153 0 35 153 0 39 153 3
+cmd clone 35 153 0 35 153 0 39 153 4
+await-cmd 35 \bCartBarrelBottleReceiverPreimages$ && execute if entity @a[name=tester,gamemode=survival] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] if block 34 153 0 minecraft:barrel[facing=up,open=false] unless data block 34 153 0 Items[0] if data block 32 153 1 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleReceiverPreimages
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 32 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 33 153 0 Items
+cmd tp tester 41.6 151.0 7.0 90 0
+await 15 \[bot\] teleported to .*
+bot expect pos 41.6 151 7 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+cmd summon minecraft:minecart 30.5 151.0625 1.5 {Tags:["bottle_priority_cart"],Motion:[0.4d,0d,0d]}
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712101: [0-9]+ tick\(s\)$ && tick query completed 7712101
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712102: [0-9]+ tick\(s\)$ && tick query completed 7712102
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712103: [0-9]+ tick\(s\)$ && tick query completed 7712103
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712104: [0-9]+ tick\(s\)$ && tick query completed 7712104
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712105: [0-9]+ tick\(s\)$ && tick query completed 7712105
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712106: [0-9]+ tick\(s\)$ && tick query completed 7712106
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712107: [0-9]+ tick\(s\)$ && tick query completed 7712107
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712108: [0-9]+ tick\(s\)$ && tick query completed 7712108
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712109: [0-9]+ tick\(s\)$ && tick query completed 7712109
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712110: [0-9]+ tick\(s\)$ && tick query completed 7712110
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712111: [0-9]+ tick\(s\)$ && tick query completed 7712111
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712112: [0-9]+ tick\(s\)$ && tick query completed 7712112
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712113: [0-9]+ tick\(s\)$ && tick query completed 7712113
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712114: [0-9]+ tick\(s\)$ && tick query completed 7712114
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712115: [0-9]+ tick\(s\)$ && tick query completed 7712115
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 1t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7712116: [0-9]+ tick\(s\)$ && tick query completed 7712116
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+cmd tick sprint 18t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711022: [0-9]+ tick\(s\)$ && tick query completed 7711022
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottlePaidReceiver$ && execute if entity @a[name=tester,gamemode=survival] if block 32 153 1 minecraft:air if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] if entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottlePaidReceiver
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=bottle_priority_cart]
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 32 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 33 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 34 153 0 Items
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] UUID
+cmd tick sprint 70t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711023: [0-9]+ tick\(s\)$ && tick query completed 7711023
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottleStopped$ && execute if entity @a[name=tester,gamemode=survival] if entity @e[type=minecraft:minecart,tag=bottle_priority_cart,x=38.5,y=151.0625,z=8.5,distance=..0.8,limit=1] if block 38 153 8 minecraft:air if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleStopped
+await-cmd 35 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+await-cmd 35 following entity data: \[0d,\s*0d,\s*0d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Motion
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add -16 -16 47 31
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7711024: [0-9]+ tick\(s\)$ && tick query completed 7711024
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottleColdOwned$ && execute if entity @a[name=tester,gamemode=survival] if entity @e[type=minecraft:minecart,tag=bottle_priority_cart,x=38.5,y=151.0625,z=8.5,distance=..0.8,limit=1] if block 38 153 8 minecraft:air if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleColdOwned
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] UUID
+await-cmd 35 following entity data: \[.*\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+await-cmd 35 following entity data: \[0d,\s*0d,\s*0d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Motion
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 32 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 33 153 0 Items
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 34 153 0 Items
+cmd tp tester 40.5 151.0 8.48 90 30
+await 15 \[bot\] teleported to .*
+bot expect pos 40.5 151 8.48 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 8
+await 8 ^\[bot\] did: hotbar 8$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
+bot look-at 38.5 151.32 8.48
+await 8 ^\[bot\] did: look-at
+bot attack minecraft:minecart 38.5 151.0625 8.5
+await 12 ^\[bot\] did: attack
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711025: [0-9]+ tick\(s\)$ && tick query completed 7711025
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottleRealDisassembled$ && execute if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:minecart,tag=bottle_priority_cart] if block 38 153 8 minecraft:dispenser[facing=east] if data block 38 153 8 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 38 153 8 Items[1] if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottleRealDisassembled
+await-cmd 35 following block data: \[\{.*\}\]$ && data get block 38 153 8 Items
+cmd tp tester 40.5 151.0 8.5 90 -20
+await 15 \[bot\] teleported to .*
+bot expect pos 40.5 151 8.5 within 0.03
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1} unless data entity tester Inventory[{Slot:1b}]
+bot look-at 38.95 153.45 8.5
+await 8 ^\[bot\] did: look-at
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot use 38 153 8 east main 0.999 0.45 0.5
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711026: [0-9]+ tick\(s\)$ && tick query completed 7711026
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 menu-after 45
+await 12 \[bot\] did: expect inventory-within 10 menu-after 45$
+bot expect inventory-within 10 slot 4 minecraft:glass_bottle 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:glass_bottle 1$
+bot inventory-click 4 left
+await 12 ^\[bot\] did: inventory-click 4 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711027: [0-9]+ tick\(s\)$ && tick query completed 7711027
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-click 40 left
+await 12 ^\[bot\] did: inventory-click 40 left$
+cmd tick sprint 4t
+await 60 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7711028: [0-9]+ tick\(s\)$ && tick query completed 7711028
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 7711029: [0-9]+ tick\(s\)$ && tick query completed 7711029
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bCartBarrelBottlePhysicalRecovered$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 38 153 8 Items[0] if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] run say CartBarrelBottlePhysicalRecovered
+await-cmd 35 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 35 \bCartBarrelFinalBothPaid$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bucket",components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] if data block 34 153 0 Items[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}] unless data block 34 153 0 Items[1] unless data block 6 153 8 Items[0] unless data block 38 153 8 Items[0] if data block 0 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 0 153 0 Items[27] if data block 1 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 1 153 0 Items[27] if data block 32 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 32 153 0 Items[27] if data block 33 153 0 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64},{Slot:5b,id:"minecraft:iron_ingot",count:64},{Slot:6b,id:"minecraft:iron_ingot",count:64},{Slot:7b,id:"minecraft:iron_ingot",count:64},{Slot:8b,id:"minecraft:iron_ingot",count:64},{Slot:9b,id:"minecraft:iron_ingot",count:64},{Slot:10b,id:"minecraft:iron_ingot",count:64},{Slot:11b,id:"minecraft:iron_ingot",count:64},{Slot:12b,id:"minecraft:iron_ingot",count:64},{Slot:13b,id:"minecraft:iron_ingot",count:64},{Slot:14b,id:"minecraft:iron_ingot",count:64},{Slot:15b,id:"minecraft:iron_ingot",count:64},{Slot:16b,id:"minecraft:iron_ingot",count:64},{Slot:17b,id:"minecraft:iron_ingot",count:64},{Slot:18b,id:"minecraft:iron_ingot",count:64},{Slot:19b,id:"minecraft:iron_ingot",count:64},{Slot:20b,id:"minecraft:iron_ingot",count:64},{Slot:21b,id:"minecraft:iron_ingot",count:64},{Slot:22b,id:"minecraft:iron_ingot",count:64},{Slot:23b,id:"minecraft:iron_ingot",count:64},{Slot:24b,id:"minecraft:iron_ingot",count:64},{Slot:25b,id:"minecraft:iron_ingot",count:64},{Slot:26b,id:"minecraft:iron_ingot",count:64}]} unless data block 33 153 0 Items[27] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:glass_bottle",components:{"minecraft:custom_data":{CartBarrelPriority:8802}}}}] run say CartBarrelFinalBothPaid
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:bucket 0
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:glass_bottle 0
+await-cmd 35 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 35 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7711030: [0-9]+ tick\(s\)$ && tick query completed 7711030
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
