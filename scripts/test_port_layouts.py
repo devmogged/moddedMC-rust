@@ -1025,6 +1025,192 @@ class LayoutTest(JavaFixture):
             with self.subTest(banks=banks), self.assertRaises(ValueError):
                 port_menu_slots.physical_rules({"BANK": dict(rule,banks=banks)})
 
+    def test_native_screen_slots_retain_real_geometry_roles_and_protected_siblings(self):
+        # Keep the caller's real git index/config out of the three-port fixture.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            with patch.object(self, "root", root):
+                self._exercise_native_screen_slots()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_native_screen_slots(self):
+        l = port_layouts
+        fixed = MENU_IMPORTS + """
+        class Panel extends AbstractContainerMenu {
+            Panel(int id, Container bank, Inventory player) { super(null,id);
+                int[] xs = {21, -10000, 57};
+                for (int i=0; i<3; ++i)
+                    addSlot(new DeviceSlot(bank,i,xs[i],i==1 ? -10000 : 23));
+        """ + PLAYER_SLOTS + "}}"
+        slot = MENU_IMPORTS + """
+        class DeviceSlot extends Slot {
+            DeviceSlot(Container b,int i,int x,int y) { super(b,i,x,y); }
+        }"""
+        paged = MENU_IMPORTS + """
+        class Hold extends AbstractContainerMenu {
+            Hold(MenuType type, int id, Inventory player, Ship ship) {
+                super(type,id);
+                int rows = ship.data.method_17390(0);
+                int page = ship.data.method_17390(2);
+                int count = rows * 9;
+                for (int i=0; i<count; ++i)
+                    addSlot(new Slot(ship,page*count+i,8+(i%9)*18,18+(i/9)*18));
+                int top = 31 + rows * 18;
+        """ + PLAYER_SLOTS.replace("84 +", "top +").replace(", 142)", ", top + 58)") + "}}"
+        archive = self.menu_jar({
+            "demo/Panel": fixed, "demo/DeviceSlot": slot, "demo/Hold": paged,
+            "demo/Ship": MENU_IMPORTS + "class Ship implements Container { ContainerData data; }",
+            "net/minecraft/world/inventory/ContainerData":
+                "public interface ContainerData { int method_17390(int key); }",
+        })
+
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def sha(data):
+            return hashlib.sha256(data).hexdigest()
+
+        with zipfile.ZipFile(archive, "a") as jar:
+            jar.writestr("data/demo/tags/item/woods.json", raw({"values": ["demo:oak"]}))
+            jar.writestr("assets/demo/blockstates/oak.json", "{}")
+            jar.writestr("data/" + port_item_maps.FUEL, raw({
+                "values": {"#demo:woods": {"burn_time": 200}}}))
+        digest = sha(archive.read_bytes())
+        fixed_rule = {
+            "entry": ["demo/Panel", "<init>",
+                      "(ILnet/minecraft/world/Container;Lnet/minecraft/world/entity/player/Inventory;)V"],
+            "banks": [[2, 4, 3]], "classes": ["demo/DeviceSlot"],
+        }
+        paged_rule = {
+            "entry": ["demo/Hold", "<init>",
+                      "(Lnet/minecraft/world/inventory/MenuType;ILnet/minecraft/world/entity/player/Inventory;Ldemo/Ship;)V"],
+            "page_data": ["data", "demo/Ship"], "classes": [],
+        }
+        expected_fixed = {"slots": [[4, 21, 23], [6, 57, 23]], "inventory": [8, 84, 142]}
+        expected_paged = {"grid": [8, 18, 18, 18],
+                          "inventory": [[8, 31 + 18 * r, 89 + 18 * r] for r in range(1, 7)]}
+        rows = []
+        root = self.root
+        for name, rule, mode, expected_device in (
+            ("toolbox", fixed_rule, "fixed_storage", expected_fixed),
+            ("furnace", fixed_rule, "fixed_caller_role", expected_fixed),
+            ("hold", paged_rule, "paged_storage", expected_paged),
+        ):
+            key = name.upper()
+            before = {"device_slots": {key: rule}}
+            after = dict(before, native_screen_slots={key: mode})
+            result = l.select(archive, before, expected=digest)
+            self.assertEqual(result["device_slots"][key], expected_device)
+            old_rust = l.module(result)
+            new_rust = l.module(l.select(archive, after, expected=digest))
+            self.assertEqual(l.render_locked_native_screen_slots(old_rust, before, after), new_rust)
+            self.assertTrue(new_rust.startswith(old_rust))
+            suffix = new_rust[len(old_rust):]
+            if mode == "fixed_storage":
+                self.assertIn(b"TOOLBOX_NATIVE_SLOTS: [Slot; TOOLBOX_SLOTS.len()]", suffix)
+                self.assertIn(b"role: Role::Storage,", suffix)
+            elif mode == "fixed_caller_role":
+                self.assertIn(b"furnace_native_slots(role: impl Fn(u8) -> Role)", suffix)
+                self.assertIn(b"role: role(index),", suffix)
+                self.assertNotIn(b"role: Role::Storage,", suffix)
+            else:
+                self.assertIn(b"count.div_ceil(9)", suffix)
+                self.assertIn(b"HOLD_PLAYER.get(rows.checked_sub(1)?)?", suffix)
+                self.assertIn(b"hold_slot(index)", suffix)
+            for bad in (dict(after, native_screen_slots={}),
+                        dict(after, native_screen_slots={"UNKNOWN": mode}),
+                        dict(after, native_screen_slots={key: "unknown"}),
+                        dict(after, native_screen_slots={key: "fixed_storage" if mode == "paged_storage"
+                                                                  else "paged_storage"}),
+                        dict(after, watch=["demo/Ship"])):
+                with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                    l.render_locked_native_screen_slots(old_rust, before, bad)
+            if mode == "paged_storage":
+                changed = old_rust.replace(b"u16::from(i / 9) * 18", b"u16::from(i / 9) * 0")
+                changed_origin = old_rust.replace(b"[8, 49, 107]", b"[8, 18, 107]")
+            else:
+                changed = old_rust.replace(b"(4, 21, 23)", b"(7, 21, 23)")
+                changed_origin = old_rust.replace(b"(6, 57, 23)", b"(6, 21, 23)")
+            for bad in (new_rust, changed, changed_origin, old_rust + old_rust):
+                self.assertNotEqual(bad, old_rust)
+                with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                    l.render_locked_native_screen_slots(bad, before, after)
+            port = root / "mods" / name
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n', encoding="utf-8")
+            rule_path = port / "layouts-rules.json"
+            rule_path.write_bytes(raw(before))
+            (port / "maps-rules.json").write_bytes(raw({"namespace": "demo", "tags": ["demo:woods"]}))
+            rows.append(dict(port=port, rule=rule_path, after=after, old_rust=old_rust, new_rust=new_rust))
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        git("init", "-q")
+        manifest = root / "native-screens.json"
+        manifest.write_bytes(raw([{"port": str(row["port"])} for row in rows]))
+        entries = [dict(port=str(row["port"]), jar=str(archive)) for row in rows]
+        with patch.object(port_modules, "ROOT", root):
+            for row in rows:
+                port = row["port"]
+                port_modules.initial_modules(port, archive, ["layouts", "maps"], expected=digest, write=True)
+                self.assertEqual((port / l.OUTPUT).read_bytes(), row["old_rust"])
+                self.assertFalse((port / port_modules.LOCK).exists())
+            for entry in entries:
+                port_modules.refresh([entry], ("layouts", "maps"), write=True, explicit=True)
+            for row in rows:
+                port = row["port"]
+                row["lock"] = (port / port_modules.LOCK).read_bytes()
+                row["sibling"] = port / port_modules.output_path(port, "maps")
+                row["sibling_raw"] = row["sibling"].read_bytes()
+            revision = commit("protected visible slots and independent maps")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            for row in rows:
+                row["rule"].write_bytes(raw(row["after"]))
+            commit("reviewed native screen bindings")
+            command = ["--render-locked-native-screen-slots", str(manifest), "--prior-commit", revision, "--json"]
+            rows[1]["sibling"].write_bytes(rows[1]["sibling_raw"] + b"\n")
+            with self.assertRaisesRegex(ValueError, "raw bytes changed"):
+                port_modules.render_locked_native_screen_slots(
+                    [{"port": str(row["port"])} for row in rows], revision, write=True)
+            rows[1]["sibling"].write_bytes(rows[1]["sibling_raw"])
+            for row in rows:
+                self.assertEqual((row["port"] / l.OUTPUT).read_bytes(), row["old_rust"])
+                self.assertEqual((row["port"] / port_modules.LOCK).read_bytes(), row["lock"])
+            with redirect_stdout(io.StringIO()) as preview:
+                self.assertEqual(port_batch.main(command), 1)
+            receipt = json.loads(preview.getvalue())
+            self.assertFalse(receipt["fresh_archive_verified"])
+            self.assertEqual(len(receipt["ports"]), 3)
+            for row in receipt["ports"]:
+                self.assertFalse(row["fresh_archive_verified"])
+                self.assertEqual(row["changes"], [l.OUTPUT, port_modules.LOCK])
+            with redirect_stdout(io.StringIO()) as applied:
+                self.assertEqual(port_batch.main(command + ["--write"]), 0)
+            self.assertEqual(json.loads(applied.getvalue()), receipt)
+            with redirect_stdout(io.StringIO()) as no_change:
+                self.assertEqual(port_batch.main(command), 0)
+            self.assertEqual([row["changes"] for row in json.loads(no_change.getvalue())["ports"]], [[], [], []])
+            for row in rows:
+                port = row["port"]
+                self.assertEqual((port / l.OUTPUT).read_bytes(), row["new_rust"])
+                self.assertEqual(row["sibling"].read_bytes(), row["sibling_raw"])
+                actual = json.loads((port / port_modules.LOCK).read_bytes())
+                previous = json.loads(row["lock"])
+                selection = actual["modules"].pop("layouts")
+                previous["modules"].pop("layouts")
+                self.assertEqual(actual, previous)
+                self.assertEqual(selection["sha256"], sha(row["new_rust"]))
+                self.assertEqual(selection["rules"], {"layouts-rules.json": sha(raw(row["after"]))})
+            self.assertTrue(all(not row["changes"] for row in port_modules.refresh(entries)))
+
     def test_inherited_menu_uses_initialized_inventory_not_a_field_spelling(self):
         base = MENU_IMPORTS + """
         abstract class PanelBase<T> extends AbstractContainerMenu {
