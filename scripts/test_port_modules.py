@@ -3286,6 +3286,8 @@ class ReleasedMachineBooks(unittest.TestCase):
                         self.assertIn(b"1..=64", suffix)
                         self.assertIn(b"0.0..=1.0", suffix)
                         self.assertIn(b".any(|key|", suffix)
+                        self.assertIn(b"    Some((\n        moddedmc_processing_results::stack_bytes(stack, count)?,\n"
+                                      b"        chance,\n    ))\n", suffix)
                     else:
                         self.assertIn(b"ItemTemplate, i32, f32", suffix)
                         self.assertIn(b"1..=99", suffix)

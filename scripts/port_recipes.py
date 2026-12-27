@@ -745,7 +745,10 @@ impl ResultStack {
             .keys()
             .any(|key| !matches!(key.as_str(), "id" | "count" | "chance" | "components"))
     """
-        result = "(moddedmc_processing_results::stack_bytes(stack, count)?, chance)"
+        result = """(
+        moddedmc_processing_results::stack_bytes(stack, count)?,
+        chance,
+    )"""
     elif codec == "energising":
         signature = """pub(crate) fn decode_item_result(
     raw: &serde_json::Value,
