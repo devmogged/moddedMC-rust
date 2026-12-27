@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,8 @@ LOW_DISK_MIB = 4096
 TIGHT_DISK_MIB = 8192
 HEARTBEAT_INTERVAL_S = 5.0
 HOL_RESERVE_AGE_S = 90.0
+_WAL_INIT_LOCK = "wal-init.lock"
+_WAL_INIT_TIMEOUT_S = 30.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS executions (
@@ -109,15 +112,64 @@ def queue_dir(qdir=None):
     return path
 
 
+def _journal_mode(conn, *, enable_wal=False):
+    statement = "PRAGMA journal_mode=WAL" if enable_wal else "PRAGMA journal_mode"
+    cursor = conn.execute(statement)
+    try:
+        return cursor.fetchone()[0].lower()
+    finally:
+        cursor.close()
+
+
+def _ensure_wal(conn, qdir):
+    # Changing journal mode needs an exclusive SQLite lock. Simultaneous
+    # fresh producers must not all try that transition, even with busy_timeout.
+    fd = os.open(qdir / _WAL_INIT_LOCK, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        deadline = time.monotonic() + _WAL_INIT_TIMEOUT_S
+        while True:
+            try:
+                _try_lock(fd)
+                break
+            except BlockingIOError as exc:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("queue WAL initialization lock did not become available") from exc
+                time.sleep(min(0.025, remaining))
+        # Recheck after acquiring the cross-process lock. All other producers
+        # may already have observed the old mode before the first promotion.
+        if _journal_mode(conn) != "wal" and _journal_mode(conn, enable_wal=True) != "wal":
+            raise RuntimeError("queue database did not enter WAL mode")
+    finally:
+        os.close(fd)
+
+
 def connect(qdir=None):
-    conn = sqlite3.connect(str(queue_dir(qdir) / "queue.db"), timeout=30.0, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
-    conn.execute("PRAGMA busy_timeout=15000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(SCHEMA)
-    return conn
+    qd = queue_dir(qdir)
+    conn = sqlite3.connect(str(qd / "queue.db"), timeout=30.0, isolation_level=None)
+    try:
+        conn.row_factory = sqlite3.Row
+        try:
+            mode = _journal_mode(conn)
+        except sqlite3.OperationalError as exc:
+            # A mode read can itself collide with the initial exclusive
+            # promotion. Synchronize that exceptional path; propagate other
+            # failures instead of silently operating in another journal mode.
+            if (getattr(exc, "sqlite_errorcode", 0) & 0xff) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            mode = None
+        # WAL is persistent. Established queues do not acquire the init lock
+        # for normal submissions, status, or worker activity.
+        if mode != "wal":
+            _ensure_wal(conn, qd)
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA busy_timeout=15000")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.executescript(SCHEMA)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
 
 
 def _capture_env(base_env=None):
@@ -132,48 +184,179 @@ def _capture_env(base_env=None):
     return out
 
 
-def _worktree_identity(checkout_root, plan_sha256=None):
-    """Capture exact git revision and dirty working-tree input signature for a checkout."""
-    root = Path(checkout_root).resolve()
-    head = "no-git"
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=str(root), capture_output=True, text=True, check=False, timeout=5,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            head = proc.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
+class GitIdentityError(ValueError):
+    """A real checkout cannot be fingerprinted reliably."""
 
-    h = hashlib.sha256()
-    h.update(f"head:{head}\n".encode("utf-8"))
+
+def _identity_git(root, *args):
+    try:
+        return subprocess.run(
+            ["git", "--no-optional-locks", *args], cwd=str(root),
+            env=dict(os.environ, LC_ALL="C", LANG="C"),
+            capture_output=True, check=False, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GitIdentityError(f"git {args[0]} could not inspect the checkout") from exc
+
+
+def _checked_git(root, *args):
+    result = _identity_git(root, *args)
+    if result.returncode != 0:
+        raise GitIdentityError(f"git {args[0]} failed for the checkout (exit {result.returncode})")
+    return result.stdout
+
+
+def _has_git_marker(root):
+    # Respect the explicit discovery ceiling for genuine non-repository jobs.
+    ceilings = {Path(value).resolve() for value in
+                os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep) if value}
+    for folder in (root, *root.parents):
+        if folder != root and folder in ceilings:
+            break
+        try:
+            (folder / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        return True
+    return any(os.environ.get(name) for name in ("GIT_DIR", "GIT_WORK_TREE"))
+
+
+def _git_worktree(root):
+    try:
+        result = _identity_git(root, "rev-parse", "--show-toplevel")
+    except GitIdentityError as exc:
+        # A plain, existing directory can host generic jobs even on a
+        # machine without Git. Never use that fallback for a real checkout.
+        if (isinstance(exc.__cause__, FileNotFoundError) and shutil.which("git") is None
+                and stat.S_ISDIR(root.stat().st_mode) and not _has_git_marker(root)):
+            return None
+        raise
+    if result.returncode == 0 and result.stdout.rstrip(b"\r\n"):
+        return Path(os.fsdecode(result.stdout.rstrip(b"\r\n"))).resolve()
+    if (result.returncode == 128 and b"not a git repository" in result.stderr.lower()
+            and not _has_git_marker(root)):
+        return None
+    raise GitIdentityError("git rev-parse could not identify the checkout")
+
+
+def _git_head(root):
+    result = _identity_git(root, "rev-parse", "--verify", "HEAD")
+    if result.returncode == 0:
+        head = result.stdout.strip()
+        if len(head) in (40, 64) and all(b in b"0123456789abcdef" for b in head):
+            return head.decode("ascii")
+        raise GitIdentityError("invalid Git HEAD")
+    # A freshly initialized repository has an unborn branch, not a failed
+    # identity. Confirm its symbolic ref is actually absent.
+    ref = _checked_git(root, "symbolic-ref", "--quiet", "HEAD").strip()
+    if not ref.startswith(b"refs/") or _identity_git(
+            root, "show-ref", "--verify", "--quiet", os.fsdecode(ref)).returncode != 1:
+        raise GitIdentityError("git rev-parse could not resolve HEAD")
+    return "unborn:" + os.fsdecode(ref)
+
+
+def _dirty_inputs(root, status, digest, *, exact):
+    entries = iter(status.split(b"\0"))
+    records = []
+    for entry in entries:
+        if not entry:
+            continue
+        if len(entry) < 4 or entry[2:3] != b" ":
+            raise GitIdentityError("invalid Git status record")
+        if b"R" in entry[:2] or b"C" in entry[:2]:
+            original = next(entries, b"")
+            if not original:
+                raise GitIdentityError("incomplete Git rename or copy record")
+            records.append((original, b""))
+        target = root / os.fsdecode(entry[3:])
+        payload = b""
+        if target.is_symlink():
+            payload = os.fsencode(os.readlink(target))
+        elif target.is_file():
+            target = safe_path(target)
+            file_stat = target.stat()
+            if exact or file_stat.st_size <= 2 * 1024 * 1024:
+                content = hashlib.sha256()
+                with target.open("rb") as source:
+                    for chunk in iter(lambda: source.read(1 << 20), b""):
+                        content.update(chunk)
+                payload = content.digest()
+            else:
+                # Preserve the existing ordinary large-dirty-file policy.
+                payload = f"{file_stat.st_size}:{file_stat.st_mtime_ns}".encode("ascii")
+        records.append((entry, payload))
+    digest.update(f"status_count:{len(records)}\n".encode("utf-8"))
+    for record, payload in sorted(records):
+        digest.update(record + b"\n" + payload)
+
+def _gitlink_inputs(root, digest):
+    index = _checked_git(root, "ls-files", "--stage", "-z")
+    gitlinks = {}
+    for record in index.split(b"\0"):
+        if not record:
+            continue
+        metadata, name = record.split(b"\t", 1)
+        mode, oid, stage = metadata.split()
+        if mode != b"160000":
+            continue
+        if stage != b"0" or name in gitlinks:
+            raise GitIdentityError("unmerged Git submodule identity")
+        gitlinks[name] = oid
+    for name, oid in sorted(gitlinks.items()):
+        relative = Path(os.fsdecode(name))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise GitIdentityError("invalid Git submodule path")
+        child = safe_path(root / relative, directory=True)
+        digest.update(b"gitlink:" + name + b"\0" + oid + b"\0")
+        try:
+            mode = child.lstat().st_mode
+        except FileNotFoundError:
+            digest.update(b"uninitialized\0")
+            continue
+        if not stat.S_ISDIR(mode):
+            raise GitIdentityError("Git submodule is not a directory")
+        if not any(child.iterdir()):
+            digest.update(b"uninitialized\0")
+            continue
+        if not os.path.lexists(child / ".git") or _git_worktree(child) != child:
+            raise GitIdentityError("Git submodule has no accessible checkout")
+        # Porcelain v1 collapses all modified submodules to M. Bind the
+        # checked-out child HEAD, its own dirty bytes and nested gitlinks.
+        _hash_git_worktree(child, digest, exact=True)
+
+
+def _hash_git_worktree(root, digest, *, plan_sha256=None, exact=False):
+    head = _git_head(root)
+    digest.update(f"head:{head}\n".encode("utf-8"))
     if plan_sha256:
-        h.update(f"plan:{plan_sha256}\n".encode("utf-8"))
-    try:
-        st = subprocess.run(
-            ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-            cwd=str(root), capture_output=True, check=False, timeout=10,
-        )
-        if st.returncode == 0:
-            entries = [e for e in st.stdout.split(b"\0") if e]
-            h.update(f"status_count:{len(entries)}\n".encode("utf-8"))
-            for raw in sorted(entries):
-                h.update(raw + b"\n")
-                rel = raw[3:].decode("utf-8", errors="replace")
-                target = root / rel
-                if target.is_file() and not target.is_symlink():
-                    try:
-                        stat = target.stat()
-                        if stat.st_size <= 2 * 1024 * 1024:
-                            h.update(hashlib.sha256(target.read_bytes()).digest())
-                        else:
-                            h.update(f"{stat.st_size}:{stat.st_mtime_ns}".encode("ascii"))
-                    except OSError:
-                        pass
-    except (OSError, subprocess.SubprocessError):
-        h.update(f"fallback:{time.time_ns()}".encode("ascii"))
-    return head, h.hexdigest()[:24]
+        digest.update(f"plan:{plan_sha256}\n".encode("utf-8"))
+    status = _checked_git(root, "status", "--porcelain=v1", "-z",
+                          "--untracked-files=all", "--ignore-submodules=none")
+    _dirty_inputs(root, status, digest, exact=exact)
+    _gitlink_inputs(root, digest)
+    return head
 
+
+def _worktree_identity(checkout_root, plan_sha256=None):
+    """Capture a fixed Git input signature; fail closed on incomplete real Git reads."""
+    root = Path(checkout_root).resolve()
+    digest = hashlib.sha256()
+    try:
+        worktree = _git_worktree(root)
+        if worktree is None:
+            head = "no-git"
+            digest.update(b"head:no-git\n")
+            if plan_sha256:
+                digest.update(f"plan:{plan_sha256}\n".encode("utf-8"))
+        else:
+            if not root.is_relative_to(worktree):
+                raise GitIdentityError("Git worktree does not contain the requested checkout")
+            head = _hash_git_worktree(worktree, digest, plan_sha256=plan_sha256)
+    except GitIdentityError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise GitIdentityError("could not fingerprint the checkout or a Git submodule") from exc
+    return head, digest.hexdigest()[:24]
 
 def _detect_fast_linker():
     if os.name == "nt":
@@ -389,6 +572,10 @@ def cohort_submission(root, path, expected=None):
                 resources=(json.dumps(sorted(ports)), native_jobs, stock_tasks, int(build)))
 
 
+def _is_verify_command(cmd):
+    return len(cmd) > 3 and Path(cmd[2]).name == "mmc_port.py" and cmd[3] == "verify"
+
+
 def submit_job(
     cmd, *, root=None, cwd=None, qdir=None, lane="default", kind=None, priority=None, crates=None,
     plan_path=None, plan_sha256=None, after=None, supersede_key=None, resources=None,
@@ -404,6 +591,8 @@ def submit_job(
     crate_list = list(dict.fromkeys(crates or []))
     after_subs = list(dict.fromkeys(after or []))
     git_head, sig = _worktree_identity(checkout, plan_sha256=plan_sha256)
+    if _is_verify_command(cmd) and git_head == "no-git":
+        raise GitIdentityError("fixed-checkout verification requires a Git worktree")
     captured_env = _capture_env(env)
     env_json = json.dumps(captured_env, sort_keys=True)
     now = time.time()
@@ -755,13 +944,21 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
-    verify = len(cmd) > 3 and Path(cmd[2]).name == "mmc_port.py" and cmd[3] == "verify"
+    verify = _is_verify_command(cmd)
 
-    def changed():
-        return _worktree_identity(exec_row["checkout_root"])[1] != exec_row["input_sig"]
+    def changed(stage):
+        try:
+            head, current = _worktree_identity(exec_row["checkout_root"])
+        except GitIdentityError as exc:
+            return {"error": f"checkout identity unavailable {stage} verification: {exc}"}
+        if head == "no-git":
+            return {"error": f"fixed-checkout verification requires a Git worktree ({stage} verification)"}
+        if current != exec_row["input_sig"]:
+            return {"error": f"checkout changed {stage} verification, submit the current inputs"}
+        return None
 
-    if verify and changed():
-        return 1, {"error": "checkout changed before verification, submit the current inputs"}
+    if verify and (problem := changed("before")):
+        return 1, problem
     if slot_id is not None:
         env = build_slot_env(
             qdir, slot_id, build_slots, cap["cpus"], demand["cpu"],
@@ -817,8 +1014,8 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
             res["parsed_json"] = json.loads(stripped)
         except json.JSONDecodeError:
             pass
-    if verify and rc == 0 and changed():
-        return 1, {"error": "checkout changed during verification, submit the current inputs"}
+    if verify and rc == 0 and (problem := changed("during")):
+        return 1, problem
     if rc != 0 and exec_row["plan_path"]:
         diag = _inline_diagnose(exec_row["plan_path"], exec_row["checkout_root"], exec_row["plan_sha256"])
         if diag is not None:
@@ -1164,11 +1361,14 @@ def main(argv=None):
                 parser.error("--verify needs --crates and one of --fast or --strict")
             job = dict(cmd=_build_command_from_args(args, croot), kind=args.kind, plan_path=args.plan)
         crates = [c.strip() for c in (args.crates or "").split(",") if c.strip()]
-        out = submit_job(
-            **job, qdir=args.queue_dir, lane=args.lane, root=croot, cwd=args.cwd,
-            priority=args.priority, after=args.after, supersede_key=args.supersede_key, crates=crates,
-            input_sig=args.input_sig, max_attempts=args.max_attempts, autostart=not args.no_start,
-        )
+        try:
+            out = submit_job(
+                **job, qdir=args.queue_dir, lane=args.lane, root=croot, cwd=args.cwd,
+                priority=args.priority, after=args.after, supersede_key=args.supersede_key, crates=crates,
+                input_sig=args.input_sig, max_attempts=args.max_attempts, autostart=not args.no_start,
+            )
+        except GitIdentityError as exc:
+            parser.error(str(exc))
         print(json.dumps(out, indent=2))
         return 0
     if args.subcmd == "results":

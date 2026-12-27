@@ -70,6 +70,100 @@ def _make_six_worktrees(base_dir):
 
 
 class PortQueueV2Tests(unittest.TestCase):
+    def test_fresh_wal_mode_is_serialized_across_processes_and_warm_connect_is_not(self):
+        with tempfile.TemporaryDirectory(prefix="pq_wal_init_") as tmp:
+            root = Path(tmp)
+            qdir = port_queue.queue_dir(root / "queue")
+            lock_path = qdir / port_queue._WAL_INIT_LOCK
+            script = """
+import json
+from pathlib import Path
+import sys
+
+import port_queue
+
+if sys.argv[3] == "blocked":
+    port_queue._WAL_INIT_TIMEOUT_S = 0.1
+Path(sys.argv[2]).write_text("ready")
+try:
+    conn = port_queue.connect(sys.argv[1])
+except TimeoutError as exc:
+    print(json.dumps({"error": str(exc)}))
+else:
+    try:
+        print(json.dumps({
+            "mode": conn.execute("PRAGMA journal_mode").fetchone()[0],
+            "foreign_keys": conn.execute("PRAGMA foreign_keys").fetchone()[0],
+            "busy_timeout": conn.execute("PRAGMA busy_timeout").fetchone()[0],
+            "tables": [row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")],
+        }))
+    finally:
+        conn.close()
+"""
+            children = []
+            fd = None
+
+            def hold_lock():
+                lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+                try:
+                    port_queue._try_lock(lock)
+                except BaseException:
+                    os.close(lock)
+                    raise
+                return lock
+
+            def start(name):
+                ready = root / f"{name}.ready"
+                proc = subprocess.Popen(
+                    [sys.executable, "-B", "-c", script, str(qdir), str(ready), name],
+                    cwd=str(Path(port_queue.__file__).parent), stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                )
+                children.append(proc)
+                return proc, ready
+
+            def finish(proc):
+                out, err = proc.communicate(timeout=15)
+                self.assertEqual(proc.returncode, 0, err)
+                return json.loads(out)
+
+            expected = dict(mode="wal", foreign_keys=1, busy_timeout=15000,
+                            tables=["cohort_resources", "executions", "submissions"])
+            try:
+                fd = hold_lock()
+                # This real, separate process must fail explicitly on the
+                # initialization deadline, not publish or silently use DELETE.
+                blocked, _ = start("blocked")
+                self.assertEqual(finish(blocked), {
+                    "error": "queue WAL initialization lock did not become available",
+                })
+                fresh = [start(f"fresh-{i}") for i in range(6)]
+                deadline = time.monotonic() + 10
+                while not all(ready.exists() for _, ready in fresh) and time.monotonic() < deadline:
+                    time.sleep(0.025)
+                self.assertTrue(all(ready.exists() for _, ready in fresh))
+                self.assertTrue(all(proc.poll() is None for proc, _ in fresh))
+                os.close(fd)
+                fd = None
+                for proc, _ in fresh:
+                    self.assertEqual(finish(proc), expected)
+                # The durable WAL mode is established. Even an occupied
+                # initialization lock must not serialize ordinary connections.
+                fd = hold_lock()
+                warm, _ = start("warm")
+                self.assertEqual(finish(warm), expected)
+            finally:
+                if fd is not None:
+                    os.close(fd)
+                for proc in children:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
+                    else:
+                        proc.stdout.close()
+                        proc.stderr.close()
+
     @_isolated_queue_git
     def test_six_simultaneous_worktree_producers_share_one_scheduler(self):
         with tempfile.TemporaryDirectory(prefix="pq_6wt_") as tmp:
@@ -263,6 +357,200 @@ class PortQueueV2Tests(unittest.TestCase):
             self.assertNotEqual(s1["input_sig"], s2["input_sig"])
             self.assertNotEqual(s1["exec_id"], s2["exec_id"])
             self.assertFalse(s2["deduplicated"])
+
+
+    @_isolated_queue_git
+    def test_tracked_gitlink_changes_invalidate_queue_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            root.mkdir()
+            _git(root, "init")
+            _git(root, "config", "user.email", "test@example.com")
+            _git(root, "config", "user.name", "Test")
+            child = root / "engine" / "pumpkin"
+            child.mkdir(parents=True)
+            _git(child, "init")
+            _git(child, "config", "user.email", "test@example.com")
+            _git(child, "config", "user.name", "Test")
+
+            def head(repo):
+                return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo,
+                                      check=True, capture_output=True, text=True).stdout.strip()
+
+            def status(repo):
+                return subprocess.run(["git", "status", "--porcelain=v1", "-z",
+                                       "--untracked-files=all", "--ignore-submodules=none"],
+                                      cwd=repo, check=True, capture_output=True).stdout
+
+            source = child / "lib.rs"
+            revisions = []
+            for value in ("first", "second", "third"):
+                source.write_text(value, encoding="utf-8")
+                _git(child, "add", "lib.rs")
+                _git(child, "commit", "-m", value)
+                revisions.append(head(child))
+            (root / ".gitmodules").write_text(
+                '[submodule "engine/pumpkin"]\n\tpath = engine/pumpkin\n\turl = ./engine/pumpkin\n',
+                encoding="utf-8")
+            _git(root, "add", ".gitmodules")
+            _git(root, "update-index", "--add", "--cacheinfo",
+                 f"160000,{revisions[0]},engine/pumpkin")
+            _git(root, "commit", "-m", "local gitlink")
+            parent_head = head(root)
+            _git(child, "checkout", "--detach", revisions[0])
+            clean = port_queue._worktree_identity(root)
+            self.assertEqual(clean, port_queue._worktree_identity(root))
+            _git(child, "checkout", "--detach", revisions[1])
+            first_status = status(root)
+            qdir = base / "queue"
+            cmd = [sys.executable, "-c", "print('not launched')"]
+            first = port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
+            verify = port_queue.submit_job([sys.executable, "-B", "mmc_port.py", "verify", "--fast"],
+                                           root=root, qdir=qdir, autostart=False)
+            _git(child, "checkout", "--detach", revisions[2])
+            self.assertEqual(head(root), parent_head)
+            self.assertEqual(status(root), first_status)
+            second = port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
+            self.assertNotEqual(first["input_sig"], second["input_sig"])
+            self.assertNotEqual(first["exec_id"], second["exec_id"])
+            port_queue.cancel_jobs(qdir=qdir, job_ids=[first["job_id"], second["job_id"]])
+            port_queue.run_worker(qdir, idle_exit=0, max_cycles=10, poll_interval=0.02)
+            job, = port_queue.poll_results(qdir=qdir, job_ids=[verify["job_id"]])["jobs"]
+            self.assertIn("checkout changed before verification", job["result"]["error"])
+
+            source.write_text("dirty-one", encoding="utf-8")
+            dirty_status = status(root)
+            dirty = port_queue._worktree_identity(root)
+            source.write_text("dirty-two", encoding="utf-8")
+            self.assertEqual(status(root), dirty_status)
+            self.assertNotEqual(dirty, port_queue._worktree_identity(root))
+            before = port_queue._worktree_identity(root)
+            detached = base / "detached-child"
+            shutil.move(str(child), str(detached))
+            child.mkdir()
+            try:
+                missing = port_queue._worktree_identity(root)
+                self.assertNotEqual(before, missing)
+                self.assertEqual(missing, port_queue._worktree_identity(root))
+                (child / "unexpected.txt").write_text("not a Git checkout", encoding="utf-8")
+                with self.assertRaises(port_queue.GitIdentityError):
+                    port_queue._worktree_identity(root)
+            finally:
+                shutil.rmtree(child)
+                shutil.move(str(detached), str(child))
+
+            # A nested Gitlink can have the same collapsed status at both
+            # outer levels while its checked-out revision changes again.
+            nested = child / "nested"
+            nested.mkdir()
+            _git(nested, "init")
+            _git(nested, "config", "user.email", "test@example.com")
+            _git(nested, "config", "user.name", "Test")
+            nested_revisions = []
+            for value in ("first", "second", "third"):
+                (nested / "input.rs").write_text(value, encoding="utf-8")
+                _git(nested, "add", "input.rs")
+                _git(nested, "commit", "-m", value)
+                nested_revisions.append(head(nested))
+            (child / ".gitmodules").write_text(
+                '[submodule "nested"]\n\tpath = nested\n\turl = ./nested\n', encoding="utf-8")
+            _git(child, "add", ".gitmodules")
+            _git(child, "update-index", "--add", "--cacheinfo",
+                 f"160000,{nested_revisions[0]},nested")
+            _git(child, "commit", "-m", "nested local gitlink")
+            _git(nested, "checkout", "--detach", nested_revisions[1])
+            before = port_queue._worktree_identity(root)
+            parent_status, child_status = status(root), status(child)
+            _git(nested, "checkout", "--detach", nested_revisions[2])
+            self.assertEqual(status(root), parent_status)
+            self.assertEqual(status(child), child_status)
+            self.assertNotEqual(before, port_queue._worktree_identity(root))
+
+    @_isolated_queue_git
+    def test_failed_real_git_status_cannot_submit_or_pass_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            root.mkdir()
+            _git(root, "init")
+            _git(root, "config", "user.email", "test@example.com")
+            _git(root, "config", "user.name", "Test")
+            (root / "source.rs").write_text("base", encoding="utf-8")
+            _git(root, "add", "source.rs")
+            _git(root, "commit", "-m", "base")
+            qdir = base / "queue"
+            cmd = [sys.executable, "-B", "mmc_port.py", "verify", "--fast"]
+            real_run = subprocess.run
+
+            for failure in ("nonzero", "timeout"):
+                def failed_status(cmd, **kwargs):
+                    if "status" in cmd:
+                        if failure == "timeout":
+                            raise subprocess.TimeoutExpired(cmd, 10)
+                        return subprocess.CompletedProcess(cmd, 128, b"", b"status failed")
+                    return real_run(cmd, **kwargs)
+
+                with (self.subTest(failure=failure),
+                      mock.patch.object(port_queue.subprocess, "run", side_effect=failed_status),
+                      self.assertRaisesRegex(port_queue.GitIdentityError, "status")):
+                    port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
+                self.assertFalse((qdir / "queue.db").exists())
+            ticket = port_queue.submit_job(cmd, root=root, qdir=qdir, autostart=False)
+            conn = port_queue.connect(qdir)
+            try:
+                row = conn.execute("SELECT * FROM executions WHERE exec_id=?",
+                                   (ticket["exec_id"],)).fetchone()
+            finally:
+                conn.close()
+            identity = (row["git_head"], row["input_sig"])
+            demand = {"cpu": 1, "stock_slot": 0}
+
+            def run():
+                return port_queue._execute_job(row, None, 1, {"cpus": 2}, qdir, None,
+                                               {}, port_queue.threading.Lock(), demand)
+
+            error = port_queue.GitIdentityError("git status failed")
+            with (mock.patch.object(port_queue, "_worktree_identity", side_effect=error),
+                  mock.patch.object(port_queue.subprocess, "Popen") as spawn):
+                rc, report = run()
+                self.assertNotEqual(rc, 0)
+                self.assertIn("before verification", report["error"])
+                spawn.assert_not_called()
+            with (mock.patch.object(port_queue, "_worktree_identity", side_effect=[identity, error]),
+                  mock.patch.object(port_queue.subprocess, "Popen") as spawn):
+                spawn.return_value.communicate.return_value = ("{}", "")
+                spawn.return_value.returncode = 0
+                rc, report = run()
+                self.assertNotEqual(rc, 0)
+                self.assertIn("during verification", report["error"])
+                spawn.assert_called_once()
+
+    @_isolated_queue_git
+    def test_non_repository_and_unborn_worktree_identities(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            plain, unborn = base / "plain", base / "unborn"
+            plain.mkdir()
+            unborn.mkdir()
+            identity = port_queue._worktree_identity(plain)
+            self.assertEqual(identity[0], "no-git")
+            self.assertEqual(identity, port_queue._worktree_identity(plain))
+            with self.assertRaisesRegex(port_queue.GitIdentityError, "requires a Git worktree"):
+                port_queue.submit_job([sys.executable, "-B", "mmc_port.py", "verify", "--fast"],
+                                      root=plain, qdir=base / "q", autostart=False)
+            _git(unborn, "init")
+            source = unborn / "lib.rs"
+            source.write_text("first", encoding="utf-8")
+            initial = port_queue._worktree_identity(unborn)
+            self.assertNotEqual(initial, identity)
+            source.write_text("second", encoding="utf-8")
+            self.assertNotEqual(initial, port_queue._worktree_identity(unborn))
+            with (mock.patch.object(port_queue.subprocess, "run", side_effect=FileNotFoundError("git")),
+                  mock.patch.object(port_queue.shutil, "which", return_value=None)):
+                self.assertEqual(identity, port_queue._worktree_identity(plain))
+                with self.assertRaises(port_queue.GitIdentityError):
+                    port_queue._worktree_identity(unborn)
 
     @_isolated_queue_git
     def test_dependency_aware_dedup_and_conflicting_prereqs(self):

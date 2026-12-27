@@ -1,0 +1,331 @@
+# -Seed 46
+# Real single ordinary Receiver-side item gesture across two finite same-save owned banks.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 \bRF_ITEM_PAIR_LOADED$ && execute if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 run say RF_ITEM_PAIR_LOADED
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:creative_controller
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1024 100 1025 {refinedstorage_storage_policy:{insert_priority:20,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setworldspawn 1026 100 1022
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 15 \bRF_ITEM_PAIR_EMPTY$ && execute unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] in minecraft:the_nether unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_EMPTY
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5 0 21
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1023\.5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+await-cmd 15 \bRF_ITEM_PAIR_FUNDING_GRID$ && execute if data entity tester {SelectedItemSlot:8} in minecraft:the_nether if block 1026 100 1025 refinedstorage:grid[active=true] run say RF_ITEM_PAIR_FUNDING_GRID
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90$
+# Fixture player funding only; every ballast stack enters the actual local Grid physically.
+cmd item replace entity tester hotbar.0 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.1 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.2 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.3 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.4 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.5 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.6 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.7 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester hotbar.8 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.0 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.1 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.2 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.3 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.4 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.5 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 64
+cmd item replace entity tester inventory.6 with minecraft:stone[minecraft:custom_data={PairBallast:902}] 61
+await-cmd 15 \bRF_ITEM_PAIR_REAL_BALLAST$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:4b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:9b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:10b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:11b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:12b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:13b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:14b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{PairBallast:902}}}] if data entity tester Inventory[{Slot:15b,id:"minecraft:stone",count:61,components:{"minecraft:custom_data":{PairBallast:902}}}] unless data entity tester Inventory[16] in minecraft:the_nether unless data block 1024 100 1025 refinedstorage_storage_block.items[0] run say RF_ITEM_PAIR_REAL_BALLAST
+bot expect inventory-within 8 slot 81 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 81 stone 64$
+bot inventory-click 81 shift-left
+await 10 \[bot\] did: inventory-click 81 shift-left$
+bot expect inventory-within 8 slot 81 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 81 air 0$
+bot expect inventory-within 8 slot 82 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 82 stone 64$
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 8 slot 82 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 82 air 0$
+bot expect inventory-within 8 slot 83 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 83 stone 64$
+bot inventory-click 83 shift-left
+await 10 \[bot\] did: inventory-click 83 shift-left$
+bot expect inventory-within 8 slot 83 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 83 air 0$
+bot expect inventory-within 8 slot 84 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 84 stone 64$
+bot inventory-click 84 shift-left
+await 10 \[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 8 slot 84 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 84 air 0$
+bot expect inventory-within 8 slot 85 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 85 stone 64$
+bot inventory-click 85 shift-left
+await 10 \[bot\] did: inventory-click 85 shift-left$
+bot expect inventory-within 8 slot 85 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 85 air 0$
+bot expect inventory-within 8 slot 86 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 86 stone 64$
+bot inventory-click 86 shift-left
+await 10 \[bot\] did: inventory-click 86 shift-left$
+bot expect inventory-within 8 slot 86 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 86 air 0$
+bot expect inventory-within 8 slot 87 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 87 stone 64$
+bot inventory-click 87 shift-left
+await 10 \[bot\] did: inventory-click 87 shift-left$
+bot expect inventory-within 8 slot 87 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 87 air 0$
+bot expect inventory-within 8 slot 88 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 88 stone 64$
+bot inventory-click 88 shift-left
+await 10 \[bot\] did: inventory-click 88 shift-left$
+bot expect inventory-within 8 slot 88 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 88 air 0$
+bot expect inventory-within 8 slot 89 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 89 stone 64$
+bot inventory-click 89 shift-left
+await 10 \[bot\] did: inventory-click 89 shift-left$
+bot expect inventory-within 8 slot 89 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 89 air 0$
+bot expect inventory-within 8 slot 54 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 54 stone 64$
+bot inventory-click 54 shift-left
+await 10 \[bot\] did: inventory-click 54 shift-left$
+bot expect inventory-within 8 slot 54 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 54 air 0$
+bot expect inventory-within 8 slot 55 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 55 stone 64$
+bot inventory-click 55 shift-left
+await 10 \[bot\] did: inventory-click 55 shift-left$
+bot expect inventory-within 8 slot 55 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 55 air 0$
+bot expect inventory-within 8 slot 56 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 56 stone 64$
+bot inventory-click 56 shift-left
+await 10 \[bot\] did: inventory-click 56 shift-left$
+bot expect inventory-within 8 slot 56 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 56 air 0$
+bot expect inventory-within 8 slot 57 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 57 stone 64$
+bot inventory-click 57 shift-left
+await 10 \[bot\] did: inventory-click 57 shift-left$
+bot expect inventory-within 8 slot 57 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 57 air 0$
+bot expect inventory-within 8 slot 58 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 58 stone 64$
+bot inventory-click 58 shift-left
+await 10 \[bot\] did: inventory-click 58 shift-left$
+bot expect inventory-within 8 slot 58 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 58 air 0$
+bot expect inventory-within 8 slot 59 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 59 stone 64$
+bot inventory-click 59 shift-left
+await 10 \[bot\] did: inventory-click 59 shift-left$
+bot expect inventory-within 8 slot 59 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 59 air 0$
+bot expect inventory-within 8 slot 60 minecraft:stone 61
+await 8 \[bot\] expect inventory ok slot 60 stone 61$
+bot inventory-click 60 shift-left
+await 10 \[bot\] did: inventory-click 60 shift-left$
+bot expect inventory-within 8 slot 60 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 60 air 0$
+await-cmd 15 \bRF_ITEM_PAIR_BALLAST_PAID$ && execute unless data entity tester Inventory[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_BALLAST_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card[minecraft:custom_data={PairLink:900}]
+bot hotbar 0
+await 10 \[bot\] did: hotbar 0$
+await-cmd 15 \bRF_ITEM_PAIR_CARD_PAYER$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}}] unless data entity tester Inventory[1] in minecraft:the_nether if block 1025 100 1025 refinedstorage:network_receiver run say RF_ITEM_PAIR_CARD_PAYER
+bot use 1025 100 1025 north
+await 10 \[bot\] did: use 1025 100 1025 north$
+await 10 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5 0 21
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1023\.5
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north$
+await 10 Network Card installed
+await-cmd 15 \bRF_ITEM_PAIR_REAL_CARD$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] in minecraft:the_nether if block 1026 100 1025 refinedstorage:grid[active=true] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_REAL_CARD
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5 0 21
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1023\.5
+cmd item replace entity tester hotbar.1 with minecraft:diamond[minecraft:custom_data={PairCargo:901}] 7
+cmd item replace entity tester hotbar.2 with minecraft:diamond[minecraft:custom_data={PairDecoy:903}] 9
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+await-cmd 15 \bRF_ITEM_PAIR_REAL_FUNDS$ && execute if data entity tester {SelectedItemSlot:8} if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_REAL_FUNDS
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 0 stone 64$
+bot expect inventory-within 8 slot 82 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 82 diamond 7$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+# Single ordinary shift deposit must pay both exact banks: near capacity three, far four.
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 8 slot 82 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 82 air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+await-cmd 15 \bRF_ITEM_PAIR_SPLIT_SHIFT_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_SPLIT_SHIFT_PAID
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 0 diamond 7$
+bot expect inventory-within 8 slot 1 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 1 stone 64$
+# Single half extraction uses only the preferred near bank; the far bank remains an exact unchanged guard.
+bot inventory-click 0 right
+await 10 \[bot\] did: inventory-click 0 right$
+bot expect inventory-within 8 cursor minecraft:diamond 3
+await 8 \[bot\] expect inventory ok cursor diamond 3$
+await-cmd 15 \bRF_ITEM_PAIR_HALF_CURSOR$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_HALF_CURSOR
+bot inventory-click 82 left
+await 10 \[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+bot expect inventory-within 8 slot 82 minecraft:diamond 3
+await 8 \[bot\] expect inventory ok slot 82 diamond 3$
+await-cmd 15 \bRF_ITEM_PAIR_HALF_RETURNED$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_HALF_RETURNED
+# The remaining four live only in the far bank, so the unchanged local bank is the other exact guard.
+bot expect inventory-within 8 slot 0 minecraft:diamond 4
+await 8 \[bot\] expect inventory ok slot 0 diamond 4$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:diamond 4
+await 8 \[bot\] expect inventory ok cursor diamond 4$
+await-cmd 15 \bRF_ITEM_PAIR_FAR_ONLY_CURSOR$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FAR_ONLY_CURSOR
+bot inventory-click 82 left
+await 10 \[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+bot expect inventory-within 8 slot 82 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 82 diamond 7$
+await-cmd 15 \bRF_ITEM_PAIR_FAR_ONLY_MERGED$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FAR_ONLY_MERGED
+bot inventory-click 82 shift-left
+await 10 \[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 8 slot 82 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 82 air 0$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+await-cmd 15 \bRF_ITEM_PAIR_HALF_REPAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_HALF_REPAID
+# One full ordinary left gesture pays a single carried seven from two actual banks.
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 0 diamond 7$
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 8 \[bot\] expect inventory ok cursor diamond 7$
+await-cmd 15 \bRF_ITEM_PAIR_FULL_CURSOR$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FULL_CURSOR
+bot inventory-click 82 left
+await 10 \[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+bot expect inventory-within 8 slot 82 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 82 diamond 7$
+await-cmd 15 \bRF_ITEM_PAIR_FULL_RETURNED$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FULL_RETURNED
+bot inventory-click 82 left
+await 10 \[bot\] did: inventory-click 82 left$
+bot expect inventory-within 8 cursor minecraft:diamond 7
+await 8 \[bot\] expect inventory ok cursor diamond 7$
+bot expect inventory-within 8 slot 82 minecraft:air 0
+await 8 \[bot\] expect inventory ok slot 82 air 0$
+bot expect inventory-within 8 slot 0 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 0 stone 64$
+# The carry, not the clicked visible stone sample, identifies the second paired deposit.
+bot inventory-click 0 left
+await 10 \[bot\] did: inventory-click 0 left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+await-cmd 15 \bRF_ITEM_PAIR_SPLIT_CURSOR_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_SPLIT_CURSOR_PAID
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 \bRF_ITEM_PAIR_FIRST_COLD_LOADED$ && execute if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 run say RF_ITEM_PAIR_FIRST_COLD_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5 0 21
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1023\.5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+await-cmd 15 \bRF_ITEM_PAIR_FIRST_COLD$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] unless data entity tester Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:4L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PairCargo:901}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FIRST_COLD
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 8 slot 0 minecraft:diamond 7
+await 8 \[bot\] expect inventory ok slot 0 diamond 7$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+# The cold quick extraction must add the same exact marked seven to one real inventory payment.
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+await-cmd 15 \bRF_ITEM_PAIR_COLD_SHIFT_RETURN$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_COLD_SHIFT_RETURN
+bot expect inventory-within 8 slot 0 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 0 stone 64$
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 \bRF_ITEM_PAIR_FINAL_COLD_LOADED$ && execute if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1030 99 1021 if loaded 1021 99 1030 if loaded 1030 99 1030 run say RF_ITEM_PAIR_FINAL_COLD_LOADED
+botstart tester
+await 30 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5 0 21
+await 12 \[bot\] teleported to .*1026\.5.*100(?:\.0)?.*1023\.5
+bot hotbar 8
+await 10 \[bot\] did: hotbar 8$
+await-cmd 15 \bRF_ITEM_PAIR_FINAL_COLD$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{PairDecoy:903}}}] if data entity tester Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PairCargo:901}}}] unless data entity tester Inventory[2] unless data entity tester Inventory[{id:"minecraft:stone"}] unless data entity tester Inventory[{id:"refinedstorage:network_card"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] if data block 1026 100 1025 refinedstorage_network_transmitter.card{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{PairLink:900}}} in minecraft:the_nether if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone",components:{"minecraft:custom_data":{PairBallast:902}}},amount:1021L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:stone"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:network_card"}}] run say RF_ITEM_PAIR_FINAL_COLD
+bot use 1026 100 1025 north
+await 10 \[bot\] did: use 1026 100 1025 north$
+bot expect inventory-within 8 menu 90
+await 8 \[bot\] expect inventory ok menu 90$
+bot expect inventory-within 8 slot 0 minecraft:stone 64
+await 8 \[bot\] expect inventory ok slot 0 stone 64$
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0$
+bot inventory-close
+await 10 \[bot\] did: inventory-close$
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

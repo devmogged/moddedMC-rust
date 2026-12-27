@@ -3,6 +3,7 @@
 //! of truth for player/automation callbacks; writes compare its incarnation,
 //! state and NBT so they cannot overwrite another callback's update.
 use std::{
+    borrow::Cow,
     collections::{HashMap, hash_map::RandomState},
     hash::BuildHasher,
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -259,6 +260,70 @@ pub(crate) struct Book {
     by_item: moddedmc_processing_ingredients::Candidates<Product>,
 }
 
+/// Retain the Rolling Mill's previously admitted plain string identifiers only
+/// within an entirely untyped, valid plain operand. Other machine families
+/// continue to use the strict object-only decoder, and typed operands are
+/// handed to their existing component compiler without any conversion.
+fn valid_rolling_id(id: &str) -> bool {
+    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let valid = |byte: u8| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-' | b'.')
+    };
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(valid)
+        && path.bytes().all(|byte| valid(byte) || byte == b'/')
+}
+
+fn normalize_rolling_plain(raw: &Json) -> Option<Cow<'_, Json>> {
+    match raw {
+        Json::String(value) => {
+            if let Some(tag) = value.strip_prefix('#') {
+                valid_rolling_id(tag).then(|| Cow::Owned(serde_json::json!({"tag": tag})))
+            } else {
+                valid_rolling_id(value).then(|| Cow::Owned(serde_json::json!({"item": value})))
+            }
+        }
+        Json::Array(entries) => {
+            let normalized = entries
+                .iter()
+                .map(normalize_rolling_plain)
+                .collect::<Option<Vec<_>>>()?;
+            if normalized
+                .iter()
+                .all(|entry| matches!(entry, Cow::Borrowed(_)))
+            {
+                Some(Cow::Borrowed(raw))
+            } else {
+                Some(Cow::Owned(Json::Array(
+                    normalized.into_iter().map(Cow::into_owned).collect(),
+                )))
+            }
+        }
+        Json::Object(fields) => {
+            let (key, value) = fields.iter().next()?;
+            (fields.len() == 1
+                && matches!(key.as_str(), "item" | "tag")
+                && value.as_str().is_some_and(valid_rolling_id))
+            .then_some(Cow::Borrowed(raw))
+        }
+        _ => None,
+    }
+}
+
+fn rolling_input_source(raw: &Json) -> Cow<'_, Json> {
+    // Never partially normalize a mixed typed, invalid, or unknown operand:
+    // the original shared compiler stays solely responsible for that syntax.
+    normalize_rolling_plain(raw).unwrap_or(Cow::Borrowed(raw))
+}
+
+fn rolling_recipe_input(
+    raw: &Json,
+    tags: &mut impl FnMut(&str) -> Vec<String>,
+) -> Option<moddedmc_processing_ingredients::RecipeInput> {
+    crate::release_machine_recipes::recipe_input(&rolling_input_source(raw), tags)
+}
+
 /// The released RollingRecipe.getResultStack copies the first processing
 /// output rather than rolling it. Preserve the old plain result and admit
 /// the deterministic component-bearing subset of the shared item codec.
@@ -333,7 +398,7 @@ impl Book {
         if limit <= 0 {
             return None;
         }
-        let input = crate::release_machine_recipes::recipe_input(ingredient, &mut tags)?;
+        let input = rolling_recipe_input(ingredient, &mut tags)?;
         self.by_item.insert(input, Product { item, limit });
         Some(())
     }
@@ -896,6 +961,101 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
 #[cfg(test)]
 mod typed_recipe_tests {
     use super::*;
+
+    fn fixture_tags(tag: &str) -> Vec<String> {
+        match tag {
+            "c:ingots/iron" => vec!["minecraft:iron_ingot".into()],
+            "c:ingots/copper" => vec!["minecraft:copper_ingot".into()],
+            _ => Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rolling_legacy_plain_strings_tags_and_nested_unions_keep_first_candidate() {
+        let json = serde_json::json!([
+            "minecraft:iron_ingot",
+            ["#c:ingots/copper", {"item": "minecraft:gold_ingot"}],
+            {"tag": "c:ingots/iron"}
+        ]);
+        let from_legacy = rolling_recipe_input(&json, &mut fixture_tags).unwrap();
+        let objects = serde_json::json!([
+            {"item": "minecraft:iron_ingot"},
+            [{"tag": "c:ingots/copper"}, {"item": "minecraft:gold_ingot"}],
+            {"tag": "c:ingots/iron"}
+        ]);
+        let from_objects = rolling_recipe_input(&objects, &mut fixture_tags).unwrap();
+        assert_eq!(from_legacy.ordinary_items(), from_objects.ordinary_items());
+        let ids = from_legacy.ordinary_items().unwrap();
+        assert_eq!(
+            ids,
+            [
+                "minecraft:copper_ingot",
+                "minecraft:gold_ingot",
+                "minecraft:iron_ingot"
+            ]
+        );
+
+        let direct = rolling_recipe_input(
+            &serde_json::json!("minecraft:iron_ingot"),
+            &mut fixture_tags,
+        )
+        .unwrap();
+        let tag =
+            rolling_recipe_input(&serde_json::json!("#c:ingots/iron"), &mut fixture_tags).unwrap();
+        assert_eq!(direct.ordinary_items(), tag.ordinary_items());
+        let mut book = moddedmc_processing_ingredients::Candidates::default();
+        book.insert(from_legacy, 1);
+        book.insert(direct, 2);
+        book.insert(tag, 3);
+        let encoded = std::cell::Cell::new(false);
+        assert_eq!(
+            book.matching("minecraft:iron_ingot", || {
+                encoded.set(true);
+                None
+            })
+            .next(),
+            Some(&1)
+        );
+        assert!(!encoded.get());
+    }
+
+    #[test]
+    fn rolling_never_partially_converts_malformed_or_typed_operands() {
+        for raw in [
+            serde_json::json!(""),
+            serde_json::json!("#"),
+            serde_json::json!("##c:ingots/iron"),
+            serde_json::json!("Minecraft:iron_ingot"),
+            serde_json::json!("minecraft:"),
+            serde_json::json!("minecraft:a:b"),
+            serde_json::json!("minecraft:iron ingot"),
+            serde_json::json!(["minecraft:iron_ingot", null]),
+            serde_json::json!(["minecraft:iron_ingot", {"unknown": "minecraft:gold_ingot"}]),
+            serde_json::json!([
+                "minecraft:iron_ingot",
+                {"item": "minecraft:gold_ingot", "components": {}}
+            ]),
+            serde_json::json!(["minecraft:iron_ingot", {"item": "minecraft:"}]),
+        ] {
+            assert!(matches!(rolling_input_source(&raw), Cow::Borrowed(_)));
+            assert!(rolling_recipe_input(&raw, &mut fixture_tags).is_none());
+        }
+
+        let typed = serde_json::json!({
+            "type": "neoforge:components",
+            "items": "minecraft:recovery_compass",
+            "components": {"minecraft:custom_data": {"RollingInput": 981}},
+            "strict": true
+        });
+        let unknown = serde_json::json!({"type": "unknown:item", "item": "minecraft:iron_ingot"});
+        let mixed = serde_json::json!(["minecraft:iron_ingot", [typed.clone()]]);
+        for raw in [&typed, &unknown, &mixed] {
+            assert!(matches!(
+                rolling_input_source(raw),
+                Cow::Borrowed(original) if std::ptr::eq(original, raw)
+            ));
+        }
+    }
 
     #[test]
     fn rolling_product_keeps_the_deterministic_component_patch_and_plain_result() {

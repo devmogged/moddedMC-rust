@@ -626,6 +626,44 @@ impl Target {
         Some(replacement)
     }
 
+    pub(crate) fn ordinary_item_pair(&self) -> bool {
+        matches!(self.backend, Backend::Block(tier) if !tier.fluid() && !tier.unlimited())
+            && self.policy.redstone == Redstone::Ignore
+            && !self.policy.void_excess
+    }
+
+    /// Distinguish a genuine empty/full exact quote from an unavailable or
+    /// replaced provider. A zero offer still contributes its unchanged image
+    /// to the combined gesture rather than skipping a busy or unreadable bank.
+    pub(crate) fn prepare_item_pair_move(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: &str,
+    ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        if !self.ordinary_item_pair() {
+            return None;
+        }
+        let (before, mut replacement, moved) = self.prepare(world, |cell| {
+            Some(self.policy.change_as(
+                cell,
+                item,
+                amount,
+                insert,
+                Some((actor, crate::autocrafting::now_millis())),
+            ))
+        })?;
+        if moved.accepted != moved.stored || moved.accepted > amount {
+            return None;
+        }
+        if moved.accepted == 0 {
+            replacement.clone_from(&before.nbt);
+        }
+        Some((before, replacement, moved))
+    }
+
     pub fn prepare_move(
         &self,
         world: World<'_>,
