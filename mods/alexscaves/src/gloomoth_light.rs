@@ -6,7 +6,7 @@ mod wingbeats;
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use moddedmc_api::{
@@ -14,7 +14,7 @@ use moddedmc_api::{
     abi::MobNavigator,
     content::World,
     effects,
-    entities::Entity,
+    entities::{self, EntitiesExtension, Entity},
     equipment,
     mob_ai::{self, Goal, StatefulGoal, goal_control},
     mobs::{self, MobMoveTarget},
@@ -29,6 +29,9 @@ const TAG: &str = "alexscaves:gloomoth_light_sources";
 const APPROACH_LIMIT: i64 = 1_200;
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    entities::require()
+        .and_then(|api| api.require_extension(EntitiesExtension::CombatRandom))
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
     if repellent::supported() || idle::supported() {
         let missing = |_| RegistrationError::InvalidDefinition;
         mob_ai::require().map_err(missing)?.configure_navigator(
@@ -82,12 +85,58 @@ struct OrbitLight {
     next: i64,
     previous_candidate: Option<Pos>,
     active: Option<Flight>,
+    // This goal object lives with the actual moth instance. Stopping movement
+    // does not end the released moth's remembered light.
+    lease: LightLease,
 }
 
-type Actor = [u8; 16];
+type Actor = ([u8; 16], i32);
+type SharedFocus = Arc<Mutex<LightFocus>>;
 
-fn acquired_lights<T>(f: impl FnOnce(&mut HashMap<Actor, Pos>) -> T) -> T {
-    static ACTIVE: OnceLock<Mutex<HashMap<Actor, Pos>>> = OnceLock::new();
+fn actor(moth: Entity<'_>) -> Option<Actor> {
+    let id = moth.id();
+    (id >= 0).then_some((mobs::require().ok()?.uuid(moth)?, id))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct LightFocus {
+    at: Option<Pos>,
+    refresh: i32,
+}
+
+impl LightFocus {
+    fn acquire(&mut self, at: Pos) -> bool {
+        if self.at.is_some() {
+            return false;
+        }
+        self.at = Some(at);
+        true
+    }
+
+    // The release checks refreshLightPosIn-- < 0 only while lightPos exists.
+    // No saved timestamp, world clock or idle wall time can advance this.
+    fn due(&mut self) -> Option<Pos> {
+        let at = self.at?;
+        if self.refresh < 0 {
+            Some(at)
+        } else {
+            self.refresh -= 1;
+            None
+        }
+    }
+
+    fn revalidate(&mut self, at: Pos, delay: i32, valid: bool) {
+        if self.at == Some(at) && self.refresh < 0 {
+            self.refresh = delay;
+            if !valid {
+                self.at = None;
+            }
+        }
+    }
+}
+
+fn acquired_lights<T>(f: impl FnOnce(&mut HashMap<Actor, SharedFocus>) -> T) -> T {
+    static ACTIVE: OnceLock<Mutex<HashMap<Actor, SharedFocus>>> = OnceLock::new();
     let mut entries = ACTIVE
         .get_or_init(Mutex::default)
         .lock()
@@ -95,36 +144,105 @@ fn acquired_lights<T>(f: impl FnOnce(&mut HashMap<Actor, Pos>) -> T) -> T {
     f(&mut entries)
 }
 
-/// The actual light a living moth has reached for its active orbit, not just
-/// a luminous block a predator happens to find nearby.
+fn lookup(key: Actor) -> Option<SharedFocus> {
+    acquired_lights(|entries| entries.get(&key).cloned())
+}
+
+fn remembered_light(moth: Entity<'_>) -> Option<Pos> {
+    let focus = lookup(actor(moth)?)?;
+    let light = focus
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .at;
+    light
+}
+
+/// An actually reached light retained by the same live moth through goal changes.
+/// Preserve the existing loaded, still-emitting Vesper prey comparator; the
+/// released stale-light death case is a separate unqualified scope.
 pub(crate) fn selected_light(world: World<'_>, moth: Entity<'_>) -> Option<Pos> {
-    let owner = mobs::require().ok()?.uuid(moth)?;
-    let pos = acquired_lights(|entries| entries.get(&owner).copied())?;
+    let pos = remembered_light(moth)?;
     forlorn_light::eligible(world.block_state(pos)?, TAG).then_some(pos)
 }
 
+// Called by the live registered mob lifecycle after the native living tick.
+pub(crate) fn refresh_focus(world: World<'_>, moth: Entity<'_>) {
+    let Some(focus) = actor(moth).and_then(lookup) else {
+        return;
+    };
+    let due = focus
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .due();
+    let Some(at) = due else { return };
+    let Some(view) = moth.view() else { return };
+    let Some(random) = moth.combat_random_int(100) else {
+        return;
+    };
+    let valid = distance_sq(view.position, at.center()) < 256.
+        && world
+            .block_state(at)
+            .is_some_and(|state| forlorn_light::eligible(state, TAG));
+    focus
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .revalidate(at, 40 + random, valid);
+}
+
 #[derive(Default)]
-struct LightLease(Option<Actor>);
+struct LightLease(Option<(Actor, SharedFocus)>);
 
 impl LightLease {
-    fn acquire(&mut self, moth: Entity<'_>, light: Pos) {
-        if let Some(id) = mobs::require().ok().and_then(|api| api.uuid(moth)) {
-            acquired_lights(|active| active.insert(id, light));
-            self.0 = Some(id);
+    fn for_actor(&mut self, key: Actor) -> Option<SharedFocus> {
+        if let Some((owned, focus)) = &self.0 {
+            return (*owned == key
+                && lookup(key).is_some_and(|current| Arc::ptr_eq(&current, focus)))
+            .then(|| Arc::clone(focus));
         }
+        let focus = Arc::new(Mutex::new(LightFocus::default()));
+        let _ = acquired_lights(|active| active.insert(key, Arc::clone(&focus)));
+        self.0 = Some((key, Arc::clone(&focus)));
+        Some(focus)
+    }
+
+    fn remembered(&self, moth: Entity<'_>) -> Option<Pos> {
+        let (owned, focus) = self.0.as_ref()?;
+        let key = actor(moth)?;
+        if *owned != key || !lookup(key).is_some_and(|current| Arc::ptr_eq(&current, focus)) {
+            return None;
+        }
+        let at = focus
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .at;
+        at
+    }
+
+    fn acquire(&mut self, moth: Entity<'_>, at: Pos) -> bool {
+        let Some(focus) = actor(moth).and_then(|key| self.for_actor(key)) else {
+            return false;
+        };
+        let acquired = focus
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .acquire(at);
+        acquired
     }
 }
 
 impl Drop for LightLease {
     fn drop(&mut self) {
-        if let Some(id) = self.0.take() {
-            acquired_lights(|active| active.remove(&id));
+        if let Some((key, focus)) = self.0.take() {
+            acquired_lights(|active| {
+                if active.get(&key).is_some_and(|old| Arc::ptr_eq(old, &focus)) {
+                    let _ = active.remove(&key);
+                }
+            });
         }
     }
 }
 
 struct Flight {
-    lease: LightLease,
     light: Pos,
     acquired: bool,
     waypoint: Option<[f64; 3]>,
@@ -174,7 +292,24 @@ impl StatefulGoal for OrbitLight {
         let (Some(now), Some(view)) = (world.game_time(), moth.view()) else {
             return false;
         };
-        if now < self.next || !allowed(moth) {
+        if !allowed(moth) {
+            self.search = None;
+            return false;
+        }
+        if let Some(light) = self.lease.remembered(moth) {
+            self.search = None;
+            if world.block_state(light).is_none() {
+                return false;
+            }
+            self.active = Some(Flight {
+                light,
+                acquired: true,
+                waypoint: None,
+                until: now + APPROACH_LIMIT,
+            });
+            return true;
+        }
+        if now < self.next {
             self.search = None;
             return false;
         }
@@ -206,7 +341,6 @@ impl StatefulGoal for OrbitLight {
             return false;
         }
         self.active = Some(Flight {
-            lease: LightLease::default(),
             light,
             acquired: false,
             waypoint: None,
@@ -222,10 +356,15 @@ impl StatefulGoal for OrbitLight {
     fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
         self.active.as_ref().is_some_and(|flight| {
             allowed(moth)
-                && (flight.acquired || world.game_time().is_some_and(|now| now < flight.until))
-                && world
-                    .block_state(flight.light)
-                    .is_some_and(|state| forlorn_light::eligible(state, TAG))
+                && if flight.acquired {
+                    self.lease.remembered(moth) == Some(flight.light)
+                        && world.block_state(flight.light).is_some()
+                } else {
+                    world.game_time().is_some_and(|now| now < flight.until)
+                        && world
+                            .block_state(flight.light)
+                            .is_some_and(|state| forlorn_light::eligible(state, TAG))
+                }
         })
     }
 
@@ -238,9 +377,10 @@ impl StatefulGoal for OrbitLight {
         let center = flight.light.center();
         if !flight.acquired {
             let reach = body.max[0] - body.min[0] + 1.;
-            if distance_sq(view.position, center) <= reach * reach {
+            if distance_sq(view.position, center) <= reach * reach
+                && self.lease.acquire(moth, flight.light)
+            {
                 flight.acquired = true;
-                flight.lease.acquire(moth, flight.light);
             }
         }
         let destination = if flight.acquired {
@@ -291,4 +431,47 @@ impl StatefulGoal for OrbitLight {
 
 fn flight_acquired(flight: &Option<Flight>) -> bool {
     flight.as_ref().is_some_and(|flight| flight.acquired)
+}
+
+#[cfg(test)]
+mod light_focus_tests {
+    use super::*;
+
+    #[test]
+    fn refresh_counts_only_real_focused_ticks_and_pauses_in_absence() {
+        let at = Pos { x: 1, y: 2, z: 3 };
+        let mut focus = LightFocus::default();
+        assert!(focus.acquire(at));
+        assert_eq!(focus.due(), None);
+        assert_eq!(focus.due(), Some(at));
+        focus.revalidate(at, 40, true);
+        for _ in 0..41 {
+            assert_eq!(focus.due(), None);
+        }
+        assert_eq!(focus.due(), Some(at));
+        focus.revalidate(at, 139, false);
+        for _ in 0..200 {
+            assert_eq!(focus.due(), None);
+        }
+        assert!(focus.acquire(at));
+        for _ in 0..140 {
+            assert_eq!(focus.due(), None);
+        }
+        assert_eq!(focus.due(), Some(at));
+    }
+
+    #[test]
+    fn dropped_old_lease_cannot_remove_a_new_live_instance() -> Result<(), &'static str> {
+        let key = ([123; 16], i32::MAX - 123);
+        let mut old = LightLease::default();
+        let mut replacement = LightLease::default();
+        let first = old.for_actor(key).ok_or("first lease")?;
+        let second = replacement.for_actor(key).ok_or("replacement lease")?;
+        assert!(!Arc::ptr_eq(&first, &second));
+        drop(old);
+        assert!(lookup(key).is_some_and(|current| Arc::ptr_eq(&current, &second)));
+        drop(replacement);
+        assert!(lookup(key).is_none());
+        Ok(())
+    }
 }

@@ -1,0 +1,805 @@
+# Gloomoth real acquired light retained through higher-priority repellent, periodic invalidation and ordinary cold reset.
+# This is a bounded physical contrast between two actual lamps; no written focus state, scripted entity movement, exact random path or exact Vesper stale-light behavior.
+# Five actual paid balls; secondary is an environmental unlit lamp, both light changes use marked tool wear. A genuine same-moth near-rival/far-primary sample triggers ordinary environmental removal; later genuine same-moth return is outside rival's ordinary orbit band. If actual bounded sample absent, strict failure, no inferred outcome.
+# Explicit fire resistance protects the paid vulnerable Gloomoth from actual Campfire collision damage; this is environmental test isolation, not fire-effect parity.
+# Compare every runtime goal row to the one actual tagged same UUID (per boot): actual initial Orbit 7452454007759202676, at least one sampled live Flee 7452454007758810213 without Orbit while paid pile present, and actual later Orbit. Goal query is the existing console-only current observer; no new API, tick or state change.
+# Exact raw per-run actor/payer UUID, Pos, clock, paid custody, lamp/block state, actual sound and witness tags are mandatory.
+seed 12345
+area 1024 145 1024 1055 164 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+expect-startup \bmoddedmc: loaded alexscaves 0\.1\.0 from mods/alexscaves\.mmc$
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1055 150 1039 run say GLOOM_FOCUS_ARENA_LOADED
+expect \bGLOOM_FOCUS_ARENA_LOADED$
+cmd fill 1032 149 1024 1055 160 1039 minecraft:smooth_stone
+cmd fill 1033 150 1025 1054 159 1038 minecraft:air
+cmd setblock 1047 150 1034 minecraft:campfire[lit=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1041.5,150,1029.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:campfire[minecraft:custom_data={FocusMark:2031}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gloomoth[minecraft:custom_data={FocusMark:2032}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:moth_ball[minecraft:custom_data={FocusMark:2033}] 5
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_shovel[minecraft:damage=7,minecraft:custom_data={FocusMark:2034}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:flint_and_steel[minecraft:damage=7,minecraft:custom_data={FocusMark:2035}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:campfire",count:1,components:{"minecraft:custom_data":{FocusMark:2031}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gloomoth",count:1,components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:air if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run say GLOOM_FOCUS_REAL_FUNDS
+expect \bGLOOM_FOCUS_REAL_FUNDS$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1040.5,149.99,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,149,1031]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gloomoth",count:1,components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_PAID_PRIMARY
+expect \bGLOOM_FOCUS_PAID_PRIMARY$
+client camera {"pos":[1044.5,150,1028.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gloomoth",count:1,components:{"minecraft:custom_data":{FocusMark:2032}}}] unless entity @e[type=alexscaves:gloomoth] if block 1044 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_REAL_EGG_PREIMAGE
+expect \bGLOOM_FOCUS_REAL_EGG_PREIMAGE$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1044.5,149.99,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1044,149,1031]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 3 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:gloomoth]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gloomoth,limit=1] add focus_moth
+cmd data merge entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {PersistenceRequired:1b}
+cmd effect give @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] minecraft:fire_resistance 300 0 true
+cmd execute if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] active_effects[{id:"minecraft:fire_resistance"}] run say GLOOM_FOCUS_ENVIRONMENT_FIRE_CONTROL
+expect \bGLOOM_FOCUS_ENVIRONMENT_FIRE_CONTROL$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_REAL_EGG_PAID
+expect \bGLOOM_FOCUS_REAL_EGG_PAID$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 200
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 19
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=!focus_primary_reached,nbt={NoGravity:1b},distance=..1.5,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_reached
+tick 1
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..5.8,limit=1] if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_primary_reached,limit=1] run say GLOOM_FOCUS_FIRST_ACTUAL_ORBIT
+expect \bGLOOM_FOCUS_FIRST_ACTUAL_ORBIT$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*custom:7452454007759202676[^\]]*\]
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+client assert_sound {"id":"alexscaves:gloomoth_flap","since_tick":0}
+client camera {"pos":[1047.5,150,1031.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_RIVAL_RELIGHT_PREIMAGE
+expect \bGLOOM_FOCUS_RIVAL_RELIGHT_PREIMAGE$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1047.5,150.28,1034.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1047,150,1034]}
+client use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:5,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_REAL_RIVAL_RELIT
+expect \bGLOOM_FOCUS_REAL_RIVAL_RELIT$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+client camera {"pos":[1039.5,150,1028.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1039.5,149.99,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1039,149,1031]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:4,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] if block 1039 150 1031 alexscaves:moth_ball[balls=1,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_BALL_1_PAID
+expect \bGLOOM_FOCUS_BALL_1_PAID$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1039.5,150.12,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1039,150,1031]}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:3,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] if block 1039 150 1031 alexscaves:moth_ball[balls=2,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_BALL_2_PAID
+expect \bGLOOM_FOCUS_BALL_2_PAID$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1039.5,150.12,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1039,150,1031]}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:2,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] if block 1039 150 1031 alexscaves:moth_ball[balls=3,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_BALL_3_PAID
+expect \bGLOOM_FOCUS_BALL_3_PAID$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1039.5,150.12,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1039,150,1031]}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:moth_ball",count:1,components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] if block 1039 150 1031 alexscaves:moth_ball[balls=4,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_BALL_4_PAID
+expect \bGLOOM_FOCUS_BALL_4_PAID$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1039.5,150.12,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1039,150,1031]}
+client-step 12 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] run say GLOOM_FOCUS_BALL_5_PAID
+expect \bGLOOM_FOCUS_BALL_5_PAID$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+# The strict bounded actual trigger observes the living same tagged moth outside the primary orbit band and near the newly lit rival. It then removes only the already physically paid Moth Ball pile, as an explicit environmental action. No actor motion or target is authored.
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_01_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_01_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_01_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_02_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_02_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_02_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_03_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_03_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_03_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_04_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_04_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_04_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_05_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_05_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_05_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_06_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_06_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_06_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_07_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_07_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_07_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_08_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_08_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_08_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_09_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_09_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_09_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_10_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_10_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_10_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_11_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_11_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_11_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 10
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_12_PRESENT
+cmd execute unless block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run say GLOOM_FOCUS_REPEL_SAMPLE_12_ABSENT
+expect \bGLOOM_FOCUS_REPEL_SAMPLE_12_(?:PRESENT|ABSENT)$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=6..15.5,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=..3,tag=!focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_repel_witness
+cmd execute if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 alexscaves:moth_ball[balls=5,waterlogged=false] run setblock 1039 150 1031 minecraft:air
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_ACTUAL_REPEL_TRIGGER_AND_REMOVAL
+expect \bGLOOM_FOCUS_ACTUAL_REPEL_TRIGGER_AND_REMOVAL$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# A genuine near-primary return farther than 5.8 from the rival lies outside the rival's selected waypoint band. Actual goal identity, raw movement and both lamp states are corroboration, not direct telemetry of private focus.
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_primary_return,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_primary_return
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_primary_return,tag=focus_repel_witness,limit=1] if block 1039 150 1031 minecraft:air if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_ACTUAL_PRIMARY_RETURN
+expect \bGLOOM_FOCUS_ACTUAL_PRIMARY_RETURN$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*custom:7452454007759202676[^\]]*\]
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client camera {"pos":[1041.5,150,1029.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_PRIMARY_DOUSE_PREIMAGE
+expect \bGLOOM_FOCUS_PRIMARY_DOUSE_PREIMAGE$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1040.5,150.28,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,150,1031]}
+client use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_PRIMARY_REAL_DOUSED
+expect \bGLOOM_FOCUS_PRIMARY_REAL_DOUSED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 142
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+# The exact native countdown is covered by source tests. This actual lane proves observable eventual selection of the still-lit rival after the primary really darkens; no precise random acquisition tick is assumed.
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_rival_after_dark
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_rival_after_dark,limit=1] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_ACTUAL_RIVAL_AFTER_DARK
+expect \bGLOOM_FOCUS_ACTUAL_RIVAL_AFTER_DARK$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*custom:7452454007759202676[^\]]*\]
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client camera {"pos":[1041.5,150,1029.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=false] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_PRIMARY_RELIGHT_PREIMAGE
+expect \bGLOOM_FOCUS_PRIMARY_RELIGHT_PREIMAGE$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1040.5,150.28,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,150,1031]}
+client use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_PRIMARY_REAL_RELIT
+expect \bGLOOM_FOCUS_PRIMARY_REAL_RELIT$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client camera {"pos":[1047.5,150,1031.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=true] run say GLOOM_FOCUS_RIVAL_DOUSE_PREIMAGE
+expect \bGLOOM_FOCUS_RIVAL_DOUSE_PREIMAGE$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1047.5,150.28,1034.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1047,150,1034]}
+client use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_rival_after_dark,limit=1] run say GLOOM_FOCUS_RIVAL_REAL_DOUSED_BEFORE_COLD
+expect \bGLOOM_FOCUS_RIVAL_REAL_DOUSED_BEFORE_COLD$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded alexscaves 0\.1\.0 from mods/alexscaves\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd forceload add 1024 1024 1055 1039
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1055 150 1039 run say GLOOM_FOCUS_COLD_ARENA
+expect \bGLOOM_FOCUS_COLD_ARENA$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if block 1039 150 1031 minecraft:air if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_repel_witness,tag=focus_primary_return,tag=focus_rival_after_dark,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] active_effects[{id:"minecraft:fire_resistance"}] run say GLOOM_FOCUS_COLD_SAME_PAID_BODY
+expect \bGLOOM_FOCUS_COLD_SAME_PAID_BODY$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 55
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*\]
+cmd execute positioned 1040.5 150.5 1031.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,nbt={NoGravity:1b},distance=..1.8,limit=1] positioned 1047.5 150.5 1034.5 if entity @e[type=alexscaves:gloomoth,tag=focus_moth,distance=5.8..,tag=!focus_cold_primary,limit=1] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] run tag @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] add focus_cold_primary
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] if data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] {Health:4f} unless data entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] NoAI unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2031}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2032}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{FocusMark:2033}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_shovel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2034}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:flint_and_steel",count:1,components:{"minecraft:damage":9,"minecraft:custom_data":{FocusMark:2035}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:campfire"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gloomoth"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:moth_ball"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_shovel"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:flint_and_steel"}}] if block 1040 150 1031 minecraft:campfire[lit=true] if block 1047 150 1034 minecraft:campfire[lit=false] if entity @e[type=alexscaves:gloomoth,tag=focus_moth,tag=focus_cold_primary,limit=1] run say GLOOM_FOCUS_COLD_REAL_PRIMARY_ORBIT
+expect \bGLOOM_FOCUS_COLD_REAL_PRIMARY_ORBIT$
+cmd moddedmc goals alexscaves:gloomoth
+expect goals alexscaves:gloomoth id=\d+ at=.*running=\[[^\]]*custom:7452454007759202676[^\]]*\]
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:gloomoth,tag=focus_moth,limit=1] Health
+expect entity data: 4(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client assert_no_render_errors
+client disconnect
+stop

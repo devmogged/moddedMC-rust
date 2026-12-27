@@ -74,7 +74,10 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::luxtructosaurus::ID) => crate::luxtructosaurus::tick(world, mob),
         Some(crate::magnetron::ID) => crate::magnetron::tick(world, mob),
         Some(crate::candicorn::ID) => crate::candicorn::tick_ridden(world, mob),
-        Some(crate::underzealot::GLOOMOTH) => crate::underzealot::tick_prey(world, mob),
+        Some(crate::underzealot::GLOOMOTH) => {
+            crate::gloomoth_light::refresh_focus(world, mob);
+            crate::underzealot::tick_prey(world, mob);
+        }
         Some(crate::underzealot::VESPER) => {
             crate::underzealot::tick_prey(world, mob);
             crate::forlorn_spawns::maintain_vesper_roost(world, mob);
