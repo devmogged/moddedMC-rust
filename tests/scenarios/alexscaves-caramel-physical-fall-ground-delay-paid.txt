@@ -1,0 +1,1891 @@
+# Released 2.0.2 Caramel Cube physical fall and bounded uninterrupted ground delay; actual paid random size is never authored.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1120 1080
+botstart caramel_payer
+await 30 \[bot\] joined as caramel_payer
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+cmd gamemode survival caramel_payer
+await-cmd 20 \bCARAMEL_PHYSICAL_LOADED$ && execute if entity @a[name=caramel_payer,gamemode=survival,limit=1] if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 if loaded 1072 150 1024 if loaded 1072 150 1040 if loaded 1072 150 1056 if loaded 1072 150 1072 if loaded 1088 150 1024 if loaded 1088 150 1040 if loaded 1088 150 1056 if loaded 1088 150 1072 if loaded 1104 150 1024 if loaded 1104 150 1040 if loaded 1104 150 1056 if loaded 1104 150 1072 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1120 150 1056 if loaded 1120 150 1072 run say CARAMEL_PHYSICAL_LOADED
+cmd fill 1024 149 1024 1120 149 1080 minecraft:smooth_stone
+cmd fill 1024 150 1024 1072 160 1080 minecraft:air
+cmd fill 1073 150 1024 1120 160 1080 minecraft:air
+cmd fill 1040 150 1040 1040 155 1079 minecraft:smooth_stone
+cmd fill 1079 150 1040 1079 155 1079 minecraft:smooth_stone
+cmd fill 1041 150 1040 1078 155 1040 minecraft:smooth_stone
+cmd fill 1041 150 1079 1078 155 1079 minecraft:smooth_stone
+cmd tp caramel_payer 1032.5 150 1028.7 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1028\.7
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caramel_payer UUID
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity caramel_payer Health
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd item replace entity caramel_payer hotbar.0 with alexscaves:spawn_egg_caramel_cube[minecraft:custom_data={CaramelPhysics:4201}] 1
+cmd item replace entity caramel_payer hotbar.1 with alexscaves:spawn_egg_caramel_cube[minecraft:custom_data={CaramelPhysics:4202}] 1
+cmd item replace entity caramel_payer hotbar.2 with minecraft:cow_spawn_egg[minecraft:custom_data={CaramelPhysics:4203}] 1
+cmd item replace entity caramel_payer hotbar.3 with minecraft:cow_spawn_egg[minecraft:custom_data={CaramelPhysics:4204}] 1
+await-cmd 20 \bCARAMEL_PHYSICAL_MARKED_FUNDS$ && execute if entity @a[name=caramel_payer,gamemode=survival,limit=1] if data entity caramel_payer Inventory[{Slot:0b,id:"alexscaves:spawn_egg_caramel_cube",count:1,components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] if data entity caramel_payer Inventory[{Slot:1b,id:"alexscaves:spawn_egg_caramel_cube",count:1,components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] if data entity caramel_payer Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] if data entity caramel_payer Inventory[{Slot:3b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_PHYSICAL_MARKED_FUNDS
+await-cmd 20 following entity data: \[.*\]$ && data get entity caramel_payer Inventory
+cmd tp caramel_payer 1032.5 150 1029.3 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.3
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 ^Test passed$ && execute if data entity caramel_payer {SelectedItemSlot:0}
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caramel_cube,x=1032.5,y=150,z=1032.5,distance=..4]
+cmd tag @e[type=alexscaves:caramel_cube,x=1032.5,y=150,z=1032.5,distance=..4,limit=1] add caramel_shallow
+await 8 [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 ^Test passed$ && execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless entity @e[type=minecraft:item]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+cmd tp caramel_payer 1050.5 150 1029.3 0 0
+await 15 \[bot\] teleported to .*1050\.5.*1029\.3
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 ^Test passed$ && execute if data entity caramel_payer {SelectedItemSlot:1}
+bot use 1050 149 1032 up
+await 8 ^\[bot\] did: use 1050 149 1032 up$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caramel_cube,x=1050.5,y=150,z=1032.5,distance=..4]
+cmd tag @e[type=alexscaves:caramel_cube,x=1050.5,y=150,z=1032.5,distance=..4,limit=1] add caramel_deep
+await 8 [Aa]dded tag
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 ^Test passed$ && execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless entity @e[type=minecraft:item]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+cmd tp caramel_payer 1068.5 150 1029.3 0 0
+await 15 \[bot\] teleported to .*1068\.5.*1029\.3
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 20 ^Test passed$ && execute if data entity caramel_payer {SelectedItemSlot:2}
+bot use 1068 149 1032 up
+await 8 ^\[bot\] did: use 1068 149 1032 up$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1068.5,y=150,z=1032.5,distance=..4]
+cmd tag @e[type=minecraft:cow,x=1068.5,y=150,z=1032.5,distance=..4,limit=1] add caramel_plain_shallow
+await 8 [Aa]dded tag
+cmd data merge entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 ^Test passed$ && execute if entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless entity @e[type=minecraft:item]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+cmd tp caramel_payer 1086.5 150 1029.3 0 0
+await 15 \[bot\] teleported to .*1086\.5.*1029\.3
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 20 ^Test passed$ && execute if data entity caramel_payer {SelectedItemSlot:3}
+bot use 1086 149 1032 up
+await 8 ^\[bot\] did: use 1086 149 1032 up$
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1086.5,y=150,z=1032.5,distance=..4]
+cmd tag @e[type=minecraft:cow,x=1086.5,y=150,z=1032.5,distance=..4,limit=1] add caramel_plain_deep
+await 8 [Aa]dded tag
+cmd data merge entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 ^Test passed$ && execute if entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_shallow_full
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_shallow_full
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_shallow_full
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_deep_full
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_deep_full
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_deep_full
+await-cmd 20 \bCARAMEL_PHYSICAL_ACTUAL_BOTH_PAID_PROFILES$ && execute if entity @a[name=caramel_payer,gamemode=survival,tag=caramel_shallow_full,tag=caramel_deep_full,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {Health:10f} unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_PHYSICAL_ACTUAL_BOTH_PAID_PROFILES
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:cow]
+await-cmd 20 following entity data: \[.*\]$ && data get entity caramel_payer Inventory
+await-cmd 20 ^The value of attribute Max Health for entity .* is (?:4|10|16)(?:\.0+)?$ && attribute @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] minecraft:max_health get
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 ^The value of attribute Max Health for entity .* is (?:4|10|16)(?:\.0+)?$ && attribute @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] minecraft:max_health get
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+cmd tp @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] 1032.5 158 1032.5
+cmd tp @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] 1050.5 159 1032.5
+cmd tp @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] 1068.5 158 1032.5
+cmd tp @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] 1086.5 159 1032.5
+cmd tp caramel_payer 1076.5 150 1028.5 0 0
+await 15 \[bot\] teleported to .*1076\.5.*1028\.5
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_shallow_reduced
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_shallow_reduced
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_shallow_reduced
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:3f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_deep_reduced
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:9f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_deep_reduced
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:15f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_deep_reduced
+await-cmd 20 \bCARAMEL_PHYSICAL_BOTH_REAL_FALL_REDUCTIONS$ && execute if entity @a[name=caramel_payer,tag=caramel_shallow_reduced,tag=caramel_deep_reduced,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,x=1032.5,y=150,z=1032.5,distance=..0.08,nbt={OnGround:1b},limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,x=1050.5,y=150,z=1032.5,distance=..0.08,nbt={OnGround:1b},limit=1] if entity @e[type=minecraft:cow,tag=caramel_plain_shallow,x=1068.5,y=150,z=1032.5,distance=..0.08,nbt={OnGround:1b},limit=1] if entity @e[type=minecraft:cow,tag=caramel_plain_deep,x=1086.5,y=150,z=1032.5,distance=..0.08,nbt={OnGround:1b},limit=1] if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {Health:5f} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {Health:4f} unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_PHYSICAL_BOTH_REAL_FALL_REDUCTIONS
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:cow]
+# Let any preexisting real accepted-hit puddles expire before the independent uninterrupted dry goal observations. No effect or actor is discarded.
+cmd tick sprint 140t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed$ && execute unless entity @e[type=alexscaves:melted_caramel]
+cmd gamemode spectator caramel_payer
+cmd tp caramel_payer 1056.5 155 1050.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1050\.5
+cmd tp @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] 1056.5 150 1056.5
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 \bCARAMEL_DRY_REAL_GROUNDED_PREIMAGE$ && execute if entity @a[name=caramel_payer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,x=1056.5,y=150,z=1056.5,distance=..0.08,nbt={OnGround:1b},limit=1] unless entity @e[type=minecraft:husk] unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_DRY_REAL_GROUNDED_PREIMAGE
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:0b}
+await-cmd 20 ^Test passed$ && execute unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] NoAI
+# One uninterrupted non-hostile dry goal. Actual complete landing-to-next-hop intervals must be 21 grounded ticks (at least two); no absolute RNG sequence is authored.
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 2
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 3
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 4
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 5
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 6
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 7
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 8
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 9
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 10
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 11
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 12
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 13
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 14
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 15
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 16
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 17
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 18
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 19
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 20
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 21
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 22
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 23
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 24
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 25
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 26
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 27
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 28
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 29
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 30
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 31
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 32
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 33
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 34
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 35
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 36
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 37
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 38
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 39
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 40
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 41
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 42
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 43
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 44
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 45
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 46
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 47
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 48
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 49
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 50
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 51
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 52
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 53
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 54
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 55
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 56
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 57
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 58
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 59
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 60
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 61
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 62
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 63
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 65
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 66
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 67
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 68
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 69
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 70
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 71
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 72
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 73
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 74
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 75
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 76
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 77
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 78
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 79
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 80
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 81
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 82
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 83
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 84
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 85
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 86
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 87
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 88
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 89
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 90
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 91
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 92
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 93
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 94
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 95
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 96
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 97
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 98
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 99
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 100
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 101
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 102
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 103
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 104
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 105
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 106
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 107
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 108
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 109
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 110
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 111
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 112
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 113
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 114
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 115
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 116
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 117
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 118
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# IDLE sample 119
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# IDLE sample 120
+await-cmd 20 \bCARAMEL_DRY_REAL_IDLE_SAME_ACTOR$ && execute if entity @a[name=caramel_payer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] NoAI unless entity @e[type=minecraft:husk] unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_DRY_REAL_IDLE_SAME_ACTOR
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+# Isolate the six-countdown aggressive lane with the same actual paid actor and same real Survival payer. Resistance is environmental safety, never target assignment.
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b}
+cmd tp @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] 1056.5 150 1056.5
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 \bCARAMEL_DRY_REAL_AGGRESSIVE_PREIMAGE$ && execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,x=1056.5,y=150,z=1056.5,distance=..0.08,nbt={OnGround:1b},limit=1] if entity @a[name=caramel_payer,gamemode=spectator,limit=1] unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_DRY_REAL_AGGRESSIVE_PREIMAGE
+cmd tp caramel_payer 1064.5 150 1056.5 0 0
+await 15 \[bot\] teleported to .*1064\.5.*1056\.5
+cmd gamemode survival caramel_payer
+cmd effect give caramel_payer minecraft:resistance 60 2 true
+await-cmd 20 ^Test passed$ && execute if entity @a[name=caramel_payer,gamemode=survival,limit=1] if data entity caramel_payer active_effects[{id:"minecraft:resistance",amplifier:2b}]
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:0b}
+await-cmd 20 ^Test passed$ && execute unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] NoAI
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+await-cmd 20 \bCARAMEL_DRY_REAL_TARGET_ADMISSION$ && execute if entity @a[name=caramel_payer,gamemode=survival,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] NoAI unless entity @e[type=minecraft:husk] unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_DRY_REAL_TARGET_ADMISSION
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caramel_payer UUID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity caramel_payer Health
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 2
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 3
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 4
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 5
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 6
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 7
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 8
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 9
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 10
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 11
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 12
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 13
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 14
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 15
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 16
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 17
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 18
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 19
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 20
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 21
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 22
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 23
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 24
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 25
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 26
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 27
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 28
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 29
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 30
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 31
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 32
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 33
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 34
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 35
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 36
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 37
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 38
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 39
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 40
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 41
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 42
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 43
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 44
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 45
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 46
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 47
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 48
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 49
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 50
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 51
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 52
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 53
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 54
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 55
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 56
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 57
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 58
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 59
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 60
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 61
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 62
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 63
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 64
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 65
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 66
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 67
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 68
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+# AGGRESSIVE sample 69
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=10(?:4\d|5\d|6\d|7\d),15\d,10(?:4\d|5\d|6\d|7\d).*running=\[[^\]]*\btarget\b[^\]]*custom:15857668544542200912[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# AGGRESSIVE sample 70
+await-cmd 20 \bCARAMEL_DRY_REAL_AGGRESSIVE_SAME_ACTOR$ && execute if entity @a[name=caramel_payer,gamemode=survival,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] NoAI unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] if data entity caramel_payer last_hurt_by_mob run say CARAMEL_DRY_REAL_AGGRESSIVE_SAME_ACTOR
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity caramel_payer Health
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caramel_payer last_hurt_by_mob
+cmd gamemode spectator caramel_payer
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b}
+cmd tick sprint 40t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+# Separate real water lane uses the other paid same-size actor and actual FloatGoal pulses. No target, motion or water-contact flag is authored.
+cmd fill 1099 150 1050 1110 154 1061 minecraft:water
+cmd tp @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] 1104.5 151 1056.5
+cmd tp caramel_payer 1104.5 158 1047.5 0 0
+await 15 \[bot\] teleported to .*1104\.5.*1047\.5
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:0b}
+await-cmd 20 ^Test passed$ && execute unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] NoAI
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*custom:13998938814711659121[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+await-cmd 20 \bCARAMEL_WET_REAL_FLOAT_GOAL$ && execute if entity @a[name=caramel_payer,gamemode=spectator,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] unless data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] NoAI if block 1104 151 1056 minecraft:water unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_WET_REAL_FLOAT_GOAL
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Motion
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 1
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 2
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 3
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 4
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 5
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 6
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 7
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 8
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 9
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 10
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 11
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 12
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 13
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 14
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 15
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 16
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 17
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 18
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 19
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 20
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 21
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 22
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+# WET sample 23
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \{.*Health: .*f,.*Motion: \[.*d,.*d,.*d\],.*OnGround: [01]b,.*Pos: \[.*d,.*d,.*d\],.*Rotation: \[.*f,.*f\],.*UUID: \[I;.*\].*\}$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1]
+await-cmd 20 goals alexscaves:caramel_cube id=\d+ at=110[0-9],15\d,10(?:5\d|6[0-2]).*running=\[[^\]]*\] && moddedmc goals alexscaves:caramel_cube
+# WET sample 24
+cmd data merge entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:1b}
+cmd gamemode survival caramel_payer
+cmd tp caramel_payer 1104.5 150 1046.5 0 0
+await 15 \[bot\] teleported to .*1104\.5.*1046\.5
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_shallow_final
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_shallow_final
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_shallow_final
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:3f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_deep_final
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:9f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_deep_final
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:15f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_deep_final
+await-cmd 20 \bCARAMEL_PHYSICAL_WARM_SAME_CUSTODY$ && execute if entity @a[name=caramel_payer,gamemode=survival,tag=caramel_shallow_final,tag=caramel_deep_final,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {Health:5f} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {Health:4f} if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_PHYSICAL_WARM_SAME_CUSTODY
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:cow]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caramel_payer UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity caramel_payer Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity caramel_payer Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[.*\]$ && data get entity caramel_payer Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1120 1080
+botstart caramel_payer
+await 30 \[bot\] joined as caramel_payer
+bot physics manual
+await 8 ^\[bot\] did: physics manual$
+await-cmd 20 \bCARAMEL_PHYSICAL_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1024 150 1056 if loaded 1024 150 1072 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1040 150 1056 if loaded 1040 150 1072 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1056 150 1056 if loaded 1056 150 1072 if loaded 1072 150 1024 if loaded 1072 150 1040 if loaded 1072 150 1056 if loaded 1072 150 1072 if loaded 1088 150 1024 if loaded 1088 150 1040 if loaded 1088 150 1056 if loaded 1088 150 1072 if loaded 1104 150 1024 if loaded 1104 150 1040 if loaded 1104 150 1056 if loaded 1104 150 1072 if loaded 1120 150 1024 if loaded 1120 150 1040 if loaded 1120 150 1056 if loaded 1120 150 1072 run say CARAMEL_PHYSICAL_COLD_LOADED
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:4f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_shallow_cold
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:10f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_shallow_cold
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {Health:16f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_shallow_cold
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:3f,data:{moddedmc:{state:[B;1b,0b]}}} run tag caramel_payer add caramel_deep_cold
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:9f,data:{moddedmc:{state:[B;1b,1b]}}} run tag caramel_payer add caramel_deep_cold
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {Health:15f,data:{moddedmc:{state:[B;1b,2b]}}} run tag caramel_payer add caramel_deep_cold
+await-cmd 20 \bCARAMEL_PHYSICAL_COLD_SAME_CUSTODY$ && execute if entity @a[name=caramel_payer,gamemode=survival,tag=caramel_shallow_cold,tag=caramel_deep_cold,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] if entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] if data entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {Health:5f} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {Health:4f} if data entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] {NoAI:1b,PersistenceRequired:1b} unless data entity caramel_payer Inventory[{id:"alexscaves:spawn_egg_caramel_cube"}] unless data entity caramel_payer Inventory[{id:"minecraft:cow_spawn_egg"}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4201}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4202}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4203}}}] unless data entity caramel_payer Inventory[{components:{"minecraft:custom_data":{CaramelPhysics:4204}}}] unless entity @e[type=minecraft:item] run say CARAMEL_PHYSICAL_COLD_SAME_CUSTODY
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube]
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:cow]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caramel_payer UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity caramel_payer Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity caramel_payer Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_shallow,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Pos
+await-cmd 20 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity @e[type=minecraft:cow,tag=caramel_plain_deep,limit=1] Health
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_shallow,limit=1] data.moddedmc.state[1]
+await-cmd 20 following entity data: [012]b$ && data get entity @e[type=alexscaves:caramel_cube,tag=caramel_deep,limit=1] data.moddedmc.state[1]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[.*\]$ && data get entity caramel_payer Inventory
+reject-log (?i)panicked|failed to register
+bot quit
+stop

@@ -173,6 +173,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::CombatEffects,
         EntitiesExtension::WaterContact,
         EntitiesExtension::DamageAccepted,
+        EntitiesExtension::CombatRandom,
     ] {
         entities.require_extension(ext)?;
     }
@@ -186,6 +187,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     mobs::require_health()?.require_attributes()?;
     mobs::require_lifecycle()?;
+    mobs::require_fall_damage_reduction()?;
     mobs::require_behavior()?;
     mobs::require_loot()?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
@@ -200,6 +202,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let registry = mobs::require().map_err(missing)?;
+    mobs::require_fall_damage_reduction()
+        .map_err(missing)?
+        .configure(reg, ID, 5)?;
     mobs::require_behavior()
         .map_err(missing)?
         .set_experience_reward(reg, ID, 2)?;
@@ -408,10 +413,10 @@ impl StatefulGoal for Floating {
         self.can_start(world, mob)
     }
 
-    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+    fn tick(&mut self, _: World<'_>, mob: Entity<'_>) {
         // The release asks native JumpControl for a pulse rather than writing
         // velocity in water or lava. Reserve MOVE/JUMP as its FloatGoal does.
-        if world.random_float().is_some_and(|roll| roll < 0.8)
+        if mob.combat_random_float().is_some_and(|roll| roll < 0.8)
             && let Ok(ai) = mob_ai::require()
         {
             ai.request_jump(mob);
@@ -422,6 +427,17 @@ impl StatefulGoal for Floating {
         ) {
             steering.set_speed(mob, (speed * 1.2) as f32);
         }
+    }
+}
+
+// Java's MoveHelper tests jumpDelay-- <= 0; a positive countdown is consumed
+// only on a grounded tick, and a hop is admitted on the following zero tick.
+fn ground_delay_ready(delay: &mut u16) -> bool {
+    if *delay == 0 {
+        true
+    } else {
+        *delay -= 1;
+        false
     }
 }
 
@@ -495,7 +511,8 @@ impl StatefulGoal for Grounded {
             self.wander_yaw = -delta[0].atan2(delta[2]).to_degrees() as f32;
         } else {
             if self.turn_delay == 0
-                && let (Some(delay), Some(yaw)) = (world.random_int(60), world.random_int(360))
+                && let (Some(delay), Some(yaw)) =
+                    (mob.combat_random_int(60), mob.combat_random_int(360))
             {
                 self.turn_delay = 40 + delay as u16;
                 self.wander_yaw = yaw as f32;
@@ -526,8 +543,7 @@ impl StatefulGoal for Grounded {
             steering.set_speed(mob, speed as f32);
             return;
         }
-        self.jump_delay = self.jump_delay.saturating_sub(1);
-        if self.jump_delay != 0 {
+        if !ground_delay_ready(&mut self.jump_delay) {
             steering.set_speed(mob, 0.0);
             return;
         }
@@ -550,6 +566,18 @@ impl StatefulGoal for Grounded {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grounded_hop_delay_uses_the_released_postdecrement() {
+        for initial in [6, 20] {
+            let mut remaining = initial;
+            for _ in 0..initial {
+                assert!(!ground_delay_ready(&mut remaining));
+            }
+            assert_eq!(remaining, 0);
+            assert!(ground_delay_ready(&mut remaining));
+        }
+    }
 
     #[test]
     fn only_the_released_hunger_effect_is_added_to_native_rejections() {
