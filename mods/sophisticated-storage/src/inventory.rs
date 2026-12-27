@@ -456,6 +456,30 @@ impl Inventory {
         limit: u32,
         external: bool,
     ) -> Option<u32> {
+        self.offer_ranked(bytes, limit, external)
+            .map(|(accepted, _)| accepted)
+    }
+
+    /// The native block Hopper pays one actual item in its existing cell
+    /// transaction. Retain the exact changed slot for that same publication.
+    pub(crate) fn offer_ranked_external_single(
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+    ) -> Option<usize> {
+        if decode_stack(bytes)?.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let (accepted, last) = self.offer_ranked(bytes, limit, true)?;
+        if accepted == 1 { last } else { None }
+    }
+
+    fn offer_ranked(
+        &mut self,
+        bytes: &[u8],
+        limit: u32,
+        external: bool,
+    ) -> Option<(u32, Option<usize>)> {
         let mut offered = decode_stack(bytes)?;
         let Value::Int(total) = *offered.get("count")? else {
             return None;
@@ -472,7 +496,7 @@ impl Inventory {
             && !self.has_item(id)
             && !crate::memory::matches_contents(&self.entity, &offered)
         {
-            return Some(0);
+            return Some((0, None));
         }
         #[derive(Clone, Copy)]
         enum Rank {
@@ -482,6 +506,7 @@ impl Inventory {
             Empty,
         }
         let mut remaining = total;
+        let mut last = None;
         for rank in [
             Rank::Partial,
             Rank::ItemMemory,
@@ -509,12 +534,13 @@ impl Inventory {
                 offered.insert("count".into(), Value::Int(remaining));
                 remaining =
                     self.insert_slot(index, &fastnbt::to_bytes(&offered).ok()?, limit, false)?;
+                last = Some(index);
                 if remaining == 0 {
-                    return Some(total.cast_unsigned());
+                    return Some((total.cast_unsigned(), last));
                 }
             }
         }
-        Some((total - remaining).cast_unsigned())
+        Some(((total - remaining).cast_unsigned(), last))
     }
 
     pub(crate) fn clear_slot(&mut self, slot: usize) -> bool {
@@ -1072,6 +1098,14 @@ mod atomic_pages {
             ),
         ]);
         let encode = |count, mark| fastnbt::to_bytes(&item(count, mark)).map_err(|_| "offer");
+        let mut single = Inventory::from_entity(data.clone(), 3).ok_or("inventory")?;
+        assert_eq!(single.offer_ranked_external_single(&encode(1, 8)?, 2), None);
+        assert_eq!(single.offer_ranked_external_single(&encode(2, 7)?, 2), None);
+        assert_eq!(single.slots, vec![None, None, None]);
+        assert_eq!(single.offer_ranked_external_single(&encode(1, 7)?, 2), Some(1));
+        assert_eq!(single.offer_ranked_external_single(&encode(1, 7)?, 2), Some(1));
+        assert_eq!(single.offer_ranked_external_single(&encode(1, 7)?, 2), Some(0));
+        assert_eq!(single.slots, vec![Some(item(1, 7)), Some(item(2, 7)), None]);
         let mut inv = Inventory::from_entity(data, 3).ok_or("inventory")?;
         // Without any actual matching item or matching Memory, the external
         // lock refuses even if free physical slots exist.

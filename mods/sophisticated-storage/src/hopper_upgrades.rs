@@ -29,6 +29,8 @@ use crate::{
 mod batch_push;
 mod peer_storage;
 
+pub(crate) use peer_storage::locked_native_target;
+
 const BASIC: &str = "sophisticatedstorage:hopper_upgrade";
 const ADVANCED: &str = "sophisticatedstorage:advanced_hopper_upgrade";
 pub(crate) const MAX_FILTER_SLOTS: usize = 8;

@@ -363,7 +363,6 @@ fn take_carrier(
     before: Option<&[u8]>,
     crafting_hint: bool,
 ) -> Option<PaidCraftingResult> {
-    let hint = crafting_hint.then_some(item);
     let kind = linker_for(key, WIRE)?;
     let mut carrier = Carrier::read(item)?;
     let mut archive = match before {
@@ -377,13 +376,28 @@ fn take_carrier(
             // A fresh paid binding gives the existing marker back unchanged.
             // The sequence makes this payment an archive CAS, not a free preview.
             archive.allocate()?;
-            blank_result(slot, key, hint, counted(item, 1)?, marker)?
+            archive.remember_primary_name(
+                marker,
+                crate::names::linked_item_name(item, Some(tanks::link_name(carrier.profile)?)),
+            );
+            blank_result(slot, key, &archive, counted(item, 1)?, marker, crafting_hint.then_some(item))?
         }
         (Linker::Blank, None) => {
             let canonical = carrier.body.linkable(false)?;
             let marker =
                 archive.add(carrier.profile, canonical, unplaced(carrier.body.height()?))?;
-            blank_result(slot, key, hint, carrier.new_shell(item, marker)?, marker)?
+            archive.remember_primary_name(
+                marker,
+                crate::names::linked_item_name(item, Some(tanks::link_name(carrier.profile)?)),
+            );
+            blank_result(
+                slot,
+                key,
+                &archive,
+                carrier.new_shell(item, marker)?,
+                marker,
+                crafting_hint.then_some(item),
+            )?
         }
         (Linker::Bank(group), None) => {
             carrier.body.linkable(true)?;
@@ -418,19 +432,27 @@ fn take_carrier(
 fn blank_result(
     slot: usize,
     key: &Compound,
-    carrier: Option<&Compound>,
+    archive: &FluidArchive,
     shell: Vec<u8>,
     marker: Mark,
+    carrier: Option<&Compound>,
 ) -> Option<Finished> {
-    let paid = pay(key, Linker::Blank, marker.group, WIRE)?.hand;
+    let mut paid = if carrier.is_some() && archive.supports_name(marker) {
+        pay_for_bank(archive, key, Linker::Blank, marker, WIRE)?
+    } else {
+        pay(key, Linker::Blank, marker.group, WIRE)?
+    }
+    .hand;
+    // A packed column retains its previously qualified direct primary hint.
+    // It does not receive a new canonical presentation grant.
+    if !archive.supports_name(marker)
+        && marker.group == marker.member
+        && let Some(name) = carrier.and_then(crate::linker_presentation::carrier_custom_name)
+    {
+        paid = crate::linker_presentation::named_target(paid, Some(&name));
+    }
     Some(Finished {
-        result: if marker.group == marker.member
-            && let Some(carrier) = carrier
-        {
-            crate::linker_presentation::named_target(paid, carrier)
-        } else {
-            paid
-        },
+        result: paid,
         remainders: vec![(slot, shell)],
     })
 }
