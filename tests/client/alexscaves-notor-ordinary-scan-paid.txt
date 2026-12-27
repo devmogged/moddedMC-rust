@@ -1,0 +1,1231 @@
+# packages: alexscaves.mmc
+# Notor genuine paid ordinary scan/cold. Only the actual ignored Ferrouslime is isolated with NoAI; both actual Notors retain their normal goals.
+seed 12345
+area 1029 149 1029 1095 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1103 1039
+cmd execute if loaded 1032 150 1032 if loaded 1087 150 1032 if loaded 1096 150 1032 run say NOTOR_SCAN_LOADED_SETUP
+expect \bNOTOR_SCAN_LOADED_SETUP$
+cmd fill 1029 149 1029 1037 155 1037 minecraft:smooth_stone
+cmd fill 1030 150 1030 1036 154 1036 minecraft:air
+cmd fill 1087 149 1029 1095 149 1039 minecraft:smooth_stone
+cmd fill 1087 150 1029 1095 155 1039 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_notor[minecraft:custom_data={NotorScanMark:954101}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_notor[minecraft:custom_data={NotorScanMark:954102}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_ferrouslime[minecraft:custom_data={NotorScanMark:954103}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_ferrouslime",count:1,components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=alexscaves:notor] unless entity @e[type=alexscaves:ferrouslime] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_REAL_MARKED_FUNDS
+expect \bNOTOR_SCAN_REAL_MARKED_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if block 1032 149 1033 minecraft:smooth_stone if block 1032 150 1033 minecraft:air unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_A_MARKED_EGG_PREIMAGE
+expect \bNOTOR_SCAN_A_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1033],"face":"up"}}
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1032.5,y=150,z=1033.5,distance=..1,limit=1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1032.5,y=150,z=1033.5,distance=..1,limit=1] add scan_a
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if entity @e[type=alexscaves:notor,tag=scan_a,limit=1] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_A_PHYSICAL_MARK_SPENT_REAL_ACTOR
+expect \bNOTOR_SCAN_A_PHYSICAL_MARK_SPENT_REAL_ACTOR$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1034.5 150 1030.5 0 0
+client wait_position {"pos":[1034.5,150,1030.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if block 1034 149 1033 minecraft:smooth_stone if block 1034 150 1033 minecraft:air unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_B_MARKED_EGG_PREIMAGE
+expect \bNOTOR_SCAN_B_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1034.5,149.99,1033.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1033],"face":"up"}}
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1034.5,y=150,z=1033.5,distance=..1,limit=1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1034.5,y=150,z=1033.5,distance=..1,limit=1] add scan_b
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if entity @e[type=alexscaves:notor,tag=scan_b,limit=1] if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_B_PHYSICAL_MARK_SPENT_REAL_ACTOR
+expect \bNOTOR_SCAN_B_PHYSICAL_MARK_SPENT_REAL_ACTOR$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1035.5 150 1032.5 0 0
+client wait_position {"pos":[1035.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_ferrouslime",count:1,components:{"minecraft:custom_data":{NotorScanMark:954103}}}] if block 1035 149 1035 minecraft:smooth_stone if block 1035 150 1035 minecraft:air unless entity @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_IGNORED_MARKED_EGG_PREIMAGE
+expect \bNOTOR_SCAN_IGNORED_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1035.5,149.99,1035.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1035,149,1035],"face":"up"}}
+client use {"phase":"tap"}
+cmd execute if entity @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1035.5,y=150,z=1035.5,distance=..1,limit=1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1035.5,y=150,z=1035.5,distance=..1,limit=1] add scan_ignored
+cmd data merge entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_IGNORED_PHYSICAL_MARK_SPENT_REAL_ACTOR
+expect \bNOTOR_SCAN_IGNORED_PHYSICAL_MARK_SPENT_REAL_ACTOR$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:notor
+expect \bgoals alexscaves:notor id=\d+ at=1032,150,1033\b
+cmd moddedmc goals alexscaves:notor
+expect \bgoals alexscaves:notor id=\d+ at=1034,150,1033\b
+cmd tp TestClient 1090.5 150 1033.5 0 0
+client wait_position {"pos":[1090.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if entity @a[name=TestClient,x=1087,y=149,z=1029,dx=8,dy=6,dz=10,limit=1] run say NOTOR_SCAN_TWO_REAL_ACTIVE_AND_DISTINCT_LIVE_IGNORED
+expect \bNOTOR_SCAN_TWO_REAL_ACTIVE_AND_DISTINCT_LIVE_IGNORED$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 300
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_IGNORED_LIVING_ONLY_NO_PROJECTION_COOLDOWN_ZERO
+expect \bNOTOR_SCAN_IGNORED_LIVING_ONLY_NO_PROJECTION_COOLDOWN_ZERO$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[x=1030,y=150,z=1030,dx=6,dy=5,dz=6]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_IGNORED_ONLY_FORTY_MORE_LOADED_TICKS_NO_SCAN
+expect \bNOTOR_SCAN_REAL_IGNORED_ONLY_FORTY_MORE_LOADED_TICKS_NO_SCAN$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd tp TestClient 1033.5 150 1033.5 0 0
+client wait_position {"pos":[1033.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=TestClient,gamemode=survival,x=1033,y=150,z=1033,dx=1,dy=2,dz=1,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SAME_REAL_PLAYER_ENTERS_REACH
+expect \bNOTOR_SCAN_SAME_REAL_PLAYER_ENTERS_REACH$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @e[type=alexscaves:notor,nbt={data:{"alexscaves:notor_scan_beam":[B;1b]}}] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_BEAM_STARTED_BEFORE_FULL_NORMAL_BUDGET
+expect \bNOTOR_SCAN_REAL_BEAM_STARTED_BEFORE_FULL_NORMAL_BUDGET$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd tp TestClient 1090.5 150 1033.5 0 0
+client wait_position {"pos":[1090.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=TestClient,gamemode=survival,x=1087,y=149,z=1029,dx=8,dy=6,dz=10,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_TARGET_FAR_INTERRUPTS_NO_PROJECT
+expect \bNOTOR_SCAN_REAL_TARGET_FAR_INTERRUPTS_NO_PROJECT$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd tp TestClient 1033.5 150 1033.5 0 0
+client wait_position {"pos":[1033.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SAME_REAL_PLAYER_REENTERS_NO_STALE_BEAM
+expect \bNOTOR_SCAN_SAME_REAL_PLAYER_REENTERS_NO_STALE_BEAM$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @e[type=alexscaves:notor,nbt={data:{"alexscaves:notor_scan_beam":[B;1b]}}] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] if entity @a[name=TestClient,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SECOND_REAL_BEAM_PRESENT_NO_PREMATURE_PROJECT
+expect \bNOTOR_SCAN_SECOND_REAL_BEAM_PRESENT_NO_PREMATURE_PROJECT$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd execute as @e[type=alexscaves:notor] if data entity @s data."alexscaves:notor_mind"[21] run say NOTOR_SCAN_ACTUAL_NORMAL_COMPLETED_PLAYER_PROJECTION
+expect \bNOTOR_SCAN_ACTUAL_NORMAL_COMPLETED_PLAYER_PROJECTION$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_WARM_TWO_REAL_ACTORS_PAYER_AND_IGNORE
+expect \bNOTOR_SCAN_WARM_TWO_REAL_ACTORS_PAYER_AND_IGNORE$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 1032 150 1032 if loaded 1087 150 1032 if loaded 1096 150 1032 run say NOTOR_SCAN_COLD_LOADED
+expect \bNOTOR_SCAN_COLD_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client wait_position {"pos":[1033.5,150,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd execute as @e[type=alexscaves:notor] if data entity @s data."alexscaves:notor_mind"[21] run say NOTOR_SCAN_COLD_REAL_PROJECT_RETAINED
+expect \bNOTOR_SCAN_COLD_REAL_PROJECT_RETAINED$
+cmd execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_COLD_SAME_REAL_MARKED_PAID_ACTORS_AND_PAYER
+expect \bNOTOR_SCAN_COLD_SAME_REAL_MARKED_PAID_ACTORS_AND_PAYER$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+expect following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

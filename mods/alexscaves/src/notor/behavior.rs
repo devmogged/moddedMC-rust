@@ -89,6 +89,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for ext in [
         EntitiesExtension::Carriers,
         EntitiesExtension::PerceptionState,
+        EntitiesExtension::CombatRandom,
     ] {
         entity_api.require_extension(ext)?;
     }
@@ -138,7 +139,8 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             kind: ID,
             key: 0x1478_e411_935e_d664,
             priority: 2,
-            controls,
+            // The released Scan inherits Goal's alternating selector ticks.
+            controls: controls | goal_control::REDUCED_TICK,
         },
     )?;
     flight::register(reg, goals)?;
@@ -296,9 +298,28 @@ fn scan_time(world: World<'_>) -> u16 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ScanTarget {
+    id: i32,
+    uuid: [u8; 16],
+}
+
+impl ScanTarget {
+    fn observed(target: Target) -> Self {
+        Self {
+            id: target.id,
+            uuid: target.uuid,
+        }
+    }
+
+    fn still(self, target: Target) -> Option<Target> {
+        (self == Self::observed(target)).then_some(target)
+    }
+}
+
 #[derive(Default)]
 struct Scan {
-    candidate: Option<i32>,
+    candidate: Option<ScanTarget>,
     elapsed: u16,
     showing: bool,
 }
@@ -328,7 +349,11 @@ impl StatefulGoal for Scan {
             return false;
         };
         let state = Mind::load(mob);
-        if (world.random_int(300) != Some(0) && clock % 10 != 0)
+        // The Notor draws even at a periodic check or during its cooldown.
+        let Some(roll) = mob.combat_random_int(300) else {
+            return false;
+        };
+        if (roll != 0 && clock % 10 != 0)
             || state.cooldown != 0
             || state.projection.is_some()
         {
@@ -357,7 +382,7 @@ impl StatefulGoal for Scan {
                 }
             });
         }
-        self.candidate = best.map(|(target, _)| target.id);
+        self.candidate = best.map(|(target, _)| ScanTarget::observed(target));
         self.candidate.is_some()
     }
 
@@ -365,7 +390,7 @@ impl StatefulGoal for Scan {
         if self.elapsed >= scan_time(world) || Mind::load(mob).projection.is_some() {
             return false;
         }
-        let (Some(id), Some(view), Ok(api), Ok(ai)) = (
+        let (Some(identity), Some(view), Ok(api), Ok(ai)) = (
             self.candidate,
             mob.view(),
             entities::require(),
@@ -373,8 +398,10 @@ impl StatefulGoal for Scan {
         ) else {
             return false;
         };
-        api.with_entity(world, id, |candidate| {
-            target(candidate).is_some_and(|found| distance_sq(view.position, found.feet) <= 1600.)
+        api.with_entity(world, identity.id, |candidate| {
+            target(candidate)
+                .and_then(|found| identity.still(found))
+                .is_some_and(|found| distance_sq(view.position, found.feet) <= 1600.)
                 && ai.can_see(mob, candidate)
         }) == Some(true)
     }
@@ -389,10 +416,12 @@ impl StatefulGoal for Scan {
 
     fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
         if self.elapsed >= scan_time(world)
-            && let (Some(id), Ok(api)) = (self.candidate, entities::require())
-            && let Some(Some(scanned)) = api.with_entity(world, id, target)
-            && let Some(roll) = world
-                .random_int(300)
+            && let (Some(identity), Ok(api)) = (self.candidate, entities::require())
+            && let Some(Some(scanned)) = api.with_entity(world, identity.id, |candidate| {
+                target(candidate).and_then(|found| identity.still(found))
+            })
+            && let Some(roll) = mob
+                .combat_random_int(300)
                 .and_then(|roll| u32::try_from(roll).ok())
         {
             Mind {
@@ -407,7 +436,7 @@ impl StatefulGoal for Scan {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
-        let (Some(id), Some(view), Ok(api), Ok(ai)) = (
+        let (Some(identity), Some(view), Ok(api), Ok(ai)) = (
             self.candidate,
             mob.view(),
             entities::require(),
@@ -415,7 +444,9 @@ impl StatefulGoal for Scan {
         ) else {
             return;
         };
-        let Some(Some(found)) = api.with_entity(world, id, target) else {
+        let Some(Some(found)) = api.with_entity(world, identity.id, |candidate| {
+            target(candidate).and_then(|found| identity.still(found))
+        }) else {
             return;
         };
         ai.look_at(mob, found.eyes);
@@ -724,6 +755,23 @@ impl StatefulGoal for Lure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_identity_rejects_a_recycled_runtime_id_or_new_actor() {
+        let found = Target {
+            id: 41,
+            uuid: [7; 16],
+            feet: [0.; 3],
+            eyes: [0.; 3],
+            height: 1.,
+            player: true,
+            mode: Some(0),
+        };
+        let retained = ScanTarget::observed(found);
+        assert!(retained.still(found).is_some());
+        assert!(retained.still(Target { uuid: [8; 16], ..found }).is_none());
+        assert!(retained.still(Target { id: 42, ..found }).is_none());
+    }
 
     #[test]
     fn cold_mind_keeps_the_scanned_owner_and_loaded_cooldown() {

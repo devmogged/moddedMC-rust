@@ -1,0 +1,1046 @@
+# Notor ordinary paid scan: two real active Notors, three genuine marked eggs including a distinct ignored living control. Native relative 100 reduced calls; no lure or original renderer claim.
+mods target/mods/alexscaves.mmc
+start
+await 30 registered content item alexscaves:spawn_egg_notor
+cmd tick freeze
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1103 1039
+await-cmd 30 \bNOTOR_SCAN_LOADED_SETUP$ && execute if loaded 1032 150 1032 if loaded 1087 150 1032 if loaded 1096 150 1032 run say NOTOR_SCAN_LOADED_SETUP
+cmd fill 1029 149 1029 1037 155 1037 minecraft:smooth_stone
+cmd fill 1030 150 1030 1036 154 1036 minecraft:air
+cmd fill 1087 149 1029 1095 149 1039 minecraft:smooth_stone
+cmd fill 1087 150 1029 1095 155 1039 minecraft:air
+botstart notor_keeper
+await 25 \[bot\] joined as notor_keeper
+bot physics manual
+cmd gamemode survival notor_keeper
+cmd tp notor_keeper 1032.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1032\.5.*150.*1030\.5
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+cmd item replace entity notor_keeper hotbar.0 with alexscaves:spawn_egg_notor[minecraft:custom_data={NotorScanMark:954101}] 1
+cmd item replace entity notor_keeper hotbar.1 with alexscaves:spawn_egg_notor[minecraft:custom_data={NotorScanMark:954102}] 1
+cmd item replace entity notor_keeper hotbar.2 with alexscaves:spawn_egg_ferrouslime[minecraft:custom_data={NotorScanMark:954103}] 1
+await-cmd 30 \bNOTOR_SCAN_REAL_MARKED_FUNDS$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] if data entity notor_keeper Inventory[{Slot:0b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if data entity notor_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if data entity notor_keeper Inventory[{Slot:2b,id:"alexscaves:spawn_egg_ferrouslime",count:1,components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=alexscaves:notor] unless entity @e[type=alexscaves:ferrouslime] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_REAL_MARKED_FUNDS
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 45 ^Completed overworld game time 954001: [0-9]+ tick\(s\)$ && tick query completed 954001
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp notor_keeper 1032.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1032\.5.*150.*1030\.5
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bNOTOR_SCAN_A_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] if data entity notor_keeper {SelectedItemSlot:0} if data entity notor_keeper Inventory[{Slot:0b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if block 1032 149 1033 minecraft:smooth_stone if block 1032 150 1033 minecraft:air unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_A_MARKED_EGG_PREIMAGE
+bot look-at 1032.5 149.99 1033.5
+await 15 ^\[bot\] did: look-at 1032\.5 149\.99 1033\.5$
+bot use 1032 149 1033 up
+await 15 ^\[bot\] did: use 1032 149 1033 up$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1032.5,y=150,z=1033.5,distance=..1,limit=1]
+cmd tag @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1032.5,y=150,z=1033.5,distance=..1,limit=1] add scan_a
+await-cmd 30 \bNOTOR_SCAN_A_PHYSICAL_MARK_SPENT_REAL_ACTOR$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] if entity @e[type=alexscaves:notor,tag=scan_a,limit=1] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_A_PHYSICAL_MARK_SPENT_REAL_ACTOR
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1] UUID
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 45 ^Completed overworld game time 954002: [0-9]+ tick\(s\)$ && tick query completed 954002
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp notor_keeper 1034.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1034\.5.*150.*1030\.5
+bot expect block-within 25 1034 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1034 149 1030 smooth_stone$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bNOTOR_SCAN_B_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] if data entity notor_keeper {SelectedItemSlot:1} if data entity notor_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_notor",count:1,components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if block 1034 149 1033 minecraft:smooth_stone if block 1034 150 1033 minecraft:air unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_B_MARKED_EGG_PREIMAGE
+bot look-at 1034.5 149.99 1033.5
+await 15 ^\[bot\] did: look-at 1034\.5 149\.99 1033\.5$
+bot use 1034 149 1033 up
+await 15 ^\[bot\] did: use 1034 149 1033 up$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1034.5,y=150,z=1033.5,distance=..1,limit=1]
+cmd tag @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1034.5,y=150,z=1033.5,distance=..1,limit=1] add scan_b
+await-cmd 30 \bNOTOR_SCAN_B_PHYSICAL_MARK_SPENT_REAL_ACTOR$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] if entity @e[type=alexscaves:notor,tag=scan_b,limit=1] if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_B_PHYSICAL_MARK_SPENT_REAL_ACTOR
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1] UUID
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 45 ^Completed overworld game time 954003: [0-9]+ tick\(s\)$ && tick query completed 954003
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp notor_keeper 1035.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*1035\.5.*150.*1032\.5
+bot expect block-within 25 1035 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1035 149 1032 smooth_stone$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bNOTOR_SCAN_IGNORED_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] if data entity notor_keeper {SelectedItemSlot:2} if data entity notor_keeper Inventory[{Slot:2b,id:"alexscaves:spawn_egg_ferrouslime",count:1,components:{"minecraft:custom_data":{NotorScanMark:954103}}}] if block 1035 149 1035 minecraft:smooth_stone if block 1035 150 1035 minecraft:air unless entity @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_IGNORED_MARKED_EGG_PREIMAGE
+bot look-at 1035.5 149.99 1035.5
+await 15 ^\[bot\] did: look-at 1035\.5 149\.99 1035\.5$
+bot use 1035 149 1035 up
+await 15 ^\[bot\] did: use 1035 149 1035 up$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1035.5,y=150,z=1035.5,distance=..1,limit=1]
+cmd tag @e[type=alexscaves:ferrouslime,tag=!scan_a,tag=!scan_b,tag=!scan_ignored,x=1035.5,y=150,z=1035.5,distance=..1,limit=1] add scan_ignored
+cmd data merge entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bNOTOR_SCAN_IGNORED_PHYSICAL_MARK_SPENT_REAL_ACTOR$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] run say NOTOR_SCAN_IGNORED_PHYSICAL_MARK_SPENT_REAL_ACTOR
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] UUID
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+await-cmd 45 ^Completed overworld game time 954004: [0-9]+ tick\(s\)$ && tick query completed 954004
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bgoals alexscaves:notor id=\d+ at=1032,150,1033\b && moddedmc goals alexscaves:notor
+await-cmd 30 \bgoals alexscaves:notor id=\d+ at=1034,150,1033\b && moddedmc goals alexscaves:notor
+cmd tp notor_keeper 1090.5 150 1033.5 0 0
+await 20 \[bot\] teleported to .*1090\.5.*150.*1033\.5
+bot expect block-within 25 1090 149 1033 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1090 149 1033 smooth_stone$
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 30 \bNOTOR_SCAN_TWO_REAL_ACTIVE_AND_DISTINCT_LIVE_IGNORED$ && execute if entity @a[name=notor_keeper,gamemode=survival,limit=1] if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[5] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if entity @a[name=notor_keeper,x=1087,y=149,z=1029,dx=8,dy=6,dz=10,limit=1] run say NOTOR_SCAN_TWO_REAL_ACTIVE_AND_DISTINCT_LIVE_IGNORED
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 300t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954005: [0-9]+ tick\(s\)$ && tick query completed 954005
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bNOTOR_SCAN_IGNORED_LIVING_ONLY_NO_PROJECTION_COOLDOWN_ZERO$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_IGNORED_LIVING_ONLY_NO_PROJECTION_COOLDOWN_ZERO
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+cmd tick sprint 40t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954006: [0-9]+ tick\(s\)$ && tick query completed 954006
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[x=1030,y=150,z=1030,dx=6,dy=5,dz=6]
+await-cmd 30 \bNOTOR_SCAN_REAL_IGNORED_ONLY_FORTY_MORE_LOADED_TICKS_NO_SCAN$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_IGNORED_ONLY_FORTY_MORE_LOADED_TICKS_NO_SCAN
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+cmd tp notor_keeper 1033.5 150 1033.5 0 0
+await 20 \[bot\] teleported to .*1033\.5.*150.*1033\.5
+bot expect block-within 25 1033 149 1033 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1033 149 1033 smooth_stone$
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 45 ^Completed overworld game time 954007: [0-9]+ tick\(s\)$ && tick query completed 954007
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bNOTOR_SCAN_SAME_REAL_PLAYER_ENTERS_REACH$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=notor_keeper,gamemode=survival,x=1033,y=150,z=1033,dx=1,dy=2,dz=1,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SAME_REAL_PLAYER_ENTERS_REACH
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954008: [0-9]+ tick\(s\)$ && tick query completed 954008
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954009: [0-9]+ tick\(s\)$ && tick query completed 954009
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954010: [0-9]+ tick\(s\)$ && tick query completed 954010
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954011: [0-9]+ tick\(s\)$ && tick query completed 954011
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954012: [0-9]+ tick\(s\)$ && tick query completed 954012
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954013: [0-9]+ tick\(s\)$ && tick query completed 954013
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954014: [0-9]+ tick\(s\)$ && tick query completed 954014
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954015: [0-9]+ tick\(s\)$ && tick query completed 954015
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954016: [0-9]+ tick\(s\)$ && tick query completed 954016
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954017: [0-9]+ tick\(s\)$ && tick query completed 954017
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 \bNOTOR_SCAN_REAL_BEAM_STARTED_BEFORE_FULL_NORMAL_BUDGET$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @e[type=alexscaves:notor,nbt={data:{"alexscaves:notor_scan_beam":[B;1b]}}] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_BEAM_STARTED_BEFORE_FULL_NORMAL_BUDGET
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+cmd tp notor_keeper 1090.5 150 1033.5 0 0
+await 20 \[bot\] teleported to .*1090\.5.*150.*1033\.5
+bot expect block-within 25 1090 149 1033 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1090 149 1033 smooth_stone$
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 45 ^Completed overworld game time 954018: [0-9]+ tick\(s\)$ && tick query completed 954018
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954019: [0-9]+ tick\(s\)$ && tick query completed 954019
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954020: [0-9]+ tick\(s\)$ && tick query completed 954020
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bNOTOR_SCAN_REAL_TARGET_FAR_INTERRUPTS_NO_PROJECT$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=notor_keeper,gamemode=survival,x=1087,y=149,z=1029,dx=8,dy=6,dz=10,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_REAL_TARGET_FAR_INTERRUPTS_NO_PROJECT
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tp notor_keeper 1033.5 150 1033.5 0 0
+await 20 \[bot\] teleported to .*1033\.5.*150.*1033\.5
+bot expect block-within 25 1033 149 1033 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1033 149 1033 smooth_stone$
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 45 ^Completed overworld game time 954021: [0-9]+ tick\(s\)$ && tick query completed 954021
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bNOTOR_SCAN_SAME_REAL_PLAYER_REENTERS_NO_STALE_BEAM$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_scan_beam" if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {data:{"alexscaves:notor_mind":[B;1b,0b,0b,0b,0b,0b]}} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_scan_beam" if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SAME_REAL_PLAYER_REENTERS_NO_STALE_BEAM
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954022: [0-9]+ tick\(s\)$ && tick query completed 954022
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954023: [0-9]+ tick\(s\)$ && tick query completed 954023
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954024: [0-9]+ tick\(s\)$ && tick query completed 954024
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954025: [0-9]+ tick\(s\)$ && tick query completed 954025
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954026: [0-9]+ tick\(s\)$ && tick query completed 954026
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954027: [0-9]+ tick\(s\)$ && tick query completed 954027
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954028: [0-9]+ tick\(s\)$ && tick query completed 954028
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954029: [0-9]+ tick\(s\)$ && tick query completed 954029
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954030: [0-9]+ tick\(s\)$ && tick query completed 954030
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954031: [0-9]+ tick\(s\)$ && tick query completed 954031
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 \bNOTOR_SCAN_SECOND_REAL_BEAM_PRESENT_NO_PREMATURE_PROJECT$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @e[type=alexscaves:notor,nbt={data:{"alexscaves:notor_scan_beam":[B;1b]}}] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] data."alexscaves:notor_mind"[21] unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] data."alexscaves:notor_mind"[21] if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_SECOND_REAL_BEAM_PRESENT_NO_PREMATURE_PROJECT
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954032: [0-9]+ tick\(s\)$ && tick query completed 954032
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954033: [0-9]+ tick\(s\)$ && tick query completed 954033
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954034: [0-9]+ tick\(s\)$ && tick query completed 954034
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954035: [0-9]+ tick\(s\)$ && tick query completed 954035
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954036: [0-9]+ tick\(s\)$ && tick query completed 954036
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954037: [0-9]+ tick\(s\)$ && tick query completed 954037
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954038: [0-9]+ tick\(s\)$ && tick query completed 954038
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954039: [0-9]+ tick\(s\)$ && tick query completed 954039
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954040: [0-9]+ tick\(s\)$ && tick query completed 954040
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954041: [0-9]+ tick\(s\)$ && tick query completed 954041
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954042: [0-9]+ tick\(s\)$ && tick query completed 954042
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954043: [0-9]+ tick\(s\)$ && tick query completed 954043
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954044: [0-9]+ tick\(s\)$ && tick query completed 954044
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954045: [0-9]+ tick\(s\)$ && tick query completed 954045
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954046: [0-9]+ tick\(s\)$ && tick query completed 954046
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954047: [0-9]+ tick\(s\)$ && tick query completed 954047
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954048: [0-9]+ tick\(s\)$ && tick query completed 954048
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954049: [0-9]+ tick\(s\)$ && tick query completed 954049
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954050: [0-9]+ tick\(s\)$ && tick query completed 954050
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954051: [0-9]+ tick\(s\)$ && tick query completed 954051
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954052: [0-9]+ tick\(s\)$ && tick query completed 954052
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954053: [0-9]+ tick\(s\)$ && tick query completed 954053
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954054: [0-9]+ tick\(s\)$ && tick query completed 954054
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954055: [0-9]+ tick\(s\)$ && tick query completed 954055
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954056: [0-9]+ tick\(s\)$ && tick query completed 954056
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954057: [0-9]+ tick\(s\)$ && tick query completed 954057
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954058: [0-9]+ tick\(s\)$ && tick query completed 954058
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954059: [0-9]+ tick\(s\)$ && tick query completed 954059
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954060: [0-9]+ tick\(s\)$ && tick query completed 954060
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954061: [0-9]+ tick\(s\)$ && tick query completed 954061
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954062: [0-9]+ tick\(s\)$ && tick query completed 954062
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954063: [0-9]+ tick\(s\)$ && tick query completed 954063
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954064: [0-9]+ tick\(s\)$ && tick query completed 954064
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954065: [0-9]+ tick\(s\)$ && tick query completed 954065
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954066: [0-9]+ tick\(s\)$ && tick query completed 954066
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954067: [0-9]+ tick\(s\)$ && tick query completed 954067
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954068: [0-9]+ tick\(s\)$ && tick query completed 954068
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954069: [0-9]+ tick\(s\)$ && tick query completed 954069
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954070: [0-9]+ tick\(s\)$ && tick query completed 954070
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954071: [0-9]+ tick\(s\)$ && tick query completed 954071
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954072: [0-9]+ tick\(s\)$ && tick query completed 954072
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954073: [0-9]+ tick\(s\)$ && tick query completed 954073
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954074: [0-9]+ tick\(s\)$ && tick query completed 954074
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954075: [0-9]+ tick\(s\)$ && tick query completed 954075
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954076: [0-9]+ tick\(s\)$ && tick query completed 954076
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954077: [0-9]+ tick\(s\)$ && tick query completed 954077
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954078: [0-9]+ tick\(s\)$ && tick query completed 954078
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954079: [0-9]+ tick\(s\)$ && tick query completed 954079
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954080: [0-9]+ tick\(s\)$ && tick query completed 954080
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954081: [0-9]+ tick\(s\)$ && tick query completed 954081
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954082: [0-9]+ tick\(s\)$ && tick query completed 954082
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954083: [0-9]+ tick\(s\)$ && tick query completed 954083
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954084: [0-9]+ tick\(s\)$ && tick query completed 954084
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954085: [0-9]+ tick\(s\)$ && tick query completed 954085
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954086: [0-9]+ tick\(s\)$ && tick query completed 954086
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954087: [0-9]+ tick\(s\)$ && tick query completed 954087
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954088: [0-9]+ tick\(s\)$ && tick query completed 954088
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954089: [0-9]+ tick\(s\)$ && tick query completed 954089
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954090: [0-9]+ tick\(s\)$ && tick query completed 954090
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954091: [0-9]+ tick\(s\)$ && tick query completed 954091
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954092: [0-9]+ tick\(s\)$ && tick query completed 954092
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954093: [0-9]+ tick\(s\)$ && tick query completed 954093
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954094: [0-9]+ tick\(s\)$ && tick query completed 954094
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954095: [0-9]+ tick\(s\)$ && tick query completed 954095
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954096: [0-9]+ tick\(s\)$ && tick query completed 954096
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954097: [0-9]+ tick\(s\)$ && tick query completed 954097
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954098: [0-9]+ tick\(s\)$ && tick query completed 954098
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954099: [0-9]+ tick\(s\)$ && tick query completed 954099
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954100: [0-9]+ tick\(s\)$ && tick query completed 954100
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954101: [0-9]+ tick\(s\)$ && tick query completed 954101
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954102: [0-9]+ tick\(s\)$ && tick query completed 954102
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954103: [0-9]+ tick\(s\)$ && tick query completed 954103
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954104: [0-9]+ tick\(s\)$ && tick query completed 954104
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954105: [0-9]+ tick\(s\)$ && tick query completed 954105
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954106: [0-9]+ tick\(s\)$ && tick query completed 954106
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954107: [0-9]+ tick\(s\)$ && tick query completed 954107
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954108: [0-9]+ tick\(s\)$ && tick query completed 954108
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954109: [0-9]+ tick\(s\)$ && tick query completed 954109
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954110: [0-9]+ tick\(s\)$ && tick query completed 954110
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954111: [0-9]+ tick\(s\)$ && tick query completed 954111
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954112: [0-9]+ tick\(s\)$ && tick query completed 954112
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954113: [0-9]+ tick\(s\)$ && tick query completed 954113
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954114: [0-9]+ tick\(s\)$ && tick query completed 954114
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954115: [0-9]+ tick\(s\)$ && tick query completed 954115
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954116: [0-9]+ tick\(s\)$ && tick query completed 954116
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954117: [0-9]+ tick\(s\)$ && tick query completed 954117
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954118: [0-9]+ tick\(s\)$ && tick query completed 954118
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954119: [0-9]+ tick\(s\)$ && tick query completed 954119
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954120: [0-9]+ tick\(s\)$ && tick query completed 954120
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954121: [0-9]+ tick\(s\)$ && tick query completed 954121
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954122: [0-9]+ tick\(s\)$ && tick query completed 954122
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954123: [0-9]+ tick\(s\)$ && tick query completed 954123
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954124: [0-9]+ tick\(s\)$ && tick query completed 954124
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954125: [0-9]+ tick\(s\)$ && tick query completed 954125
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954126: [0-9]+ tick\(s\)$ && tick query completed 954126
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954127: [0-9]+ tick\(s\)$ && tick query completed 954127
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954128: [0-9]+ tick\(s\)$ && tick query completed 954128
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954129: [0-9]+ tick\(s\)$ && tick query completed 954129
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954130: [0-9]+ tick\(s\)$ && tick query completed 954130
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+cmd tick sprint 2t
+await 120 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 954131: [0-9]+ tick\(s\)$ && tick query completed 954131
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 \bNOTOR_SCAN_ACTUAL_NORMAL_COMPLETED_PLAYER_PROJECTION$ && execute as @e[type=alexscaves:notor] if data entity @s data."alexscaves:notor_mind"[21] run say NOTOR_SCAN_ACTUAL_NORMAL_COMPLETED_PLAYER_PROJECTION
+await-cmd 30 \bNOTOR_SCAN_WARM_TWO_REAL_ACTORS_PAYER_AND_IGNORE$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_WARM_TWO_REAL_ACTORS_PAYER_AND_IGNORE
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 30 notor_keeper has the following entity data: \[\]$ && data get entity notor_keeper Inventory
+await-cmd 45 ^Completed overworld game time 954132: [0-9]+ tick\(s\)$ && tick query completed 954132
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 45 ^Saved the game$
+bot quit
+stop
+start
+await 30 registered content item alexscaves:spawn_egg_notor
+cmd tick freeze
+botstart notor_keeper
+await 25 \[bot\] joined as notor_keeper
+bot physics manual
+await-cmd 30 \bNOTOR_SCAN_COLD_LOADED$ && execute if loaded 1032 150 1032 if loaded 1087 150 1032 if loaded 1096 150 1032 run say NOTOR_SCAN_COLD_LOADED
+await-cmd 45 ^Completed overworld game time 954133: [0-9]+ tick\(s\)$ && tick query completed 954133
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect block-within 30 1033 149 1033 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1033 149 1033 smooth_stone$
+await-cmd 30 \bNOTOR_SCAN_COLD_REAL_PROJECT_RETAINED$ && execute as @e[type=alexscaves:notor] if data entity @s data."alexscaves:notor_mind"[21] run say NOTOR_SCAN_COLD_REAL_PROJECT_RETAINED
+await-cmd 30 \bNOTOR_SCAN_COLD_SAME_REAL_MARKED_PAID_ACTORS_AND_PAYER$ && execute if entity @e[type=alexscaves:notor,tag=scan_a,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:notor,tag=scan_b,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] if entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,x=1030,y=150,z=1030,dx=6,dy=5,dz=6,limit=1] unless data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {NoAI:1b} if entity @a[name=notor_keeper,gamemode=survival,limit=1] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954101}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954102}}}] unless data entity notor_keeper Inventory[{components:{"minecraft:custom_data":{NotorScanMark:954103}}}] unless entity @e[type=minecraft:item,x=1029,y=149,z=1029,dx=8,dy=7,dz=8] if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:notor,tag=scan_a,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:notor,tag=scan_b,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1] {DeathTime:0s} unless entity @e[type=alexscaves:notor,tag=!scan_a,tag=!scan_b] unless entity @e[type=alexscaves:ferrouslime,tag=!scan_ignored] run say NOTOR_SCAN_COLD_SAME_REAL_MARKED_PAID_ACTORS_AND_PAYER
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_a"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_a,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_b"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:notor,tag=scan_b,limit=1]
+await-cmd 30 following entity data: \{(?=.*\bTags: \["scan_ignored"\])(?=.*\bUUID: \[I;).*\}$ && data get entity @e[type=alexscaves:ferrouslime,tag=scan_ignored,limit=1]
+await-cmd 30 notor_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity notor_keeper UUID
+await-cmd 30 notor_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity notor_keeper Pos
+await-cmd 30 notor_keeper has the following entity data: \[\]$ && data get entity notor_keeper Inventory
+await-cmd 45 ^Completed overworld game time 954134: [0-9]+ tick\(s\)$ && tick query completed 954134
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
