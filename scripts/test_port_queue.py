@@ -4,7 +4,7 @@ import json
 import io
 import shutil
 import time
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from functools import wraps
 import subprocess
 import sys
@@ -552,6 +552,40 @@ else:
                 self.assertEqual(identity, port_queue._worktree_identity(plain))
                 with self.assertRaises(port_queue.GitIdentityError):
                     port_queue._worktree_identity(unborn)
+
+    @_isolated_queue_git
+    def test_legacy_checks_cannot_release_dependents_with_empty_or_partial_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            _git(root, "init")
+            # An older checkout prints JSON and exits zero even on empty selections.
+            (root / "mmc_port.py").write_text("import sys\nprint(sys.argv[2])\n")
+            def submit(cmd, after=()):
+                return port_queue.submit_job(cmd, root=root, qdir=tmp, autostart=False, after=after)["job_id"]
+
+            good = dict(selected=1, issues=0, needs_kit=0, standalone=0, unchecked_stock_syntax=0)
+            cmd = [sys.executable, "-B", "mmc_port.py", "checks"]
+            jobs = [submit(cmd + [report]) for report in (
+                json.dumps(dict(good, selected=0)), json.dumps(dict(good, selected=2, issues=1)),
+                "bad output", json.dumps(good))]
+            children = [submit([sys.executable, "-c", "print('launched')"], [job]) for job in jobs]
+            unrelated = submit([sys.executable, "-c", "print('{}')"])
+            port_queue.run_worker(tmp, idle_exit=0, max_cycles=100, poll_interval=0.02)
+            results = {j["job_id"]: j for j in port_queue.poll_results(qdir=tmp)["jobs"]}
+            self.assertEqual([results[j]["status"] for j in jobs], ["failed"] * 3 + ["passed"])
+            self.assertEqual([results[j]["status"] for j in children], ["blocked"] * 3 + ["passed"])
+            self.assertIn("empty", results[jobs[0]]["result"]["blockers"])
+            self.assertEqual(results[unrelated]["status"], "passed")
+            # A still-queued child may depend on an old worker's false success.
+            with closing(port_queue.connect(tmp)) as conn, conn:
+                conn.execute("UPDATE executions SET status='passed', exit_code=0 WHERE exec_id=?",
+                             (results[jobs[0]]["exec_id"],))
+            late = submit([sys.executable, "-c", "print('late')"], [jobs[0]])
+            port_queue.run_worker(tmp, idle_exit=0, max_cycles=10, poll_interval=0.02)
+            job, = port_queue.poll_results(qdir=tmp, job_ids=[late])["jobs"]
+            self.assertEqual(job["status"], "blocked")
+
 
     @_isolated_queue_git
     def test_dependency_aware_dedup_and_conflicting_prereqs(self):

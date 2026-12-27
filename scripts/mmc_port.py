@@ -267,6 +267,11 @@ def group_checks(args, report, cases, kit):
                   omitted=len(cases) - len(page),
                   cases=page, next_offset=end if end < len(cases) else None,
                   scope="Working tree only. Verify every group, kit, asset and rig. Prepare on a clean commit.")
+    report["blockers"] = port_audit.check_blockers(report)
+    report["ok"] = not report["blockers"]
+    if report["issues"]:
+        index, case = next((i, c) for i, c in enumerate(cases) if "issue" in c)
+        report["first_issue"] = dict(offset=index, lane=case["lane"], name=case["name"], issue=case["issue"])
     port_audit.measure("checks", report)
     return report
 
@@ -592,6 +597,16 @@ def _run_verify_stage(name, cmd, cwd):
     elapsed = round(time.monotonic() - start, 3)
     result = dict(stage=name, ok=proc.returncode == 0, exit_code=proc.returncode,
                   elapsed_s=elapsed, cmd=cmd)
+    if name == "checks":
+        try:
+            report = json.loads(proc.stdout)
+        except ValueError:
+            report = None
+        result["blockers"] = port_audit.check_blockers(report)
+        if result["blockers"]:
+            result["ok"] = False
+        if isinstance(report, dict) and "first_issue" in report:
+            result["first_issue"] = report["first_issue"]
     if proc.returncode != 0:
         err_tail = _tail_text(proc.stderr)
         out_tail = _tail_text(proc.stdout)
@@ -666,6 +681,12 @@ def verify(args):
 
     if not stages:
         raise ValueError("select at least one stage (--fast, --strict, --fmt, --fmt-check, --check, --clippy, --test, --pack, or --native)")
+
+    if args.preflight is not None:
+        if not args.preflight:
+            raise ValueError("put checks MOD arguments after --preflight")
+        stages.insert(0, ("checks", [sys.executable, "-B", str(context.ROOT / "scripts/mmc_port.py"),
+                                     "checks", *args.preflight]))
 
     t0 = time.monotonic()
     results = []
@@ -753,6 +774,8 @@ def main(argv=None):
         elif name == "guide":
             sub.add_argument("topic", help="heading keywords")
         elif name == "verify":
+            sub.add_argument("--preflight", nargs=argparse.REMAINDER,
+                             help="run checks before all stages, put checks MOD arguments last")
             sub.add_argument("-c", "--crates", action="append", default=[],
                              help="comma-separated or repeated crate names to verify")
             sub.add_argument("--fast", action="store_true",

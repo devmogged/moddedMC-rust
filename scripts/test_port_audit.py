@@ -229,12 +229,16 @@ class AuditTest(unittest.TestCase):
             audit.run(lambda: measure("plan", 1, planned=30, drift=9), "intake")
         with patch.object(sys, "argv", ["assistant", "checks"]):
             audit.run(lambda: measure("checks", 0, selected=4, issues=2), "checks")
+            audit.run(lambda: measure("checks", 0, selected=0), "checks")
+            audit.run(lambda: measure("checks", 1, selected=1, needs_kit=1), "checks")
+            audit.run(lambda: measure("checks", 0, selected=1), "checks")
         with patch.object(audit, "_current", "a" * 32):
             audit.emit("counts", mode="checks", counts=dict(selected=100, private=3))
         report = audit.summarize(self.files(), 0, 10**10)
         self.assertEqual(report["counts"]["intake-plan"]["planned"], 7)
         self.assertEqual(report["counts"]["checks"]["issues"], 2)
-        self.assertEqual((report["nonzero"], report["plans_with_drift_only"], report["other_nonzero"]), (3, 1, 2))
+        self.assertEqual(report["check_outcomes"], {"false_success": 2, "blocked": 1, "passed": 1})
+        self.assertEqual((report["nonzero"], report["plans_with_drift_only"], report["other_nonzero"]), (4, 1, 3))
         self.assertEqual(report["invalid_rows"], 1)
         self.assertNotIn("private", json.dumps(report))
         self.assertNotIn("private.mmc", "".join(p.read_text() for p in self.files()))
