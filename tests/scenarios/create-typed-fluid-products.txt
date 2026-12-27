@@ -1,0 +1,231 @@
+# Deterministic component-bearing Spout output and typed exact/selected Item Drain recipes.
+# Actual Survival hand, transported input and charged fluid afterimages. Plain machine controls are unchanged.
+# Initial tank measures and one capacity adjustment are authored controls, not a claim about player-made fluid; actual machine item/amount settlement must be observed.
+# -Seed 20261210
+mods target/mods/create.mmc
+datapack tests/fixtures/create-typed-fluid-products typed-fluid-products
+start
+cmd datapack enable "file/typed-fluid-products" last
+await 15 Loaded datapack 'typed-fluid-products'
+stop
+start
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+await-cmd 20 TypedFluidProductsArenaLoaded$ && execute if loaded 0 151 0 if loaded 15 157 0 if loaded 0 151 14 if loaded 15 157 14 run say TypedFluidProductsArenaLoaded
+cmd fill 0 151 0 15 151 14 minecraft:smooth_stone
+cmd fill 0 152 0 15 157 14 minecraft:air
+cmd gamemode survival tester
+cmd setblock 4 152 4 create:depot
+cmd setblock 4 154 4 create:spout
+cmd setblock 8 152 4 create:depot
+cmd setblock 8 154 4 create:spout
+cmd setblock 12 152 4 create:depot
+cmd setblock 12 154 4 create:spout
+cmd setblock 4 152 10 create:item_drain
+cmd setblock 8 152 10 create:item_drain
+cmd setblock 12 152 10 create:item_drain
+cmd setblock 12 152 13 create:item_drain
+cmd setblock 4 152 13 create:item_drain
+cmd setblock 7 152 10 minecraft:smooth_stone
+cmd setblock 9 152 10 minecraft:smooth_stone
+cmd setblock 8 152 9 minecraft:smooth_stone
+cmd setblock 8 152 11 minecraft:smooth_stone
+cmd setblock 8 152 8 minecraft:smooth_stone
+await-cmd 20 TypedFluidProductsEmptyMachines$ && execute if block 4 152 4 create:depot if block 4 154 4 create:spout unless data block 4 152 4 HeldItem.Item unless data block 4 154 4 Tanks[0].TankContent.Fluid if block 8 152 4 create:depot if block 8 154 4 create:spout unless data block 8 152 4 HeldItem.Item unless data block 8 154 4 Tanks[0].TankContent.Fluid if block 12 152 4 create:depot if block 12 154 4 create:spout unless data block 12 152 4 HeldItem.Item unless data block 12 154 4 Tanks[0].TankContent.Fluid if block 4 152 10 create:item_drain unless data block 4 152 10 HeldItem.Item unless data block 4 152 10 Tanks[0].TankContent.Fluid if block 8 152 10 create:item_drain unless data block 8 152 10 HeldItem.Item unless data block 8 152 10 Tanks[0].TankContent.Fluid if block 12 152 10 create:item_drain unless data block 12 152 10 HeldItem.Item unless data block 12 152 10 Tanks[0].TankContent.Fluid if block 12 152 13 create:item_drain unless data block 12 152 13 HeldItem.Item unless data block 12 152 13 Tanks[0].TankContent.Fluid if block 4 152 13 create:item_drain unless data block 4 152 13 HeldItem.Item unless data block 4 152 13 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsEmptyMachines
+cmd tp tester 4.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*4\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={FluidInput:911}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 TypedFluidProductsSpoutExactHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:911}}}] run say TypedFluidProductsSpoutExactHand
+bot look-at 4.5 152.78 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 152 4 up main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsSpoutExactPaid$ && execute if data block 4 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:911}}} unless data entity tester Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:911}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSpoutExactPaid
+cmd tp tester 8.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={FluidInput:912}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 TypedFluidProductsSpoutWrongHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}}] run say TypedFluidProductsSpoutWrongHand
+bot look-at 8.5 152.78 4.5
+await 8 ^\[bot\] did: look-at
+bot use 8 152 4 up main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsSpoutWrongPaid$ && execute if data block 8 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}} unless data entity tester Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSpoutWrongPaid
+cmd tp tester 12.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*12\.5.*2\.5
+cmd item replace entity tester hotbar.0 with minecraft:dirt[minecraft:custom_data={FluidInput:913}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 TypedFluidProductsSpoutPlainHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}}] run say TypedFluidProductsSpoutPlainHand
+bot look-at 12.5 152.78 4.5
+await 8 ^\[bot\] did: look-at
+bot use 12 152 4 up main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsSpoutPlainPaid$ && execute if data block 12 152 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}} unless data entity tester Inventory[{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSpoutPlainPaid
+# Hand Item Drain: exact component predicate and component-bearing output.
+cmd tp tester 4.5 152 8 0 35
+await 8 \[bot\] teleported to .*4\.5.*8
+cmd item replace entity tester hotbar.0 with minecraft:paper[minecraft:custom_data={FluidInput:921}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 TypedFluidProductsExactDrainHand$ && execute if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921}}}] run say TypedFluidProductsExactDrainHand
+bot look-at 4.5 152.55 10.1
+await 8 ^\[bot\] did: look-at
+bot use 4 152 10 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsExactDrainPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] unless data entity tester Inventory[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921}}}] if data block 4 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 152 10 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsExactDrainPaid
+# Same marker with an extra component is not the exact recipe; wrong selected mark also refuses.
+cmd tp tester 12.5 152 8 0 35
+await 8 \[bot\] teleported to .*12\.5.*8
+cmd item replace entity tester hotbar.1 with minecraft:paper[minecraft:custom_data={FluidInput:921},minecraft:enchantment_glint_override=true] 1
+await 8 Replaced a slot on tester
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 TypedFluidProductsExactExtraHand$ && execute if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] run say TypedFluidProductsExactExtraHand
+bot look-at 12.5 152.55 10.1
+await 8 ^\[bot\] did: look-at
+bot use 12 152 10 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsExactExtraRefused$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] unless data block 12 152 10 Tanks[0].TankContent.Fluid unless data block 12 152 10 HeldItem.Item if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsExactExtraRefused
+cmd item replace entity tester hotbar.2 with minecraft:echo_shard[minecraft:custom_data={FluidInput:924},minecraft:enchantment_glint_override=true] 1
+await 8 Replaced a slot on tester
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 20 TypedFluidProductsSelectedWrongHand$ && execute if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:924},"minecraft:enchantment_glint_override":1b}}] run say TypedFluidProductsSelectedWrongHand
+bot look-at 12.5 152.55 10.1
+await 8 ^\[bot\] did: look-at
+bot use 12 152 10 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsSelectedWrongRefused$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:924},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] unless data block 12 152 10 Tanks[0].TankContent.Fluid unless data block 12 152 10 HeldItem.Item unless data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSelectedWrongRefused
+# Selected operand accepts extra glint. The real item lands on the Drain, not an NBT-injected bank.
+cmd data merge block 8 152 10 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1400}}}]}
+cmd tp tester 8.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*10\.5
+cmd item replace entity tester hotbar.3 with minecraft:echo_shard[minecraft:custom_data={FluidInput:923},minecraft:enchantment_glint_override=true] 1
+await 8 Replaced a slot on tester
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 20 TypedFluidProductsSelectedTransportHand$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] run say TypedFluidProductsSelectedTransportHand
+wait 0.3
+bot drop-item
+await 8 ^\[bot\] did: drop-item
+wait 0.3
+cmd tp tester 8.5 152 6.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*6\.5
+wait 3
+await-cmd 20 TypedFluidProductsSelectedPaidBlocked$ && execute if data block 8 152 10 HeldItem.Item{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1400} unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] unless data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSelectedPaidBlocked
+cmd tick freeze
+await 8 The game is frozen
+# Release 25 mB of authored capacity, as a fixture control; the machine must itself add exactly 125.
+cmd data modify block 8 152 10 Tanks[0].TankContent.Fluid.amount set value 1375
+await-cmd 20 TypedFluidProductsSelectedReady$ && execute if data block 8 152 10 HeldItem.Item{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1375} unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSelectedReady
+# Ordinary container branch is not a typed recipe.
+cmd tp tester 12.5 152 11 0 35
+await 8 \[bot\] teleported to .*12\.5.*11
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket 1
+await 8 Replaced a slot on tester
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 20 TypedFluidProductsPlainDrainHand$ && execute if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say TypedFluidProductsPlainDrainHand
+bot look-at 12.5 152.55 13.1
+await 8 ^\[bot\] did: look-at
+bot use 12 152 13 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsPlainDrainPaid$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:water_bucket",count:1}] if data block 12 152 13 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 12 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsPlainDrainPaid
+# Existing released plain explicit Emptying still accepts a harmless marked bottle.
+cmd tp tester 4.5 152 11 0 35
+await 8 \[bot\] teleported to .*4\.5.*11
+cmd item replace entity tester hotbar.7 with minecraft:honey_bottle[minecraft:custom_data={FluidInput:925}] 1
+await 8 Replaced a slot on tester
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+await-cmd 20 TypedFluidProductsPlainExplicitHand$ && execute if data entity tester {SelectedItemSlot:7} if data entity tester Inventory[{Slot:7b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{FluidInput:925}}}] run say TypedFluidProductsPlainExplicitHand
+bot look-at 4.5 152.55 13.1
+await 8 ^\[bot\] did: look-at
+bot use 4 152 13 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsPlainExplicitPaid$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity tester Inventory[{id:"minecraft:honey_bottle"}] if data block 4 152 13 Tanks[0].TankContent.Fluid{id:"create:honey",amount:250} unless data block 4 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsPlainExplicitPaid
+# Establish exact original Native tank measures only after the three actual Depot payments.
+cmd data merge block 4 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 8 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 12 154 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+await-cmd 20 TypedFluidProductsSpoutFluidPreimage$ && execute if data block 4 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:911}}} if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 8 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}} if data block 8 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 12 152 4 HeldItem.Item{id:"minecraft:dirt",count:1,components:{"minecraft:custom_data":{FluidInput:913}}} if data block 12 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} run say TypedFluidProductsSpoutFluidPreimage
+cmd time query gametime
+cmd tick sprint 120t
+await 90 commands\.tick\.sprint\.report
+cmd time query gametime
+await-cmd 20 TypedFluidProductsWarmSpout$ && execute if data block 4 152 4 HeldItem.Item{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}} if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 8 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}} if data block 8 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 12 152 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 154 4 Tanks[0].TankContent.Fluid run say TypedFluidProductsWarmSpout
+await-cmd 20 TypedFluidProductsWarmDrain$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] if data block 4 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 152 10 HeldItem.Item if data block 8 152 10 HeldItem.Item{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1500} if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:924},"minecraft:enchantment_glint_override":1b}}] unless data block 12 152 10 Tanks[0].TankContent.Fluid unless data block 12 152 10 HeldItem.Item if data block 12 152 13 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 12 152 13 HeldItem.Item unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity tester Inventory[{id:"minecraft:honey_bottle"}] if data block 4 152 13 Tanks[0].TankContent.Fluid{id:"create:honey",amount:250} unless data block 4 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsWarmDrain
+await-cmd 12 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 152 6.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*6\.5
+await-cmd 20 TypedFluidProductsCold1Arena$ && execute if loaded 0 151 0 if loaded 15 157 0 if loaded 0 151 14 if loaded 15 157 14 run say TypedFluidProductsCold1Arena
+await-cmd 20 TypedFluidProductsCold1Spout$ && execute if data block 4 152 4 HeldItem.Item{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}} if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} if data block 8 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}} if data block 8 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 12 152 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 154 4 Tanks[0].TankContent.Fluid run say TypedFluidProductsCold1Spout
+await-cmd 20 TypedFluidProductsCold1Drain$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] if data block 4 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 152 10 HeldItem.Item if data block 8 152 10 HeldItem.Item{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}} if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1500} if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:924},"minecraft:enchantment_glint_override":1b}}] unless data block 12 152 10 Tanks[0].TankContent.Fluid unless data block 12 152 10 HeldItem.Item if data block 12 152 13 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 12 152 13 HeldItem.Item unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity tester Inventory[{id:"minecraft:honey_bottle"}] if data block 4 152 13 Tanks[0].TankContent.Fluid{id:"create:honey",amount:250} unless data block 4 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsCold1Drain
+# Collect actual paid products with empty physical hands, then settle the ordinary Depot next tick.
+cmd tp tester 4.5 152 2.5 0 35
+await 8 \[bot\] teleported to .*4\.5.*2\.5
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 20 TypedFluidProductsSpoutCollectHand$ && execute if data entity tester {SelectedItemSlot:5} unless data entity tester Inventory[{Slot:5b}] unless data entity tester Inventory[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}}] run say TypedFluidProductsSpoutCollectHand
+bot look-at 4.5 152.78 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 152 4 up main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 TypedFluidProductsSpoutReturned$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}}] run say TypedFluidProductsSpoutReturned
+cmd tick step 2
+await 8 Stepping 2 tick\(s\)
+await-cmd 20 TypedFluidProductsSpoutSettled$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}}] unless data block 4 152 4 HeldItem.Item if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsSpoutSettled
+cmd tp tester 8.5 153 8.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*8\.5
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 20 TypedFluidProductsDrainCollectHand$ && execute if data entity tester {SelectedItemSlot:6} unless data entity tester Inventory[{Slot:6b}] unless data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] run say TypedFluidProductsDrainCollectHand
+bot look-at 8.5 152.95 10.5
+await 8 ^\[bot\] did: look-at
+bot use 8 152 10 up main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+cmd tick step 2
+await 8 Stepping 2 tick\(s\)
+await-cmd 20 TypedFluidProductsDrainReturned$ && execute if data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] unless data block 8 152 10 HeldItem.Item if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1500} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsDrainReturned
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 152 6.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*6\.5
+await-cmd 20 TypedFluidProductsCold2Arena$ && execute if loaded 0 151 0 if loaded 15 157 0 if loaded 0 151 14 if loaded 15 157 14 run say TypedFluidProductsCold2Arena
+await-cmd 20 TypedFluidProductsFinalPaid$ && execute if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:931}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{FluidProduct:932}}}] if data entity tester Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{FluidProduct:933}}}] unless data block 4 152 4 HeldItem.Item if data block 4 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 4 152 10 HeldItem.Item if data block 4 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 8 152 10 HeldItem.Item if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1500} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsFinalPaid
+await-cmd 20 TypedFluidProductsFinalWrong$ && execute if data block 8 152 4 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}} if data block 8 154 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{FluidInput:921},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:924},"minecraft:enchantment_glint_override":1b}}] unless data block 12 152 10 Tanks[0].TankContent.Fluid unless data block 12 152 10 HeldItem.Item unless data entity tester Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:911}}}] unless data entity tester Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{FluidInput:912}}}] unless data entity tester Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{FluidInput:923},"minecraft:enchantment_glint_override":1b}}] unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsFinalWrong
+await-cmd 20 TypedFluidProductsFinalPlain$ && execute if data block 12 152 4 HeldItem.Item{id:"minecraft:grass_block",count:1} unless data block 12 154 4 Tanks[0].TankContent.Fluid if data block 12 152 13 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 12 152 13 HeldItem.Item unless data entity tester Inventory[{id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:glass_bottle",count:1}] unless data entity tester Inventory[{id:"minecraft:honey_bottle"}] if data block 4 152 13 Tanks[0].TankContent.Fluid{id:"create:honey",amount:250} unless data block 4 152 13 HeldItem.Item unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say TypedFluidProductsFinalPlain
+await-cmd 12 Found 1 matching item && clear tester minecraft:amethyst_shard 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:emerald 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:prismarine_shard 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:paper 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:echo_shard 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:bucket 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:glass_bottle 0
+await-cmd 12 No items were found && clear tester minecraft:recovery_compass 0
+await-cmd 12 following entity data: \[.*\]$ && data get entity tester Inventory
+reject-log (?i)panicked|trapped|could not save|failed to register|\[bot\] error
+bot quit
+stop

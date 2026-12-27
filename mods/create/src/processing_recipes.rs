@@ -1028,7 +1028,7 @@ impl RecipeBook {
         let Some(fluid) = read_fluid_ingredient(fluid, tag_api) else {
             return;
         };
-        let Some(output) = result.clone().into_nbt() else {
+        let Some(output) = result.clone().into_deterministic_fluid_item_nbt() else {
             return;
         };
         let Some(input) = crate::release_machine_recipes::recipe_input(item, tags) else {
@@ -1350,6 +1350,17 @@ impl ResultStack {
         self.into_nbt_with_components()
     }
 
+    /// Filling and emptying share the released full item result codec. Admit
+    /// component-bearing outputs in the deterministic branch only; the old plain
+    /// path and its existing behavior are unchanged. The caller still validates
+    /// the actual registered result stack.
+    fn into_deterministic_fluid_item_nbt(self) -> Option<Value> {
+        if self.components.is_some() && self.chance != 1.0 {
+            return None;
+        }
+        self.into_nbt_with_components()
+    }
+
     /// A component-bearing machine output must be a real stack on the current host.
     fn into_processing_nbt(self) -> Option<Value> {
         let patched = self.components.is_some();
@@ -1561,6 +1572,58 @@ mod ingredient_tests {
                 .unwrap()
                 .duration(),
             91
+        );
+    }
+
+    #[test]
+    fn deterministic_fluid_results_preserve_the_actual_recipe_item_patch() {
+        let samples = [
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/filling_marked.json").as_slice(),
+                "minecraft:amethyst_shard",
+                931_i32,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/emptying_exact.json").as_slice(),
+                "minecraft:emerald",
+                932_i32,
+            ),
+            (
+                include_bytes!("../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/emptying_selected.json").as_slice(),
+                "minecraft:prismarine_shard",
+                933_i32,
+            ),
+        ];
+        for (body, id, mark) in samples {
+            let raw: RawRecipe = serde_json::from_slice(body).unwrap();
+            let result = raw
+                .results
+                .iter()
+                .find(|result| result.amount.is_none())
+                .unwrap();
+            assert_eq!(result.chance, 1.0);
+            assert!(result.clone().into_nbt().is_none());
+            let expected = fastnbt::nbt!({"id":id, "count":1_i32,
+                "components":{"minecraft:custom_data":{"FluidProduct":mark}}});
+            assert_eq!(
+                result.clone().into_deterministic_fluid_item_nbt(),
+                Some(expected)
+            );
+            let mut uncertain = result.clone();
+            uncertain.chance = 0.5;
+            assert!(uncertain.into_deterministic_fluid_item_nbt().is_none());
+            let mut malformed = result.clone();
+            malformed.count = 0;
+            assert!(malformed.into_deterministic_fluid_item_nbt().is_none());
+        }
+        let plain: ResultStack = serde_json::from_value(serde_json::json!({
+            "id": "minecraft:grass_block",
+            "count": 1
+        }))
+        .unwrap();
+        assert_eq!(
+            plain.clone().into_deterministic_fluid_item_nbt(),
+            plain.into_nbt()
         );
     }
 
