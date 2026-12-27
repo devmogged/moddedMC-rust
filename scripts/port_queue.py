@@ -29,6 +29,11 @@ from port_jar import safe_path
 
 KIND_PRIORITY = {"light": 10, "native": 20, "build": 30, "stock": 40}
 TERMINAL_STATES = ("passed", "failed", "blocked", "superseded", "cancelled")
+REPORTABLE_STATES = (*TERMINAL_STATES, "unconfirmed")
+RECOVERY_GUIDANCE = ("Prior command may have launched; no result is proven. Queue dispatch is fenced. "
+                     "Independently establish that the command and its descendants have stopped, then use "
+                     "queue reconcile --exec-id ID --attempt N --confirm-stopped --evidence NOTE to abandon the ticket. "
+                     "Use updated queue workers only; older worktrees do not honor this recovery fence.")
 ENV_ALLOW_PREFIXES = ("CARGO_", "RUST", "MMC_", "PUMPKIN_", "MODDEDMC_", "JAVA_", "JDK_")
 ENV_ALLOW_EXACT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "CC", "CXX", "LD", "PYTHONPATH", "GRADLE_USER_HOME", "VIRTUAL_ENV", "LANG", "LC_ALL", "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "WINDIR", "SYSTEMDRIVE"}
 ENV_DENY_SUBSTR = ("TOKEN", "SECRET", "KEY", "PASS", "AUTH", "CREDENTIAL", "COOKIE")
@@ -86,6 +91,12 @@ CREATE TABLE IF NOT EXISTS cohort_resources (
     native_jobs INTEGER NOT NULL,
     stock_tasks INTEGER NOT NULL,
     build INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS execution_launches (
+    exec_id TEXT NOT NULL REFERENCES executions(exec_id) ON DELETE CASCADE,
+    attempt INTEGER NOT NULL,
+    phase TEXT NOT NULL,
+    PRIMARY KEY (exec_id, attempt)
 );
 CREATE INDEX IF NOT EXISTS idx_exec_dispatch ON executions(status, priority, created_at);
 CREATE INDEX IF NOT EXISTS idx_exec_fp ON executions(fingerprint, status);
@@ -451,19 +462,6 @@ def classify_command(cmd):
     return "light"
 
 
-def _pid_alive(pid):
-    # Only the singleton worker calls this. On Windows kill(pid, 0) terminates the process.
-    if os.name == "nt" or pid is None or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-
-
 def _try_lock(fd):
     if fcntl is not None:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -675,6 +673,7 @@ def submit_job(
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (sub_id, exec_id, lane, str(checkout), supersede_key, json.dumps(after_subs), now),
         )
+        fences = _recovery_fences(conn)
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
@@ -687,7 +686,15 @@ def submit_job(
         job_id=sub_id, exec_id=exec_id, status=exec_status, lane=lane,
         checkout_root=str(checkout), kind=job_kind, priority=prio,
         input_sig=sig, deduplicated=deduplicated, superseded_ids=superseded_ids, daemon_pid=pid,
+        recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
     )
+
+
+def _recovery_fences(conn):
+    return [dict(row) for row in conn.execute(
+        "SELECT exec_id, attempt, kind, checkout_root, slot_id, worker_pid, heartbeat_at "
+        "FROM executions WHERE status = 'unconfirmed' ORDER BY created_at"
+    )]
 
 
 def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False, limit=25):
@@ -703,7 +710,7 @@ def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False
             clauses.append(f"s.sub_id IN ({','.join('?' for _ in job_ids)})")
             params.extend(job_ids)
         if unacked:
-            clauses.append("s.acked = 0 AND COALESCE(s.sub_status, e.status) IN ('passed','failed','blocked','superseded','cancelled')")
+            clauses.append("s.acked = 0 AND COALESCE(s.sub_status, e.status) IN ('passed','failed','blocked','superseded','cancelled','unconfirmed')")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(
             "SELECT s.sub_id, s.exec_id, s.lane, s.checkout_root, s.sub_status, s.acked, "
@@ -716,7 +723,7 @@ def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False
         ).fetchall()
         items = [_format_submission(r) for r in rows]
         if ack and rows:
-            ack_ids = [r["sub_id"] for r in rows if _effective_status(r) in TERMINAL_STATES]
+            ack_ids = [r["sub_id"] for r in rows if _effective_status(r) in REPORTABLE_STATES]
             if ack_ids:
                 now = time.time()
                 conn.execute(
@@ -726,7 +733,9 @@ def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False
         counts = dict(conn.execute("SELECT status, COUNT(*) FROM executions GROUP BY status").fetchall())
         if ack:
             conn.commit()
-        return dict(counts=counts, daemon_pid=_worker_alive(qdir), jobs=items)
+        fences = _recovery_fences(conn)
+        return dict(counts=counts, daemon_pid=_worker_alive(qdir), jobs=items,
+                    recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None)
     finally:
         conn.close()
 
@@ -742,9 +751,12 @@ def wait_for_jobs(*, qdir=None, job_ids=None, lane=None, any_done=False, timeout
                 return dict(ok=True, completed=done, counts=res["counts"])
         elif job_ids:
             by_id = {j["job_id"]: j for j in jobs}
-            if all(jid in by_id and by_id[jid]["status"] in TERMINAL_STATES for jid in job_ids):
+            if all(jid in by_id and by_id[jid]["status"] in REPORTABLE_STATES for jid in job_ids):
                 ordered = [by_id[jid] for jid in job_ids]
                 return dict(ok=all(j["status"] == "passed" for j in ordered), jobs=ordered, counts=res["counts"])
+        if res["recovery_required"]:
+            return dict(ok=False, recovery_required=res["recovery_required"],
+                        recovery_guidance=res["recovery_guidance"], jobs=jobs, counts=res["counts"])
         if time.monotonic() >= deadline:
             return dict(ok=False, timed_out=True, jobs=jobs, counts=res["counts"])
         time.sleep(poll_interval)
@@ -791,32 +803,41 @@ def cancel_jobs(*, qdir=None, job_ids=None, lane=None):
 
 
 def queue_window(conn, now, seconds=7200):
-    """Separate empty-queue gaps from work waiting inside the scheduler."""
+    """Separate empty, waiting, measured execution and unconfirmed intervals."""
     start = now - seconds
     first = conn.execute("SELECT MIN(created_at) FROM executions").fetchone()[0]
     observed = now if first is None else min(now, max(start, first))
-    events = [(now, 0, 0)]
+    events = [(now, 0, 0, 0)]
     failed_seconds = 0.0
     rows = conn.execute(
-        "SELECT created_at, started_at, finished_at, status FROM executions "
-        "WHERE created_at < ? AND (finished_at IS NULL OR finished_at > ?)", (now, start))
-    for created, launched, finished, state in rows:
+        "SELECT e.created_at, e.started_at, e.finished_at, e.status, e.heartbeat_at, l.phase "
+        "FROM executions e LEFT JOIN execution_launches l ON l.exec_id = e.exec_id AND l.attempt = e.attempt "
+        "WHERE e.created_at < ? AND (e.finished_at IS NULL OR e.finished_at > ?)", (now, start))
+    for created, launched, finished, state, heartbeat, phase in rows:
         begin = max(start, created)
         end = min(now, finished if finished is not None else now)
         run = min(end, max(begin, launched)) if launched is not None else end
         if run > begin:
-            events.extend(((begin, 1, 0), (run, -1, 0)))
-        if end > run:
-            events.extend(((run, 0, 1), (end, 0, -1)))
+            events.extend(((begin, 1, 0, 0), (run, -1, 0, 0)))
+        # The last heartbeat is the last observed tracking of an ambiguous
+        # attempt, not evidence that its command completed or kept running.
+        known_end = min(end, max(run, heartbeat if heartbeat is not None else run)) if phase in (
+            "unconfirmed", "reconciled") else end
+        if known_end > run:
+            events.extend(((run, 0, 1, 0), (known_end, 0, -1, 0)))
             if state == "failed":
-                failed_seconds += end - run
-    totals = dict(empty=0, waiting_only=0, single=0, parallel=0)
-    previous, waiting, running = observed, 0, 0
-    for at, delta_wait, delta_run in sorted(events):
-        key = ("parallel" if running > 1 else "single" if running else "waiting_only" if waiting else "empty")
+                failed_seconds += known_end - run
+        if end > known_end:
+            events.extend(((known_end, 0, 0, 1), (end, 0, 0, -1)))
+    totals = dict(empty=0, waiting_only=0, single=0, parallel=0, unconfirmed=0)
+    previous, waiting, running, unconfirmed = observed, 0, 0, 0
+    for at, delta_wait, delta_run, delta_unknown in sorted(events):
+        key = ("unconfirmed" if unconfirmed else "parallel" if running > 1 else "single" if running
+               else "waiting_only" if waiting else "empty")
         totals[key] += at - previous
         waiting += delta_wait
         running += delta_run
+        unconfirmed += delta_unknown
         previous = at
     return dict(wall_s={k: round(v, 2) for k, v in totals.items()},
                 unobserved_s=round(observed - start, 2), failed_execution_s=round(failed_seconds, 2))
@@ -833,7 +854,9 @@ def queue_status(qdir=None):
         queued = [dict(r) for r in conn.execute(
             "SELECT exec_id, kind, priority, checkout_root, created_at FROM executions WHERE status = 'queued' ORDER BY priority ASC, created_at ASC LIMIT 20"
         ).fetchall()]
+        fences = _recovery_fences(conn)
         return dict(
+            recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
             queue_dir=str(queue_dir(qdir)), daemon_pid=_worker_alive(qdir), hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
             fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
@@ -843,42 +866,144 @@ def queue_status(qdir=None):
         conn.close()
 
 
-def _recover_orphans(conn, my_pid):
-    now = time.time()
-    rows = conn.execute(
-        "SELECT exec_id, worker_pid, attempt, max_attempts FROM executions WHERE status = 'running'"
-    ).fetchall()
-    recovered = 0
-    for row in rows:
-        wpid = row["worker_pid"]
-        if wpid == my_pid:
-            continue
-        if wpid is not None and _pid_alive(wpid):
-            continue
-        if row["attempt"] < row["max_attempts"]:
-            conn.execute(
-                """UPDATE executions
-                   SET status = 'queued', slot_id = NULL, worker_pid = NULL,
-                       started_at = NULL, heartbeat_at = NULL
-                   WHERE exec_id = ? AND status = 'running'""",
-                (row["exec_id"],),
-            )
-        else:
-            err = json.dumps({
-                "error": "worker crashed and max_attempts exceeded",
-                "orphaned_pid": wpid,
-                "attempt": row["attempt"],
-            })
-            conn.execute(
-                """UPDATE executions
-                   SET status = 'failed', finished_at = ?, exit_code = -9, result_json = ?
-                   WHERE exec_id = ? AND status = 'running'""",
-                (now, err, row["exec_id"]),
-            )
-        recovered += 1
-    if recovered:
+def _claim_execution(conn, row, slot_id, worker_pid, now):
+    """Reserve an exact attempt before making it eligible for a process launch."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            """UPDATE executions SET status = 'running', slot_id = ?, worker_pid = ?,
+                   attempt = attempt + 1, started_at = ?, heartbeat_at = ?
+               WHERE exec_id = ? AND status = 'queued' AND attempt = ?""",
+            (slot_id, worker_pid, now, now, row["exec_id"], row["attempt"]),
+        )
+        if cur.rowcount != 1:
+            conn.commit()
+            return None
+        claimed = dict(row, attempt=row["attempt"] + 1)
+        conn.execute("INSERT INTO execution_launches VALUES (?, ?, 'reserved')",
+                     (claimed["exec_id"], claimed["attempt"]))
         conn.commit()
-    return recovered
+        return claimed
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _begin_launch(qdir, exec_id, attempt):
+    """The durable compare-and-set is the only permission to invoke Popen."""
+    conn = connect(qdir)
+    try:
+        cur = conn.execute(
+            """UPDATE execution_launches SET phase = 'launching'
+               WHERE exec_id = ? AND attempt = ? AND phase = 'reserved'
+               AND EXISTS (SELECT 1 FROM executions e WHERE e.exec_id = execution_launches.exec_id
+                           AND e.attempt = execution_launches.attempt AND e.status = 'running')""",
+            (exec_id, attempt),
+        )
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
+def _finish_attempt(conn, exec_id, attempt, rc, result):
+    """A result from a superseded worker cannot finish a different attempt."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cur = conn.execute(
+            """UPDATE executions SET status = ?, finished_at = ?, exit_code = ?, result_json = ?
+               WHERE exec_id = ? AND status = 'running' AND attempt = ?""",
+            ("passed" if rc == 0 else "failed", time.time(), rc, json.dumps(result), exec_id, attempt),
+        )
+        if cur.rowcount == 1:
+            conn.execute("UPDATE execution_launches SET phase = 'reported' WHERE exec_id = ? AND attempt = ?",
+                         (exec_id, attempt))
+        conn.commit()
+        return cur.rowcount == 1
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _recover_orphans(conn):
+    """Called after acquiring worker.lock, never infer completion from an old PID."""
+    now = time.time()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        rows = conn.execute(
+            "SELECT e.exec_id, e.worker_pid, e.attempt, e.max_attempts, l.phase FROM executions e "
+            "LEFT JOIN execution_launches l ON l.exec_id = e.exec_id AND l.attempt = e.attempt "
+            "WHERE e.status = 'running'"
+        ).fetchall()
+        for row in rows:
+            key = (row["exec_id"], row["attempt"])
+            if row["phase"] == "reserved":
+                # A stale worker cannot transition this attempt to launching
+                # after this transaction, even if its Python thread survives.
+                conn.execute("UPDATE execution_launches SET phase = 'abandoned' "
+                             "WHERE exec_id = ? AND attempt = ?", key)
+                if row["attempt"] < row["max_attempts"]:
+                    conn.execute(
+                        """UPDATE executions SET status = 'queued', slot_id = NULL, worker_pid = NULL,
+                               started_at = NULL, heartbeat_at = NULL
+                           WHERE exec_id = ? AND attempt = ? AND status = 'running'""", key)
+                else:
+                    err = json.dumps({"error": "worker lost before launch and max_attempts exceeded",
+                                      "attempt": row["attempt"]})
+                    conn.execute(
+                        """UPDATE executions SET status = 'failed', finished_at = ?, exit_code = -9, result_json = ?
+                           WHERE exec_id = ? AND attempt = ? AND status = 'running'""", (now, err, *key))
+            else:
+                # Legacy rows and attempts that reached the launch boundary
+                # may still have live children or committed side effects. We
+                # have no reliable receipt or complete resource lease to free.
+                conn.execute(
+                    "INSERT INTO execution_launches VALUES (?, ?, 'unconfirmed') "
+                    "ON CONFLICT(exec_id, attempt) DO UPDATE SET phase = 'unconfirmed'", key)
+                detail = json.dumps({"outcome": "unconfirmed", "error": RECOVERY_GUIDANCE,
+                                     "attempt": row["attempt"], "orphaned_pid": row["worker_pid"]})
+                conn.execute(
+                    """UPDATE executions SET status = 'unconfirmed', result_json = ?, exit_code = NULL,
+                           finished_at = NULL
+                       WHERE exec_id = ? AND attempt = ? AND status = 'running'""", (detail, *key))
+        conn.commit()
+        return len(rows)
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def reconcile_orphan(*, qdir=None, exec_id, attempt, confirmed_stopped=False, evidence=None):
+    """Release a fence only on explicit independent stopped confirmation; never replay."""
+    if confirmed_stopped is not True:
+        raise ValueError("independently verify the prior command and its descendants stopped first")
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 512:
+        raise ValueError("provide a brief independent stopped-evidence note, not a PID alone")
+    conn = connect(qdir)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        detail = json.dumps({"outcome": "unconfirmed", "reason": "operator confirmed stopped and abandoned ticket",
+                             "attempt": attempt, "confirmed_stopped": True, "evidence": evidence.strip()})
+        cur = conn.execute(
+            """UPDATE executions SET status = 'cancelled', finished_at = ?, result_json = ?, exit_code = NULL
+               WHERE exec_id = ? AND attempt = ? AND status = 'unconfirmed'
+               AND EXISTS (SELECT 1 FROM execution_launches l WHERE l.exec_id = executions.exec_id
+                           AND l.attempt = executions.attempt AND l.phase = 'unconfirmed')""",
+            (time.time(), detail, exec_id, attempt),
+        )
+        if cur.rowcount != 1:
+            raise ValueError("no matching unconfirmed execution attempt")
+        conn.execute("UPDATE execution_launches SET phase = 'reconciled' WHERE exec_id = ? AND attempt = ?",
+                     (exec_id, attempt))
+        fences = _recovery_fences(conn)
+        pending = conn.execute("SELECT COUNT(*) FROM executions WHERE status = 'queued'").fetchone()[0]
+        conn.commit()
+        return dict(exec_id=exec_id, attempt=attempt, status="cancelled", outcome="unconfirmed",
+                    recovery_required=fences, queued=pending)
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _fail_blocked_and_list_ready(conn):
@@ -976,6 +1101,8 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
         env["MMC_CLIENT_SLOTS"] = str(_stock_slot_cap(cap))
         if exec_row["stock_tasks"]:
             cmd.extend(["--stock-slots", str(demand["stock_slot"])])
+    if not _begin_launch(qdir, exec_row["exec_id"], exec_row["attempt"]):
+        return 1, {"error": "execution attempt no longer owns its launch reservation"}
     t0 = time.monotonic()
     try:
         proc = subprocess.Popen(
@@ -1112,7 +1239,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
     cycles = 0
 
     try:
-        _recover_orphans(conn, my_pid)
+        _recover_orphans(conn)
         while not stop_event.is_set():
             cycles += 1
             now_m = time.monotonic()
@@ -1120,31 +1247,32 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
 
             done_ids = [eid for eid, info in active.items() if info[0].done()]
             for eid in done_ids:
-                fut, kind, demand, slot_id, croot, crates = active.pop(eid)
+                fut, kind, demand, slot_id, croot, crates, attempt = active.pop(eid)
                 try:
                     rc, res = fut.result()
                 except Exception as exc:
                     rc, res = 1, {"error": f"worker exception: {exc}"}
-                status = "passed" if rc == 0 else "failed"
-                conn.execute(
-                    """UPDATE executions
-                       SET status = ?, finished_at = ?, exit_code = ?, result_json = ?
-                       WHERE exec_id = ? AND status = 'running'""",
-                    (status, time.time(), rc, json.dumps(res), eid),
-                )
-                conn.commit()
+                _finish_attempt(conn, eid, attempt, rc, res)
                 if slot_id is not None:
                     slot_affinity[slot_id] = (croot, set(crates))
                 last_busy = time.monotonic()
 
             if active and (now_m - last_hb) >= 5.0:
-                placeholders = ",".join("?" for _ in active)
-                conn.execute(
-                    f"UPDATE executions SET heartbeat_at = ? WHERE exec_id IN ({placeholders})",
-                    [now_w, *active.keys()],
+                conn.executemany(
+                    "UPDATE executions SET heartbeat_at = ? WHERE exec_id = ? AND attempt = ? AND status = 'running'",
+                    [(now_w, eid, info[6]) for eid, info in active.items()],
                 )
                 conn.commit()
                 last_hb = now_m
+
+            # No reliable reservation remains for a possibly live prior command.
+            # Pause all dispatch until explicit independent stopped confirmation.
+            # Updated workers only: older worktrees cannot honor this fence.
+            if _recovery_fences(conn):
+                if (max_cycles is not None and cycles >= max_cycles) or time.monotonic() - last_busy >= idle_exit:
+                    break
+                time.sleep(max(0.5, poll_interval))
+                continue
 
             ready = _fail_blocked_and_list_ready(conn)
             cap = _machine_snapshot(qd)
@@ -1204,21 +1332,14 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                         hol_reserved = True
                     continue
 
-                cur = conn.execute(
-                    """UPDATE executions
-                       SET status = 'running', slot_id = ?, worker_pid = ?,
-                           attempt = attempt + 1, started_at = ?, heartbeat_at = ?
-                       WHERE exec_id = ? AND status = 'queued'""",
-                    (slot_id, my_pid, now_w, now_w, row["exec_id"]),
-                )
-                conn.commit()
-                if cur.rowcount != 1:
+                claimed = _claim_execution(conn, row, slot_id, my_pid, now_w)
+                if claimed is None:
                     continue
 
                 fut = pool.submit(
-                    _execute_job, dict(row), slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand
+                    _execute_job, claimed, slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand
                 )
-                active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates)
+                active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates, claimed["attempt"])
                 used_cpu += demand["cpu"]
                 used_ram += demand["ram_mib"]
                 if slot_id is not None:
@@ -1250,12 +1371,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
         for eid, info in list(active.items()):
             try:
                 rc, res = info[0].result(timeout=5)
-                status = "passed" if rc == 0 else "failed"
-                conn.execute(
-                    "UPDATE executions SET status = ?, finished_at = ?, exit_code = ?, result_json = ? WHERE exec_id = ? AND status = 'running'",
-                    (status, time.time(), rc, json.dumps(res), eid),
-                )
-                conn.commit()
+                _finish_attempt(conn, eid, info[6], rc, res)
             except Exception:
                 pass
         pool.shutdown(wait=False, cancel_futures=True)
@@ -1336,6 +1452,14 @@ def main(argv=None):
     p_can.add_argument("--lane", default=None)
     p_can.add_argument("--job-id", action="append", default=[])
 
+    p_reconcile = sub.add_parser("reconcile", help="Abandon an unconfirmed attempt after independently verifying stopped",
+                                 description=RECOVERY_GUIDANCE)
+    _add_common(p_reconcile)
+    p_reconcile.add_argument("--exec-id", required=True)
+    p_reconcile.add_argument("--attempt", required=True, type=int)
+    p_reconcile.add_argument("--confirm-stopped", required=True, action="store_true",
+                             help="Confirm that the previous command and its descendants have independently been observed stopped")
+    p_reconcile.add_argument("--evidence", required=True, help="Brief independent stopped evidence, not a PID alone")
     p_st = sub.add_parser("status", help="Show shared queue status")
     _add_common(p_st)
 
@@ -1379,6 +1503,16 @@ def main(argv=None):
         return 0
     if args.subcmd == "cancel":
         print(json.dumps(cancel_jobs(qdir=args.queue_dir, job_ids=args.job_id or None, lane=args.lane), indent=2))
+        return 0
+    if args.subcmd == "reconcile":
+        try:
+            out = reconcile_orphan(qdir=args.queue_dir, exec_id=args.exec_id, attempt=args.attempt,
+                                   confirmed_stopped=args.confirm_stopped, evidence=args.evidence)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if out["queued"] and not out["recovery_required"]:
+            out["daemon_pid"] = ensure_worker(args.queue_dir)
+        print(json.dumps(out, indent=2))
         return 0
     if args.subcmd == "status":
         print(json.dumps(queue_status(args.queue_dir), indent=2))
