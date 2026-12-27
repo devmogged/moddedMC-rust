@@ -12,6 +12,7 @@ use moddedmc_api::{
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas::{self, Participant},
+    player_transactions::{self, BlockEntityEdit},
 };
 use serde::{Deserialize, Serialize};
 
@@ -365,6 +366,114 @@ impl DepotBehaviour {
         Some(())
     }
 
+    // Empty-hand pickup retires the complete saved source before exposing
+    // the returned stack to the physical player or durable ground overflow.
+    // Do not publish a dirty live cache or reinterpret an unrelated saved slot.
+    fn pickup_image(&self, bytes: &[u8], slot: Option<u8>) -> Option<(Vec<u8>, Vec<u8>)> {
+        if self.dirty {
+            return None;
+        }
+        let mut saved: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+        let held = match saved.get("HeldItem") {
+            Some(raw) => Some(fastnbt::from_value::<TransportedItemStack>(raw).ok()?),
+            None => None,
+        };
+        if held.as_ref().map(|item| &item.item) != self.held_item.as_ref().map(|item| &item.item) {
+            return None;
+        }
+        let items = match saved.get("OutputBuffer") {
+            Some(Value::Compound(buffer)) => match buffer.get("Items") {
+                Some(Value::List(items)) => items.as_slice(),
+                _ => return None,
+            },
+            None => &[],
+            _ => return None,
+        };
+        if items.len() != self.processing_output_buffer.len() {
+            return None;
+        }
+        for (&index, live) in &self.processing_output_buffer {
+            let mut matches = items.iter().filter_map(|item| output_slot(item, index));
+            if matches.next().as_ref() != Some(&live.item) || matches.next().is_some() {
+                return None;
+            }
+        }
+        let selected = match slot {
+            None => {
+                saved.remove("HeldItem")?;
+                self.held_item.as_ref()?
+            }
+            Some(index) => {
+                let Value::Compound(buffer) = saved.get_mut("OutputBuffer")? else {
+                    return None;
+                };
+                let Value::List(items) = buffer.get_mut("Items")? else {
+                    return None;
+                };
+                let at = items.iter().position(|item| output_slot(item, index).is_some())?;
+                items.remove(at);
+                self.processing_output_buffer.get(&index)?
+            }
+        };
+        Some((selected.bytes()?, fastnbt::to_bytes(&saved).ok()?))
+    }
+
+    fn take_player_stack(
+        &mut self,
+        world: World<'_>,
+        pos: Pos,
+        player: Entity<'_>,
+        slot: Option<u8>,
+    ) -> Option<()> {
+        let expected = world.entity_snapshot(pos)?;
+        if !is_depot(crate::states()?, expected.state) {
+            return None;
+        }
+        let (stack, replacement) = self.pickup_image(&expected.nbt, slot)?;
+        if !player_transactions::require_durable_block_overflow_give()
+            .ok()?
+            .give_block(
+                world,
+                player,
+                &stack,
+                BlockEntityEdit {
+                    position: pos,
+                    expected: &expected,
+                    replacement: &replacement,
+                },
+            )
+        {
+            return None;
+        }
+        let item = match slot {
+            None => self.held_item.take(),
+            Some(index) => self.processing_output_buffer.remove(&index),
+        };
+        if let Some(item) = item {
+            remove_display(world, &item);
+        }
+        self.saved(world, pos);
+        Some(())
+    }
+
+    fn pickup_player(&mut self, world: World<'_>, pos: Pos, player: Entity<'_>) -> BlockUseResult {
+        if self.held_item.is_some() {
+            if self.take_player_stack(world, pos, player, None).is_none() {
+                // A denied durable pickup must not fall through to a second hand.
+                return BlockUseResult::Consume;
+            }
+            play_pickup(world, pos);
+        }
+        // The release offers the held stack first, then buffer slots in order.
+        // Each accepted stack has its own complete durable source decision;
+        // an unavailable output stays in the same slot, never a loose copy.
+        let slots: Vec<_> = self.processing_output_buffer.keys().copied().collect();
+        for slot in slots {
+            let _ = self.take_player_stack(world, pos, player, Some(slot));
+        }
+        BlockUseResult::Success
+    }
+
     /// `DepotBehaviour.handleBeltFunnelOutput`: output slots first, then the held item.
     pub fn export_to_funnel(
         &mut self,
@@ -663,6 +772,32 @@ fn play_insert(world: World<'_>, pos: Pos, side: u8) {
     }
 }
 
+fn output_slot(item: &Value, index: u8) -> Option<Value> {
+    let Value::Compound(stack) = item else {
+        return None;
+    };
+    if stack.get("Slot") != Some(&Value::Int(i32::from(index))) {
+        return None;
+    }
+    let mut stack = stack.clone();
+    stack.remove("Slot");
+    Some(Value::Compound(stack))
+}
+
+fn play_pickup(world: World<'_>, pos: Pos) {
+    if let Some(&effects) = EFFECTS.get() {
+        let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
+        effects.play_sound(
+            world,
+            center(pos, 0.5),
+            "minecraft:entity.item.pickup",
+            SOUND_PLAYERS,
+            0.2,
+            pitch,
+        );
+    }
+}
+
 /// SharedDepotBlockMethods.onUse. The held stack is returned before the output slots.
 pub fn use_item_on(
     depots: &mut FxHashMap<Pos, DepotBehaviour>,
@@ -680,6 +815,30 @@ pub fn use_item_on(
         .entry(pos)
         .or_insert_with(|| DepotBehaviour::load(world, pos));
     let was_empty_handed = context.stack.read().is_none();
+    if was_empty_handed && context.main_hand && !player.is_simulated_player() {
+        // Durable player give cannot publish through a borrowed hand copy.
+        // The native main-hand pass reaches normal_use without that copy.
+        if context.with_item {
+            return BlockUseResult::TryEmptyHand;
+        }
+        // A missing individual stack payload can also mean an unsavable
+        // nonempty stack. The existing checked full player image proves the
+        // actual selected slot is empty rather than assuming that absence.
+        let Some(inventory) = player_transactions::require_archive_transfers()
+            .ok()
+            .and_then(|api| api.snapshot(player))
+        else {
+            return BlockUseResult::Consume;
+        };
+        if !inventory
+            .slots
+            .get(usize::from(inventory.selected))
+            .is_some_and(Vec::is_empty)
+        {
+            return BlockUseResult::Consume;
+        }
+        return depot.pickup_player(world, pos, player);
+    }
     if let Some(item) = &depot.held_item {
         if !item.bytes().is_some_and(|bytes| context.give(&bytes)) {
             return BlockUseResult::Fail;
@@ -687,17 +846,7 @@ pub fn use_item_on(
         remove_display(world, item);
         depot.held_item = None;
         depot.dirty = true;
-        if let Some(&effects) = EFFECTS.get() {
-            let pitch = 1.0 + next_int(1 << 24) as f32 / (1 << 24) as f32;
-            effects.play_sound(
-                world,
-                center(pos, 0.5),
-                "minecraft:entity.item.pickup",
-                SOUND_PLAYERS,
-                0.2,
-                pitch,
-            );
-        }
+        play_pickup(world, pos);
     }
     depot.processing_output_buffer.retain(|_, item| {
         if item.bytes().is_some_and(|bytes| context.give(&bytes)) {
@@ -1129,6 +1278,77 @@ mod weighted_arrival_tests {
             depot_state_properties(),
             ["waterlogged=false", "waterlogged=true"]
         );
+    }
+
+    #[test]
+    fn player_pickup_retires_one_exact_stack_and_preserves_other_saved_fields() {
+        let held = fastnbt::nbt!({
+            "id": "minecraft:paper", "count": 1i32,
+            "components": {"minecraft:custom_data": {"DepotPickup": 951i32}}
+        });
+        let first = fastnbt::nbt!({
+            "id": "minecraft:brick", "count": 1i32,
+            "components": {"minecraft:custom_data": {"DepotPickup": 952i32}}
+        });
+        let last = fastnbt::nbt!({
+            "id": "minecraft:brick", "count": 1i32,
+            "components": {"minecraft:custom_data": {"DepotPickup": 953i32}}
+        });
+        let depot = DepotBehaviour {
+            held_item: Some(TransportedItemStack::new(held.clone())),
+            processing_output_buffer: BTreeMap::from([
+                (2, TransportedItemStack::new(first.clone())),
+                (5, TransportedItemStack::new(last)),
+            ]),
+            ..DepotBehaviour::default()
+        };
+        let raw = depot.save().unwrap();
+        let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&raw).unwrap();
+        fields.extend(HashMap::from([
+            ("id".into(), Value::String("create:depot".into())),
+            ("x".into(), Value::Int(8)),
+            ("y".into(), Value::Int(100)),
+            ("z".into(), Value::Int(10)),
+            ("future_metadata".into(), Value::Int(91)),
+        ]));
+        let Value::Compound(buffer) = fields.get_mut("OutputBuffer").unwrap() else {
+            panic!("output buffer");
+        };
+        buffer.insert("future_buffer".into(), Value::Int(92));
+        let bytes = fastnbt::to_bytes(&fields).unwrap();
+
+        let (paid, after) = depot.pickup_image(&bytes, None).unwrap();
+        assert_eq!(fastnbt::from_bytes::<Value>(&paid).unwrap(), held);
+        fields.remove("HeldItem");
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap(), fields);
+        assert!(depot.pickup_image(&after, Some(2)).is_none());
+
+        let next = DepotBehaviour::decode(&after).unwrap();
+        let (paid, after) = next.pickup_image(&after, Some(2)).unwrap();
+        assert_eq!(fastnbt::from_bytes::<Value>(&paid).unwrap(), first);
+        let Value::Compound(buffer) = fields.get_mut("OutputBuffer").unwrap() else {
+            panic!("output buffer");
+        };
+        let Value::List(items) = buffer.get_mut("Items").unwrap() else {
+            panic!("output items");
+        };
+        items.remove(0);
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap(), fields);
+        assert!(next.pickup_image(&after, Some(5)).is_none());
+
+        let mut dirty = DepotBehaviour::decode(&bytes).unwrap();
+        dirty.dirty = true;
+        assert!(dirty.pickup_image(&bytes, None).is_none());
+
+        let mut duplicate: HashMap<String, Value> = fastnbt::from_bytes(&bytes).unwrap();
+        let Value::Compound(buffer) = duplicate.get_mut("OutputBuffer").unwrap() else {
+            panic!("output buffer");
+        };
+        let Value::List(items) = buffer.get_mut("Items").unwrap() else {
+            panic!("output items");
+        };
+        items[1] = items[0].clone();
+        assert!(depot.pickup_image(&fastnbt::to_bytes(&duplicate).unwrap(), None).is_none());
     }
 
     #[test]

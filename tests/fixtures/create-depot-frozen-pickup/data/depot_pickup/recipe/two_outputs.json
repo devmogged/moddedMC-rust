@@ -1,0 +1,33 @@
+{
+  "type": "create:pressing",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "DepotPickup": 950
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:paper",
+      "components": {
+        "minecraft:custom_data": {
+          "DepotPickup": 951
+        }
+      }
+    },
+    {
+      "id": "minecraft:brick",
+      "components": {
+        "minecraft:custom_data": {
+          "DepotPickup": 952
+        }
+      }
+    }
+  ]
+}
