@@ -385,6 +385,9 @@ jobs:
             api/src
             docs
             engine/pumpkin
+            mods/create/src
+            mods/create-new-age/src
+            mods/createaddition/src
             mods/curios/resources/data/curios/curios/slots
             tests/fixtures
             tests/scenarios
