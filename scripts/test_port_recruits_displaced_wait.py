@@ -79,6 +79,8 @@ def synthetic_transcript():
         "Route saved": "Route saved",
         "Patrol route assigned and started": "Patrol route assigned and started",
         "^The game is frozen$": "The game is frozen",
+        r"^\[bot\] chat: .*commands\.tick\.sprint\.report":
+            "[bot] chat: [Server: commands.tick.sprint.report]",
     }
     for step in check.scenario_steps():
         transcript.append("> " + step)
@@ -151,13 +153,17 @@ class DisplacedWaitTests(unittest.TestCase):
         result = check.verify(transcript, raw, PACKAGE)
         self.assertEqual(result["actor_uuid"], ACTOR.hex())
         with self.assertRaises(ValueError):
-            check.verify(transcript.replace("cmd tick step 80t", "cmd tick step 79t"), raw, PACKAGE)
+            check.verify(transcript.replace("cmd tick sprint 80t", "cmd tick sprint 79t"), raw, PACKAGE)
         with self.assertRaises(ValueError):
             check.verify(transcript, raw, "b" * 64)
         with self.assertRaises(ValueError):
             check.verify(transcript, raw.replace(b"PWAIT_WAITED", b"PWAIT_FORGED"), PACKAGE)
         with self.assertRaises(ValueError):
             check.verify(transcript.replace("log SHA256=", "log SHA256=0"), raw, PACKAGE)
+        missing = raw.replace(b"commands.tick.sprint.report", b"unrelated sprint message", 1)
+        forged = transcript.replace(hashlib.sha256(raw).hexdigest(), hashlib.sha256(missing).hexdigest())
+        with self.assertRaises(ValueError):
+            check.verify(forged, missing, PACKAGE)
         late = raw + b"failed to restore original actor\n"
         forged = transcript.replace(hashlib.sha256(raw).hexdigest(), hashlib.sha256(late).hexdigest())
         with self.assertRaises(ValueError):

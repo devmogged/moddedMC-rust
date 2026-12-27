@@ -9,7 +9,7 @@ been run for this fixture.
 The existing Noble setup hires one original actor using 64 actual Survival
 emeralds, with a retained villager preimage, assigns the blue passive group,
 and starts the owner's authored two-waypoint land route. Record the owner's
-and hire's real UUID. Let the actor arrive; then freeze and step exactly 40
+and hire's real UUID. Let the actor arrive; then freeze and sprint exactly 40
 game ticks to prove an actual nonzero first-waypoint wait. The only subsequent
 intentional modification to the actor is one position teleport three blocks
 from that same waypoint (squared distance 9, strictly between the original
@@ -22,9 +22,12 @@ remaining minus four seconds after 80 actual game ticks while the actor
 remains there rather than re-approaching the old waypoint. Finally another
 480 ticks must take that same actor to the authored second waypoint with
 index 1 and a positive remaining wait. The separate tagged stone item has a
-positive pickup delay longer than the measured 600 ticks, witnesses step
-completion through native Age, and cannot serve as an upkeep/food input.
-Independent native world clocks must advance 40, 0, 80 and 480 exactly.
+positive pickup delay longer than the measured 600 ticks, provides independent
+native Age readbacks and cannot serve as an upkeep/food input.
+Each frozen sprint must produce the actual bot-observed native sprint-report
+system message after the ticker has joined the world work, before these
+frozen state reads. That report is not a tick count: native item Age must reach 40, 120 and
+600, and independent world clocks must advance 40, 0, 80 and 480 exactly.
 
 The pinned native NBT display folds ByteArrays after 128 bytes; the verifier
 requires that actual folded prefix and *separate* actual indexed signed-byte

@@ -51,7 +51,8 @@ cmd summon minecraft:item 1044.5 101.2 1032.5 {Item:{id:"minecraft:stone",count:
 await-cmd 15 following entity data: 0s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
 cmd execute in minecraft:overworld run time query gametime
 await 15 ^The game time is \d+ tick\(s\)$
-cmd tick step 40t
+cmd tick sprint 40t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 30 following entity data: 40s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
 # At least one due route update after arrival; prove the internal active wait, not just proximity.
 # Native NBT formatting folds byte arrays after byte 128. Read actual indexed suffix bytes
@@ -135,7 +136,8 @@ cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nb
 await 15 ^.+ has the following entity data: -?\d+b$
 cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nbt={data:{moddedmc:{mob:"recruits:patrol_leader"}}}] data.moddedmc.state[-34]
 await 15 ^.+ has the following entity data: -?\d+b$
-cmd tick step 80t
+cmd tick sprint 80t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 40 following entity data: 120s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
 # The old approach predicate walks back inside squared5. The new waiting guard must not.
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1037.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..0.5]
@@ -179,7 +181,8 @@ cmd data get entity @e[type=minecraft:villager,tag=patrol_wait_leader,limit=1,nb
 await 15 ^.+ has the following entity data: -?\d+b$
 # The remaining first wait expires and the same leader must take the second leg.
 # 480 ticks allow the new leg without consuming its full 20-second wait.
-cmd tick step 480t
+cmd tick sprint 480t
+await 60 ^\[bot\] chat: .*commands\.tick\.sprint\.report
 await-cmd 80 following entity data: 600s$ && data get entity @e[tag=patrol_wait_clock,limit=1] Age
 await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1046.5 101 1025.5 if entity @e[tag=patrol_wait_leader,distance=..2.24]
 cmd say PWAIT_NEXT
