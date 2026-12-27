@@ -734,7 +734,7 @@ impl Filter {
                 else {
                     return None;
                 };
-                if outputs.len() > 9 {
+                if outputs.len() > crate::PROCESS_GHOSTS {
                     return None;
                 }
                 let mut decoded_outputs = Vec::with_capacity(outputs.len());
@@ -885,7 +885,8 @@ impl Filter {
             patterns.push(item);
         }
         let filter_slots = SampleSlots::decode(saved.get("filterSlots"))?;
-        if (block == "storagenetwork:process_kabel" && (patterns.len() > 9 || filter_slots.0 != 0))
+        if (block == "storagenetwork:process_kabel"
+            && (patterns.len() > crate::PROCESS_GHOSTS || filter_slots.0 != 0))
             || !filter_slots.valid(patterns.len())
             || !process.valid_stage(&patterns)
         {
@@ -937,7 +938,7 @@ impl Filter {
             || !self.filter_slots.valid(self.patterns.len())
             || self.upgrades.len() > CABLE_UPGRADE_SLOTS
             || !self.upgrade_slots.valid(self.upgrades.len())
-            || self.process.outputs.len() > 9
+            || self.process.outputs.len() > crate::PROCESS_GHOSTS
             || !self.process.valid_stage(&self.patterns)
         {
             return None;
@@ -1201,6 +1202,20 @@ pub fn transaction_replacement(
     }
     replacement.encode(&mut root)?;
     fastnbt::to_bytes(&root).ok()
+}
+
+#[test]
+fn released_processing_filter_banks_preserve_native_sample_mask_width() {
+    use crate::release_layouts::{PROCESS_INPUT_FILTER_SLOTS, PROCESS_OUTPUT_FILTER_SLOTS};
+
+    assert_eq!(PROCESS_INPUT_FILTER_SLOTS, 9);
+    assert_eq!(PROCESS_OUTPUT_FILTER_SLOTS, 9);
+    assert_eq!(crate::PROCESS_GHOSTS, PROCESS_INPUT_FILTER_SLOTS);
+    let top = 1 << (crate::PROCESS_GHOSTS - 1);
+    assert!(SampleSlots::<{ crate::PROCESS_GHOSTS }>::decode(Some(&Value::Int(top))).is_some());
+    assert!(
+        SampleSlots::<{ crate::PROCESS_GHOSTS }>::decode(Some(&Value::Int(top << 1))).is_none()
+    );
 }
 
 #[test]

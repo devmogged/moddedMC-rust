@@ -26,6 +26,8 @@ mod process;
 mod receiver;
 mod release_admission;
 mod release_block_strengths;
+mod release_item_catalog;
+mod release_item_stack_limits;
 mod release_layouts;
 mod release_machine_owners;
 mod release_settings;
@@ -107,7 +109,10 @@ const CRAFTER_PREVIEW: usize = 13;
 /// takes a one-count copy of the carried stack (`SAVE_FILTER_IN` / `SAVE_FILTER_OUT`).
 const PROCESS_INPUT_SET: u64 = 2500;
 const PROCESS_OUTPUT_SET: u64 = PROCESS_INPUT_SET + PROCESS_GHOSTS as u64;
-const PROCESS_GHOSTS: usize = 9;
+const PROCESS_GHOSTS: usize = release_layouts::PROCESS_INPUT_FILTER_SLOTS;
+// The native processing panel's two banks have a fixed three-by-three shape.
+const _: () =
+    assert!(PROCESS_GHOSTS == 9 && release_layouts::PROCESS_OUTPUT_FILTER_SLOTS == PROCESS_GHOSTS);
 const PROCESS_OUTPUT_SLOT: usize = 31;
 const SESSION_TTL: u64 = 20 * 60 * 5;
 
@@ -271,26 +276,26 @@ impl Mod for StorageNetwork {
                 "Builder Remote",
                 "minecraft:compass",
             ),
-            (
-                "storagenetwork:speed_upgrade",
-                "Speed Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stack_upgrade",
-                "Stack Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:operation_upgrade",
-                "Operation Upgrade",
-                "minecraft:repeater",
-            ),
-            (
-                "storagenetwork:stock_upgrade",
-                "Stock Upgrade",
-                "minecraft:repeater",
-            ),
+        ] {
+            let model = format!(
+                "storagenetwork:item/{}",
+                id.strip_prefix("storagenetwork:").unwrap()
+            );
+            let item = Item {
+                id,
+                display_name: label,
+                carrier,
+                model: &model,
+            };
+            early
+                .item_defaults
+                .add_item(registry, &item, &remote_defaults(id)?)?;
+            if let Some(ticks) = carried_ticks {
+                ticks.register::<remote::PassiveTooltip>(registry, id)?;
+            }
+        }
+        release_item_catalog::register(registry, early.items)?;
+        for (id, label, carrier) in [
             (
                 "storagenetwork:single_upgrade",
                 "Single Item Upgrade",
@@ -316,22 +321,15 @@ impl Mod for StorageNetwork {
                 "storagenetwork:item/{}",
                 id.strip_prefix("storagenetwork:").unwrap()
             );
-            let item = Item {
-                id,
-                display_name: label,
-                carrier,
-                model: &model,
-            };
-            if is_remote_item(id) {
-                early
-                    .item_defaults
-                    .add_item(registry, &item, &remote_defaults(id)?)?;
-                if let Some(ticks) = carried_ticks {
-                    ticks.register::<remote::PassiveTooltip>(registry, id)?;
-                }
-            } else {
-                early.items.add_item(registry, &item)?;
-            }
+            early.items.add_item(
+                registry,
+                &Item {
+                    id,
+                    display_name: label,
+                    carrier,
+                    model: &model,
+                },
+            )?;
         }
         early.items.add_item(
             registry,
@@ -1184,28 +1182,35 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&data).ok()
 }
 
+fn remote_stack_limit(id: &str) -> Option<i32> {
+    use crate::release_item_stack_limits as release;
+    Some(match id {
+        "storagenetwork:inventory_remote" => release::INVENTORY_REMOTE_STACK_LIMIT,
+        "storagenetwork:crafting_remote" => release::CRAFTING_REMOTE_STACK_LIMIT,
+        "storagenetwork:expanded_remote" => release::EXPANDED_REMOTE_STACK_LIMIT,
+        "storagenetwork:collector_remote" => release::COLLECTOR_REMOTE_STACK_LIMIT,
+        "storagenetwork:picker_remote" => release::PICKER_REMOTE_STACK_LIMIT,
+        "storagenetwork:builder_remote" => release::BUILDER_REMOTE_STACK_LIMIT,
+        _ => return None,
+    })
+}
+
 fn is_remote_item(id: &str) -> bool {
-    matches!(
-        id,
-        "storagenetwork:inventory_remote"
-            | "storagenetwork:crafting_remote"
-            | "storagenetwork:expanded_remote"
-            | "storagenetwork:collector_remote"
-            | "storagenetwork:picker_remote"
-            | "storagenetwork:builder_remote"
-    )
+    remote_stack_limit(id).is_some()
 }
 
 fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
     use fastnbt::Value;
-    // All six released tools call stacksTo(1); inheriting the compass carrier's
-    // stack size would leave a crafted stack that cannot be bound individually.
+    // Preserve the existing singleton native registration from the exact
+    // released requested operand, without inheriting the compass carrier's cap
+    // or inferring the external Java parent implementation.
+    let limit = remote_stack_limit(id).ok_or(RegistrationError::InvalidDefinition)?;
     fastnbt::to_bytes(&HashMap::from([
         ("id", Value::String("minecraft:compass".into())),
         (
             "components",
             Value::Compound(HashMap::from([
-                ("minecraft:max_stack_size".into(), Value::Int(1)),
+                ("minecraft:max_stack_size".into(), Value::Int(limit)),
                 (
                     "minecraft:lore".into(),
                     Value::List(remote::tooltip_lines(id, None)),
@@ -1214,6 +1219,46 @@ fn remote_defaults(id: &str) -> Result<Vec<u8>, RegistrationError> {
         ),
     ]))
     .map_err(|_| RegistrationError::InvalidDefinition)
+}
+
+#[test]
+fn released_remote_stack_limits_preserve_native_default_components() -> Result<(), &'static str> {
+    use fastnbt::Value;
+    for id in [
+        "storagenetwork:inventory_remote",
+        "storagenetwork:crafting_remote",
+        "storagenetwork:expanded_remote",
+        "storagenetwork:collector_remote",
+        "storagenetwork:picker_remote",
+        "storagenetwork:builder_remote",
+    ] {
+        assert!(is_remote_item(id));
+        let bytes = remote_defaults(id).map_err(|_| "remote defaults")?;
+        let actual: HashMap<String, Value> =
+            fastnbt::from_bytes(&bytes).map_err(|_| "remote default components")?;
+        let expected = HashMap::from([
+            ("id".into(), Value::String("minecraft:compass".into())),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([
+                    ("minecraft:max_stack_size".into(), Value::Int(1)),
+                    (
+                        "minecraft:lore".into(),
+                        Value::List(remote::tooltip_lines(id, None)),
+                    ),
+                ])),
+            ),
+        ]);
+        assert_eq!(actual, expected);
+    }
+    for id in [
+        "storagenetwork:stack_upgrade",
+        "storagenetwork:receiver",
+        "minecraft:compass",
+    ] {
+        assert!(!is_remote_item(id));
+    }
+    Ok(())
 }
 
 fn opens_remote_menu(id: &str) -> bool {
