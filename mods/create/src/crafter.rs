@@ -1030,7 +1030,7 @@ fn mechanical_output_matches_host(
     canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
 ) -> bool {
     if matches!(output, Value::Compound(fields) if fields.contains_key("components")) {
-        processing_recipes::item_output_matches_host(output, info, canonical)
+        processing_recipes::fluid_item_output_matches_host(output, info, canonical)
     } else {
         fastnbt::to_bytes(output)
             .ok()
