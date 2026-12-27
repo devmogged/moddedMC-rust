@@ -27,6 +27,7 @@ pub(crate) const CLAIM: &str = "AbyssalTradeClaim";
 pub(crate) const REWARD: &str = "AbyssalBarterOutput";
 const COOLDOWN: &str = "AbyssalLastDeepOneTrade";
 const COMBAT_LOCK: &str = "alexscaves:deep_one_barter_until";
+const LAST_ALTAR: &str = "alexscaves:deep_one_last_altar";
 const OFFER: &str = abyssal_altar::OFFER;
 const DONOR: &str = abyssal_altar::POSSESSION;
 const RETRY: u32 = 10;
@@ -74,7 +75,9 @@ impl Role {
 }
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Data)?;
     mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
     content.require_extension(WorldExtension::Dimension)?;
     content.require_extension(WorldExtension::Random)?;
@@ -151,6 +154,89 @@ fn still_available(world: World<'_>, pos: Pos, now: i64) -> bool {
     })
 }
 
+/// The release saves AltarX/Y/Z on the living Deep One. Keep the native
+/// selection hint on the actual actor, not the disposable selector entry.
+/// The explicit dimension bounds our existing loaded-only lookup.
+#[derive(Debug, Eq, PartialEq)]
+struct RememberedAltar {
+    dimension: String,
+    position: Pos,
+}
+
+impl RememberedAltar {
+    fn read(mob: Entity<'_>) -> Option<Self> {
+        Self::decode(&mob.data(LAST_ALTAR)?)
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        let nbt: Nbt = fastnbt::from_bytes(bytes).ok()?;
+        let (
+            Value::String(dimension),
+            Value::Int(x),
+            Value::Int(y),
+            Value::Int(z),
+        ) = (
+            nbt.get("Dimension")?,
+            nbt.get("AltarX")?,
+            nbt.get("AltarY")?,
+            nbt.get("AltarZ")?,
+        ) else {
+            return None;
+        };
+        Some(Self {
+            dimension: dimension.clone(),
+            position: Pos {
+                x: *x,
+                y: *y,
+                z: *z,
+            },
+        })
+    }
+
+    fn encode(&self) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "Dimension": self.dimension.as_str(),
+            "AltarX": self.position.x,
+            "AltarY": self.position.y,
+            "AltarZ": self.position.z,
+        }))
+        .ok()
+    }
+
+    fn save(world: World<'_>, mob: Entity<'_>, position: Pos) {
+        let Some(dimension) = world.dimension_id() else {
+            return;
+        };
+        let remembered = Self {
+            dimension: dimension.to_owned(),
+            position,
+        };
+        if Self::read(mob).as_ref() != Some(&remembered)
+            && let Some(bytes) = remembered.encode()
+        {
+            mob.set_data(LAST_ALTAR, &bytes);
+        }
+    }
+}
+
+fn known_replaced(world: World<'_>, pos: Pos) -> bool {
+    // Lost knowledge, a temporarily unloaded chunk, or an unavailable
+    // block entity is not proof that a remembered altar was removed.
+    world.block_state(pos).is_some_and(|state| {
+        crate::CONTENT.get().is_some_and(|content| {
+            content
+                .describe_state(state)
+                .is_some_and(|desc| desc.split('[').next() != Some(abyssal_altar::ID))
+        })
+    })
+}
+
+fn ordinary_memory(mob: Entity<'_>) -> bool {
+    // The existing Knight and Mage selector behavior is not changed by this
+    // ordinary paid/cold slice.
+    mobs::require().is_ok_and(|api| api.kind(mob) == Some(Role::DeepOne.id()))
+}
+
 #[derive(Default)]
 struct Approach {
     remembered: Option<Pos>,
@@ -178,7 +264,23 @@ impl StatefulGoal for Approach {
         }
         *due = now.saturating_add(150 + i64::from(world.random_int(100).unwrap_or(0)));
         let origin = Pos::from_coords(view.position);
-        if let Some(pos) = self.remembered
+        let ordinary = ordinary_memory(mob);
+        if ordinary {
+            if let Some(remembered) = RememberedAltar::read(mob)
+                && remembered.dimension == dimension
+            {
+                let pos = remembered.position;
+                if known_replaced(world, pos) {
+                    mob.set_data(LAST_ALTAR, &[]);
+                } else if distance_sq(origin.center(), pos.center()) <= 4096.0
+                    && still_available(world, pos, now)
+                {
+                    *due = now.saturating_add(10);
+                    self.target = Some(pos);
+                    return true;
+                }
+            }
+        } else if let Some(pos) = self.remembered
             && distance_sq(origin.center(), pos.center()) <= 4096.0
             && still_available(world, pos, now)
         {
@@ -198,7 +300,9 @@ impl StatefulGoal for Approach {
         self.target = nearby
             .into_iter()
             .find(|&pos| still_available(world, pos, now));
-        self.remembered = self.target;
+        if !ordinary {
+            self.remembered = self.target;
+        }
         self.target.is_some()
     }
 
@@ -212,8 +316,17 @@ impl StatefulGoal for Approach {
             && still_available(world, pos, now)
     }
 
-    fn start(&mut self, _: World<'_>, _: Entity<'_>) {
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
         self.route_after = i64::MIN;
+        // The current selector has admitted this actor's actual loaded
+        // destination. This record grants no ownership of the offering;
+        // the existing block escrow/claim path remains authoritative.
+        if ordinary_memory(mob)
+            && let (Some(pos), Some(now)) = (self.target, world.game_time())
+            && still_available(world, pos, now)
+        {
+            RememberedAltar::save(world, mob, pos);
+        }
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
@@ -521,6 +634,36 @@ pub(crate) fn call(world: World<'_>, pos: Pos, old: &EntitySnapshot, nbt: Nbt, n
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remembered_altar_keeps_exact_dimension_and_signed_coordinates() -> Result<(), &'static str> {
+        let remembered = RememberedAltar {
+            dimension: "minecraft:overworld".into(),
+            position: Pos {
+                x: -17,
+                y: 205,
+                z: 1056,
+            },
+        };
+        let bytes = remembered.encode().ok_or("remembered altar encoding")?;
+        let tag: Nbt = fastnbt::from_bytes(&bytes).map_err(|_| "remembered altar compound")?;
+        assert_eq!(tag.get("AltarX"), Some(&Value::Int(-17)));
+        assert_eq!(tag.get("AltarY"), Some(&Value::Int(205)));
+        assert_eq!(tag.get("AltarZ"), Some(&Value::Int(1056)));
+        assert_eq!(
+            tag.get("Dimension"),
+            Some(&Value::String("minecraft:overworld".into()))
+        );
+        assert_eq!(RememberedAltar::decode(&bytes), Some(remembered));
+        let invalid = fastnbt::to_bytes(&fastnbt::nbt!({
+            "Dimension": "minecraft:overworld",
+            "AltarX": -17_i32,
+            "AltarY": 205_i32,
+        }))
+        .map_err(|_| "invalid fixture compound encoding")?;
+        assert!(RememberedAltar::decode(&invalid).is_none());
+        Ok(())
+    }
+
     #[test]
     fn loaded_altars_are_nearest_first_and_never_cross_dimension_or_range() {
         let pos = |x| Pos { x, y: 0, z: 0 };

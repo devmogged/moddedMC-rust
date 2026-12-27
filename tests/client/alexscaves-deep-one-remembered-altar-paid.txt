@@ -1,0 +1,393 @@
+# packages: alexscaves.mmc
+# Actual ordinary Deep One remembered-altar admission. Same real paid actor's first selected loaded altar and legitimate trade, physical reward withdrawal, controlled same actor staging at midpoint and cold, two actual paid ready altars. Remembered farther route must win, nearer marked Pearl remains unchanged through a second cold. No natural or unloaded/active/cooldown edge claim.
+# Require actual raw actor/payer UUID, both exact compound memory and physical reward/marked offer ownership, clock/distance/goal row and no-copy evidence. Controlled actor TP/NoAI only before the measured second route, no target assignment.
+seed 12345
+area 1024 199 1024 1071 206 1047
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1047
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 if loaded 1056 200 1024 if loaded 1056 200 1040 if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:deep_one] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_ARENA_LOADED
+expect \bALTAR_MEMORY_ARENA_LOADED$
+cmd fill 1024 199 1024 1071 199 1047 minecraft:smooth_stone
+cmd fill 1024 200 1024 1071 206 1047 minecraft:air
+cmd setblock 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false]
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:pearl[minecraft:custom_data={AltarMemoryPaid:8821}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:pearl[minecraft:custom_data={AltarMemoryPaid:8822}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:pearl[minecraft:custom_data={AltarMemoryPaid:8823}] 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={AltarMemoryPaid:8824}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:stick[minecraft:custom_data={AltarMemoryPaid:8825}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8824}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8825}}}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_MARKED_FUNDS
+expect \bALTAR_MEMORY_MARKED_FUNDS$
+cmd tp TestClient 1040.5 200 1031.5 180 0
+client wait_position {"pos":[1040.5,200,1031.5],"tolerance":0.3}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+client look_at {"pos":[1040.5,199.99,1028.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,199,1028]}}
+client use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one,limit=1] add altar_memory_same
+cmd data merge entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8824}}}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_REAL_EGG_PAID_FRESH_NO_MEMORY
+expect \bALTAR_MEMORY_REAL_EGG_PAID_FRESH_NO_MEMORY$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1056.5 200 1030.5 180 0
+client wait_position {"pos":[1056.5,200,1030.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[1056.5,200.82,1028.96]}
+client assert_pick {"expected":{"type":"block","block_pos":[1056,200,1028]}}
+client use {"ticks":1}
+cmd execute if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FIRST_PEARL_PAID
+expect \bALTAR_MEMORY_FIRST_PEARL_PAID$
+cmd data get block 1056 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1040.5 200 1037.5 0 0
+client wait_position {"pos":[1040.5,200,1037.5],"tolerance":0.3}
+client wait_chunks
+tick 100
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:0b}
+cmd execute unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] NoAI
+expect ^Test passed$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:17702944462845643460\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] NoAI unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FIRST_ACTUAL_SELECTED_LOADED_ALTAR
+expect \bALTAR_MEMORY_FIRST_ACTUAL_SELECTED_LOADED_ALTAR$
+tick 220
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get block 1056 200 1028 AbyssalOffering.id
+expect following block data: "(?:minecraft:(?:kelp|fishing_rod|water_bucket|sponge|ink_sac|glow_ink_sac|clay_ball|glass_bottle|prismarine_shard|cod|salmon|pufferfish)|alexscaves:(?:ping_pong_sponge|dusk_anemone|twilight_anemone|midnight_anemone|mussel|abyssmarine|ink_bomb|gazing_pearl|rusty_barrel|sea_glass_shards))"$
+cmd data get block 1056 200 1028 AbyssalOffering
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if block 1056 200 1028 alexscaves:abyssal_altar[active=true,waterlogged=false] if data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl"}} unless data block 1056 200 1028 AbyssalTradeClaim unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FIRST_REAL_TRADE_REWARD
+expect \bALTAR_MEMORY_FIRST_REAL_TRADE_REWARD$
+cmd tp TestClient 1056.5 200 1030.5 180 0
+client wait_position {"pos":[1056.5,200,1030.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[1056.5,200.82,1028.96]}
+client assert_pick {"expected":{"type":"block","block_pos":[1056,200,1028]}}
+client use {"ticks":1}
+cmd data get block 1056 200 1028 AbyssalPendingReturn
+expect following (?:entity|block) data: \{.*\}$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 AbyssalPendingReturn unless data block 1056 200 1028 AbyssalTradeClaim unless data block 1056 200 1028 AbyssalBarterOutput if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8825}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FIRST_REWARD_REAL_CUSTODY
+expect \bALTAR_MEMORY_FIRST_REWARD_REAL_CUSTODY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data merge entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd tp @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] 1040.5 200 1028.5
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd data get block 1056 200 1028 AbyssalLastDeepOneTrade
+expect following block data: [0-9]+[lL]$
+tick 100
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} unless data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 AbyssalPendingReturn unless data block 1056 200 1028 AbyssalTradeClaim unless data block 1056 200 1028 AbyssalBarterOutput if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_WARM_SAME_ACTOR_CONTROL_AND_MEMORY
+expect \bALTAR_MEMORY_WARM_SAME_ACTOR_CONTROL_AND_MEMORY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1047
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 if loaded 1056 200 1024 if loaded 1056 200 1040 if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} unless data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 AbyssalPendingReturn unless data block 1056 200 1028 AbyssalTradeClaim unless data block 1056 200 1028 AbyssalBarterOutput if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_COLD_FIRST_SAME_MEMORY
+expect \bALTAR_MEMORY_COLD_FIRST_SAME_MEMORY$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd setblock 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false]
+cmd tp TestClient 1032.5 200 1030.5 180 0
+client wait_position {"pos":[1032.5,200,1030.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[1032.5,200.82,1028.96]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,200,1028]}}
+client use {"ticks":1}
+cmd execute if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_NEARER_PAID
+expect \bALTAR_MEMORY_SECOND_NEARER_PAID$
+cmd data get block 1032 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1056.5 200 1030.5 180 0
+client wait_position {"pos":[1056.5,200,1030.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[1056.5,200.82,1028.96]}
+client assert_pick {"expected":{"type":"block","block_pos":[1056,200,1028]}}
+client use {"ticks":1}
+cmd execute if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_BOTH_PAID_READY
+expect \bALTAR_MEMORY_SECOND_BOTH_PAID_READY$
+cmd data get block 1056 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1056 200 1028 AbyssalLastDeepOneTrade
+expect following block data: [0-9]+[lL]$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1040.5 200 1037.5 0 0
+client wait_position {"pos":[1040.5,200,1037.5],"tolerance":0.3}
+client wait_chunks
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}} if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_BOTH_ACTUAL_STILL_READY
+expect \bALTAR_MEMORY_SECOND_BOTH_ACTUAL_STILL_READY$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data merge entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:0b}
+cmd execute unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] NoAI
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:17702944462845643460\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] NoAI unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_REAL_RECALLED_FAR_ROUTE_OVER_NEAR
+expect \bALTAR_MEMORY_REAL_RECALLED_FAR_ROUTE_OVER_NEAR$
+tick 220
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get block 1056 200 1028 AbyssalOffering.id
+expect following block data: "(?:minecraft:(?:kelp|fishing_rod|water_bucket|sponge|ink_sac|glow_ink_sac|clay_ball|glass_bottle|prismarine_shard|cod|salmon|pufferfish)|alexscaves:(?:ping_pong_sponge|dusk_anemone|twilight_anemone|midnight_anemone|mussel|abyssmarine|ink_bomb|gazing_pearl|rusty_barrel|sea_glass_shards))"$
+cmd data get block 1056 200 1028 AbyssalOffering
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=true,waterlogged=false] if data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl"}} unless data block 1056 200 1028 AbyssalTradeClaim unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_FAR_SECOND_REAL_TRADE_NEAR_UNSPENT
+expect \bALTAR_MEMORY_FAR_SECOND_REAL_TRADE_NEAR_UNSPENT$
+cmd data get block 1032 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 200 1028 AbyssalOffering
+expect following (?:entity|block) data: \{.*\}$
+cmd data get block 1056 200 1028 AbyssalLastDeepOneTrade
+expect following block data: [0-9]+[lL]$
+cmd data merge entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1047
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 if loaded 1056 200 1024 if loaded 1056 200 1040 if entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {PersistenceRequired:1b,Health:30f} unless data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] last_hurt_by_mob if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {NoAI:1b} if data entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] {data:{"alexscaves:deep_one_last_altar":{AltarX:1056,AltarY:200,AltarZ:1028,Dimension:"minecraft:overworld"}}} if data block 1032 200 1028 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}} if block 1032 200 1028 alexscaves:abyssal_altar[active=false,waterlogged=false] if block 1056 200 1028 alexscaves:abyssal_altar[active=true,waterlogged=false] if data block 1056 200 1028 AbyssalOffering unless data block 1056 200 1028 {AbyssalOffering:{id:"alexscaves:pearl"}} unless data block 1056 200 1028 AbyssalTradeClaim unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8821}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8822}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8823}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{AltarMemoryPaid:8824}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}] unless entity @e[type=minecraft:item] run say ALTAR_MEMORY_SECOND_COLD_TWO_ALTAR_CUSTODY
+expect \bALTAR_MEMORY_SECOND_COLD_TWO_ALTAR_CUSTODY$
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=altar_memory_same]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1]
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity @e[type=alexscaves:deep_one,tag=altar_memory_same,limit=1] data."alexscaves:deep_one_last_altar"
+expect following (?:entity|block) data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 1056 200 1028 AbyssalOffering.id
+expect following block data: "(?:minecraft:(?:kelp|fishing_rod|water_bucket|sponge|ink_sac|glow_ink_sac|clay_ball|glass_bottle|prismarine_shard|cod|salmon|pufferfish)|alexscaves:(?:ping_pong_sponge|dusk_anemone|twilight_anemone|midnight_anemone|mussel|abyssmarine|ink_bomb|gazing_pearl|rusty_barrel|sea_glass_shards))"$
+cmd data get block 1056 200 1028 AbyssalOffering
+expect following (?:entity|block) data: \{.*\}$
+cmd data get block 1032 200 1028 AbyssalOfferingPlayer
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get block 1032 200 1028 AbyssalOffering
+expect following (?:entity|block) data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
