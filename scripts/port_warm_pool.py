@@ -12,7 +12,7 @@ Supports two execution tiers without weakening strict qualification:
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import dataclasses
 import hashlib
 import hmac
@@ -240,7 +240,7 @@ def classify_scenario_tier(
     if lines is not None:
         raw_lines = list(lines)
     elif scenario_path is not None:
-        raw_lines = Path(scenario_path).read_text(encoding="utf-8-sig").splitlines()
+        raw_lines = fs.no_symlink_path(Path(scenario_path)).read_text(encoding="utf-8-sig").splitlines()
     else:
         raise ValueError("supply scenario_path or lines")
 
@@ -278,7 +278,7 @@ def classify_scenario_tier(
             # Expand helper steps if scenario_path is available so we don't miss cold verbs.
             helper_name = arg.strip()
             if scenario_path is not None and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", helper_name):
-                helper = fs.ROOT / "tests" / "fixtures" / "scenario-steps" / f"{helper_name}.txt"
+                helper = fs.no_symlink_path(fs.ROOT / "tests" / "fixtures" / "scenario-steps" / f"{helper_name}.txt")
                 if helper.is_file():
                     sub = classify_scenario_tier(lines=helper.read_text(encoding="utf-8-sig").splitlines())
                     if sub.tier == "cold":
@@ -604,6 +604,7 @@ class WarmServer:
         self.rcon: RconClient | None = None
         self._cmd_lock = threading.Lock()
         self._threads: list[threading.Thread] = []
+        self.held_bots: list[tuple[subprocess.Popen[str], list[threading.Thread]]] = []
 
         self.started_at: float = 0.0
         self.boot_s: float = 0.0
@@ -783,32 +784,32 @@ class WarmServer:
             self.rcon.close()
             self.rcon = None
         proc = self.proc
-        self.proc = None
         if proc is None:
             return
-        try:
-            if not force and proc.poll() is None and proc.stdin is not None:
-                try:
-                    proc.stdin.write("stop\n")
-                    proc.stdin.flush()
-                except OSError:
-                    pass
-            if force:
-                proc.kill()
+        if proc.poll() is None and not force and proc.stdin is not None:
             try:
-                proc.wait(timeout=timeout_s if not force else 5.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5.0)
-        finally:
-            if proc.stdin:
-                try:
-                    proc.stdin.close()
-                except OSError:
-                    pass
-            for th in self._threads:
-                th.join(timeout=2.0)
-            self._threads = []
+                proc.stdin.write("stop\n")
+                proc.stdin.flush()
+            except OSError:
+                pass
+        if force and proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(timeout=timeout_s if not force else 5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5.0)
+        # Retain the owned handle until both exit and reader drain are observed.
+        if proc.poll() is None:
+            raise RuntimeError("warm server stop remains unconfirmed")
+        if proc.stdin:
+            proc.stdin.close()
+        for th in self._threads:
+            th.join(timeout=2.0)
+        if any(th.is_alive() for th in self._threads):
+            raise RuntimeError("warm server output remains undrained")
+        self._threads = []
+        self.proc = None
 
 
 def _prepare_java_oracle_dir(oracle_json: Path, run_dir: Path, port: int, rcon_port: int, rcon_password: str) -> tuple[list[str], dict[str, str]]:
@@ -888,6 +889,84 @@ def _prepare_native_warm_dir(
     return [str(Path(server_exe).resolve(strict=True))], env
 
 
+class _WarmBotSink:
+    """One bot incarnation's actual output, also visible in its leased run's server stream."""
+
+    def __init__(self, combined):
+        self.combined = combined
+        self.own = fs.LineStream()
+
+    def append(self, line: str) -> None:
+        self.own.append(line)
+        self.combined.append(line)
+
+
+def _missing_warm_bot_expects(expected: list[tuple[int, str]], stream) -> list[str]:
+    """Each exact acknowledgement must follow its own issuance and be consumed once."""
+    cursor = 0
+    missing = []
+    for issued_after, command in expected:
+        cursor = max(cursor, issued_after)
+        lines = stream.slice_from(cursor)
+        match = next((index for index, line in enumerate(lines)
+                      if line == "[bot] did: " + command), None)
+        if match is None:
+            missing.append(command)
+        else:
+            cursor += match + 1
+    return missing
+
+
+def _drain_warm_bot(proc, threads) -> None:
+    """Retain the caller's owned process handle on any unconfirmed exit/drain."""
+    if proc.poll() is None:
+        try:
+            if proc.stdin is not None:
+                proc.stdin.write("quit\n")
+                proc.stdin.flush()
+            proc.wait(timeout=3.0)
+        except (OSError, subprocess.TimeoutExpired):
+            proc.kill()
+            proc.wait(timeout=3.0)
+    if proc.poll() is None:
+        raise RuntimeError("warm bot exit remains unconfirmed")
+    if proc.stdin is not None:
+        proc.stdin.close()
+    for thread in threads:
+        thread.join(timeout=2.0)
+    if any(thread.is_alive() for thread in threads):
+        raise RuntimeError("warm bot output remains undrained")
+    if proc.returncode != 0:
+        raise RuntimeError(f"warm bot exited with {proc.returncode}")
+
+
+def _reject_log_in_warm_request(lines: list[str]) -> None:
+    for raw in lines:
+        words = raw.strip().split(None, 1)
+        if not words:
+            continue
+        if words[0] == "reject-log":
+            raise ValueError("reject-log requires the direct ordinary cold runner and terminal reader drain")
+
+
+def _warm_native_lines(path: Path) -> list[str]:
+    expanded, _ = fs.read_strict_scenario(fs.no_symlink_path(path))
+    _reject_log_in_warm_request(expanded)
+    supported = {"mods", "start", "stop", "wait", "cmd", "botstart", "botselect", "bot",
+                 "expect", "expect-all", "await", "await-all", "await-cmd", "reject", "probe"}
+    bots = set()
+    for line in expanded:
+        words = line.split(None, 1)
+        verb, arg = words[0], words[1] if len(words) == 2 else ""
+        if verb not in supported or (verb in ("start", "stop") and arg):
+            raise ValueError(f"unsupported warm directive: {line[:80]}")
+        if verb == "botstart":
+            if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", arg) or arg.casefold() in bots:
+                raise ValueError("warm botstart requires a unique ordinary player name")
+            bots.add(arg.casefold())
+    return expanded
+
+
 class WarmServerPool:
     """Manages persistent warm native and Java oracle servers with health watchdogs and plots."""
 
@@ -913,25 +992,99 @@ class WarmServerPool:
         self._lock = threading.RLock()
         self._servers: dict[str, WarmServer] = {}
         self._specs: dict[str, dict[str, Any]] = {}
+        self._active_runs: dict[str, WarmServer] = {}
+        self._completed_runs: set[str] = set()
+        self._fenced: dict[str, str] = {}
         self._stop = threading.Event()
         self._watchdog: threading.Thread | None = None
         if enable_watchdog:
             self._watchdog = threading.Thread(target=self._watchdog_loop, name="warm-pool-watchdog", daemon=True)
             self._watchdog.start()
 
-    def _record_server(self, srv: WarmServer, status: str) -> None:
+    @staticmethod
+    def _server_identity(srv: WarmServer) -> tuple[int, float, str]:
+        return srv.proc.pid if srv.proc is not None else 0, srv.started_at, str(srv.run_dir)
+
+    def _reserve_start(self, key: str, kind: str, run_dir: Path, started_at: float,
+                       restarts: int) -> None:
+        # The unique private directory and timestamp identify this generation
+        # even before Popen. Never overwrite any existing owner record.
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            cur = conn.execute(
+                """INSERT INTO warm_servers
+                   (server_key, kind, pid, port, status, started_at, last_used_at, restarts, run_dir)
+                   VALUES (?, ?, 0, 0, 'starting', ?, ?, ?, ?)
+                   ON CONFLICT(server_key) DO NOTHING""",
+                (key, kind, started_at, started_at, restarts, str(run_dir)),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("warm server key has an unresolved prior owner; independent recovery required")
+
+    def _promote_start(self, srv: WarmServer) -> None:
+        if not srv.is_alive():
+            raise RuntimeError("warm server boot has no live owned process")
+        pid, started_at, directory = self._server_identity(srv)
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            cur = conn.execute(
+                """UPDATE warm_servers SET pid=?, port=?, rcon_port=?, status='ready',
+                   last_used_at=?, last_health_at=?, last_rtt_ms=?, last_tps=?
+                   WHERE server_key=? AND status='starting' AND pid=0 AND started_at=? AND run_dir=?""",
+                (pid, srv.port, srv.rcon_port, srv.last_used_at, srv.last_health_at,
+                 srv.last_rtt_ms, srv.last_tps, srv.server_key, started_at, directory),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("warm starting reservation no longer belongs to this owner")
+
+    def _fence_start(self, key: str, run_dir: Path, started_at: float,
+                     srv: WarmServer | None) -> None:
+        self._fenced[key] = "warm boot failed without a terminal receipt"
+        # If the reservation is no longer ours, leave the foreign row alone.
         with closing(connect_pool_db(self.pool_dir)) as conn:
             conn.execute(
-                """INSERT OR REPLACE INTO warm_servers
-                   (server_key, kind, pid, port, rcon_port, status, started_at, last_used_at,
-                    last_health_at, last_rtt_ms, last_tps, runs_served, restarts, run_dir)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    srv.server_key, srv.kind, srv.proc.pid if srv.proc else 0, srv.port, srv.rcon_port,
-                    status, srv.started_at, srv.last_used_at, srv.last_health_at, srv.last_rtt_ms,
-                    srv.last_tps, srv.runs_served, srv.restarts, str(srv.run_dir),
-                ),
+                """UPDATE warm_servers SET status='fenced', pid=?, port=?, rcon_port=?
+                   WHERE server_key=? AND status='starting' AND pid=0 AND started_at=? AND run_dir=?""",
+                (srv.proc.pid if srv is not None and srv.proc is not None else 0,
+                 srv.port if srv is not None else 0, srv.rcon_port if srv is not None else None,
+                 key, started_at, str(run_dir)),
             )
+
+    def _record_server(self, srv: WarmServer, status: str) -> None:
+        if status not in ("ready", "fenced"):
+            raise ValueError("unsupported warm owner status")
+        expected = ("ready",) if status == "ready" else ("ready", "active", "fenced")
+        where = ",".join("?" for _ in expected)
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            cur = conn.execute(
+                f"""UPDATE warm_servers SET status=?, last_used_at=?, last_health_at=?,
+                    last_rtt_ms=?, last_tps=?, runs_served=?, restarts=? WHERE server_key=?
+                    AND pid=? AND started_at=? AND run_dir=? AND status IN ({where})""",
+                (status, srv.last_used_at, srv.last_health_at, srv.last_rtt_ms, srv.last_tps,
+                 srv.runs_served, srv.restarts, srv.server_key, *self._server_identity(srv), *expected),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("warm server record no longer belongs to this owner")
+
+    def _claim_record(self, srv: WarmServer) -> None:
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            cur = conn.execute(
+                """UPDATE warm_servers SET status='active', last_used_at=? WHERE server_key=?
+                   AND pid=? AND started_at=? AND run_dir=? AND status='ready'""",
+                (srv.last_used_at, srv.server_key, *self._server_identity(srv)),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("warm execution lease no longer belongs to this ready owner")
+
+    def _complete_record(self, srv: WarmServer) -> None:
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            cur = conn.execute(
+                """UPDATE warm_servers SET status='ready', last_used_at=?, last_health_at=?,
+                   last_rtt_ms=?, last_tps=?, runs_served=?, restarts=? WHERE server_key=?
+                   AND pid=? AND started_at=? AND run_dir=? AND status='active'""",
+                (srv.last_used_at, srv.last_health_at, srv.last_rtt_ms, srv.last_tps,
+                 srv.runs_served, srv.restarts, srv.server_key, *self._server_identity(srv)),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("warm receipt cannot finish a different execution owner")
 
     def _record_event(self, event: str, *, server_key: str | None = None, kind: str | None = None,
                       tier: str | None = None, warm_hit: bool | None = None,
@@ -944,83 +1097,218 @@ class WarmServerPool:
                  None if warm_hit is None else int(warm_hit), elapsed_s, detail),
             )
 
+    def _fenced_reason(self, key: str) -> str | None:
+        # No PID-only recovery or automatic stale row deletion. A new daemon
+        # cannot infer custody of any prior starting, ready or active owner.
+        if key in self._fenced:
+            return self._fenced[key]
+        srv = self._servers.get(key)
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            row = conn.execute("SELECT status,pid,started_at,run_dir FROM warm_servers WHERE server_key = ?",
+                               (key,)).fetchone()
+        if row is None:
+            return None if srv is None else "owned warm record is missing; independent recovery required"
+        status = row["status"]
+        if status in ("starting", "fenced") or srv is None:
+            return "unresolved warm server owner; independent recovery required"
+        if (row["pid"], row["started_at"], row["run_dir"]) != self._server_identity(srv):
+            return "warm server generation differs; independent recovery required"
+        if status == "active":
+            return None if self._active_runs.get(key) is srv else "prior active warm owner requires independent recovery"
+        return None if status == "ready" else "unknown warm owner state; independent recovery required"
+
+    def _fence_server(self, srv: WarmServer, reason: str) -> None:
+        with self._lock:
+            if srv.server_key in self._fenced:
+                return
+            self._fenced[srv.server_key] = reason
+            self._record_server(srv, "fenced")
+            self._record_event("fenced", server_key=srv.server_key, kind=srv.kind, detail=reason[:200])
+
+    @contextmanager
+    def _lease_server(self, srv: WarmServer):
+        """Exclusive, generation-bound execution ownership until cleanup and receipt."""
+        key = srv.server_key
+        with self._lock:
+            if self._stop.is_set() or self._servers.get(key) is not srv or not srv.is_alive():
+                raise RuntimeError("warm server lease is stale or unavailable")
+            if self._fenced_reason(key):
+                raise RuntimeError("warm server is fenced; independent recovery required")
+            if key in self._active_runs:
+                raise RuntimeError("warm server already has an active execution lease")
+            srv.last_used_at = time.time()
+            self._claim_record(srv)
+            self._active_runs[key] = srv
+            self._completed_runs.discard(key)
+        try:
+            yield
+        except BaseException:
+            self._fence_server(srv, "warm execution interrupted before confirmed receipt")
+            raise
+        finally:
+            with self._lock:
+                if self._active_runs.get(key) is srv:
+                    try:
+                        if key not in self._completed_runs and key not in self._fenced:
+                            self._fence_server(srv, "warm lease ended without a confirmed receipt")
+                    finally:
+                        del self._active_runs[key]
+                        self._completed_runs.discard(key)
+
     def _evict_lru_if_needed(self) -> None:
         while len(self._servers) >= self.max_servers:
-            oldest_key = min(self._servers, key=lambda k: self._servers[k].last_used_at)
+            idle = [key for key in self._servers if key not in self._active_runs
+                    and not self._fenced_reason(key)]
+            if not idle:
+                raise RuntimeError("all warm servers are active or fenced; no safe eviction")
+            oldest_key = min(idle, key=lambda k: self._servers[k].last_used_at)
             self._retire_server(oldest_key, reason="lru_eviction")
 
     def _retire_server(self, key: str, *, reason: str) -> None:
-        srv = self._servers.pop(key, None)
+        srv = self._servers.get(key)
         if srv is None:
             return
+        if key in self._active_runs or self._fenced_reason(key):
+            raise RuntimeError("cannot retire an active or fenced warm server")
+        identity = self._server_identity(srv)
         try:
             srv.stop()
-        finally:
-            self.allocator.clear_server_leases(key)
-            with closing(connect_pool_db(self.pool_dir)) as conn:
-                conn.execute("DELETE FROM warm_servers WHERE server_key = ?", (key,))
-            self._record_event("retire", server_key=key, kind=srv.kind, detail=reason)
-            if srv.run_dir.is_dir():
-                shutil.rmtree(srv.run_dir, ignore_errors=True)
+        except BaseException:
+            self._fence_server(srv, "warm server retirement remains unconfirmed")
+            raise
+        if srv.proc is not None:
+            self._fence_server(srv, "warm server retirement lacks terminal process receipt")
+            raise RuntimeError("warm server retirement remains unconfirmed")
+        with closing(connect_pool_db(self.pool_dir)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute(
+                """DELETE FROM warm_servers WHERE server_key=? AND pid=? AND started_at=?
+                   AND run_dir=? AND status='ready'""", (key, *identity),
+            )
+            if cur.rowcount != 1:
+                conn.rollback()
+                self._fenced[key] = "terminal retirement lost its exact record; independent recovery required"
+                raise RuntimeError(self._fenced[key])
+            conn.execute("DELETE FROM warm_plots WHERE server_key=?", (key,))
+            conn.commit()
+        self._servers.pop(key, None)
+        self._record_event("retire", server_key=key, kind=srv.kind, detail=reason)
+        if srv.run_dir.is_dir():
+            shutil.rmtree(srv.run_dir, ignore_errors=True)
+
+    def _record_warm_run(self, srv: WarmServer, warm_hit: bool, elapsed: float,
+                         failures: list[str]) -> None:
+        with self._lock:
+            key = srv.server_key
+            if self._servers.get(key) is not srv or self._active_runs.get(key) is not srv:
+                failures.append("warm execution ownership was lost")
+                return
+            if not srv.is_alive():
+                self._fence_server(srv, "warm server exited before receipt")
+            if self._fenced_reason(key):
+                failures.append("warm cleanup is fenced; no reusable receipt")
+            else:
+                srv.runs_served += 1
+                srv.last_used_at = time.time()
+                try:
+                    self._complete_record(srv)
+                except (RuntimeError, sqlite3.Error) as exc:
+                    failures.append(f"warm receipt ownership unconfirmed: {exc}")
+                    self._fence_server(srv, "warm receipt ownership unconfirmed")
+                else:
+                    self._completed_runs.add(key)
+            self._record_event("run", server_key=key, kind=srv.kind, tier="warm", warm_hit=warm_hit,
+                               elapsed_s=elapsed, detail="passed" if not failures else failures[0][:200])
+
+    def _reset_plot(self, srv: WarmServer, plot: PlotLease, *, release_forceload: bool) -> None:
+        # An ordered response from this live server establishes that the reset
+        # dispatch has drained. It is not proof of complete world isolation.
+        cursor = srv.stream.count()
+        for command in self.allocator.reset_commands(plot, release_forceload=release_forceload):
+            srv.send_command(command)
+        token = "mmc_warm_reset_" + secrets.token_hex(12)
+        srv.send_command("say " + token)
+        deadline = time.monotonic() + self.hang_timeout_s
+        while True:
+            lines = srv.stream.slice_from(cursor)
+            if re.search(r"(?i)unknown or incomplete command|not loaded|failed to|exception", "\n".join(lines)):
+                raise RuntimeError("warm plot reset reported a command failure")
+            if any(line.rstrip().endswith(token) and ("say " + token) not in line for line in lines):
+                return
+            if not srv.is_alive() or time.monotonic() >= deadline:
+                raise RuntimeError("warm plot reset dispatch lacks ordered reply")
+            srv.stream.wait_for_update(cursor + len(lines), min(0.1, max(0.0, deadline - time.monotonic())))
 
     def _spawn_from_spec(self, key: str, spec: dict[str, Any], *, restarts: int = 0) -> WarmServer:
         kind = spec["kind"]
-        run_dir = Path(tempfile.mkdtemp(prefix=f"{key}-", dir=self.pool_dir))
-        if kind == "native":
-            port = fs.find_free_port_pair()
-            cmd, env = _prepare_native_warm_dir(
-                Path(spec["server_exe"]),
-                [Path(m) for m in spec["mods"]],
-                run_dir,
-                port,
-                asset_jars=[Path(j) for j in spec.get("asset_jars", ())],
-                seed=spec.get("seed", "12345"),
-                view_distance=spec.get("view_distance", 4),
-                simulation_distance=spec.get("simulation_distance", 4),
-                compression=spec.get("compression", False),
-            )
-            srv = WarmServer(
-                server_key=key, kind="native", run_dir=run_dir, port=port,
-                command=cmd, env=env, ready_re=fs.READY_RE,
-                boot_timeout_s=float(spec.get("boot_timeout_s", 180.0)),
-                use_rcon=False,
-            )
-        elif kind == "java_oracle":
-            port = _find_free_port()
-            rcon_port = _find_free_port()
-            rcon_password = secrets.token_hex(16)
-            cmd, env = _prepare_java_oracle_dir(
-                Path(spec["oracle_json"]), run_dir, port, rcon_port, rcon_password,
-            )
-            srv = WarmServer(
-                server_key=key, kind="java_oracle", run_dir=run_dir, port=port,
-                rcon_port=rcon_port, rcon_password=rcon_password,
-                command=cmd, env=env, ready_re=JAVA_READY_RE,
-                boot_timeout_s=float(spec.get("boot_timeout_s", 240.0)),
-                use_rcon=bool(spec.get("use_rcon", True)),
-            )
-        elif kind == "custom":
-            port = _find_free_port()
-            srv = WarmServer(
-                server_key=key, kind="custom", run_dir=run_dir, port=port,
-                command=list(spec["command"]), env=dict(spec.get("env") or os.environ),
-                rcon_port=spec.get("rcon_port"), rcon_password=spec.get("rcon_password"),
-                ready_re=re.compile(spec.get("ready_re", JAVA_READY_RE.pattern)),
-                boot_timeout_s=float(spec.get("boot_timeout_s", 60.0)),
-                use_rcon=bool(spec.get("use_rcon", False)),
-            )
-        else:
+        if kind not in ("native", "java_oracle", "custom"):
             raise ValueError(f"unsupported warm server kind: {kind}")
-
-        srv.restarts = restarts
+        run_dir = Path(tempfile.mkdtemp(prefix=f"{key}-", dir=self.pool_dir))
+        started_at = time.time()
+        # A durable same-key reservation precedes all preparation and process
+        # launch. Competing pools cannot replace this generation's row.
+        self._reserve_start(key, kind, run_dir, started_at, restarts)
+        srv = None
         try:
+            if kind == "native":
+                port = fs.find_free_port_pair()
+                cmd, env = _prepare_native_warm_dir(
+                    Path(spec["server_exe"]),
+                    [Path(m) for m in spec["mods"]],
+                    run_dir,
+                    port,
+                    asset_jars=[Path(j) for j in spec.get("asset_jars", ())],
+                    seed=spec.get("seed", "12345"),
+                    view_distance=spec.get("view_distance", 4),
+                    simulation_distance=spec.get("simulation_distance", 4),
+                    compression=spec.get("compression", False),
+                )
+                srv = WarmServer(
+                    server_key=key, kind="native", run_dir=run_dir, port=port,
+                    command=cmd, env=env, ready_re=fs.READY_RE,
+                    boot_timeout_s=float(spec.get("boot_timeout_s", 180.0)),
+                    use_rcon=False,
+                )
+            elif kind == "java_oracle":
+                port = _find_free_port()
+                rcon_port = _find_free_port()
+                rcon_password = secrets.token_hex(16)
+                cmd, env = _prepare_java_oracle_dir(
+                    Path(spec["oracle_json"]), run_dir, port, rcon_port, rcon_password,
+                )
+                srv = WarmServer(
+                    server_key=key, kind="java_oracle", run_dir=run_dir, port=port,
+                    rcon_port=rcon_port, rcon_password=rcon_password,
+                    command=cmd, env=env, ready_re=JAVA_READY_RE,
+                    boot_timeout_s=float(spec.get("boot_timeout_s", 240.0)),
+                    use_rcon=bool(spec.get("use_rcon", True)),
+                )
+            elif kind == "custom":
+                port = _find_free_port()
+                srv = WarmServer(
+                    server_key=key, kind="custom", run_dir=run_dir, port=port,
+                    command=list(spec["command"]), env=dict(spec.get("env") or os.environ),
+                    rcon_port=spec.get("rcon_port"), rcon_password=spec.get("rcon_password"),
+                    ready_re=re.compile(spec.get("ready_re", JAVA_READY_RE.pattern)),
+                    boot_timeout_s=float(spec.get("boot_timeout_s", 60.0)),
+                    use_rcon=bool(spec.get("use_rcon", False)),
+                )
+            else:
+                raise ValueError(f"unsupported warm server kind: {kind}")
+
+            srv.restarts = restarts
             boot_s = srv.start()
-        except Exception:
-            shutil.rmtree(run_dir, ignore_errors=True)
+            srv.started_at = started_at
+            self._promote_start(srv)
+        except BaseException:
+            if srv is not None:
+                srv.started_at = started_at
+                self._servers[key] = srv
+                self._specs[key] = dict(spec)
+            self._fence_start(key, run_dir, started_at, srv)
             raise
         self._servers[key] = srv
         self._specs[key] = dict(spec)
-        self._record_server(srv, "ready")
         self._record_event("boot", server_key=key, kind=kind, elapsed_s=boot_s)
         return srv
 
@@ -1067,6 +1355,10 @@ class WarmServerPool:
 
     def _acquire_server(self, key: str, spec: dict[str, Any]) -> tuple[WarmServer, bool]:
         with self._lock:
+            if self._stop.is_set() or self._fenced_reason(key):
+                raise RuntimeError("warm pool is stopping or this server is fenced")
+            if key in self._active_runs:
+                raise RuntimeError("warm server already has an active execution lease")
             existing = self._servers.get(key)
             if existing is not None:
                 if existing.is_alive():
@@ -1099,7 +1391,7 @@ class WarmServerPool:
                     break
                 with self._lock:
                     srv = self._servers.get(key)
-                    if srv is None:
+                    if srv is None or key in self._active_runs or self._fenced_reason(key):
                         continue
                     if (now - srv.last_used_at) >= self.idle_ttl_s:
                         self._retire_server(key, reason="idle_ttl")
@@ -1117,6 +1409,31 @@ class WarmServerPool:
                             except Exception as exc:
                                 self._record_event("watchdog_respawn_failed", server_key=key, detail=str(exc)[:240])
 
+    @staticmethod
+    def _validate_probe_commands(commands: list[str], reset_plot: bool) -> None:
+        if not reset_plot:
+            raise ValueError("warm execution requires reset dispatch before and after the plot")
+        _reject_log_in_warm_request(commands)
+        for line in commands:
+            words = line.strip().split(None, 1)
+            if not words or words[0].startswith("#"):
+                continue
+            verb, arg = words[0], words[1] if len(words) == 2 else ""
+            if verb in _COLD_VERBS or verb in ("bot", "botstart", "botselect", "start", "stop", "mods", "steps"):
+                raise ValueError(f"unsupported warm probe directive: {verb}")
+            if verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
+                fs.parse_assertion(verb, arg)
+            elif verb == "reject":
+                if not arg:
+                    raise ValueError("warm reject requires a regex")
+                fs._compile_rx(arg)
+            elif verb == "wait":
+                value = float(arg)
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError("invalid warm probe wait")
+            elif verb == "cmd" and not arg:
+                raise ValueError("warm cmd requires a command")
+
     def run_probe_commands(
         self,
         srv: WarmServer,
@@ -1127,18 +1444,25 @@ class WarmServerPool:
         reset_plot: bool = True,
         timeout_s: float = 10.0,
     ) -> dict[str, Any]:
-        """Run a list of probe/assertion directives on an isolated plot of a warm server."""
+        """Run exploratory probe directives under one exclusive warm execution lease."""
+        self._validate_probe_commands(commands, reset_plot)
+        with self._lease_server(srv):
+            return self._run_probe_commands(srv, commands, job_id=job_id, warm_hit=warm_hit,
+                                            timeout_s=timeout_s)
+
+    def _run_probe_commands(
+        self, srv: WarmServer, commands: list[str], *, job_id: str,
+        warm_hit: bool, timeout_s: float,
+    ) -> dict[str, Any]:
         t0 = time.monotonic()
         plot = self.allocator.allocate(srv.server_key, job_id)
         reset_s = 0.0
         failures: list[str] = []
         outputs: list[dict[str, str]] = []
         try:
-            if reset_plot:
-                tr = time.monotonic()
-                for rc in self.allocator.reset_commands(plot, release_forceload=False):
-                    srv.send_command(rc)
-                reset_s += time.monotonic() - tr
+            tr = time.monotonic()
+            self._reset_plot(srv, plot, release_forceload=False)
+            reset_s += time.monotonic() - tr
 
             cursor = srv.stream.count()
             for raw in commands:
@@ -1183,35 +1507,31 @@ class WarmServerPool:
                     matched = next((l for l in srv.stream.slice_from(cursor) if rx.search(l)), None)
                     if matched is not None:
                         failures.append(f"reject matched forbidden line: {matched}")
-                elif verb in ("start", "stop", "mods"):
-                    continue
                 else:
-                    # Treat bare commands as server commands in probe mode.
+                    # Bare server commands are an explicit feature of probe mode.
                     reply = srv.send_command(line, wait_s=0.05 if srv.rcon is None else 0.0)
                     outputs.append({"cmd": line, "reply": reply[:400]})
+        except BaseException:
+            self._fence_server(srv, "warm probe failed before confirmed cleanup")
+            raise
         finally:
-            if reset_plot and srv.is_alive():
-                tr = time.monotonic()
+            tr = time.monotonic()
+            if not self._fenced_reason(srv.server_key):
                 try:
-                    for rc in self.allocator.reset_commands(plot, release_forceload=True):
-                        srv.send_command(rc)
-                except Exception:
-                    pass
-                reset_s += time.monotonic() - tr
-            self.allocator.release(plot.plot_id)
+                    self._reset_plot(srv, plot, release_forceload=True)
+                except Exception as exc:
+                    failures.append(f"warm plot cleanup unconfirmed: {exc}")
+                    self._fence_server(srv, "warm plot cleanup unconfirmed")
+            reset_s += time.monotonic() - tr
+            if not self._fenced_reason(srv.server_key):
+                self.allocator.release(plot.plot_id)
 
         elapsed = round(time.monotonic() - t0, 3)
-        srv.runs_served += 1
-        srv.last_used_at = time.time()
-        self._record_server(srv, "ready")
-        self._record_event(
-            "run", server_key=srv.server_key, kind=srv.kind, tier="warm",
-            warm_hit=warm_hit, elapsed_s=elapsed,
-            detail="passed" if not failures else failures[0][:200],
-        )
+        self._record_warm_run(srv, warm_hit, elapsed, failures)
         return dict(
             ok=not failures,
             tier="warm",
+            exploratory=True, qualification=False,
             warm_hit=warm_hit,
             server_key=srv.server_key,
             kind=srv.kind,
@@ -1262,11 +1582,12 @@ class WarmServerPool:
                 failures=res.failures, log_path=res.log_path,
             )
 
-        lines = Path(scenario_path).read_text(encoding="utf-8-sig").splitlines()
-        resolved_mods = fs.selected_packages(
-            [l.strip() for l in lines if l.strip() and not l.lstrip().startswith("#")],
-            mods_dir, mods,
-        )
+        if not reset_plot:
+            raise ValueError("warm execution requires reset dispatch before and after the plot")
+        if forced_tier == "warm" and classify_scenario_tier(scenario_path).tier == "cold":
+            raise ValueError("this scenario requires the direct ordinary cold runner")
+        expanded = _warm_native_lines(scenario_path)
+        resolved_mods = fs.selected_packages(expanded, mods_dir, mods)
         srv, warm_hit = self.get_or_start_native(
             server_exe, resolved_mods,
             seed=seed or "12345",
@@ -1274,36 +1595,26 @@ class WarmServerPool:
             simulation_distance=simulation_distance if simulation_distance is not None else 4,
             compression=compression,
         )
-        # Execute commands + optional bots on the warm server's port.
+        with self._lease_server(srv):
+            return self._run_warm_native(srv, warm_hit, scenario_path, expanded, bot_exe, fail_fast, decision)
+
+    def _run_warm_native(self, srv, warm_hit, scenario_path, expanded, bot_exe, fail_fast, decision):
         t0 = time.monotonic()
         plot = self.allocator.allocate(srv.server_key, f"{Path(scenario_path).stem}-{secrets.token_hex(4)}")
         bots: dict[str, subprocess.Popen[str]] = {}
-        current_bot: subprocess.Popen[str] | None = None
-        bot_expects: list[str] = []
+        bot_threads: dict[str, list[threading.Thread]] = {}
+        bot_sinks: dict[str, _WarmBotSink] = {}
+        bot_expects: dict[str, list[tuple[int, str]]] = {}
+        current_bot: str | None = None
         failures: list[str] = []
         reset_s = 0.0
         try:
-            if reset_plot:
-                tr = time.monotonic()
-                for rc in self.allocator.reset_commands(plot, release_forceload=False):
-                    srv.send_command(rc)
-                reset_s += time.monotonic() - tr
+            tr = time.monotonic()
+            self._reset_plot(srv, plot, release_forceload=False)
+            reset_s += time.monotonic() - tr
 
-            expanded = []
-            for r in lines:
-                s = r.strip()
-                if not s or s.startswith("#"):
-                    continue
-                sp = s.split(None, 1)
-                if sp[0] == "steps" and len(sp) == 2:
-                    helper = fs.ROOT / "tests" / "fixtures" / "scenario-steps" / f"{sp[1].strip()}.txt"
-                    expanded.extend(
-                        h.strip() for h in helper.read_text(encoding="utf-8-sig").splitlines()
-                        if h.strip() and not h.lstrip().startswith("#")
-                    )
-                else:
-                    expanded.append(s)
-
+            # No historical lines are eligible for ordinary run assertions;
+            # bot acknowledgements are narrower still, per new process below.
             cursor = srv.stream.count()
             for raw in expanded:
                 line = self.allocator.translate_command(raw, plot)
@@ -1321,19 +1632,29 @@ class WarmServerPool:
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                         text=True, encoding="utf-8", errors="replace", bufsize=1,
                     )
+                    bots[arg] = b_proc
+                    bot_threads[arg] = []
+                    bot_sinks[arg] = _WarmBotSink(srv.stream)
+                    bot_expects[arg] = []
                     for pipe in (b_proc.stdout, b_proc.stderr):
                         if pipe is not None:
-                            threading.Thread(target=fs._pump_stream, args=(pipe, srv.stream), daemon=True).start()
-                    bots[arg] = b_proc
-                    current_bot = b_proc
+                            thread = threading.Thread(target=fs._pump_stream,
+                                                      args=(pipe, bot_sinks[arg]), daemon=True)
+                            bot_threads[arg].append(thread)
+                            thread.start()
+                    current_bot = arg
                 elif verb == "botselect":
-                    current_bot = bots[arg]
+                    current_bot = arg
                 elif verb == "bot":
-                    assert current_bot is not None and current_bot.stdin is not None
-                    current_bot.stdin.write(arg + "\n")
-                    current_bot.stdin.flush()
+                    if current_bot is None or current_bot not in bots:
+                        raise RuntimeError("warm bot command has no owned bot")
+                    proc = bots[current_bot]
+                    if proc.stdin is None or proc.poll() is not None:
+                        raise RuntimeError("warm bot is not running")
                     if fs.BOT_EXPECT_RE.match(arg):
-                        bot_expects.append(arg)
+                        bot_expects[current_bot].append((bot_sinks[current_bot].own.count(), arg))
+                    proc.stdin.write(arg + "\n")
+                    proc.stdin.flush()
                 elif verb in ("expect", "expect-all", "await", "await-all", "await-cmd"):
                     waiting, seconds, probe_cmd, raw_patterns, compiled = fs.parse_assertion(verb, arg)
                     if waiting:
@@ -1398,39 +1719,40 @@ class WarmServerPool:
                             break
                     else:
                         srv.stream.append(f"[probe] {p_name}={value}")
-            for be in fs.missing_bot_expects(bot_expects, srv.stream.slice_from(0)):
-                failures.append(f"bot expect unacknowledged: {be}")
+                else:
+                    raise RuntimeError(f"unsupported warm directive: {verb}")
+        except BaseException:
+            self._fence_server(srv, "warm native execution failed before confirmed cleanup")
+            raise
         finally:
-            for b in bots.values():
-                if b.poll() is None:
-                    try:
-                        if b.stdin:
-                            b.stdin.write("quit\n")
-                            b.stdin.flush()
-                        b.wait(timeout=3.0)
-                    except Exception:
-                        b.kill()
-            if reset_plot and srv.is_alive():
-                tr = time.monotonic()
+            for name, proc in bots.items():
+                threads = bot_threads[name]
                 try:
-                    for rc in self.allocator.reset_commands(plot, release_forceload=True):
-                        srv.send_command(rc)
-                except Exception:
-                    pass
-                reset_s += time.monotonic() - tr
-            self.allocator.release(plot.plot_id)
+                    _drain_warm_bot(proc, threads)
+                except Exception as exc:
+                    failures.append(f"warm bot {name} cleanup unconfirmed: {exc}")
+                    srv.held_bots.append((proc, threads))
+                    self._fence_server(srv, "warm bot cleanup unconfirmed")
+                # Only this run and this exact bot process can witness its own
+                # expected commands. Consume one acknowledgement per request.
+                for missing in _missing_warm_bot_expects(bot_expects[name], bot_sinks[name].own):
+                    failures.append(f"bot {name} expect unacknowledged: {missing}")
+            tr = time.monotonic()
+            if not self._fenced_reason(srv.server_key):
+                try:
+                    self._reset_plot(srv, plot, release_forceload=True)
+                except Exception as exc:
+                    failures.append(f"warm plot cleanup unconfirmed: {exc}")
+                    self._fence_server(srv, "warm plot cleanup unconfirmed")
+            reset_s += time.monotonic() - tr
+            if not self._fenced_reason(srv.server_key):
+                self.allocator.release(plot.plot_id)
 
         elapsed = round(time.monotonic() - t0, 3)
-        srv.runs_served += 1
-        srv.last_used_at = time.time()
-        self._record_server(srv, "ready")
-        self._record_event(
-            "run", server_key=srv.server_key, kind="native", tier="warm",
-            warm_hit=warm_hit, elapsed_s=elapsed,
-            detail="passed" if not failures else failures[0][:200],
-        )
+        self._record_warm_run(srv, warm_hit, elapsed, failures)
         return dict(
             ok=not failures, tier="warm", tier_reasons=list(decision.reasons),
+            exploratory=True, qualification=False,
             warm_hit=warm_hit, server_key=srv.server_key, plot=plot.to_dict(),
             boot_s=0.0 if warm_hit else srv.boot_s, reset_s=round(reset_s, 3),
             elapsed_s=elapsed, failures=failures,
@@ -1444,8 +1766,11 @@ class WarmServerPool:
         if self._watchdog is not None:
             self._watchdog.join(timeout=2.0)
         with self._lock:
+            for key, srv in list(self._active_runs.items()):
+                self._fence_server(srv, "shutdown interrupted an active warm execution")
             for key in list(self._servers):
-                self._retire_server(key, reason="shutdown")
+                if not self._fenced_reason(key):
+                    self._retire_server(key, reason="shutdown")
 
 
 def pool_status(pool_dir: Path | str | None = None, *, window_s: float = 7200.0) -> dict[str, Any]:
@@ -1544,6 +1869,8 @@ class _WarmPoolRPCHandler(socketserver.StreamRequestHandler):
             self.server.stop_event.set()
             return {"ok": True, "stopping": True}
         if op == "run_java_probe":
+            reset_plot = bool(req.get("reset_plot", True))
+            pool._validate_probe_commands(req["commands"], reset_plot)
             srv, hit = pool.get_or_start_java_oracle(
                 Path(req["oracle_json"]),
                 use_rcon=bool(req.get("use_rcon", True)),
@@ -1551,8 +1878,7 @@ class _WarmPoolRPCHandler(socketserver.StreamRequestHandler):
             return pool.run_probe_commands(
                 srv, req["commands"],
                 job_id=req.get("job_id") or secrets.token_hex(6),
-                warm_hit=hit,
-                reset_plot=bool(req.get("reset_plot", True)),
+                warm_hit=hit, reset_plot=reset_plot,
             )
         if op == "run_native_scenario":
             return pool.run_native_scenario(

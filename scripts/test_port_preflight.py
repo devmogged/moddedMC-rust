@@ -1,4 +1,4 @@
-"""Tests for fast <2s preflight, cross-worktree mod artifact caching, pipelining, queue metrics, lane policy, and sweep."""
+"""Tests for fast preflight, disabled prebuild artifact caching, pipelining, queue metrics, lane policy, and sweep."""
 
 import hashlib
 import json
@@ -137,7 +137,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             status = port_queue.queue_status(qdir)
             self.assertEqual(status["utilization"]["preflight_rejections"], 1)
 
-    def test_pack_mod_content_addressed_artifact_cache_reuses_unchanged_mmc(self):
+    def test_pack_mod_unproved_cache_never_skips_unchanged_build(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             (root / "Cargo.toml").write_text('[workspace]\n[workspace.package]\nversion = "0.1.0"\n', encoding="utf-8")
@@ -155,27 +155,35 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             cache_dir = root / "mod-cache"
             out1 = root / "out1"
             out2 = root / "out2"
-            _, _, file_pattern = pack_mod.host_lib_spec()
+            _, entry_lib, file_pattern = pack_mod.host_lib_spec()
             built_lib = root / "target" / "pack" / file_pattern.format(stem="demo")
             built_lib.parent.mkdir(parents=True, exist_ok=True)
             built_lib.write_bytes(b"fake-compiled-shared-lib-v1")
 
-            with (mock.patch.object(pack_mod.subprocess, "run") as cargo_run,
-                  mock.patch.object(pack_mod, "guard_shared_sdk_cache", return_value=None),
-                  mock.patch.object(pack_mod, "_rustc_version_key", return_value="rustc 1.85.0")):
+            with (mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}, clear=True),
+                  mock.patch.object(pack_mod.subprocess, "run") as cargo_run,
+                  mock.patch.object(pack_mod, "guard_shared_sdk_cache", return_value=None) as guard):
                 p1 = pack_mod.pack_crate(crate="demo", root=root, out_dir=out1, profile="pack", artifact_cache=cache_dir)
                 self.assertEqual(cargo_run.call_count, 1)
                 self.assertTrue(p1.is_file())
 
-                # Second pack into another worktree output hits cache -> ZERO cargo build invocations!
+                # Even unchanged source must pass the normal Cargo/SDK gate.
                 p2 = pack_mod.pack_crate(crate="demo", root=root, out_dir=out2, profile="pack", artifact_cache=cache_dir)
-                self.assertEqual(cargo_run.call_count, 1)
-                self.assertEqual(p1.read_bytes(), p2.read_bytes())
-
-                # Modifying crate source invalidates cache key -> triggers cargo build.
-                (root / "mods" / "demo" / "src" / "lib.rs").write_text("pub fn v2() {}\n", encoding="utf-8")
-                pack_mod.pack_crate(crate="demo", root=root, out_dir=out2, profile="pack", artifact_cache=cache_dir)
                 self.assertEqual(cargo_run.call_count, 2)
+                with zipfile.ZipFile(p1) as first, zipfile.ZipFile(p2) as second:
+                    self.assertEqual(first.read(entry_lib), b"fake-compiled-shared-lib-v1")
+                    self.assertEqual(second.read(entry_lib), first.read(entry_lib))
+                    self.assertEqual(second.read("mod.json"), first.read("mod.json"))
+
+                # Changed source also takes the normal path and packs the new output.
+                (root / "mods" / "demo" / "src" / "lib.rs").write_text("pub fn v2() {}\n", encoding="utf-8")
+                built_lib.write_bytes(b"fake-compiled-shared-lib-v2")
+                p2 = pack_mod.pack_crate(crate="demo", root=root, out_dir=out2, profile="pack", artifact_cache=cache_dir)
+                self.assertEqual(cargo_run.call_count, 3)
+                self.assertEqual(guard.call_count, 3)
+                with zipfile.ZipFile(p2) as changed:
+                    self.assertEqual(changed.read(entry_lib), b"fake-compiled-shared-lib-v2")
+                self.assertFalse(cache_dir.exists())
 
     def test_async_pipeline_status_and_queue_utilization_metrics(self):
         with tempfile.TemporaryDirectory() as tmp:
