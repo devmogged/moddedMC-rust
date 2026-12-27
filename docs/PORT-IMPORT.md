@@ -352,6 +352,8 @@ batch writes remain directly under `mods/`.
 
 The optional `block_strengths-rules.json` and generated `src/release_block_strengths.rs` select exact release-primary class hashes and literal `Properties.strength(F/FF)` arguments in fresh constructor properties or direct static Identifier-to-properties helpers. Reviewed helper consumers and forwarding constructors keep the native adopter's owner relationship explicit. The output contains only selected f32 strength bits; it does not infer inherited material, resistance when unselected, map color, sound, tool tags or external superclass behavior. The existing review-only material probe and ordinary block generation are unchanged.
 
+A locked literal-strength policy can append new reviewed bindings and their exact class hashes on the same primary release with `--modules --extend-block-strengths <prior-full-commit>`. The existing tracked rules, previous class pins, rendered argument proof and complete output must reproduce first; old bindings cannot change or retire. The selected module and receipt update only after every sibling output and input is checked, including a batch manifest. This is literal argument authority, not a change to native gameplay or inherited material.
+
 ```sh
 python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 1
 python scripts/port_batch.py cache/initial.json --initial-modules block_defaults --json -j 3 --write

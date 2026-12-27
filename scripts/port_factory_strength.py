@@ -303,6 +303,37 @@ def _strength_policy(policy):
         raise ValueError("released strength classes must exactly cover selected declarations")
 
 
+def extension_bindings(before, after):
+    """New bindings only; every selected existing class pin and proof stays exact."""
+    _strength_policy(before)
+    _strength_policy(after)
+    if before["namespace"] != after["namespace"]:
+        raise ValueError("strength extension requires the unchanged primary namespace")
+    for family in ("classes", "bindings"):
+        if any(name not in after[family] or after[family][name] != row
+               for name, row in before[family].items()):
+            raise ValueError("strength extension cannot edit or retire existing class pins or bindings")
+    added = after["bindings"].keys() - before["bindings"].keys()
+    if not added:
+        raise ValueError("strength extension needs at least one new binding")
+    return added
+
+
+def strength_module(selected):
+    """Render the exact selected literal bits; also used for old-proof projection."""
+    lines = ["// Generated from released literal block properties strength arguments.",
+             "// Native material registration and superclass behavior remain caller-owned.", ""]
+    for key, row in sorted(selected.items()):
+        # The policy permits only hardness, resistance, or hardness then resistance.
+        # Projection therefore preserves the original ordering for every old binding.
+        for component in ("hardness", "resistance"):
+            if component in row["bits"]:
+                exact = row["bits"][component]
+                lines.append(f"pub(crate) const {key.upper()}_{component.upper()}: f32 = "
+                             f"f32::from_bits(0x{exact[:4]}_{exact[4:]});")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def released_strength_module(jar, policy, expected):
     """Render only opted-in exact-source strength arguments as finite f32 bits."""
     import struct
@@ -318,8 +349,6 @@ def released_strength_module(jar, policy, expected):
     if any(release.hashes.get(("class", owner + ".class")) != digest
            for owner, digest in policy["classes"].items()):
         raise ValueError("changed released strength class pin")
-    lines = ["// Generated from released literal block properties strength arguments.",
-             "// Native material registration and superclass behavior remain caller-owned.", ""]
     selected = {}
     with zipfile.ZipFile(jar) as archive:
         index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
@@ -351,8 +380,6 @@ def released_strength_module(jar, policy, expected):
                     raise ValueError("released strength is not a finite f32")
                 exact = raw.hex()
                 bits[component] = exact
-                lines.append(f"pub(crate) const {key.upper()}_{component.upper()}: f32 = "
-                             f"f32::from_bits(0x{exact[:4]}_{exact[4:]});")
             selected[key] = dict(owner=owner, method=rule["method"], descriptor=rule["descriptor"],
                                  arguments=overload, bits=bits)
-    return ("\n".join(lines) + "\n").encode(), selected
+    return strength_module(selected), selected

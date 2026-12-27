@@ -210,7 +210,7 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
 
 def prior_extension_rules(port, revision, family):
     """Read the exact previously tracked selected rule, never an arbitrary old file."""
-    if family not in {"block_defaults", "layouts", "machine_owners", "settings"}:
+    if family not in {"block_defaults", "block_strengths", "layouts", "machine_owners", "settings"}:
         raise ValueError("unsupported additive release extension")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("extension requires a full prior Git commit")
@@ -247,6 +247,9 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     after_policy = decode(current_rules, rule)[0]
     if family == "layouts":
         check_layout_extension_policies(before_policy, after_policy, layout_key or "constructor_widths")
+        return before_policy
+    if family == "block_strengths":
+        port_factory_strength.extension_bindings(before_policy, after_policy)
         return before_policy
     if family == "machine_owners":
         check_machine_extension_policies(before_policy, after_policy)
@@ -401,6 +404,9 @@ def extension_before(port, current, old, inputs, extension_rules):
     before_policy = extension_policies(port, old, previous_rules, reviewed_rules, family, layout_key)
     if family == "block_defaults":
         before, proof = port_blocks.block_defaults_module(current["jar"], before_policy, current["sha256"])
+    elif family == "block_strengths":
+        before, proof = port_factory_strength.released_strength_module(
+            current["jar"], before_policy, current["sha256"])
     elif family == "machine_owners":
         proof = port_factory_block_entities.machine_owners(current["jar"], before_policy, expected=current["sha256"])
         before = port_factory_block_entities.machine_module(proof)
@@ -452,6 +458,17 @@ def check_extension(port, new, products, inputs, extension_rules, original):
         if (any(selected.get(name) != value for name, value in proof.items())
                 or set(selected) <= set(proof)):
             raise ValueError("block-default extension changed existing released proof")
+        return
+
+    if family == "block_strengths":
+        before_policy = decode(previous_rules, rule)[0]
+        after_policy = decode(reviewed_rules, rule)[0]
+        added = port_factory_strength.extension_bindings(before_policy, after_policy)
+        if (set(selected) != set(proof) | added or set(proof) & added
+                or any(selected.get(name) != row for name, row in proof.items())
+                or port_factory_strength.strength_module({name: selected[name] for name in proof}) != before
+                or port_factory_strength.strength_module(selected) != products[family]):
+            raise ValueError("strength extension changed existing released argument proof")
         return
 
     if family == "machine_owners":
@@ -1074,19 +1091,19 @@ def _prepared_entries(entries, scans, planned_locks, adopt, regenerate, bind_fac
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
             jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
-            extend_settings=None, extend_machine_owners=None):
+            extend_settings=None, extend_machine_owners=None, extend_block_strengths=None):
     """Check every port before writing; use bounded parallel evidence only for independent ports."""
     with reuse_release_metadata(), reuse_class_tables():
         return _refresh(entries, adopt, regenerate=regenerate, bind_factory=bind_factory,
                         factory_group=factory_group, write=write, explicit=explicit, jobs=jobs,
                         extend_block_defaults=extend_block_defaults, extend_constructor_widths=extend_constructor_widths,
                         extend_inventory_limits=extend_inventory_limits, extend_settings=extend_settings,
-                        extend_machine_owners=extend_machine_owners)
+                        extend_machine_owners=extend_machine_owners, extend_block_strengths=extend_block_strengths)
 
 
 def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
              jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
-             extend_settings=None, extend_machine_owners=None):
+             extend_settings=None, extend_machine_owners=None, extend_block_strengths=None):
     scans = []
     ports = set()
     for entry in entries:
@@ -1111,6 +1128,7 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
     extensions = None
     choices = [(family, revision, key) for family, revision, key in (
         ("block_defaults", extend_block_defaults, None),
+        ("block_strengths", extend_block_strengths, None),
         ("layouts", extend_constructor_widths, "constructor_widths"),
         ("layouts", extend_inventory_limits, "inventory_limits"),
         ("machine_owners", extend_machine_owners, None),
@@ -1137,7 +1155,7 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
                           for port, (family, _, reviewed, _) in extensions.items()}
     workers = max(1, int(jobs or 1))
     parallel = None
-    if extension is not None and extension[0] in {"layouts", "machine_owners", "settings"}:
+    if extension is not None and extension[0] in {"block_strengths", "layouts", "machine_owners", "settings"}:
         # These additive extensions pin every observed sibling archive even
         # in the serial write path. Shared archives only affect worker width.
         alternates, observed, digests, isolated = _source_plan(
