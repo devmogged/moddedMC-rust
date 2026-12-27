@@ -8075,6 +8075,46 @@ const _: () = {
     );
 };
 
+/// Two direct ordinary owned item banks with their exact local and source route images.
+#[repr(C)]
+pub struct LinkedCatalogueItemPairEdit {
+    /// Grid, Receiver, local Storage Block.
+    pub local: [ContentEntityEdit; 3],
+    /// Transmitter, Controller, source Storage Block.
+    pub remote: [ContentEntityEdit; 3],
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// Version 23 commits one uncharged ordinary item gesture across both worlds.
+#[repr(C)]
+pub struct NativeInventoryTransferV23 {
+    pub base: NativeInventoryTransferV22,
+    pub transfer_linked_catalogue_item_pair: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueItemPairEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV23, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV23,
+            transfer_linked_catalogue_item_pair
+        ) == size_of::<NativeInventoryTransferV22>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV23>()
+            == size_of::<NativeInventoryTransferV22>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

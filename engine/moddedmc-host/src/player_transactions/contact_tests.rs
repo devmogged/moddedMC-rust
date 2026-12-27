@@ -203,3 +203,109 @@ fn contact_debit_keeps_exact_never_pickup_record_and_rejects_stale_input() {
             .is_err()
     );
 }
+
+/// Isolated actual owner worlds, not a fake scenario lock or a gameplay claim.
+/// The production admission helper must acquire both entity checkpoints before
+/// any paid image can be prepared, and release its first gate on a busy peer.
+#[test]
+fn paired_catalogue_admission_releases_unpaid_busy_peer() -> std::io::Result<()> {
+    let name = concat!(module_path!(), "::paired_catalogue_admission_child");
+    let child_name = name.split_once("::").map_or(name, |(_, local)| local);
+    let temp = tempfile::tempdir()?;
+    let child = std::process::Command::new(std::env::current_exe()?)
+        .args(["--ignored", "--exact", child_name, "--nocapture"])
+        .current_dir(temp.path())
+        .output()?;
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success()
+            && stdout.contains(&format!("test {child_name} ... ok"))
+            && stdout.contains("test result: ok. 1 passed; 0 failed;"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&child.stderr)
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "isolated actual two-world owner, invoked by the ordinary parent test"]
+async fn paired_catalogue_admission_child() -> Result<(), Box<dyn std::error::Error>> {
+    use pumpkin_config::{AdvancedConfiguration, BasicConfiguration, TelemetryConfig};
+    use pumpkin_core::{data::VanillaData, server::Server};
+    use pumpkin_util::world_seed::Seed;
+    let root = std::env::current_dir()?;
+    let mut advanced = AdvancedConfiguration::default();
+    advanced.networking.bedrock.online_mode = false;
+    advanced.update_checker.enabled = false;
+    advanced.update_checker.notify_ops_on_join = false;
+    let server = Server::new(
+        BasicConfiguration {
+            default_level_name: root.join("world").to_string_lossy().into_owned(),
+            seed: Seed(3085),
+            allow_nether: true,
+            allow_end: false,
+            allow_chat_reports: false,
+            ..BasicConfiguration::default()
+        },
+        advanced,
+        TelemetryConfig {
+            enabled: false,
+            ..TelemetryConfig::default()
+        },
+        VanillaData::default(),
+        vec![],
+    )
+    .await?;
+    let worlds = server.worlds.load();
+    let [source, destination] = worlds.as_slice() else {
+        return Err("expected exactly two actual worlds".into());
+    };
+    assert!(!std::ptr::eq(source.as_ref(), destination.as_ref()));
+    // Drain possible periodic admission on both actual worlds, not the gates
+    // that the production transfer tests below.
+    let pause_source = tokio::time::timeout(
+        std::time::Duration::from_secs(90),
+        source.level.pause_periodic_entity_flush_for_test(),
+    )
+    .await?;
+    let pause_destination = tokio::time::timeout(
+        std::time::Duration::from_secs(90),
+        destination.level.pause_periodic_entity_flush_for_test(),
+    )
+    .await?;
+
+    let held = destination
+        .try_entity_checkpoint()
+        .ok_or("destination gate already occupied")?;
+    assert!(inventory_gates(source, destination, true).is_none());
+    // The failed second gate must not retain the first world.
+    assert!(source.try_entity_checkpoint().is_some());
+    drop(held);
+    let held = source
+        .try_entity_checkpoint()
+        .ok_or("source gate already occupied")?;
+    assert!(inventory_gates(source, destination, true).is_none());
+    assert!(destination.try_entity_checkpoint().is_some());
+    drop(held);
+    let (first, second) =
+        inventory_gates(source, destination, true).ok_or("both free gates were refused")?;
+    assert!(second.is_some());
+    assert!(source.try_entity_checkpoint().is_none());
+    assert!(destination.try_entity_checkpoint().is_none());
+    drop(second);
+    drop(first);
+    assert!(source.try_entity_checkpoint().is_some());
+    assert!(destination.try_entity_checkpoint().is_some());
+
+    // Preserve the existing single-world read/write path: no second gate.
+    let (first, second) = inventory_gates(source, source, false).ok_or("local gate refused")?;
+    assert!(second.is_none());
+    assert!(source.try_entity_checkpoint().is_none());
+    drop(second);
+    drop(first);
+    drop(pause_source);
+    drop(pause_destination);
+    drop(worlds);
+    server.shutdown().await;
+    Ok(())
+}
