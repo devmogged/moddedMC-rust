@@ -510,6 +510,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     relicheirus::publish_ready(world);
     atlatitan::stomp::publish_ready(world);
     terrain_actor::settle_ready(world);
+    confection_oven::publish_expired(world);
     barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);

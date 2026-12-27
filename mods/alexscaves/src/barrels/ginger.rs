@@ -1,4 +1,4 @@
-//! Resident ground-item collection and Gingerbarrel payment from Caves 2.0.2.
+//! Resident and oven-born ground-item collection and Gingerbarrel payment from Caves 2.0.2.
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Mutex, OnceLock, PoisonError},
@@ -102,7 +102,7 @@ fn pick_up(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<()> {
     let stacks = stacks::require().ok()?;
     entities::require().ok()?.with_entity(world, id, |item| {
         let raw = stacks.entity_stack(item)?;
-        eligible(&raw)?;
+        eligible_loose(mob, item, &raw)?;
         if !api.pick_up_one(world, mob, item, &raw) {
             return None;
         }
@@ -144,7 +144,7 @@ fn occupied(mob: Entity<'_>) -> Option<Vec<u8>> {
 
 fn available(mob: Entity<'_>) -> bool {
     mob.flags() & abi::ENTITY_ALIVE != 0
-        && !crate::confection_oven::oven_born(mob)
+        && !crate::confection_oven::retirement_due(mob)
         && mob_ai::require().is_ok_and(|ai| ai.target(mob).is_none())
 }
 
@@ -159,9 +159,30 @@ fn tagged(item: &Nbt) -> bool {
     name(item).is_some_and(|id| tags::require().is_ok_and(|t| t.contains("item", TAG, id)))
 }
 
-fn eligible(raw: &[u8]) -> Option<Nbt> {
+fn eligible(raw: &[u8], oven_born: bool) -> Option<Nbt> {
     let item = fastnbt::from_bytes(raw).ok()?;
-    tagged(&item).then_some(crate::workstations::normalize_stack(item))
+    if !oven_born {
+        return tagged(&item).then_some(crate::workstations::normalize_stack(item));
+    }
+    let item = crate::workstations::normalize_stack(item);
+    (name(&item).is_some_and(|id| id != "minecraft:air")
+        && matches!(item.get("count"), Some(Value::Int(count)) if *count > 0))
+    .then_some(item)
+}
+
+fn eligible_loose(mob: Entity<'_>, item: Entity<'_>, raw: &[u8]) -> Option<Nbt> {
+    let oven_born = crate::confection_oven::oven_born(mob);
+    // The released ground target must have existed for more than five ticks.
+    // Keep the existing resident admission unchanged; ordinary loaded oven
+    // targets have a native lifetime available through the existing API.
+    if oven_born
+        && (mob.vehicle().is_some()
+            || mob.controlling_passenger().is_some()
+            || item.age().is_none_or(|age| age <= 5))
+    {
+        return None;
+    }
+    eligible(raw, oven_born)
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -202,7 +223,7 @@ impl StatefulGoal for Pickup {
             .filter_map(|id| {
                 entities
                     .with_entity(world, id, |item| {
-                        eligible(&stacks.entity_stack(item)?)?;
+                        eligible_loose(mob, item, &stacks.entity_stack(item)?)?;
                         Some((id, distance(view.position, item.view()?.position)))
                     })
                     .flatten()
@@ -229,7 +250,7 @@ impl StatefulGoal for Pickup {
         let action = entities.with_entity(world, id, |item| {
             let at = item.view()?.position;
             let raw = stacks.entity_stack(item)?;
-            eligible(&raw)?;
+            eligible_loose(mob, item, &raw)?;
             let d = distance(at, view.position);
             if d > 400. {
                 return None;
@@ -308,7 +329,14 @@ fn insert(slots: &mut [Option<Nbt>], item: Nbt) -> Option<Nbt> {
     Some(item)
 }
 
-fn armor(slots: &mut [Option<Nbt>], random: impl FnOnce() -> Option<f32>) -> Option<Option<Nbt>> {
+fn armor(
+    slots: &mut [Option<Nbt>],
+    oven_born: bool,
+    random: impl FnOnce() -> Option<f32>,
+) -> Option<Option<Nbt>> {
+    if oven_born {
+        return Some(None);
+    }
     let unique = slots
         .iter()
         .flatten()
@@ -355,10 +383,11 @@ fn settle(world: World<'_>, mob: Entity<'_>, at: Pos, token: u64) -> Option<bool
     if inventory.nbt.contains_key("LootTable") {
         return None;
     }
-    if insert(&mut inventory.slots, eligible(&raw)?).is_some() {
+    let oven_born = crate::confection_oven::oven_born(mob);
+    if insert(&mut inventory.slots, eligible(&raw, oven_born)?).is_some() {
         return None;
     }
-    let remainder = armor(&mut inventory.slots, || mob.combat_random_float())?
+    let remainder = armor(&mut inventory.slots, oven_born, || mob.combat_random_float())?
         .as_ref()
         .map(fastnbt::to_bytes)
         .transpose()
@@ -443,7 +472,9 @@ impl StatefulGoal for Deposit {
         if now < self.next || !available(mob) {
             return false;
         }
-        let Some(item) = occupied(mob).and_then(|raw| eligible(&raw)) else {
+        let Some(item) = occupied(mob)
+            .and_then(|raw| eligible(&raw, crate::confection_oven::oven_born(mob)))
+        else {
             return false;
         };
         self.next = now.saturating_add(20 + i64::from(mob.combat_random_int(30).unwrap_or(0)));
@@ -512,5 +543,65 @@ impl StatefulGoal for Deposit {
         self.lid = false;
         self.reached = None;
         let _ = mob_ai::require().map(|ai| ai.stop(mob));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_oven_item_admission_preserves_components() {
+        let stack = Nbt::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(2)),
+            (
+                "components".into(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(std::collections::HashMap::from([(
+                        "OvenPaid".into(),
+                        Value::Int(1),
+                    )])),
+                )])),
+            ),
+        ]);
+        let raw = fastnbt::to_bytes(&stack).unwrap();
+        assert_eq!(eligible(&raw, true), Some(stack.clone()));
+        let mut empty = stack;
+        empty.insert("count".into(), Value::Int(0));
+        assert!(eligible(&fastnbt::to_bytes(&empty).unwrap(), true).is_none());
+        empty.insert("count".into(), Value::Int(1));
+        empty.insert("id".into(), Value::String("minecraft:air".into()));
+        assert!(eligible(&fastnbt::to_bytes(&empty).unwrap(), true).is_none());
+    }
+
+    #[test]
+    fn oven_deposit_neither_converts_barrel_nor_draws_armor_randomness() {
+        let mut slots: Vec<_> = [
+            "alexscaves:gumball_pile",
+            "alexscaves:caramel_apple",
+            "alexscaves:sweet_tooth",
+            "alexscaves:frostmint",
+            "alexscaves:candy_cane",
+            "alexscaves:hot_chocolate_bottle",
+            "alexscaves:sundae",
+            "alexscaves:sundrop",
+            "minecraft:cookie",
+        ]
+        .into_iter()
+        .map(|id| {
+            Some(Nbt::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(2)),
+            ]))
+        })
+        .collect();
+        let before = slots.clone();
+        assert_eq!(
+            armor(&mut slots, true, || panic!("oven armor roll")),
+            Some(None)
+        );
+        assert_eq!(slots, before);
     }
 }

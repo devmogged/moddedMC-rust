@@ -1,0 +1,534 @@
+# Oven-born Gingerbread ordinary loose-item custody only. Genuine marked Survival oven placement and lever wave, one actual born actor safely isolated without wounds, two real one-count marked drops, physical paid barrels, exact no-armor exchange, and one real offhand held through actual loaded expiry with a single returned physical item across cold. Existing natural branch, limb loss, live main-hand acquisition/return, final intra-tick goal order, empty-handed timing, negative-timer cold, AI cadence/stream, natural movement and original presentation are not claimed.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1151 1055
+await-cmd 30 \bOVEN_COURIER_ARENA_LOADED$ && execute if loaded 1032 150 1032 if loaded 1032 150 1048 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1064 150 1032 if loaded 1064 150 1048 if loaded 1080 150 1032 if loaded 1080 150 1048 if loaded 1096 150 1032 if loaded 1096 150 1048 if loaded 1112 150 1032 if loaded 1112 150 1048 if loaded 1128 150 1032 if loaded 1128 150 1048 if loaded 1144 150 1032 if loaded 1144 150 1048 run say OVEN_COURIER_ARENA_LOADED
+cmd fill 1024 149 1024 1151 149 1055 minecraft:smooth_stone
+await 30 ^Successfully filled 4096 block\(s\)$
+cmd fill 1024 150 1024 1151 156 1055 minecraft:air
+cmd fill 1027 150 1027 1027 152 1033 minecraft:smooth_stone
+cmd fill 1033 150 1027 1033 152 1033 minecraft:smooth_stone
+cmd fill 1028 150 1027 1032 152 1027 minecraft:smooth_stone
+cmd fill 1028 150 1033 1032 152 1033 minecraft:smooth_stone
+cmd fill 1065 150 1028 1065 152 1032 minecraft:smooth_stone
+cmd fill 1069 150 1028 1069 152 1032 minecraft:smooth_stone
+cmd fill 1066 150 1028 1068 152 1028 minecraft:smooth_stone
+cmd fill 1066 150 1032 1068 152 1032 minecraft:smooth_stone
+cmd setblock 1030 149 1030 alexscaves:rock_candy_red
+cmd setblock 1031 150 1030 minecraft:lever[face=floor,facing=east,powered=false]
+cmd setworldspawn 1136 150 1035
+botstart oven_keeper
+await 30 \[bot\] joined as oven_keeper
+bot physics manual
+cmd gamemode survival oven_keeper
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity oven_keeper UUID
+cmd tp oven_keeper 1030.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1030.5 150 1032.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1030 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1030 149 1032 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130001: [0-9]+ tick\(s\)$ && tick query completed 9130001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130002: [0-9]+ tick\(s\)$ && tick query completed 9130002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EMPTY_ARENA$ && execute if entity @a[name=oven_keeper,gamemode=survival] unless data entity oven_keeper Inventory[0] unless entity @e[type=alexscaves:gingerbread_man] unless entity @e[type=minecraft:item] if block 1030 149 1030 alexscaves:rock_candy_red if block 1066 150 1029 minecraft:air if block 1068 150 1029 minecraft:air run say OVEN_COURIER_EMPTY_ARENA
+cmd item replace entity oven_keeper hotbar.0 with alexscaves:confection_oven[minecraft:custom_data={OvenPaid:913001}] 1
+await 30 Replaced a slot on oven_keeper
+cmd item replace entity oven_keeper hotbar.1 with alexscaves:gingerbarrel[minecraft:custom_data={OvenPaid:913002}] 1
+await 30 Replaced a slot on oven_keeper
+cmd item replace entity oven_keeper hotbar.2 with alexscaves:gingerbarrel[minecraft:custom_data={OvenPaid:913003}] 1
+await 30 Replaced a slot on oven_keeper
+cmd item replace entity oven_keeper hotbar.3 with minecraft:diamond[minecraft:custom_data={OvenPaid:913004}] 2
+await 30 Replaced a slot on oven_keeper
+cmd item replace entity oven_keeper hotbar.4 with minecraft:cookie[minecraft:custom_data={OvenPaid:913005}] 2
+await 30 Replaced a slot on oven_keeper
+cmd item replace entity oven_keeper hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={OvenPaid:913006}] 2
+await 30 Replaced a slot on oven_keeper
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot look-at 1030.5 150 1030.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_OVEN_PAID_PREIMAGE$ && execute if data entity oven_keeper Inventory[{Slot:0b,id:"alexscaves:confection_oven",count:1,components:{"minecraft:custom_data":{OvenPaid:913001}}}] if block 1030 150 1030 minecraft:air if data entity oven_keeper {SelectedItemSlot:0} run say OVEN_COURIER_OVEN_PAID_PREIMAGE
+bot use 1030 149 1030 up
+await 12 ^\[bot\] did: use 1030 149 1030 up$
+await-cmd 30 \bOVEN_COURIER_OVEN_PAID$ && execute if block 1030 150 1030 alexscaves:confection_oven unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913001}}}] unless entity @e[type=alexscaves:gingerbread_man] run say OVEN_COURIER_OVEN_PAID
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot look-at 1031.5 150.15 1030.5
+await 12 ^\[bot\] did: look-at
+bot use 1031 150 1030 up
+await 12 ^\[bot\] did: use 1031 150 1030 up$
+await-cmd 30 \bOVEN_COURIER_LEVER_ACTIVATED$ && execute if block 1031 150 1030 minecraft:lever[powered=true] unless entity @e[type=alexscaves:gingerbread_man] run say OVEN_COURIER_LEVER_ACTIVATED
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130003: [0-9]+ tick\(s\)$ && tick query completed 9130003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 100t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130004: [0-9]+ tick\(s\)$ && tick query completed 9130004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_GENUINE_WAVE$ && execute if block 1030 150 1030 alexscaves:confection_oven[cookstate=2,powered=true] if data block 1030 150 1030 {Cooldown:299,GingerbreadSpawns:0,TeamColor:16711680} run say OVEN_COURIER_GENUINE_WAVE
+await-cmd 30 ^Test passed\. Count: 5$ && execute if entity @e[type=alexscaves:gingerbread_man]
+cmd tag @e[type=alexscaves:gingerbread_man,x=1030,y=150,z=1030,distance=..8,sort=nearest,limit=1] add oven_courier
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_courier]
+# born before isolated route exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 300$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 \bOVEN_COURIER_ACTUAL_BORN$ && execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn" if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless entity @e[type=minecraft:item] run say OVEN_COURIER_ACTUAL_BORN
+await-cmd 30 following entity data: 16711680$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".team
+cmd tp oven_keeper 1030.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1030.5 150 1032.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1030 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1030 149 1032 minecraft:smooth_stone$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot look-at 1031.5 150.15 1030.5
+await 12 ^\[bot\] did: look-at
+bot use 1031 150 1030 up
+await 12 ^\[bot\] did: use 1031 150 1030 up$
+await-cmd 30 \bOVEN_COURIER_ONE_WAVE_POWER_REMOVED$ && execute if block 1031 150 1030 minecraft:lever[powered=false] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:300}}} run say OVEN_COURIER_ONE_WAVE_POWER_REMOVED
+# Isolate one actual already-paid oven member in the separate loaded chamber; no authored health, motion, target, lifecycle or equipment.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] 1067.5 150 1030.5 0 0
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+cmd tp oven_keeper 1067.5 150 1031.2 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1067.5 150 1031.2 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1067 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1067 149 1031 minecraft:smooth_stone$
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+bot look-at 1067.5 150.65 1030.4
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_ORDINARY_DROP_PREIMAGE$ && execute if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data entity oven_keeper {SelectedItemSlot:3} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} if block 1066 150 1029 minecraft:air run say OVEN_COURIER_ORDINARY_DROP_PREIMAGE
+bot drop-item
+await 12 ^\[bot\] did: drop-item$
+await-cmd 30 \bOVEN_COURIER_ORDINARY_DROP_PAID$ && execute if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand run say OVEN_COURIER_ORDINARY_DROP_PAID
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Pos
+probe oven-courier-observation-134 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-134=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Age
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Item
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130005: [0-9]+ tick\(s\)$ && tick query completed 9130005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130006: [0-9]+ tick\(s\)$ && tick query completed 9130006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_ORDINARY_NO_EARLY_PICKUP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] run say OVEN_COURIER_ORDINARY_NO_EARLY_PICKUP
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Pos
+probe oven-courier-observation-155 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-155=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Age
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}},limit=1] Item
+cmd tick sprint 19t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130007: [0-9]+ tick\(s\)$ && tick query completed 9130007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_ORDINARY_REAL_OFFHAND$ && execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}] if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] run say OVEN_COURIER_ORDINARY_REAL_OFFHAND
+# ORDINARY actual paid offhand exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 276$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+# Same paid courier is placed back at the chamber center only to clear the intended paid placement cell; the subsequent deposit is an ordinary real goal and physical journal.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] 1067.5 150 1030.5 0 0
+cmd tp oven_keeper 1067.5 150 1031.2 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1067.5 150 1031.2 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1067 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1067 149 1031 minecraft:smooth_stone$
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+bot look-at 1066.5 150 1029.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_ORDINARY_BARREL_PREIMAGE$ && execute if data entity oven_keeper Inventory[{Slot:1b,id:"alexscaves:gingerbarrel",count:1,components:{"minecraft:custom_data":{OvenPaid:913002}}}] if block 1066 150 1029 minecraft:air if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}} run say OVEN_COURIER_ORDINARY_BARREL_PREIMAGE
+bot use 1066 149 1029 up
+await 12 ^\[bot\] did: use 1066 149 1029 up$
+await-cmd 30 \bOVEN_COURIER_ORDINARY_BARREL_PAID$ && execute if block 1066 150 1029 alexscaves:gingerbarrel unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913002}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}} unless data block 1066 150 1029 Items[0] run say OVEN_COURIER_ORDINARY_BARREL_PAID
+cmd data merge block 1066 150 1029 {Items:[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}},{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}},{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}},{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}},{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}},{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}},{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}},{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}]}
+await-cmd 30 \bOVEN_COURIER_ORDINARY_SEPARATE_CONTROLS$ && execute if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] unless data block 1066 150 1029 Items[8] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}} run say OVEN_COURIER_ORDINARY_SEPARATE_CONTROLS
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1066 150 1029 Items
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130008: [0-9]+ tick\(s\)$ && tick query completed 9130008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 75t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130009: [0-9]+ tick\(s\)$ && tick query completed 9130009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_ORDINARY_DEPOSIT_EXACT$ && execute if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}}] if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} run say OVEN_COURIER_ORDINARY_DEPOSIT_EXACT
+# ORDINARY same courier after deposit exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 201$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1066 150 1029 Items
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+# Second route: the first real barrel is full with eight exact control stacks and the original physical diamond, so the same courier must use the newly paid barrel.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] 1067.5 150 1030.5 0 0
+cmd tp oven_keeper 1067.5 150 1031.2 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1067.5 150 1031.2 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1067 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1067 149 1031 minecraft:smooth_stone$
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+bot look-at 1067.5 150.65 1030.4
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_DROP_PREIMAGE$ && execute if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if data entity oven_keeper {SelectedItemSlot:4} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} if block 1068 150 1029 minecraft:air if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] run say OVEN_COURIER_NINE_SWEETS_DROP_PREIMAGE
+bot drop-item
+await 12 ^\[bot\] did: drop-item$
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_DROP_PAID$ && execute if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand run say OVEN_COURIER_NINE_SWEETS_DROP_PAID
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Pos
+probe oven-courier-observation-234 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-234=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Age
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Item
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130010: [0-9]+ tick\(s\)$ && tick query completed 9130010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130011: [0-9]+ tick\(s\)$ && tick query completed 9130011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_NO_EARLY_PICKUP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] run say OVEN_COURIER_NINE_SWEETS_NO_EARLY_PICKUP
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Pos
+probe oven-courier-observation-255 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-255=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Age
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}},limit=1] Item
+cmd tick sprint 19t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130012: [0-9]+ tick\(s\)$ && tick query completed 9130012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_REAL_OFFHAND$ && execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}] if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] run say OVEN_COURIER_NINE_SWEETS_REAL_OFFHAND
+# NINE_SWEETS actual paid offhand exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 177$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+# Same paid courier is placed back at the chamber center only to clear the intended paid placement cell; the subsequent deposit is an ordinary real goal and physical journal.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] 1067.5 150 1030.5 0 0
+cmd tp oven_keeper 1067.5 150 1031.2 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1067.5 150 1031.2 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1067 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1067 149 1031 minecraft:smooth_stone$
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+bot look-at 1068.5 150 1029.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_BARREL_PREIMAGE$ && execute if data entity oven_keeper Inventory[{Slot:2b,id:"alexscaves:gingerbarrel",count:1,components:{"minecraft:custom_data":{OvenPaid:913003}}}] if block 1068 150 1029 minecraft:air if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}} run say OVEN_COURIER_NINE_SWEETS_BARREL_PREIMAGE
+bot use 1068 149 1029 up
+await 12 ^\[bot\] did: use 1068 149 1029 up$
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_BARREL_PAID$ && execute if block 1068 150 1029 alexscaves:gingerbarrel unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913003}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}} unless data block 1068 150 1029 Items[0] run say OVEN_COURIER_NINE_SWEETS_BARREL_PAID
+cmd data merge block 1068 150 1029 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}},{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}},{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}},{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}},{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}},{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}},{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}]}
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_SEPARATE_CONTROLS$ && execute if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] unless data block 1068 150 1029 Items[8] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}} if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] run say OVEN_COURIER_NINE_SWEETS_SEPARATE_CONTROLS
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1068 150 1029 Items
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130013: [0-9]+ tick\(s\)$ && tick query completed 9130013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 75t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130014: [0-9]+ tick\(s\)$ && tick query completed 9130014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_NINE_SWEETS_DEPOSIT_EXACT$ && execute if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}}] if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {Health:10f} if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] run say OVEN_COURIER_NINE_SWEETS_DEPOSIT_EXACT
+# NINE_SWEETS same courier after deposit exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 102$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1068 150 1029 Items
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+await-cmd 30 \bOVEN_COURIER_WARM_NO_ARMOR_OR_COPY$ && execute if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913001}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913002}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913003}}}] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_WARM_NO_ARMOR_OR_COPY
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_courier]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity oven_keeper UUID
+await-cmd 45 ^Completed overworld game time 9130015: [0-9]+ tick\(s\)$ && tick query completed 9130015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 1024 1024 1151 1055
+await-cmd 30 \bOVEN_COURIER_COLD_LOADED$ && execute if loaded 1030 150 1030 if loaded 1066 150 1029 if loaded 1068 150 1029 if loaded 1136 150 1035 run say OVEN_COURIER_COLD_LOADED
+botstart oven_keeper
+await 30 \[bot\] joined as oven_keeper
+bot physics manual
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130016: [0-9]+ tick\(s\)$ && tick query completed 9130016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity oven_keeper UUID
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gingerbread_man,tag=oven_courier]
+# cold same actual courier exact current actual courier
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn"
+await-cmd 30 following entity data: 102$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1066 150 1029 Items
+probe oven-courier-observation-349 execute if data block 1068 150 1029 Items
+expect ^\[probe\] oven-courier-observation-349=1$
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1068 150 1029 Items
+await-cmd 30 \bOVEN_COURIER_COLD_SAME_PAID_NO_ARMOR$ && execute if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913001}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913002}}}] unless data entity oven_keeper Inventory[{components:{"minecraft:custom_data":{OvenPaid:913003}}}] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_COLD_SAME_PAID_NO_ARMOR
+# Actual ordinary offhand expiry after the previous two cold deposits: both real barrels are full and neither has space for the third marked non-sweet item. No main-hand gear or actor state authored.
+cmd tp @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] 1067.5 150 1030.5 0 0
+cmd tp oven_keeper 1067.5 150 1031.2 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1067.5 150 1031.2 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1067 149 1031 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1067 149 1031 minecraft:smooth_stone$
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+bot look-at 1067.5 150.65 1030.4
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bOVEN_COURIER_EXPIRY_THIRD_PAID_PREIMAGE$ && execute if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{OvenPaid:913006}}}] if data entity oven_keeper {SelectedItemSlot:5} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.mainhand unless entity @e[type=minecraft:item] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:102}}} run say OVEN_COURIER_EXPIRY_THIRD_PAID_PREIMAGE
+bot drop-item
+await 12 ^\[bot\] did: drop-item$
+await-cmd 30 \bOVEN_COURIER_EXPIRY_THIRD_REAL_DROP$ && execute if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand run say OVEN_COURIER_EXPIRY_THIRD_REAL_DROP
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Pos
+probe oven-courier-observation-370 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-370=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Age
+probe oven-courier-observation-372 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-372=1$
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] PickupDelay
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Item
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130017: [0-9]+ tick\(s\)$ && tick query completed 9130017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130018: [0-9]+ tick\(s\)$ && tick query completed 9130018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_THIRD_NO_EARLY_PICKUP$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}] unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.offhand if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:97}}} run say OVEN_COURIER_EXPIRY_THIRD_NO_EARLY_PICKUP
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Pos
+probe oven-courier-observation-392 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-392=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Age
+probe oven-courier-observation-394 execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1]
+expect ^\[probe\] oven-courier-observation-394=1$
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] PickupDelay
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] Item
+cmd tick sprint 19t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130019: [0-9]+ tick\(s\)$ && tick query completed 9130019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_REAL_HELD_OFFHAND$ && execute if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:78}}} unless data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment.mainhand unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_REAL_HELD_OFFHAND
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: 78$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+cmd tick sprint 77t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130020: [0-9]+ tick\(s\)$ && tick query completed 9130020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_ORDINARY_REMAINING_ONE$ && execute if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:1}}} unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_ORDINARY_REMAINING_ONE
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: 1$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130021: [0-9]+ tick\(s\)$ && tick query completed 9130021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_ORDINARY_ZERO_STILL_HELD$ && execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:0}}} unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_ORDINARY_ZERO_STILL_HELD
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: 0$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130022: [0-9]+ tick\(s\)$ && tick query completed 9130022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_NEGATIVE_STILL_HELD$ && execute if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {equipment:{offhand:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}} if data entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] {data:{"alexscaves:confection_oven_spawn":{remaining:-1}}} unless entity @e[type=minecraft:item] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_NEGATIVE_STILL_HELD
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Pos
+await-cmd 30 entity data: 10(?:\.0)?f$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] Health
+await-cmd 30 following entity data: -1$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] data."alexscaves:confection_oven_spawn".remaining
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:gingerbread_man,tag=oven_courier,limit=1] equipment
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130023: [0-9]+ tick\(s\)$ && tick query completed 9130023
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_ACTUAL_ACTOR_RETIRED$ && execute unless entity @e[type=alexscaves:gingerbread_man,tag=oven_courier] if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_ACTUAL_ACTOR_RETIRED
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9130024: [0-9]+ tick\(s\)$ && tick query completed 9130024
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bOVEN_COURIER_EXPIRY_ONE_ACTUAL_RETURN$ && execute unless entity @e[type=alexscaves:gingerbread_man,tag=oven_courier] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}] if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] run say OVEN_COURIER_EXPIRY_ONE_ACTUAL_RETURN
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
+cmd tag @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}},limit=1] add oven_returned
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Pos
+probe oven-courier-observation-462 execute if entity @e[type=minecraft:item,tag=oven_returned,limit=1]
+expect ^\[probe\] oven-courier-observation-462=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Age
+probe oven-courier-observation-464 execute if entity @e[type=minecraft:item,tag=oven_returned,limit=1]
+expect ^\[probe\] oven-courier-observation-464=1$
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] PickupDelay
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Item
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity oven_keeper UUID
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+await-cmd 45 ^Completed overworld game time 9130025: [0-9]+ tick\(s\)$ && tick query completed 9130025
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start frozen
+cmd forceload add 1024 1024 1151 1055
+await-cmd 30 \bOVEN_COURIER_EXPIRY_COLD_LOADED$ && execute if loaded 1030 150 1030 if loaded 1066 150 1029 if loaded 1068 150 1029 if loaded 1136 150 1035 run say OVEN_COURIER_EXPIRY_COLD_LOADED
+botstart oven_keeper
+await 30 \[bot\] joined as oven_keeper
+bot physics manual
+cmd tp oven_keeper 1136.5 150 1035.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 1136.5 150 1035.5 within 0.01
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1136 149 1035 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1136 149 1035 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 9130026: [0-9]+ tick\(s\)$ && tick query completed 9130026
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity oven_keeper UUID
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity oven_keeper Inventory
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Pos
+probe oven-courier-observation-494 execute if entity @e[type=minecraft:item,tag=oven_returned,limit=1]
+expect ^\[probe\] oven-courier-observation-494=1$
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Motion
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Age
+probe oven-courier-observation-496 execute if entity @e[type=minecraft:item,tag=oven_returned,limit=1]
+expect ^\[probe\] oven-courier-observation-496=1$
+await-cmd 30 following entity data: [0-9]+s$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] PickupDelay
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=oven_returned,limit=1] Item
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1066 150 1029 Items
+probe oven-courier-observation-499 execute if data block 1068 150 1029 Items
+expect ^\[probe\] oven-courier-observation-499=1$
+await-cmd 30 following block data: \[\{.*\}\]$ && data get block 1068 150 1029 Items
+await-cmd 30 \bOVEN_COURIER_EXPIRY_COLD_EXACT_RETURN_NO_COPY$ && execute unless entity @e[type=alexscaves:gingerbread_man,tag=oven_courier] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}}] if entity @e[type=minecraft:item,tag=oven_returned] if data block 1066 150 1029 Items[{Slot:0b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913100}}}] if data block 1066 150 1029 Items[{Slot:1b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913101}}}] if data block 1066 150 1029 Items[{Slot:2b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913102}}}] if data block 1066 150 1029 Items[{Slot:3b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913103}}}] if data block 1066 150 1029 Items[{Slot:4b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913104}}}] if data block 1066 150 1029 Items[{Slot:5b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913105}}}] if data block 1066 150 1029 Items[{Slot:6b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913106}}}] if data block 1066 150 1029 Items[{Slot:7b,id:"minecraft:cobblestone",count:64,components:{"minecraft:custom_data":{OvenControl:913107}}}] if data block 1066 150 1029 Items[{Slot:8b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data block 1068 150 1029 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1,components:{"minecraft:custom_data":{OvenControl:913200}}}] if data block 1068 150 1029 Items[{Slot:1b,id:"alexscaves:caramel_apple",count:1,components:{"minecraft:custom_data":{OvenControl:913201}}}] if data block 1068 150 1029 Items[{Slot:2b,id:"alexscaves:sweet_tooth",count:1,components:{"minecraft:custom_data":{OvenControl:913202}}}] if data block 1068 150 1029 Items[{Slot:3b,id:"alexscaves:frostmint",count:1,components:{"minecraft:custom_data":{OvenControl:913203}}}] if data block 1068 150 1029 Items[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{OvenControl:913204}}}] if data block 1068 150 1029 Items[{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1,components:{"minecraft:custom_data":{OvenControl:913205}}}] if data block 1068 150 1029 Items[{Slot:6b,id:"alexscaves:sundae",count:1,components:{"minecraft:custom_data":{OvenControl:913206}}}] if data block 1068 150 1029 Items[{Slot:7b,id:"alexscaves:sundrop",count:1,components:{"minecraft:custom_data":{OvenControl:913207}}}] if data block 1068 150 1029 Items[{Slot:8b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] if block 1066 150 1029 alexscaves:gingerbarrel[open=false] if block 1068 150 1029 alexscaves:gingerbarrel[open=false] if data entity oven_keeper Inventory[{Slot:5b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{OvenPaid:913006}}}] if data entity oven_keeper Inventory[{Slot:3b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{OvenPaid:913004}}}] if data entity oven_keeper Inventory[{Slot:4b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{OvenPaid:913005}}}] run say OVEN_COURIER_EXPIRY_COLD_EXACT_RETURN_NO_COPY
+reject-log (?i)panicked|failed to register|\[bot\] error
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
