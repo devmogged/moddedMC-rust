@@ -1,0 +1,395 @@
+# Ordinary released Ortholance wear: physical nonzero and zero-hardness mining, unenchanted accepted melee, rejected marked Sea Swing, one real owned Wave and actual independent bystander/ally/Deep One controls; terminal same paid tools and actors after cold. Not charged use or full trajectory/renderer.
+# Compare every raw clock, actual payer/quarry UUID and stock target UUID, exact native actor byte payload, same actor and paid tool inventory warm/cold.
+seed 12345
+area 1024 149 1024 1071 158 1039
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1039
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:wave] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] run say ORTHOLANCE_ARENA_LOADED
+expect \bORTHOLANCE_ARENA_LOADED$
+cmd fill 1024 149 1024 1071 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 158 1039 minecraft:air
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd team add ortholance_ally
+cmd team join ortholance_ally TestClient
+cmd setblock 1032 150 1032 minecraft:dirt
+cmd setblock 1030 150 1032 minecraft:torch
+cmd item replace entity TestClient hotbar.0 with alexscaves:ortholance[minecraft:damage=7,minecraft:custom_data={OrtholancePaid:6001}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:ortholance[minecraft:damage=7,minecraft:enchantments={"alexscaves:sea_swing":1},minecraft:custom_data={OrtholancePaid:6002}] 1
+cmd tp TestClient 1032.5 150 1030.5 0 0
+client wait_position {"pos":[1032.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 minecraft:dirt if block 1030 150 1032 minecraft:torch if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {OnGround:1b} if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_MINING_PHYSICAL_PREIMAGE
+expect \bORTHOLANCE_MINING_PHYSICAL_PREIMAGE$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client look_at {"pos":[1032.5,150.6,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1032]}}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1,"phase":"hold"}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1,"phase":"release"}
+cmd execute if block 1032 150 1032 minecraft:air if block 1030 150 1032 minecraft:torch if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_NONZERO_MINING_PAID_TWO
+expect \bORTHOLANCE_NONZERO_MINING_PAID_TWO$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client look_at {"pos":[1030.5,150.4,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1030,150,1032]}}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1}
+cmd execute if block 1030 150 1032 minecraft:air if block 1032 150 1032 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_ZERO_HARDNESS_MINING_NO_WEAR
+expect \bORTHOLANCE_ZERO_HARDNESS_MINING_NO_WEAR$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd summon minecraft:cow 1040.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_plain"]}
+cmd attribute @e[tag=ortho_plain,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_plain]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1040.5 150 1035.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_plain_peer"]}
+cmd attribute @e[tag=ortho_plain_peer,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_plain_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd tp TestClient 1040.5 150 1030.5 0 0
+client wait_position {"pos":[1040.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd attribute TestClient minecraft:attack_damage get
+expect is 6(?:\.0+)?$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {OnGround:1b} if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":9}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_plain,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_plain_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} unless data entity @e[tag=ortho_plain,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_plain_peer,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_PLAIN_MELEE_PREIMAGE
+expect \bORTHOLANCE_PLAIN_MELEE_PREIMAGE$
+client look_at {"pos":[1040.5,151.15,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_plain,limit=1] {Health:4f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_plain_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_plain,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_plain_peer,limit=1] last_hurt_by_player unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_PLAIN_ACCEPTED_ONE_WEAR_NO_WAVE
+expect \bORTHOLANCE_PLAIN_ACCEPTED_ONE_WEAR_NO_WAVE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[tag=ortho_plain,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[tag=ortho_plain]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_plain_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1048.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["ortho_reject"]}
+cmd attribute @e[tag=ortho_reject,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_reject]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_reject,limit=1]
+expect following entity data: \{.*\}$
+cmd tp TestClient 1048.5 150 1030.5 0 0
+client wait_position {"pos":[1048.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd attribute TestClient minecraft:attack_damage get
+expect is 6(?:\.0+)?$
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_reject,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_reject,limit=1] {Invulnerable:1b} unless data entity @e[tag=ortho_reject,limit=1] last_hurt_by_player if data entity TestClient {OnGround:1b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_REJECTED_CONTACT_PREIMAGE
+expect \bORTHOLANCE_REJECTED_CONTACT_PREIMAGE$
+client look_at {"pos":[1048.5,151.15,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_reject,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_REJECTED_CONTACT_NO_WEAR_OR_WAVE
+expect \bORTHOLANCE_REJECTED_CONTACT_NO_WEAR_OR_WAVE$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=ortho_reject]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_reject,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1064.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_sea_quarry"]}
+cmd attribute @e[tag=ortho_sea_quarry,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=ortho_sea_quarry,limit=1] minecraft:max_health base set 40
+cmd data merge entity @e[tag=ortho_sea_quarry,limit=1] {Health:40f}
+cmd execute if entity @e[tag=ortho_sea_quarry]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_sea_quarry,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1064.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_wave_peer"]}
+cmd attribute @e[tag=ortho_wave_peer,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1063.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_wave_ally"]}
+cmd attribute @e[tag=ortho_wave_ally,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1]
+expect following entity data: \{.*\}$
+cmd summon alexscaves:deep_one 1065.5 150 1034.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ortho_wave_deep"]}
+cmd attribute @e[tag=ortho_wave_deep,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[tag=ortho_wave_deep]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_deep,limit=1]
+expect following entity data: \{.*\}$
+cmd team join ortholance_ally @e[tag=ortho_wave_ally,limit=1]
+cmd team list ortholance_ally
+expect (?i)\bortholance_ally\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?:TestClient\s*,\s*[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\s*,\s*TestClient)\s*$
+cmd tp TestClient 1064.5 150 1030.5 0 0
+client wait_position {"pos":[1064.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient OnGround
+expect following entity data: 1b$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd attribute TestClient minecraft:attack_damage get
+expect is 6(?:\.0+)?$
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd team list ortholance_ally
+expect (?i)\bortholance_ally\b[^:\r\n]*\b2\b[^:\r\n]*:\s*(?:TestClient\s*,\s*[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\s*,\s*TestClient)\s*$
+cmd execute if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":7,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_sea_quarry,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_ally,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_deep,limit=1] {Health:30f,NoAI:1b,PersistenceRequired:1b} if entity @a[name=TestClient,team=ortholance_ally] if entity @e[tag=ortho_wave_ally,limit=1] unless data entity @e[tag=ortho_sea_quarry,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_ally,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_deep,limit=1] last_hurt_by_player if data entity TestClient {OnGround:1b} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] unless entity @e[type=alexscaves:wave] run say ORTHOLANCE_SEA_SWING_PAID_PREIMAGE
+expect \bORTHOLANCE_SEA_SWING_PAID_PREIMAGE$
+cmd execute if entity @e[tag=ortho_sea_quarry]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_sea_quarry,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_deep]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_deep,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client look_at {"pos":[1064.5,151.15,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] if data entity @e[tag=ortho_sea_quarry,limit=1] {Health:34f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_ally,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_deep,limit=1] {Health:30f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_sea_quarry,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_ally,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_deep,limit=1] last_hurt_by_player if entity @e[type=alexscaves:wave,x=1064.5,y=150,z=1030.5,distance=..0.05,nbt={data:{moddedmc:{native_actor_type:"alexscaves:wave",native_actor_physics:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] run say ORTHOLANCE_SEA_SWING_ONE_WEAR_ONE_REAL_WAVE
+expect \bORTHOLANCE_SEA_SWING_ONE_WEAR_ONE_REAL_WAVE$
+cmd execute if entity @e[type=alexscaves:wave]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:wave,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:wave,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:wave,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;.*\]$
+cmd data get entity @e[tag=ortho_sea_quarry,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 14
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:wave]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:wave,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:wave,limit=1] Pos
+expect following entity data: \[.*\]$
+cmd data get entity @e[type=alexscaves:wave,limit=1] data.moddedmc.native_actor_data
+expect following entity data: \[B;.*\]$
+cmd execute if entity @e[type=alexscaves:wave,x=1064.5,y=150,z=1034.5,distance=..1] if entity @e[tag=ortho_wave_peer] unless data entity @e[tag=ortho_wave_peer,limit=1] {Health:10f} if data entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player if data entity @e[tag=ortho_wave_ally,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_deep,limit=1] {Health:30f,NoAI:1b,PersistenceRequired:1b} unless data entity @e[tag=ortho_wave_ally,limit=1] last_hurt_by_player unless data entity @e[tag=ortho_wave_deep,limit=1] last_hurt_by_player if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity TestClient {Health:20f} run say ORTHOLANCE_REAL_WAVE_HIT_OTHER_ACTOR_NOT_ALLIES
+expect \bORTHOLANCE_REAL_WAVE_HIT_OTHER_ACTOR_NOT_ALLIES$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_deep]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_deep,limit=1]
+expect following entity data: \{.*\}$
+tick 16
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:wave] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity @e[tag=ortho_plain,limit=1] {Health:4f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_plain_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_reject,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if entity @e[tag=ortho_sea_quarry] if entity @e[tag=ortho_wave_peer] unless data entity @e[tag=ortho_wave_peer,limit=1] {Health:10f} if data entity @e[tag=ortho_wave_ally,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_deep,limit=1] {Health:30f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient {Health:20f} if block 1032 150 1032 minecraft:air if block 1030 150 1032 minecraft:air run say ORTHOLANCE_WARM_COMPLETE_WAVE_EXPIRED_CUSTODY
+expect \bORTHOLANCE_WARM_COMPLETE_WAVE_EXPIRED_CUSTODY$
+cmd execute if entity @e[tag=ortho_plain]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_plain_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_reject]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_reject,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_sea_quarry]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_sea_quarry,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_deep]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_deep,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd forceload add 1024 1024 1071 1039
+cmd execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 unless entity @e[type=alexscaves:wave] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6001},"minecraft:damage":10}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:ortholance",count:1,components:{"minecraft:custom_data":{OrtholancePaid:6002},"minecraft:damage":8,"minecraft:enchantments":{"alexscaves:sea_swing":1}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:ortholance"}}] if data entity @e[tag=ortho_plain,limit=1] {Health:4f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_plain_peer,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_reject,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if entity @e[tag=ortho_sea_quarry] if entity @e[tag=ortho_wave_peer] unless data entity @e[tag=ortho_wave_peer,limit=1] {Health:10f} if data entity @e[tag=ortho_wave_ally,limit=1] {Health:10f,NoAI:1b,PersistenceRequired:1b} if data entity @e[tag=ortho_wave_deep,limit=1] {Health:30f,NoAI:1b,PersistenceRequired:1b} if data entity TestClient {Health:20f} if block 1032 150 1032 minecraft:air if block 1030 150 1032 minecraft:air run say ORTHOLANCE_COLD_SAME_ACTORS_AND_PAID_TOOLS
+expect \bORTHOLANCE_COLD_SAME_ACTORS_AND_PAID_TOOLS$
+cmd execute if entity @e[tag=ortho_plain]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_plain_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_plain_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_reject]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_reject,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_sea_quarry]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_sea_quarry,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_ally]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_ally,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=ortho_wave_deep]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=ortho_wave_deep,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
