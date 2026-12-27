@@ -635,6 +635,66 @@ class TestStructures(unittest.TestCase):
                     structures.stage(output, release, report, files)
                 self.assertFalse(output.exists())
 
+    def test_structure_exclusion_selectors_have_bounded_distinct_admission(self):
+        town = "demo/worldgen/structure_set/town.json"
+        engine_path = "minecraft/worldgen/structure_set/villages.json"
+        engine = self.root / engine_path
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        local_names = [f"demo:other_{index}" for index in range(16)]
+        distinct = ["villages", *reversed(local_names)]
+
+        def fixture(other):
+            rows = data()
+            root = rows["worldgen/structure_set/town.json"]
+            for name in local_names:
+                rows[f"worldgen/structure_set/{name.split(':')[1]}.json"] = dict(
+                    root, placement=dict(root["placement"]))
+            root["placement"]["exclusion_zone"] = dict(other_set=other, chunk_count=4)
+            return rows
+
+        # Preserve scalar, empty list, ordered literal list and its opaque
+        # engine leaf. The importer must not rewrite accepted selectors.
+        accepted = ("villages", "minecraft:villages", [], ["villages"], distinct[:16])
+        for index, other in enumerate(accepted):
+            with self.subTest(other=other):
+                release = self.jar(f"distinct-exclusion-{index}.jar", fixture(other))
+                report, files = structures.inspect(release, patterns=(town,))
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                names = other if isinstance(other, list) else [other]
+                for name in names:
+                    if name in ("villages", "minecraft:villages"):
+                        self.assertIn(engine_path, row["engine"])
+                        self.assertEqual(report["engine_resources"][engine_path], hashlib.sha256(b"{}").hexdigest())
+                    else:
+                        self.assertIn(structures.resource(structures.SET, name), row["resources"])
+                output = self.root / f"distinct-exclusion-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(raw, release.data[town][1])
+                    self.assertEqual(json.loads(raw)["placement"]["exclusion_zone"]["other_set"], other)
+
+        refused = [
+            (distinct, "review structure exclusion selectors above bounded admission"),
+            (["demo:other_0", "demo:other_0"], "review duplicate structure exclusion selector"),
+            (["villages", "minecraft:villages"], "review duplicate structure exclusion selector"),
+            (["minecraft:villages", "villages"], "review duplicate structure exclusion selector"),
+            ([None], "invalid structure reference"),
+            (["#demo:unknown"], "review structure-set exclusion tag"),
+        ]
+        for index, (other, diagnostic) in enumerate(refused):
+            with self.subTest(other=other):
+                release = self.jar(f"refused-exclusion-{index}.jar", fixture(other))
+                report, files = structures.inspect(release, patterns=(town,))
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][town])
+                output = self.root / f"blocked-selectors-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_local_structure_exclusion_cycles_block_dependent_sets_and_staging(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
