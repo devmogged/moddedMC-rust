@@ -35,6 +35,14 @@ bot use 376 100 376 north
 await 8 Second position set\.
 bot use 376 100 376 north
 await 8 Save and Upload Immediately
+# Read-only exact live source discriminator immediately before the original save.
+# The source still runs live here; raw clocks record elapsed observation time.
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following block data: \{.*\}$ && data get block 372 100 376
+await-cmd 8 following block data: \{.*\}$ && data get block 373 100 376
+await-cmd 8 following block data: \{.*\}$ && data get block 374 100 376
+await-cmd 8 following block data: \{.*\}$ && data get block 375 100 376
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 bot click-label Save and Upload Immediately
 await 8 Saved as My Schematic
 await-cmd 8 OneAuthoritativeBlueprint$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Deployed:0b,Bounds:[6,1,1]}}}}] unless data entity tester Inventory[{id:"create:schematic_and_quill"}] run say OneAuthoritativeBlueprint
