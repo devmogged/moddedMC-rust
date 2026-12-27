@@ -1,0 +1,186 @@
+# Brainiac fresh birth: genuine ordinary marked egg and a geometry-controlled marked egg, command-loaded missing carry, actual paid pickup/drop/return and cold custody.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1119 1039
+await-cmd 45 \bBRAINIAC_BIRTH_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_LOADED
+cmd fill 1024 149 1024 1095 149 1035 minecraft:smooth_stone
+cmd fill 1024 150 1024 1095 156 1035 minecraft:air
+cmd fill 1044 150 1024 1044 154 1035 minecraft:smooth_stone
+cmd fill 1068 150 1024 1068 154 1035 minecraft:smooth_stone
+botstart drumkeeper
+await 25 \[bot\] joined as drumkeeper
+bot physics manual
+cmd gamemode survival drumkeeper
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity drumkeeper UUID
+cmd item replace entity drumkeeper hotbar.0 with alexscaves:spawn_egg_brainiac[minecraft:custom_data={BirthEgg:1201}]
+cmd item replace entity drumkeeper hotbar.1 with alexscaves:spawn_egg_brainiac[minecraft:custom_data={BirthEgg:1202},minecraft:entity_data={id:"minecraft:husk",NoAI:1b,PersistenceRequired:1b,Tags:["born_b"]}]
+cmd item replace entity drumkeeper hotbar.2 with alexscaves:waste_drum[minecraft:custom_data={BirthDrum:1203}]
+cmd item replace entity drumkeeper hotbar.3 with minecraft:netherite_sword[minecraft:damage=7,minecraft:custom_data={BirthBlade:1204}]
+# The first egg is ordinary, no entity data. The second only fixes its physical attack geometry; it provides no carried-barrel flag.
+cmd tp drumkeeper 1032.5 150.0 1025.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1025\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 12 \bBRAINIAC_BIRTH_ORDINARY_REAL_PAYER$ && execute if entity @a[name=drumkeeper,gamemode=survival,limit=1] if data entity drumkeeper {SelectedItemSlot:0} if data entity drumkeeper Inventory[{Slot:0b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{BirthEgg:1201}}}] unless entity @e[type=alexscaves:brainiac] if block 1032 150 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_ORDINARY_REAL_PAYER
+bot look-at 1032.5 149.99 1028.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1028\.5$
+bot use 1032 149 1028 up
+await 8 ^\[bot\] did: use 1032 149 1028 up$
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:brainiac,x=1032,y=150,z=1028,distance=..4]
+cmd tag @e[type=alexscaves:brainiac,x=1032,y=150,z=1028,distance=..4,limit=1] add born_a
+await-cmd 12 \bBRAINIAC_BIRTH_ORDINARY_REAL_PAID$ && execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_ORDINARY_REAL_PAID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 12 \bBRAINIAC_BIRTH_ORDINARY_FIXED_AFTER_PROOF$ && execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" run say BRAINIAC_BIRTH_ORDINARY_FIXED_AFTER_PROOF
+cmd tp drumkeeper 1056.5 150.0 1025.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1025\.5
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 12 \bBRAINIAC_BIRTH_SECOND_REAL_PAYER$ && execute if entity @a[name=drumkeeper,gamemode=survival,limit=1] if data entity drumkeeper {SelectedItemSlot:1} if data entity drumkeeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_brainiac",count:1,components:{"minecraft:custom_data":{BirthEgg:1202}}}] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1056 150 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SECOND_REAL_PAYER
+bot look-at 1056.5 149.99 1028.5
+await 8 ^\[bot\] did: look-at 1056\.5 149\.99 1028\.5$
+bot use 1056 149 1028 up
+await 8 ^\[bot\] did: use 1056 149 1028 up$
+await-cmd 12 \bBRAINIAC_BIRTH_SECOND_REAL_PAID$ && execute if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] {NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{Slot:1b}] unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SECOND_REAL_PAID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Pos
+# A separately marked ordinary block is paid in the distant command-spawn pen. Neither birth carries this authored item. The command actor starts with missing carry, just as original NBT hydration does.
+cmd tp drumkeeper 1080.5 150.0 1025.5 0 0
+await 15 \[bot\] teleported to .*1080\.5.*1025\.5
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 12 \bBRAINIAC_BIRTH_PICKUP_REAL_PAYER$ && execute if entity @a[name=drumkeeper,gamemode=survival,limit=1] if data entity drumkeeper {SelectedItemSlot:2} if data entity drumkeeper Inventory[{Slot:2b,id:"alexscaves:waste_drum",count:1,components:{"minecraft:custom_data":{BirthDrum:1203}}}] if block 1080 150 1028 minecraft:air unless entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_PICKUP_REAL_PAYER
+bot look-at 1080.5 149.99 1028.5
+await 8 ^\[bot\] did: look-at 1080\.5 149\.99 1028\.5$
+bot use 1080 149 1028 up
+await 8 ^\[bot\] did: use 1080 149 1028 up$
+await-cmd 12 \bBRAINIAC_BIRTH_PICKUP_REAL_PLACED$ && execute if block 1080 150 1028 alexscaves:waste_drum unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_PICKUP_REAL_PLACED
+cmd gamemode spectator drumkeeper
+cmd tp drumkeeper 1025.5 153.0 1025.5 0 35
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd summon alexscaves:brainiac 1082.5 150 1028.5 {PersistenceRequired:1b,Tags:["born_command"]}
+await-cmd 12 \bBRAINIAC_BIRTH_COMMAND_MISSING_CARRY$ && execute if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] unless data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 alexscaves:waste_drum if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COMMAND_MISSING_CARRY
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 250t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bBRAINIAC_BIRTH_COMMAND_ACTUAL_PICKUP$ && execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COMMAND_ACTUAL_PICKUP
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Pos
+cmd data merge entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] {NoAI:1b}
+await-cmd 12 \bBRAINIAC_BIRTH_WARM_THREE$ && execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_WARM_THREE
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity drumkeeper UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+await 15 drumkeeper left the game
+stop
+start frozen
+cmd forceload add 1024 1024 1119 1039
+botstart drumkeeper
+await 25 \[bot\] joined as drumkeeper
+bot physics manual
+await-cmd 45 \bBRAINIAC_BIRTH_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_COLD_LOADED
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity drumkeeper UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bBRAINIAC_BIRTH_COLD_THREE$ && execute if entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" if block 1080 150 1028 minecraft:air unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_COLD_THREE
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Health
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 entity data: 40(?:\.0)?f$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] Health
+# The ordinary birth is never hit by a player and is killed by source-less native fall damage; it must not create a carried drum drop.
+cmd damage @e[type=alexscaves:brainiac,tag=born_a,limit=1] 100 minecraft:fall
+cmd tick sprint 30t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 \bBRAINIAC_BIRTH_SOURCELESS_NO_DRUM$ && execute unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_SOURCELESS_NO_DRUM
+# The second birth is the actual selected physical target. Fixture attack attribute only ensures one decisive genuine marked Survival sword hit; the sword's wear and original credited drop are required.
+cmd gamemode survival drumkeeper
+cmd attribute drumkeeper minecraft:attack_damage base set 100
+cmd tp drumkeeper 1056.5 150.0 1025.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1025\.5
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 ^The base value of attribute .* is 100(?:\.0)?$ && attribute drumkeeper minecraft:attack_damage base get
+await-cmd 12 entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[0-9]*[1-9][0-9]*)f$ && data get entity drumkeeper Health
+await-cmd 12 \bBRAINIAC_BIRTH_BLADE_REAL_PAYER$ && execute if entity @a[name=drumkeeper,gamemode=survival,limit=1] if data entity drumkeeper {SelectedItemSlot:3} if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{BirthBlade:1204}}}] if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":7}}] if entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] data."alexscaves:brainiac_barrel" if entity @e[type=alexscaves:brainiac,tag=born_b,x=1056.5,y=150,z=1028.5,distance=..0.35,nbt={Health:40f},limit=1] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] run say BRAINIAC_BIRTH_BLADE_REAL_PAYER
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] UUID
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] Pos
+bot look-at 1056.5 151.1 1028.5
+await 8 ^\[bot\] did: look-at 1056\.5 151\.1 1028\.5$
+bot attack minecraft:husk 1056.5 150 1028.5
+await 8 ^\[bot\] did: attack minecraft:husk 1056\.5 150 1028\.5$
+await-cmd 12 \bBRAINIAC_BIRTH_STRIKE_WEAR_BEFORE_MOVE$ && execute if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] run say BRAINIAC_BIRTH_STRIKE_WEAR_BEFORE_MOVE
+cmd tp drumkeeper 1048.5 150.0 1024.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1024\.5
+cmd tick sprint 30t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 \bBRAINIAC_BIRTH_BLADE_REAL_PAID$ && execute unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless data entity drumkeeper Inventory[{id:"alexscaves:waste_drum"}] run say BRAINIAC_BIRTH_BLADE_REAL_PAID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] UUID
+await-cmd 12 entity data: .*alexscaves:waste_drum.*$ && data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] Item
+await-cmd 12 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] Pos
+# The real loose paid-death result is collected by the same Survival player. Place the witness at the already uniquely observed physical item; do not author a replacement.
+cmd execute at @e[type=minecraft:item,x=1056,y=150,z=1028,distance=..3,nbt={Item:{id:"alexscaves:waste_drum",count:1}},limit=1] run tp drumkeeper ~ ~ ~
+await 15 \[bot\] teleported to .*
+cmd tick sprint 40t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 \bBRAINIAC_BIRTH_REAL_RETURN$ && execute if data entity drumkeeper Inventory[{id:"alexscaves:waste_drum",count:1}] if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1080 150 1028 minecraft:air run say BRAINIAC_BIRTH_REAL_RETURN
+await-cmd 12 ^Found 1 matching item && clear drumkeeper alexscaves:waste_drum 0
+cmd tp drumkeeper 1056.5 150.0 1028.5 0 0
+await 15 \[bot\] teleported to .*1056\.5.*1028\.5
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity drumkeeper UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+await 15 drumkeeper left the game
+stop
+start frozen
+cmd forceload add 1024 1024 1119 1039
+botstart drumkeeper
+await 25 \[bot\] joined as drumkeeper
+bot physics manual
+await-cmd 45 \bBRAINIAC_BIRTH_FINAL_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 if loaded 1087 150 1024 if loaded 1095 150 1024 run say BRAINIAC_BIRTH_FINAL_COLD_LOADED
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity drumkeeper UUID
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] UUID
+await-cmd 12 entity data: \[B; 1b\]$ && data get entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel"
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bBRAINIAC_BIRTH_RETURN_FINAL_COLD$ && execute if data entity drumkeeper Inventory[{id:"alexscaves:waste_drum",count:1}] if data entity drumkeeper Inventory[{Slot:3b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{BirthBlade:1204}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:waste_drum"}}] unless data entity drumkeeper Inventory[{id:"alexscaves:spawn_egg_brainiac"}] if entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] if data entity @e[type=alexscaves:brainiac,tag=born_command,limit=1] data."alexscaves:brainiac_barrel" unless entity @e[type=alexscaves:brainiac,tag=born_a,limit=1] unless entity @e[type=alexscaves:brainiac,tag=born_b,limit=1] if block 1080 150 1028 minecraft:air run say BRAINIAC_BIRTH_RETURN_FINAL_COLD
+await-cmd 12 ^Found 1 matching item && clear drumkeeper alexscaves:waste_drum 0
+bot quit
+await 15 drumkeeper left the game
+reject-log (?i)panicked|failed to register|\[bot\] error:
+stop

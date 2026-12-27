@@ -1,0 +1,150 @@
+# Released Forsaken Idol opposite-facing removal and wet device updates: marked Survival blocks, actual neighbors, ordinary loot and cold custody.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1071 1039
+await-cmd 40 \bDEVICES_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 run say DEVICES_LOADED
+cmd fill 1024 149 1024 1071 149 1035 minecraft:stone
+cmd fill 1024 150 1024 1071 155 1035 minecraft:air
+cmd setblock 1028 150 1028 minecraft:stone
+cmd setblock 1040 150 1028 minecraft:stone
+cmd fill 1050 150 1026 1054 150 1030 minecraft:stone
+cmd setblock 1051 151 1028 minecraft:stone
+cmd setblock 1053 151 1028 minecraft:stone
+cmd setblock 1052 151 1027 minecraft:stone
+cmd setblock 1052 151 1029 minecraft:stone
+cmd setblock 1052 151 1028 minecraft:water[level=0]
+cmd fill 1062 150 1026 1066 150 1030 minecraft:stone
+cmd setblock 1063 151 1028 minecraft:stone
+cmd setblock 1065 151 1028 minecraft:stone
+cmd setblock 1064 151 1027 minecraft:stone
+cmd setblock 1064 151 1029 minecraft:stone
+cmd setblock 1064 151 1028 minecraft:water[level=0]
+botstart cartographer
+await 25 \[bot\] joined as cartographer
+bot physics manual
+cmd gamemode survival cartographer
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cartographer UUID
+cmd item replace entity cartographer hotbar.0 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:1001}]
+cmd item replace entity cartographer hotbar.1 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:1002}]
+cmd item replace entity cartographer hotbar.2 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:1003}]
+cmd item replace entity cartographer hotbar.3 with alexscaves:beholder[minecraft:custom_data={IdolPaid:1004}]
+cmd tp cartographer 1028.5 150.0 1025.5 0 15
+await 15 \[bot\] teleported to .*1028\.5.*1025\.5
+bot look-at 1028.5 150.99 1028.5
+await 8 ^\[bot\] did: look-at 1028\.5 150\.99 1028\.5$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 12 \bDEVICE_1_REAL_PAYER$ && execute if entity @a[name=cartographer,gamemode=survival,limit=1] if data entity cartographer {SelectedItemSlot:0} if data entity cartographer Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:1001}}}] if block 1028 150 1028 minecraft:stone if block 1028 151 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_1_REAL_PAYER
+bot use 1028 150 1028 up
+await 8 ^\[bot\] did: use 1028 150 1028 up$
+await-cmd 12 \bDEVICE_1_REAL_PAID$ && execute if block 1028 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=false] unless data entity cartographer Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_1_REAL_PAID
+cmd tp cartographer 1043.5 150.0 1028.5 90 15
+await 15 \[bot\] teleported to .*1043\.5.*1028\.5
+bot look-at 1040.5 150.99 1028.5
+await 8 ^\[bot\] did: look-at 1040\.5 150\.99 1028\.5$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 12 \bDEVICE_2_REAL_PAYER$ && execute if entity @a[name=cartographer,gamemode=survival,limit=1] if data entity cartographer {SelectedItemSlot:1} if data entity cartographer Inventory[{Slot:1b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:1002}}}] if block 1040 150 1028 minecraft:stone if block 1040 151 1028 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_2_REAL_PAYER
+bot use 1040 150 1028 up
+await 8 ^\[bot\] did: use 1040 150 1028 up$
+await-cmd 12 \bDEVICE_2_REAL_PAID$ && execute if block 1040 151 1028 alexscaves:forsaken_idol[facing=east,waterlogged=false] unless data entity cartographer Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_2_REAL_PAID
+cmd tp cartographer 1052.5 152.0 1027.5 0 69
+await 15 \[bot\] teleported to .*1052\.5.*1027\.5
+bot look-at 1052.5 150.99 1028.5
+await 8 ^\[bot\] did: look-at 1052\.5 150\.99 1028\.5$
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 12 \bDEVICE_3_REAL_PAYER$ && execute if entity @a[name=cartographer,gamemode=survival,limit=1] if data entity cartographer {SelectedItemSlot:2} if data entity cartographer Inventory[{Slot:2b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:1003}}}] if block 1052 150 1028 minecraft:stone if block 1052 151 1028 minecraft:water[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_3_REAL_PAYER
+bot use 1052 150 1028 up
+await 8 ^\[bot\] did: use 1052 150 1028 up$
+await-cmd 12 \bDEVICE_3_REAL_PAID$ && execute if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] unless data entity cartographer Inventory[{Slot:2b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_3_REAL_PAID
+cmd tp cartographer 1064.5 152.0 1027.5 0 69
+await 15 \[bot\] teleported to .*1064\.5.*1027\.5
+bot look-at 1064.5 150.99 1028.5
+await 8 ^\[bot\] did: look-at 1064\.5 150\.99 1028\.5$
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 12 \bDEVICE_4_REAL_PAYER$ && execute if entity @a[name=cartographer,gamemode=survival,limit=1] if data entity cartographer {SelectedItemSlot:3} if data entity cartographer Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:1004}}}] if block 1064 150 1028 minecraft:stone if block 1064 151 1028 minecraft:water[level=0] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_4_REAL_PAYER
+bot use 1064 150 1028 up
+await 8 ^\[bot\] did: use 1064 150 1028 up$
+await-cmd 12 \bDEVICE_4_REAL_PAID$ && execute if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{Slot:3b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICE_4_REAL_PAID
+await-cmd 12 \bDEVICES_ALL_PAID$ && execute if block 1028 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1040 151 1028 alexscaves:forsaken_idol[facing=east,waterlogged=false] if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_ALL_PAID
+cmd tp cartographer 1024.5 150 1024.5 0 0
+await 15 \[bot\] teleported to .*1024\.5.*1024\.5
+# Let the two paid enclosed waterlogged devices settle before opening one real horizontal neighbor each. The channel is initially solid; no water is authored there.
+cmd tick sprint 20t
+await 35 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bDEVICES_WET_CHANNELS_CLOSED$ && execute if block 1053 151 1028 minecraft:stone if block 1065 151 1028 minecraft:stone if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_WET_CHANNELS_CLOSED
+cmd setblock 1053 151 1028 minecraft:air
+cmd setblock 1065 151 1028 minecraft:air
+await-cmd 12 \bDEVICES_WET_CHANNELS_INITIAL_AIR$ && execute if block 1053 151 1028 minecraft:air if block 1065 151 1028 minecraft:air if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] run say DEVICES_WET_CHANNELS_INITIAL_AIR
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 8t
+await 35 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bDEVICES_WET_REAL_FLOW$ && execute if block 1053 151 1028 minecraft:water[level=1] if block 1065 151 1028 minecraft:water[level=1] if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_WET_REAL_FLOW
+# Change only the fixtures' terrain supports and side neighbors, not the four paid device states. A floor change and the wrong horizontal side must not retire the Idol.
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+cmd setblock 1028 150 1028 minecraft:air
+cmd setblock 1040 150 1028 minecraft:air
+cmd setblock 1052 150 1028 minecraft:air
+cmd setblock 1064 150 1028 minecraft:air
+await-cmd 12 \bDEVICES_FLOOR_ALONE_RETAINED$ && execute if block 1028 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1040 151 1028 alexscaves:forsaken_idol[facing=east,waterlogged=false] if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] if block 1028 150 1028 minecraft:air if block 1040 150 1028 minecraft:air if block 1052 150 1028 minecraft:air if block 1064 150 1028 minecraft:air unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_FLOOR_ALONE_RETAINED
+cmd setblock 1028 151 1027 minecraft:stone
+cmd setblock 1041 151 1028 minecraft:stone
+cmd setblock 1052 151 1027 minecraft:air
+cmd setblock 1064 151 1027 minecraft:air
+await-cmd 12 \bDEVICES_WRONG_SIDE_RETAINED$ && execute if block 1028 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1040 151 1028 alexscaves:forsaken_idol[facing=east,waterlogged=false] if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_WRONG_SIDE_RETAINED
+# North and east facing Idols each retire on their own opposite-FACING side. The wet Idol restores its contained source through ordinary native break; wet Beholder intentionally stays.
+cmd setblock 1028 151 1029 minecraft:stone
+await-cmd 12 \bDEVICES_NORTH_RETIRED_ONLY$ && execute if block 1028 151 1028 minecraft:air if block 1040 151 1028 alexscaves:forsaken_idol[facing=east,waterlogged=false] if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] run say DEVICES_NORTH_RETIRED_ONLY
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+cmd setblock 1039 151 1028 minecraft:stone
+await-cmd 12 \bDEVICES_EAST_RETIRED_ONLY$ && execute if block 1028 151 1028 minecraft:air if block 1040 151 1028 minecraft:air if block 1052 151 1028 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] run say DEVICES_EAST_RETIRED_ONLY
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+cmd setblock 1052 151 1029 minecraft:air
+cmd setblock 1064 151 1029 minecraft:air
+await-cmd 12 \bDEVICES_REAL_RETIRED_WARM$ && execute if block 1028 151 1028 minecraft:air if block 1040 151 1028 minecraft:air if block 1052 151 1028 minecraft:water[level=0] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] if block 1064 150 1028 minecraft:air unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_REAL_RETIRED_WARM
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cartographer UUID
+bot quit
+await 15 cartographer left the game
+stop
+start frozen
+cmd forceload add 1024 1024 1071 1039
+await-cmd 40 \bDEVICES_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1024 if loaded 1055 150 1024 if loaded 1071 150 1024 run say DEVICES_COLD_LOADED
+botstart cartographer
+await 25 \[bot\] joined as cartographer
+bot physics manual
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity cartographer UUID
+await-cmd 12 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 12 \bDEVICES_REAL_RETIRED_COLD$ && execute if block 1028 151 1028 minecraft:air if block 1040 151 1028 minecraft:air if block 1052 151 1028 minecraft:water[level=0] if block 1064 151 1028 alexscaves:beholder[waterlogged=true] if block 1064 150 1028 minecraft:air unless data entity cartographer Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity cartographer Inventory[{id:"alexscaves:beholder"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:beholder"}}] run say DEVICES_REAL_RETIRED_COLD
+await-cmd 12 ^Test passed\. Count: 3$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1028,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1040,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] UUID
+await-cmd 12 following entity data: .*alexscaves:forsaken_idol.*$ && data get entity @e[type=minecraft:item,x=1052,y=151,z=1028,distance=..3,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1] Item
+bot quit
+await 15 cartographer left the game
+reject-log (?i)panicked|failed to register|\[bot\] error:
+stop

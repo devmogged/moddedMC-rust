@@ -3,13 +3,14 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::{BlockUpdate, UPDATE_ALL},
+    abi::{BlockUpdate, UPDATE_ALL, vanilla_spawn_reason},
     content::{World, WorldExtension},
     entities::{EntitiesExtension, Entity},
-    equipment,
+    equipment::{self, SpawnRandom},
     living_death::Death,
     mob_ai::{self, Goal, StatefulGoal, goal_control},
-    mobs, world_points,
+    mobs::{self, MobsExtension},
+    world_points,
 };
 
 use super::ID;
@@ -45,6 +46,22 @@ pub(super) fn spend(mob: Entity<'_>) -> bool {
 pub(super) fn restore(mob: Entity<'_>) -> bool {
     let _guard = CARRY_EDIT.lock().unwrap_or_else(PoisonError::into_inner);
     !carried(mob) && mob.set_opaque_data(CARRY_KEY, &[1])
+}
+
+fn fresh_birth(_: World<'_>, mob: Entity<'_>, reason: u32, _: SpawnRandom<'_>) {
+    // The released synchronized HAS_BARREL defaults to true. A command/NBT
+    // load instead reads the saved HasBarrel boolean (missing is false). Do
+    // not initialize on a command, reload, transfer or an arbitrary other reason.
+    if !matches!(
+        reason,
+        vanilla_spawn_reason::NATURAL | vanilla_spawn_reason::SPAWN_ITEM_USE
+    ) {
+        return;
+    }
+    let _guard = CARRY_EDIT.lock().unwrap_or_else(PoisonError::into_inner);
+    if mob.opaque_data(CARRY_KEY).is_none() {
+        let _ = mob.set_opaque_data(CARRY_KEY, &[1]);
+    }
 }
 
 pub(super) fn stack() -> Option<Vec<u8>> {
@@ -86,6 +103,14 @@ pub(super) fn drink(mob: Entity<'_>) {
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // Older hosts retain ordinary Brainiac combat rather than failing mod activation.
+    let data_ready = moddedmc_api::entities::require()
+        .is_ok_and(|api| api.require_extension(EntitiesExtension::Data).is_ok());
+    if data_ready
+        && let Ok(native) = mobs::require()
+        && native.require_extension(MobsExtension::SpawnContext).is_ok()
+    {
+        native.on_spawn_context(reg, ID, fresh_birth)?;
+    }
     let ready = crate::CONTENT.get().is_some_and(|content| {
         content
             .require_extension(WorldExtension::EntityBlockBreak)
@@ -95,8 +120,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                 .is_ok()
     }) && world_points::require()
         .is_ok_and(|api| api.require_loaded_block_matching().is_ok())
-        && moddedmc_api::entities::require()
-            .is_ok_and(|api| api.require_extension(EntitiesExtension::Data).is_ok());
+        && data_ready;
     if !ready {
         return Ok(());
     }

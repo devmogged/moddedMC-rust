@@ -1,0 +1,220 @@
+# Genuine stock Java 26.3 Survival split custody: one command-expanded physical unstackable stack; existing native inventory offer decides free vs full.
+# No authored binding, no Creative claim, no activation, no fabricated ground output. Marked physical ordinary inputs and full inventory controls survive a normal cold boot.
+seed 12345
+area 1024 148 1024 1045 156 1041
+properties gamemode=spectator
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+cmd execute if loaded 1030 150 1030 if loaded 1038 150 1030 run say REMOTE_SPLIT_ARENA_LOADED
+expect REMOTE_SPLIT_ARENA_LOADED$
+cmd fill 1025 149 1025 1044 149 1040 minecraft:bedrock
+cmd fill 1025 150 1025 1044 155 1040 minecraft:air
+cmd setblock 1030 150 1030 minecraft:tnt
+cmd setblock 1034 150 1030 minecraft:tnt
+cmd setblock 1038 150 1030 minecraft:tnt
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1030.5 150 1033.5 180 0
+client wait_position {"pos":[1030.5,150,1033.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 4
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[0] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_EMPTY_PREIMAGE
+expect REMOTE_SPLIT_EMPTY_PREIMAGE$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# First real split has the selected expanded stack and an empty inventory destination.
+cmd item replace entity TestClient hotbar.0 with alexscaves:remote_detonator[minecraft:custom_data={RemoteSplit:901}] 2
+cmd tp TestClient 1030.5 150 1033.5 180 0
+client wait_position {"pos":[1030.5,150,1033.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,150.55,1030.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1030]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_FREE_PREIMAGE
+expect REMOTE_SPLIT_FREE_PREIMAGE$
+client-step 8 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_FREE_PAID
+expect REMOTE_SPLIT_FREE_PAID$
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:9b}] run say REMOTE_SPLIT_FREE_PAID_EMPTY_1
+expect REMOTE_SPLIT_FREE_PAID_EMPTY_1$
+cmd execute unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] unless data entity TestClient Inventory[{Slot:15b}] unless data entity TestClient Inventory[{Slot:16b}] unless data entity TestClient Inventory[{Slot:17b}] run say REMOTE_SPLIT_FREE_PAID_EMPTY_2
+expect REMOTE_SPLIT_FREE_PAID_EMPTY_2$
+cmd execute unless data entity TestClient Inventory[{Slot:18b}] unless data entity TestClient Inventory[{Slot:19b}] unless data entity TestClient Inventory[{Slot:20b}] unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}] unless data entity TestClient Inventory[{Slot:24b}] unless data entity TestClient Inventory[{Slot:25b}] run say REMOTE_SPLIT_FREE_PAID_EMPTY_3
+expect REMOTE_SPLIT_FREE_PAID_EMPTY_3$
+cmd execute unless data entity TestClient Inventory[{Slot:26b}] unless data entity TestClient Inventory[{Slot:27b}] unless data entity TestClient Inventory[{Slot:28b}] unless data entity TestClient Inventory[{Slot:29b}] unless data entity TestClient Inventory[{Slot:30b}] unless data entity TestClient Inventory[{Slot:31b}] unless data entity TestClient Inventory[{Slot:32b}] unless data entity TestClient Inventory[{Slot:33b}] run say REMOTE_SPLIT_FREE_PAID_EMPTY_4
+expect REMOTE_SPLIT_FREE_PAID_EMPTY_4$
+cmd execute unless data entity TestClient Inventory[{Slot:34b}] unless data entity TestClient Inventory[{Slot:35b}] unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:-106b}] run say REMOTE_SPLIT_FREE_PAID_EMPTY_5
+expect REMOTE_SPLIT_FREE_PAID_EMPTY_5$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# An ordinary one-count Survival hand must still bind in place, never create a second unit.
+cmd item replace entity TestClient hotbar.3 with alexscaves:remote_detonator[minecraft:custom_data={RemoteSplit:902}]
+cmd tp TestClient 1034.5 150 1033.5 180 0
+client wait_position {"pos":[1034.5,150,1033.5],"tolerance":0.2}
+client hotbar_select {"slot":3}
+client look_at {"pos":[1034.5,150.55,1030.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1030]}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:3},limit=1] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:902}}}] unless data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:902}}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_SINGLE_PREIMAGE
+expect REMOTE_SPLIT_SINGLE_PREIMAGE$
+client-step 8 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:902,BombDimension:"minecraft:overworld",BombPos:{X:1034,Y:150,Z:1030},BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:902}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_SINGLE_PAID
+expect REMOTE_SPLIT_SINGLE_PAID$
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] run say REMOTE_SPLIT_SINGLE_PAID_EMPTY_1
+expect REMOTE_SPLIT_SINGLE_PAID_EMPTY_1$
+cmd execute unless data entity TestClient Inventory[{Slot:11b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[{Slot:13b}] unless data entity TestClient Inventory[{Slot:14b}] unless data entity TestClient Inventory[{Slot:15b}] unless data entity TestClient Inventory[{Slot:16b}] unless data entity TestClient Inventory[{Slot:17b}] unless data entity TestClient Inventory[{Slot:18b}] run say REMOTE_SPLIT_SINGLE_PAID_EMPTY_2
+expect REMOTE_SPLIT_SINGLE_PAID_EMPTY_2$
+cmd execute unless data entity TestClient Inventory[{Slot:19b}] unless data entity TestClient Inventory[{Slot:20b}] unless data entity TestClient Inventory[{Slot:21b}] unless data entity TestClient Inventory[{Slot:22b}] unless data entity TestClient Inventory[{Slot:23b}] unless data entity TestClient Inventory[{Slot:24b}] unless data entity TestClient Inventory[{Slot:25b}] unless data entity TestClient Inventory[{Slot:26b}] run say REMOTE_SPLIT_SINGLE_PAID_EMPTY_3
+expect REMOTE_SPLIT_SINGLE_PAID_EMPTY_3$
+cmd execute unless data entity TestClient Inventory[{Slot:27b}] unless data entity TestClient Inventory[{Slot:28b}] unless data entity TestClient Inventory[{Slot:29b}] unless data entity TestClient Inventory[{Slot:30b}] unless data entity TestClient Inventory[{Slot:31b}] unless data entity TestClient Inventory[{Slot:32b}] unless data entity TestClient Inventory[{Slot:33b}] unless data entity TestClient Inventory[{Slot:34b}] run say REMOTE_SPLIT_SINGLE_PAID_EMPTY_4
+expect REMOTE_SPLIT_SINGLE_PAID_EMPTY_4$
+cmd execute unless data entity TestClient Inventory[{Slot:35b}] unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] unless data entity TestClient Inventory[{Slot:-106b}] run say REMOTE_SPLIT_SINGLE_PAID_EMPTY_5
+expect REMOTE_SPLIT_SINGLE_PAID_EMPTY_5$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+# The original four physical slots remain; fill every other main-inventory cell and offhand with exact distinct native filler stacks.
+cmd item replace entity TestClient hotbar.2 with alexscaves:remote_detonator[minecraft:custom_data={RemoteSplit:903}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:stone[minecraft:custom_data={RemoteFill:1004}] 64
+cmd item replace entity TestClient hotbar.5 with minecraft:stone[minecraft:custom_data={RemoteFill:1005}] 64
+cmd item replace entity TestClient hotbar.6 with minecraft:stone[minecraft:custom_data={RemoteFill:1006}] 64
+cmd item replace entity TestClient hotbar.7 with minecraft:stone[minecraft:custom_data={RemoteFill:1007}] 64
+cmd item replace entity TestClient hotbar.8 with minecraft:stone[minecraft:custom_data={RemoteFill:1008}] 64
+cmd item replace entity TestClient inventory.0 with minecraft:stone[minecraft:custom_data={RemoteFill:1009}] 64
+cmd item replace entity TestClient inventory.1 with minecraft:stone[minecraft:custom_data={RemoteFill:1010}] 64
+cmd item replace entity TestClient inventory.2 with minecraft:stone[minecraft:custom_data={RemoteFill:1011}] 64
+cmd item replace entity TestClient inventory.3 with minecraft:stone[minecraft:custom_data={RemoteFill:1012}] 64
+cmd item replace entity TestClient inventory.4 with minecraft:stone[minecraft:custom_data={RemoteFill:1013}] 64
+cmd item replace entity TestClient inventory.5 with minecraft:stone[minecraft:custom_data={RemoteFill:1014}] 64
+cmd item replace entity TestClient inventory.6 with minecraft:stone[minecraft:custom_data={RemoteFill:1015}] 64
+cmd item replace entity TestClient inventory.7 with minecraft:stone[minecraft:custom_data={RemoteFill:1016}] 64
+cmd item replace entity TestClient inventory.8 with minecraft:stone[minecraft:custom_data={RemoteFill:1017}] 64
+cmd item replace entity TestClient inventory.9 with minecraft:stone[minecraft:custom_data={RemoteFill:1018}] 64
+cmd item replace entity TestClient inventory.10 with minecraft:stone[minecraft:custom_data={RemoteFill:1019}] 64
+cmd item replace entity TestClient inventory.11 with minecraft:stone[minecraft:custom_data={RemoteFill:1020}] 64
+cmd item replace entity TestClient inventory.12 with minecraft:stone[minecraft:custom_data={RemoteFill:1021}] 64
+cmd item replace entity TestClient inventory.13 with minecraft:stone[minecraft:custom_data={RemoteFill:1022}] 64
+cmd item replace entity TestClient inventory.14 with minecraft:stone[minecraft:custom_data={RemoteFill:1023}] 64
+cmd item replace entity TestClient inventory.15 with minecraft:stone[minecraft:custom_data={RemoteFill:1024}] 64
+cmd item replace entity TestClient inventory.16 with minecraft:stone[minecraft:custom_data={RemoteFill:1025}] 64
+cmd item replace entity TestClient inventory.17 with minecraft:stone[minecraft:custom_data={RemoteFill:1026}] 64
+cmd item replace entity TestClient inventory.18 with minecraft:stone[minecraft:custom_data={RemoteFill:1027}] 64
+cmd item replace entity TestClient inventory.19 with minecraft:stone[minecraft:custom_data={RemoteFill:1028}] 64
+cmd item replace entity TestClient inventory.20 with minecraft:stone[minecraft:custom_data={RemoteFill:1029}] 64
+cmd item replace entity TestClient inventory.21 with minecraft:stone[minecraft:custom_data={RemoteFill:1030}] 64
+cmd item replace entity TestClient inventory.22 with minecraft:stone[minecraft:custom_data={RemoteFill:1031}] 64
+cmd item replace entity TestClient inventory.23 with minecraft:stone[minecraft:custom_data={RemoteFill:1032}] 64
+cmd item replace entity TestClient inventory.24 with minecraft:stone[minecraft:custom_data={RemoteFill:1033}] 64
+cmd item replace entity TestClient inventory.25 with minecraft:stone[minecraft:custom_data={RemoteFill:1034}] 64
+cmd item replace entity TestClient inventory.26 with minecraft:stone[minecraft:custom_data={RemoteFill:1035}] 64
+cmd item replace entity TestClient weapon.offhand with minecraft:stone[minecraft:custom_data={RemoteFill:1040}] 64
+cmd tp TestClient 1038.5 150 1033.5 180 0
+client wait_position {"pos":[1038.5,150,1033.5],"tolerance":0.2}
+client hotbar_select {"slot":2}
+client look_at {"pos":[1038.5,150.55,1030.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1038,150,1030]}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1004}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1005}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1006}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1007}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1008}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1009}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1010}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1011}}}] run say REMOTE_SPLIT_BEFORE_FILL_1
+expect REMOTE_SPLIT_BEFORE_FILL_1$
+cmd execute if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1012}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1013}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1014}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1015}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1016}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1017}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1018}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1019}}}] run say REMOTE_SPLIT_BEFORE_FILL_2
+expect REMOTE_SPLIT_BEFORE_FILL_2$
+cmd execute if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1020}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1021}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1022}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1023}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1024}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1025}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1026}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1027}}}] run say REMOTE_SPLIT_BEFORE_FILL_3
+expect REMOTE_SPLIT_BEFORE_FILL_3$
+cmd execute if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1028}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1029}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1030}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1031}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1032}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1033}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1034}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1035}}}] run say REMOTE_SPLIT_BEFORE_FILL_4
+expect REMOTE_SPLIT_BEFORE_FILL_4$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1040}}}] run say REMOTE_SPLIT_BEFORE_FILL_5
+expect REMOTE_SPLIT_BEFORE_FILL_5$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:2},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:902,BombDimension:"minecraft:overworld",BombPos:{X:1034,Y:150,Z:1030},BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:902}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteSplit:903}}}] unless data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:903}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_FULL_PREIMAGE
+expect REMOTE_SPLIT_FULL_PREIMAGE$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 8 use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:902,BombDimension:"minecraft:overworld",BombPos:{X:1034,Y:150,Z:1030},BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:902}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903}}}] unless data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_FULL_PAID
+expect REMOTE_SPLIT_FULL_PAID$
+cmd execute unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] run say REMOTE_SPLIT_FULL_PAID_EMPTY_1
+expect REMOTE_SPLIT_FULL_PAID_EMPTY_1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:903}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1004}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1005}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1006}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1007}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1008}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1009}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1010}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1011}}}] run say REMOTE_SPLIT_WARM_FILL_1
+expect REMOTE_SPLIT_WARM_FILL_1$
+cmd execute if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1012}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1013}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1014}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1015}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1016}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1017}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1018}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1019}}}] run say REMOTE_SPLIT_WARM_FILL_2
+expect REMOTE_SPLIT_WARM_FILL_2$
+cmd execute if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1020}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1021}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1022}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1023}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1024}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1025}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1026}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1027}}}] run say REMOTE_SPLIT_WARM_FILL_3
+expect REMOTE_SPLIT_WARM_FILL_3$
+cmd execute if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1028}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1029}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1030}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1031}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1032}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1033}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1034}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1035}}}] run say REMOTE_SPLIT_WARM_FILL_4
+expect REMOTE_SPLIT_WARM_FILL_4$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1040}}}] run say REMOTE_SPLIT_WARM_FILL_5
+expect REMOTE_SPLIT_WARM_FILL_5$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] Item
+expect following entity data: \{
+# Keep the genuinely refused output on the floor with the full payer inventory; normal stop, same player and item cold.
+client assert_no_render_errors
+client disconnect
+restart
+cmd difficulty normal
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1030 150 1030 if loaded 1038 150 1030 run say REMOTE_SPLIT_COLD_LOADED
+expect REMOTE_SPLIT_COLD_LOADED$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901}}}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:901,BombDimension:"minecraft:overworld",BombPos:{X:1030,Y:150,Z:1030},BombTracked:1b}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:902,BombDimension:"minecraft:overworld",BombPos:{X:1034,Y:150,Z:1030},BombTracked:1b}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:901}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:902}}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903}}}] unless data entity TestClient Inventory[{Slot:2b,components:{"minecraft:custom_data":{BombTracked:1b}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}}] if block 1030 150 1030 minecraft:tnt if block 1034 150 1030 minecraft:tnt if block 1038 150 1030 minecraft:tnt run say REMOTE_SPLIT_COLD_CUSTODY
+expect REMOTE_SPLIT_COLD_CUSTODY$
+cmd execute unless data entity TestClient Inventory[{Slot:100b}] unless data entity TestClient Inventory[{Slot:101b}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:103b}] run say REMOTE_SPLIT_COLD_CUSTODY_EMPTY_1
+expect REMOTE_SPLIT_COLD_CUSTODY_EMPTY_1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RemoteSplit:903}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1004}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1005}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1006}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1007}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1008}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1009}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1010}}}] if data entity TestClient Inventory[{Slot:11b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1011}}}] run say REMOTE_SPLIT_COLD_FILL_1
+expect REMOTE_SPLIT_COLD_FILL_1$
+cmd execute if data entity TestClient Inventory[{Slot:12b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1012}}}] if data entity TestClient Inventory[{Slot:13b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1013}}}] if data entity TestClient Inventory[{Slot:14b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1014}}}] if data entity TestClient Inventory[{Slot:15b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1015}}}] if data entity TestClient Inventory[{Slot:16b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1016}}}] if data entity TestClient Inventory[{Slot:17b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1017}}}] if data entity TestClient Inventory[{Slot:18b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1018}}}] if data entity TestClient Inventory[{Slot:19b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1019}}}] run say REMOTE_SPLIT_COLD_FILL_2
+expect REMOTE_SPLIT_COLD_FILL_2$
+cmd execute if data entity TestClient Inventory[{Slot:20b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1020}}}] if data entity TestClient Inventory[{Slot:21b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1021}}}] if data entity TestClient Inventory[{Slot:22b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1022}}}] if data entity TestClient Inventory[{Slot:23b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1023}}}] if data entity TestClient Inventory[{Slot:24b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1024}}}] if data entity TestClient Inventory[{Slot:25b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1025}}}] if data entity TestClient Inventory[{Slot:26b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1026}}}] if data entity TestClient Inventory[{Slot:27b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1027}}}] run say REMOTE_SPLIT_COLD_FILL_3
+expect REMOTE_SPLIT_COLD_FILL_3$
+cmd execute if data entity TestClient Inventory[{Slot:28b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1028}}}] if data entity TestClient Inventory[{Slot:29b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1029}}}] if data entity TestClient Inventory[{Slot:30b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1030}}}] if data entity TestClient Inventory[{Slot:31b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1031}}}] if data entity TestClient Inventory[{Slot:32b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1032}}}] if data entity TestClient Inventory[{Slot:33b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1033}}}] if data entity TestClient Inventory[{Slot:34b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1034}}}] if data entity TestClient Inventory[{Slot:35b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1035}}}] run say REMOTE_SPLIT_COLD_FILL_4
+expect REMOTE_SPLIT_COLD_FILL_4$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stone",count:64,components:{"minecraft:custom_data":{RemoteFill:1040}}}] run say REMOTE_SPLIT_COLD_FILL_5
+expect REMOTE_SPLIT_COLD_FILL_5$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] Pos
+expect following entity data: \[.*d\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteSplit:903,BombDimension:"minecraft:overworld",BombPos:{X:1038,Y:150,Z:1030},BombTracked:1b}}}},limit=1] Item
+expect following entity data: \{
+client assert_no_render_errors
+client disconnect
+stop

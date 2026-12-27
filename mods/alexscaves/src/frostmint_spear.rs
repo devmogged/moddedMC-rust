@@ -1,5 +1,5 @@
-//! The released FrostmintExplosion. A spear's wave only pushes and freezes;
-//! reacting Soda uses the larger damaging wave and its own terrain profile.
+//! FrostmintExplosion's smaller, terrain-keeping spear wave and the larger
+//! reacting Soda wave. Preserve their distinct damage sources and profiles.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
@@ -15,7 +15,9 @@ use moddedmc_api::{
 const DIAMETER: f64 = 4.;
 const SODA_POWER: f32 = 4.;
 const TERRAIN_STOP: &str = "alexscaves:unmovable";
-const FREEZE_TICKS: i32 = 200;
+const EXTRA_FREEZE_TICKS: i32 = 200;
+// The native physical entity model has one required freezing threshold (140).
+const NATIVE_REQUIRED_TO_FREEZE: i32 = 140;
 pub(crate) const ID: &str = "alexscaves:frostmint_spear";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -25,8 +27,15 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn freeze(target: Entity<'_>) {
+    // Released spear melee, direct projectile injury and wave all reset to
+    // required + 200, never accumulate across successive hits.
+    target.set_ticks_frozen(NATIVE_REQUIRED_TO_FREEZE + EXTRA_FREEZE_TICKS);
+}
+
+fn freeze_soda(target: Entity<'_>) {
+    // Keep the existing reacting Soda route outside this spear correction.
     if let Some(before) = target.ticks_frozen() {
-        target.set_ticks_frozen(before.saturating_add(FREEZE_TICKS));
+        target.set_ticks_frozen(before.saturating_add(EXTRA_FREEZE_TICKS));
     }
 }
 
@@ -107,22 +116,34 @@ pub(crate) fn blast_knockback(target: Entity<'_>, strength: f64) -> f64 {
     strength * (1. - f64::from(level as f32 * 0.15_f32))
 }
 
-pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, center: [f64; 3]) {
+#[derive(Clone, Copy)]
+enum Wave {
+    Spear { carrier: i32 },
+    Soda,
+}
+
+pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, owner: Option<i32>, center: [f64; 3]) {
     if let Ok(fx) = effects::require() {
-        fx.emit_game_event(world, "minecraft:explode", center, Some(spear.id()));
+        fx.emit_game_event(world, "minecraft:explode", center, owner);
     }
-    wave(world, Some(spear.id()), center, DIAMETER, false);
+    wave(
+        world,
+        owner,
+        center,
+        DIAMETER,
+        Wave::Spear { carrier: spear.id() },
+    );
 }
 
 pub(crate) fn soda_burst(world: World<'_>, source: Option<i32>, center: [f64; 3]) {
     let Ok(native) = effects::require_world_explosion() else {
         return;
     };
-    wave(world, source, center, f64::from(SODA_POWER) * 2., true);
+    wave(world, source, center, f64::from(SODA_POWER) * 2., Wave::Soda);
     native.fluid_transparent_terrain(world, center, SODA_POWER, TERRAIN_STOP);
 }
 
-fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, damaging: bool) {
+fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, profile: Wave) {
     let (Ok(entities), Ok(mobs), Ok(contact), Ok(fx)) = (
         entities::require(),
         mobs::require(),
@@ -135,11 +156,17 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
     let min = center.map(|v| (v - diameter - 1.).floor());
     let max = center.map(|v| (v + diameter + 1.).floor());
     for id in entities.entities_matching(world, min, max, source.unwrap_or(-1), 0) {
+        // The source is the actual thrower, not our managed spear carrier.
+        // The carrier itself is not an ordinary living wave target.
+        if matches!(profile, Wave::Spear { carrier } if id == carrier || source == Some(id)) {
+            continue;
+        }
         entities.with_entity(world, id, |target| {
             let (Some(view), Some(body)) = (target.view(), target.body()) else {
                 return;
             };
-            if crate::mob_catalog::logical_entity_id(target) == "minecraft:enderman"
+            let kind = crate::mob_catalog::logical_entity_id(target);
+            if kind == "minecraft:enderman"
                 || (view.kind & ENTITY_PLAYER != 0 && mobs.game_mode(target) == Some(3))
                 || target.flags() & ENTITY_ALIVE == 0
             {
@@ -162,16 +189,61 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             }
             let strength =
                 (1. - distance / diameter) * exposure(world, contact, center, body.min, body.max);
-            if damaging {
-                target.hurt("minecraft:explosion", damage(strength, diameter));
-            }
             let living = view.kind & (ENTITY_PLAYER | ENTITY_LIVING) != 0;
+            match profile {
+                Wave::Soda => {
+                    target.hurt("minecraft:explosion", damage(strength, diameter));
+                }
+                // No generic SDK explosion-immunity query is available. This
+                // correction admits ordinary vanilla living targets; leave the
+                // special multipart dragon, decorative living entities and
+                // registered carriers to their release-specific impact policy.
+                Wave::Spear { .. }
+                    if living
+                        && kind.starts_with("minecraft:")
+                        && !matches!(
+                            kind,
+                            "minecraft:ender_dragon" | "minecraft:armor_stand" | "minecraft:mannequin"
+                        ) =>
+                {
+                    let amount = damage(strength, diameter);
+                    if let Some(owner_id) = source {
+                        // Released FrostmintExplosion uses the living thrower as
+                        // both direct and causing source. Do not retry a rejected
+                        // credited hit as source-less damage, nor guess a nonliving
+                        // source's indirect owner.
+                        entities.with_entity(world, owner_id, |owner| {
+                            if owner.view().is_some_and(|owner| {
+                                owner.kind & (ENTITY_PLAYER | ENTITY_LIVING) != 0
+                            }) {
+                                mobs.hurt_from(
+                                    target,
+                                    owner,
+                                    owner,
+                                    "minecraft:player_explosion",
+                                    amount,
+                                );
+                            }
+                        });
+                    } else {
+                        target.hurt("minecraft:explosion", amount);
+                    }
+                }
+                Wave::Spear { .. } => {}
+            }
             let knockback = if living {
                 blast_knockback(target, strength)
             } else {
                 strength
             };
-            let motion = std::array::from_fn(|i| view.motion[i] + shifted[i] / length * knockback);
+            // The release adds the wave impulse to the entity's actual
+            // post-hurt delta; preserve the old Soda calculation unchanged.
+            let base_motion = if matches!(profile, Wave::Spear { .. }) && living {
+                target.view().map_or(view.motion, |current| current.motion)
+            } else {
+                view.motion
+            };
+            let motion = std::array::from_fn(|i| base_motion[i] + shifted[i] / length * knockback);
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion,
@@ -180,7 +252,10 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             if living {
                 // In the release this still runs when exposure is zero or
                 // the native injury is rejected during a prior hit cooldown.
-                freeze(target);
+                match profile {
+                    Wave::Spear { .. } => freeze(target),
+                    Wave::Soda => freeze_soda(target),
+                }
             }
         });
     }
@@ -193,6 +268,9 @@ mod tests {
     #[test]
     fn native_grid_preserves_released_endpoints_and_minimum_damage() {
         assert_eq!(samples(0.25).collect::<Vec<_>>(), [0., 0.25, 0.5, 0.75, 1.]);
+        assert_eq!(damage(0., DIAMETER), 1.);
+        assert_eq!(damage(0.5, DIAMETER), 11.);
+        assert_eq!(damage(1., DIAMETER), 29.);
         assert_eq!(damage(0., 8.), 1.);
         assert_eq!(damage(0.5, 8.), 22.);
         assert_eq!(damage(1., 8.), 57.);

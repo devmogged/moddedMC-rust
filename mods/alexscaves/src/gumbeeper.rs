@@ -12,7 +12,7 @@ use moddedmc_api::{
     effects::{self, SOUND_HOSTILE},
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     interaction::{self, UseMob, UseResult},
-    mob_ai::{self, Goal, MobAi, MobAiExtension, NearestTarget, StatefulGoal, goal_control},
+    mob_ai::{self, Goal, MobAi, MobAiExtension, NativeGoal, NearestTarget, StatefulGoal, goal_control},
     mobs::{self, EffectProjectileContact, MobsExtension},
     native_entity::{Event, Phase},
     projectile_world::{self, ProjectileFactory},
@@ -69,6 +69,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::VanillaGoals)?;
     ai.require_native_panic_state()?;
+    mob_ai::require_goals()?;
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
     mobs::require_lifecycle()?;
@@ -82,6 +83,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let unavailable = |_| RegistrationError::InvalidDefinition;
     let ai = mob_ai::require().map_err(unavailable)?;
     ai.replace_goals(reg, ID)?;
+    // Released HurtByTargetGoal has priority one and does not alert peers.
+    mob_ai::require_goals().map_err(unavailable)?.add(
+        reg,
+        ID,
+        1,
+        NativeGoal::Revenge { alert_others: false },
+    )?;
     let targets = mob_ai::require_timed_goals().map_err(unavailable)?;
     for target in ["minecraft:player", "minecraft:husk"] {
         targets.add_target(
