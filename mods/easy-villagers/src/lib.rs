@@ -232,15 +232,7 @@ impl Mod for EasyVillagers {
         runtime.content.on_tick(registry, tick_stations)?;
         runtime.content.on_active_entity_tick_end(
             registry,
-            &[
-                station::BLOCK,
-                utility::BREEDER,
-                utility::INCUBATOR,
-                utility::CONVERTER,
-                utility::TRADER,
-                utility::FARMER,
-                utility::IRON_FARM,
-            ],
+            &release_machine_owners::ACTIVE_NATIVE_IDS,
             tick_active_station,
         )?;
         runtime.content.on_replaced(registry, replaced_station)?;
@@ -248,15 +240,7 @@ impl Mod for EasyVillagers {
             .content
             .on_content_block_loot(registry, station_loot)?;
         use release_machine_owners as ports;
-        let automation_ports = [
-            ports::AUTO_TRADER_ITEM_PORTS[0],
-            ports::BREEDER_ITEM_PORTS[0],
-            ports::INCUBATOR_ITEM_PORTS[0],
-            ports::CONVERTER_ITEM_PORTS[0],
-            ports::FARMER_ITEM_PORTS[0],
-            ports::IRON_FARM_ITEM_PORTS[0],
-            ports::INVENTORY_VIEWER_ITEM_PORTS[0],
-        ];
+        let automation_ports = ports::AUTOMATION_NATIVE_IDS;
         runtime
             .input
             .register(registry, &automation_ports, receive_station)?;
@@ -729,3 +713,61 @@ fn release(ctx: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 moddedmc_api::export_mod!(EasyVillagers);
+
+#[cfg(test)]
+mod native_machine_owner_union_tests {
+    use super::*;
+
+    #[test]
+    fn generated_machine_owner_unions_preserve_native_registration_order() {
+        assert_eq!(
+            release_machine_owners::AUTOMATION_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+        assert_eq!(
+            release_machine_owners::ACTIVE_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:trader",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+            ]
+        );
+        assert_eq!(
+            utility::BLOCKS,
+            [
+                "easy_villagers:trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+        assert_eq!(
+            release_machine_owners::ALL_NATIVE_IDS,
+            [
+                "easy_villagers:auto_trader",
+                "easy_villagers:trader",
+                "easy_villagers:breeder",
+                "easy_villagers:incubator",
+                "easy_villagers:converter",
+                "easy_villagers:farmer",
+                "easy_villagers:iron_farm",
+                "easy_villagers:inventory_viewer",
+            ]
+        );
+    }
+}

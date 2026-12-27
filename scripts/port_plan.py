@@ -105,7 +105,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
             elif name == "machine_owners":
                 policy, _ = decode(rules.read_bytes(), rules)
                 owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
-                expected = port_factory_block_entities.machine_module(owners)
+                expected = port_factory_block_entities.machine_module(owners, policy)
                 row.update(machine_owners=owners)
                 if products is not None:
                     products["machine_owners_source"] = owners

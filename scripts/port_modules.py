@@ -482,6 +482,7 @@ LOCKED_BINDINGS = {
     "layouts": "fixed saved banks",
     "block_defaults": "native boolean variants",
     "item_stack_limits": "native stack limits",
+    "machine_owners": "native machine owner unions",
 }
 
 
@@ -587,6 +588,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     "layouts": "render-only fixed saved banks require the prior layout policy",
                     "block_defaults": "render-only native boolean variants require the prior primary block-default policy",
                     "item_stack_limits": "render-only native stack limits require the prior item stack profile",
+                    "machine_owners": "render-only native machine unions require the prior primary owner policy",
                 }[target_family])
             continue
         if mutable & ({record["path"]} | record["rules"].keys() | record.get("resources", {}).keys()):
@@ -622,6 +624,9 @@ def prepare_locked_binding(port, revision, head, target_family):
     if target_family == "item_stack_limits" and (not isinstance(before, dict)
             or before.get("sha256") != old["sha256"] or before.get("namespace") not in old["mods"]):
         raise ValueError("retained item stack profile differs from the protected primary")
+    if target_family == "machine_owners" and (not isinstance(before, dict)
+            or old["mods"] != [before.get("namespace")] or "archive" in before):
+        raise ValueError("retained machine owner policy differs from the protected primary")
     reviewed_rules = inputs[port / rule]
     if reviewed_rules != prior_binding_input(port, rule, head):
         raise ValueError(f"render-only {label} need the exact current HEAD tracked rule")
@@ -637,6 +642,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "layouts": port_layouts.render_locked_fixed_saved_banks,
         "block_defaults": port_blocks.render_locked_boolean_variants,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
+        "machine_owners": port_factory_block_entities.render_locked_native_machine_owner_unions,
     }[target_family]
     expected = render(old_output, before, after)
     current_record = dict(record, sha256=port_sync.digest(expected),
@@ -660,6 +666,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         "layouts": "retained protected physical width and saved bank wire; binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
+        "machine_owners": "retained protected machine owner arrays and capability aliases; native registration union render only",
     }[target_family]
     row = dict(port=str(port), modules=[target_family], changes=[p.relative_to(port).as_posix() for p in files],
                evidence=evidence, fresh_archive_verified=False,
@@ -750,6 +757,10 @@ def render_locked_native_stack_limits(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "item_stack_limits", write=write)
 
 
+def render_locked_native_machine_owner_unions(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "machine_owners", write=write)
+
+
 def check_machine_extension_policies(before, after):
     """Append exact new primary-release owner groups without changing old authority."""
     def other(policy):
@@ -823,7 +834,7 @@ def extension_before(port, current, old, inputs, extension_rules):
             current["jar"], before_policy, current["sha256"])
     elif family == "machine_owners":
         proof = port_factory_block_entities.machine_owners(current["jar"], before_policy, expected=current["sha256"])
-        before = port_factory_block_entities.machine_module(proof)
+        before = port_factory_block_entities.machine_module(proof, before_policy)
     elif family == "settings":
         evidence = port_settings.scan(current["jar"], expected=current["sha256"])
         proof = port_settings.select(evidence, before_policy)
@@ -887,12 +898,13 @@ def check_extension(port, new, products, inputs, extension_rules, original):
         return
 
     if family == "machine_owners":
+        before_policy = decode(previous_rules, rule)[0]
         after_policy = decode(reviewed_rules, rule)[0]
         previous = {name: selected.get(name) for name in proof}
         if (set(selected) != set(after_policy["groups"]) or set(proof) >= set(selected)
                 or json.dumps(previous, sort_keys=True) != json.dumps(proof, sort_keys=True)
-                or port_factory_block_entities.machine_module(previous) != before
-                or port_factory_block_entities.machine_module(selected) != products[family]):
+                or port_factory_block_entities.machine_module(previous, before_policy) != before
+                or port_factory_block_entities.machine_module(selected, after_policy) != products[family]):
             raise ValueError("machine-owner extension changed existing released proof")
         occupied = {ident for row in proof.values() for ident in row.get("native_blocks", row["blocks"])}
         for name in sorted(selected.keys() - proof.keys()):

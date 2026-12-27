@@ -427,6 +427,7 @@ def locked_binding_main(argv, family):
         "layouts": ("render-locked-saved-banks", "fixed saved banks"),
         "block_defaults": ("render-locked-boolean-variants", "native boolean variants"),
         "item_stack_limits": ("render-locked-native-stack-limits", "native stack limits"),
+        "machine_owners": ("render-locked-native-machine-owner-unions", "native machine owner unions"),
     }
     if family not in modes:
         raise ValueError("unsupported retained native binding family")
@@ -456,6 +457,7 @@ def locked_binding_main(argv, family):
             "layouts": port_modules.render_locked_saved_banks,
             "block_defaults": port_modules.render_locked_boolean_variants,
             "item_stack_limits": port_modules.render_locked_native_stack_limits,
+            "machine_owners": port_modules.render_locked_native_machine_owner_unions,
         }[family]
         rows = render(entries, args.prior_commit, write=args.write)
         if args.json:
@@ -506,6 +508,8 @@ def main(argv=None):
         return locked_binding_main(argv[1:], "block_defaults")
     if argv[:1] == ["--render-locked-native-stack-limits"]:
         return locked_binding_main(argv[1:], "item_stack_limits")
+    if argv[:1] == ["--render-locked-native-machine-owner-unions"]:
+        return locked_binding_main(argv[1:], "machine_owners")
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:

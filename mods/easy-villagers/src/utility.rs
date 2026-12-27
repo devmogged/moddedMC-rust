@@ -187,21 +187,10 @@ pub enum Kind {
     InventoryViewer,
 }
 
-pub const BREEDER: &str = crate::release_machine_owners::BREEDER[0];
-pub const INCUBATOR: &str = crate::release_machine_owners::INCUBATOR[0];
-pub const CONVERTER: &str = crate::release_machine_owners::CONVERTER[0];
 pub const TRADER: &str = crate::release_machine_owners::TRADER[0];
 pub const FARMER: &str = crate::release_machine_owners::FARMER[0];
 pub const IRON_FARM: &str = crate::release_machine_owners::IRON_FARM[0];
-pub const BLOCKS: [&str; 7] = [
-    TRADER,
-    BREEDER,
-    INCUBATOR,
-    CONVERTER,
-    FARMER,
-    IRON_FARM,
-    crate::release_machine_owners::INVENTORY_VIEWER[0],
-];
+pub const BLOCKS: [&str; 7] = crate::release_machine_owners::UTILITY_NATIVE_IDS;
 
 impl Kind {
     fn ticks_individually(self) -> bool {
