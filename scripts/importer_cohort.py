@@ -466,6 +466,8 @@ def stock_inputs(row, root, revision, names, *, preflighted=None):
 def prepare_companion(root, revision, rig, inputs):
     """Only a new plan can acquire a new Companion digest."""
     _, _, _, _, _, home, pwsh, verified_path = inputs
+    if port_stock_inputs.has_auto_recovery_config():
+        port_stock_inputs.auto_recover_from_env(home)
     port_stock_inputs.verify_worker(home)
     script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
     tracked(root, revision, "scripts/client-companion-artifact.ps1")
@@ -885,6 +887,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
             # A reviewed plan can outlive its VM or use a prebuilt Companion.
+            if port_stock_inputs.has_auto_recovery_config():
+                port_stock_inputs.auto_recover_from_env(home)
             port_stock_inputs.verify_worker(home)
             fixture_digests = {name: nb.sha(path) for name, path in zip(
                 row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
