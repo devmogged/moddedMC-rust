@@ -136,6 +136,51 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.run_import("--write", "--placement-filter", "demo:enabled")["pending"], 4)
 
+    def test_omitted_unadmitted_root_protects_explicit_shared_placement(self):
+        old = self.jar("before-unadmitted.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+
+        # This direct local reference is clear, but the new root cannot be
+        # auto-imported because its biome selector has not been reviewed.
+        other = ROOT.replace("metal", "second")
+        self.data[other] = dict(self.modifier, biomes="#demo:rare")
+        self.steps[0]["count"] = 4
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # An unrelated unadmitted root is not a reason to block this update.
+        self.data[other]["features"] = "demo:unrelated"
+        other_placed = PLACED.replace("metal", "unrelated")
+        self.data[other_placed] = dict(feature="demo:unrelated", placement=self.steps)
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / other_placed).exists())
+
+    def test_omitted_retired_root_protects_previously_shared_configured_feature(self):
+        other = ROOT.replace("metal", "second")
+        other_placed = PLACED.replace("metal", "second")
+        self.data[other] = dict(self.modifier, features="demo:second")
+        self.data[other_placed] = dict(feature="demo:vein", placement=self.steps)
+        old = self.jar("before-retired.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 5)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET, other, other_placed)]
+        previous = [path.read_bytes() for path in paths]
+
+        # Nothing deleted these native records. They still refer to the same
+        # configured feature, even though the new archive retired this root.
+        del self.data[other]
+        del self.data[other_placed]
+        self.config["size"] = 12
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
