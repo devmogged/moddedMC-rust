@@ -9,6 +9,7 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    player_transactions::{self, BlockEntityEdit},
 };
 
 use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank::TankInventory};
@@ -225,6 +226,62 @@ impl ItemDrain {
             "ProcessingTicks".to_owned(),
             Value::Int(self.processing_ticks),
         );
+        Some(())
+    }
+
+    // Retire the exact saved held stack before giving it to a player.
+    // A dirty live arrival is not an admitted durable pickup source.
+    fn pickup_image(&self, bytes: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+        if self.dirty {
+            return None;
+        }
+        let mut data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+        let held: TransportedItemStack = fastnbt::from_value(data.get("HeldItem")?).ok()?;
+        if held.item != self.held.as_ref()?.item {
+            return None;
+        }
+        let ticks = match data.get("ProcessingTicks") {
+            None => 0,
+            Some(Value::Int(ticks)) if (0..=FILLING_TIME).contains(ticks) => *ticks,
+            _ => return None,
+        };
+        if ticks != self.processing_ticks {
+            return None;
+        }
+        let stack = held.bytes()?;
+        data.remove("HeldItem");
+        data.insert("ProcessingTicks".to_owned(), Value::Int(0));
+        Some((stack, fastnbt::to_bytes(&data).ok()?))
+    }
+
+    fn take_player_stack(&mut self, context: &UseBlock<'_>, player: Entity<'_>) -> Option<()> {
+        let world = context.world;
+        let pos = context.position;
+        let expected = world.entity_snapshot(pos)?;
+        if expected.state != context.state || !super::runtime::is_item_drain(expected.state) {
+            return None;
+        }
+        let (stack, replacement) = self.pickup_image(&expected.nbt)?;
+        if !player_transactions::require_durable_block_overflow_give()
+            .ok()?
+            .give_block(
+                world,
+                player,
+                &stack,
+                BlockEntityEdit {
+                    position: pos,
+                    expected: &expected,
+                    replacement: &replacement,
+                },
+            )
+        {
+            return None;
+        }
+        if let Some(held) = self.held.take() {
+            remove_display(world, &held);
+        }
+        self.processing_ticks = 0;
+        self.dirty = false;
         Some(())
     }
 
@@ -506,6 +563,93 @@ pub fn event(world: World<'_>, drains: &mut FxHashMap<Pos, ItemDrain>, event: &C
     }
 }
 
+enum FillImage {
+    Full,
+    Changed(Vec<u8>),
+}
+
+// Full saved entity image: retain even fields unrelated to this tank or a
+// transported stack. Refusal never publishes a partial fill.
+fn filled_image(bytes: &[u8], fluid: &FluidStack) -> Option<FillImage> {
+    let mut data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    let mut tank = smart_tank::load(&data, CAPACITY)?;
+    if fluid.amount == 0 {
+        return None;
+    }
+    if tank.fill(fluid, true) != fluid.amount {
+        return Some(FillImage::Full);
+    }
+    if tank.fill(fluid, false) != fluid.amount || !smart_tank::store(&mut data, &tank) {
+        return None;
+    }
+    Some(FillImage::Changed(fastnbt::to_bytes(&data).ok()?))
+}
+
+fn settle_direct_container(
+    context: &UseBlock<'_>,
+    expected_hand: &[u8],
+    output: &Value,
+    fluid: &FluidStack,
+) -> BlockUseResult {
+    let Some(expected) = context.world.entity_snapshot(context.position) else {
+        return BlockUseResult::Fail;
+    };
+    if expected.state != context.state || !super::runtime::is_item_drain(expected.state) {
+        return BlockUseResult::Fail;
+    }
+    let Some(image) = filled_image(&expected.nbt, fluid) else {
+        return BlockUseResult::Fail;
+    };
+    let FillImage::Changed(replacement) = image else {
+        return BlockUseResult::Success;
+    };
+    let Ok(output) = fastnbt::to_bytes(output) else {
+        return BlockUseResult::Fail;
+    };
+    if context.compare_hand_block(expected_hand, &output, &expected, &replacement) {
+        BlockUseResult::Success
+    } else {
+        BlockUseResult::Fail
+    }
+}
+
+fn block_item(bytes: &[u8]) -> bool {
+    STACKS
+        .get()
+        .and_then(|stacks| stacks.info(bytes))
+        .is_some_and(|info| info.block)
+}
+
+fn pickup_empty_main(
+    drain: &mut ItemDrain,
+    context: &UseBlock<'_>,
+    player: Entity<'_>,
+) -> BlockUseResult {
+    // The main-hand pass reaches real normal_use without the borrowed
+    // hand copy that cannot authorize a durable inventory give.
+    if context.with_item {
+        return BlockUseResult::TryEmptyHand;
+    }
+    let Some(inventory) = player_transactions::require_archive_transfers()
+        .ok()
+        .and_then(|api| api.snapshot(player))
+    else {
+        return BlockUseResult::Consume;
+    };
+    let Some(selected) = inventory.slots.get(usize::from(inventory.selected)) else {
+        return BlockUseResult::Consume;
+    };
+    if !selected.is_empty() {
+        // The old global normal-use branch passed without forwarding.
+        return BlockUseResult::Pass;
+    }
+    if drain.held.is_some() && drain.take_player_stack(context, player).is_none() {
+        BlockUseResult::Consume
+    } else {
+        BlockUseResult::Success
+    }
+}
+
 pub fn use_item_on(
     drains: &mut FxHashMap<Pos, ItemDrain>,
     context: &mut UseBlock<'_>,
@@ -515,17 +659,20 @@ pub fn use_item_on(
         .as_deref()
         .and_then(|bytes| fastnbt::from_bytes::<Value>(bytes).ok());
     let Some((fluid, output)) = item.as_ref().and_then(emptying) else {
-        if let Some(bytes) = bytes
-            && STACKS
-                .get()
-                .and_then(|stacks| stacks.info(&bytes))
-                .is_some_and(|info| info.block)
-        {
+        if bytes.as_deref().is_some_and(block_item) {
             return BlockUseResult::TryEmptyHand;
         }
         let drain = drains
             .entry(context.position)
             .or_insert_with(|| ItemDrain::load(context.world, context.position));
+        if context.main_hand
+            && !context.creative
+            && let Some(player) = context.player
+            && !player.is_simulated_player()
+            && bytes.is_none()
+        {
+            return pickup_empty_main(drain, context, player);
+        }
         if let Some(held) = &drain.held {
             if !held.bytes().is_some_and(|bytes| context.give(&bytes)) {
                 return BlockUseResult::Fail;
@@ -537,6 +684,23 @@ pub fn use_item_on(
         }
         return BlockUseResult::Success;
     };
+    // The native compare can atomically publish a genuine changed one-item
+    // hand and complete tank image. Other existing container paths (including
+    // same-ID outputs, stacked inputs and creative actors) stay unchanged.
+    if context.with_item
+        && context.main_hand
+        && !context.creative
+        && context
+            .player
+            .is_some_and(|player| !player.is_simulated_player())
+        && context.stack.count() == 1
+        && fluid.amount != 0
+        && let Some(expected) = bytes.as_deref()
+        && let (Some(input_id), Some(output_id)) = (item.as_ref().and_then(item_id), item_id(&output))
+        && input_id != output_id
+    {
+        return settle_direct_container(context, expected, &output, &fluid);
+    }
     let (world, pos) = (context.world, context.position);
     let Some(mut tank) = load(world, pos) else {
         return BlockUseResult::Fail;
@@ -567,4 +731,94 @@ pub fn use_item_on(
         }
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FillImage, FluidStack, ItemDrain, TransportedItemStack, Value, filled_image};
+    use std::collections::HashMap;
+
+    fn saved_fields(amount: i32) -> HashMap<String, Value> {
+        let Value::Compound(fields) = fastnbt::nbt!({
+            "id": "create:item_drain",
+            "x": 4i32, "y": 152i32, "z": 10i32,
+            "future_metadata": 91i32,
+            "Tanks": [{
+                "TankContent": {"Fluid": {"id": "minecraft:water", "amount": amount}},
+                "future_segment": 92i32
+            }]
+        }) else {
+            panic!("saved fields");
+        };
+        fields
+    }
+
+    fn marked_item(mark: i32) -> Value {
+        fastnbt::nbt!({
+            "id": "minecraft:prismarine_shard", "count": 1i32,
+            "components": {"minecraft:custom_data": {"DrainMark": mark}}
+        })
+    }
+
+    #[test]
+    fn direct_fill_changes_only_complete_tank_content() {
+        let held = TransportedItemStack::new(marked_item(93));
+        let drain = ItemDrain {
+            held: Some(held),
+            processing_ticks: 5,
+            dirty: false,
+        };
+        let mut before = saved_fields(1200);
+        drain.store_held(&mut before).unwrap();
+        let bytes = fastnbt::to_bytes(&before).unwrap();
+        let fluid = FluidStack {
+            id: "minecraft:water".to_owned(),
+            amount: 250,
+            components: None,
+        };
+        let Some(FillImage::Changed(after)) = filled_image(&bytes, &fluid) else {
+            panic!("complete fill");
+        };
+        let mut expected = saved_fields(1450);
+        drain.store_held(&mut expected).unwrap();
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap(), expected);
+
+        assert!(matches!(filled_image(&after, &fluid), Some(FillImage::Full)));
+        assert!(filled_image(b"invalid", &fluid).is_none());
+        let wrong = FluidStack {
+            id: "minecraft:lava".to_owned(),
+            ..fluid
+        };
+        assert!(matches!(filled_image(&bytes, &wrong), Some(FillImage::Full)));
+    }
+
+    #[test]
+    fn pickup_retires_only_the_matching_clean_saved_item() {
+        let marked = marked_item(93);
+        let mut drain = ItemDrain {
+            held: Some(TransportedItemStack::new(marked.clone())),
+            processing_ticks: 5,
+            dirty: false,
+        };
+        let init = saved_fields(125);
+        let mut before = init.clone();
+        drain.store_held(&mut before).unwrap();
+        let bytes = fastnbt::to_bytes(&before).unwrap();
+        let (paid, after) = drain.pickup_image(&bytes).unwrap();
+        assert_eq!(fastnbt::from_bytes::<Value>(&paid).unwrap(), marked);
+        let mut expected = init;
+        expected.insert("ProcessingTicks".into(), Value::Int(0));
+        assert_eq!(fastnbt::from_bytes::<HashMap<String, Value>>(&after).unwrap(), expected);
+        assert!(drain.pickup_image(&after).is_none());
+
+        before.insert("ProcessingTicks".into(), Value::Int(21));
+        assert!(drain.pickup_image(&fastnbt::to_bytes(&before).unwrap()).is_none());
+        before.insert("ProcessingTicks".into(), Value::Int(4));
+        assert!(drain.pickup_image(&fastnbt::to_bytes(&before).unwrap()).is_none());
+        drain.held.as_mut().unwrap().item = marked_item(94);
+        assert!(drain.pickup_image(&bytes).is_none());
+        drain.held.as_mut().unwrap().item = marked;
+        drain.dirty = true;
+        assert!(drain.pickup_image(&bytes).is_none());
+    }
 }

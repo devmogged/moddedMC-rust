@@ -1,0 +1,152 @@
+# Ordinary main-hand empty Depot pickup commits actual source and actor while frozen.
+# Exact held stack and Press-produced held/output pair; full inventory overflow remains one real loose item through immediate cold save.
+# -Seed 20261210
+mods target/mods/create.mmc
+datapack tests/fixtures/create-depot-frozen-pickup depot-frozen-pickup
+start
+cmd datapack enable "file/depot-frozen-pickup" last
+await 15 Loaded datapack 'depot-frozen-pickup'
+stop
+start
+cmd forceload add 2448 2448 2463 2463
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival tester
+cmd tp tester 2452.5 100 2450.5 0 35
+await 8 \[bot\] teleported to .*2452\.5.*2450\.5
+await-cmd 20 DepotPickupArenaLoaded$ && execute if loaded 2448 99 2448 if loaded 2463 106 2463 if entity @a[name=tester,gamemode=survival] run say DepotPickupArenaLoaded
+cmd fill 2448 99 2448 2463 99 2463 minecraft:smooth_stone
+cmd fill 2448 100 2448 2463 106 2463 minecraft:air
+cmd setblock 2452 100 2452 create:depot
+cmd setblock 2458 100 2452 create:depot
+cmd setblock 2458 102 2452 create:mechanical_press[facing=east]
+cmd setblock 2457 102 2452 create:creative_motor[facing=east]
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={DepotPickup:949}] 3
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 DepotPickupPlainPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity tester Inventory[1] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainPayer
+bot look-at 2452.5 100.8125 2452.5
+await 8 ^\[bot\] did: look-at
+bot use 2452 100 2452 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+wait 1
+await-cmd 20 DepotPickupPlainSaved$ && execute if entity @a[name=tester,gamemode=survival] if data block 2452 100 2452 HeldItem.Item{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}} unless data block 2452 100 2452 OutputBuffer.Items[0] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainSaved
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 2452.5 100.8125 2452.5
+await 8 ^\[bot\] did: look-at
+# Read-only actual failed pickup preimage, after the original physical aim.
+await-cmd 8 following entity data: [0-8]$ && data get entity tester SelectedItemSlot
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following entity data: \[.*d,.*d,.*d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Rotation
+await-cmd 8 following block data: \{.*\}$ && data get block 2452 100 2452
+await-cmd 8 ^Test (?:passed|failed) && execute if entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 2452 100 2452 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+# Read-only actual failed pickup postimage, before the original strict predicate.
+await-cmd 8 following entity data: [0-8]$ && data get entity tester SelectedItemSlot
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following entity data: \[.*d,.*d,.*d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Rotation
+await-cmd 8 following block data: \{.*\}$ && data get block 2452 100 2452
+await-cmd 8 ^Test (?:passed|failed) && execute if entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 DepotPickupPlainImmediate$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity tester Inventory[1] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 2448 2448 2463 2463
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2458.5 100 2449.5 0 35
+await 8 \[bot\] teleported to .*2458\.5.*2449\.5
+await-cmd 20 DepotPickupPlainCold$ && execute if loaded 2452 100 2452 if loaded 2458 102 2452 if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity tester Inventory[1] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainCold
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd kinetics 2457 102 2452 128
+await 15 ^create:creative_motor.*2457 102 2452 Speed=128
+cmd item replace entity tester hotbar.1 with minecraft:recovery_compass[minecraft:custom_data={DepotPickup:950}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 DepotPickupPressPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[2] unless data block 2458 100 2452 HeldItem.Item unless data block 2458 100 2452 OutputBuffer.Items[0] unless data entity tester Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{DepotPickup:951}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPressPayer
+cmd tick unfreeze
+await 8 The game is running normally
+bot look-at 2458.5 100.8125 2452.5
+await 8 ^\[bot\] did: look-at
+bot use 2458 100 2452 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 DepotPickupPressPaid$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity tester Inventory[{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{DepotPickup:951}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] if data block 2458 100 2452 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{DepotPickup:951}}} if data block 2458 100 2452 OutputBuffer.Items[{Slot:0,id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}] unless data block 2458 100 2452 OutputBuffer.Items[1] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPressPaid
+cmd tick freeze
+await 8 The game is frozen
+cmd kinetics 2457 102 2452 0
+# Fill every other ordinary slot with authored ballast; only the actual paid input's former slot stays empty.
+cmd item replace entity tester hotbar.2 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.3 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.4 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.5 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.6 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.7 with minecraft:cobblestone 64
+cmd item replace entity tester hotbar.8 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.0 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.1 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.2 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.3 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.4 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.5 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.6 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.7 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.8 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.9 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.10 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.11 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.12 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.13 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.14 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.15 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.16 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.17 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.18 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.19 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.20 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.21 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.22 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.23 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.24 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.25 with minecraft:cobblestone 64
+cmd item replace entity tester inventory.26 with minecraft:cobblestone 64
+await-cmd 20 DepotPickupFullBefore$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[35] unless data entity tester Inventory[{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{DepotPickup:951}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] if data block 2458 100 2452 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{DepotPickup:951}}} if data block 2458 100 2452 OutputBuffer.Items[{Slot:0,id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}] unless data block 2458 100 2452 OutputBuffer.Items[1] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupFullBefore
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 2458.5 100.8125 2452.5
+await 8 ^\[bot\] did: look-at
+bot use 2458 100 2452 up main 0.5 0.8125 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 DepotPickupOverflowImmediate$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{DepotPickup:951}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity tester Inventory[36] unless data entity tester Inventory[{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless data block 2458 100 2452 HeldItem.Item unless data block 2458 100 2452 OutputBuffer.Items[0] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}}] run say DepotPickupOverflowImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15]
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}},limit=1] UUID
+bot quit
+stop
+start frozen
+cmd forceload add 2448 2448 2463 2463
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2458.5 100 2449.5 0 35
+await 8 \[bot\] teleported to .*2458\.5.*2449\.5
+await-cmd 20 DepotPickupOverflowCold$ && execute if loaded 2452 100 2452 if loaded 2458 100 2452 if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{DepotPickup:951}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:26b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:27b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:28b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:29b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:30b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:31b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:32b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:33b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:34b,id:"minecraft:cobblestone",count:64}] if data entity tester Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}] unless data entity tester Inventory[36] unless data entity tester Inventory[{id:"minecraft:recovery_compass",components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless data block 2458 100 2452 HeldItem.Item unless data block 2458 100 2452 OutputBuffer.Items[0] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}}] run say DepotPickupOverflowCold
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15]
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:brick",count:1,components:{"minecraft:custom_data":{DepotPickup:952}}}},limit=1] UUID
+bot quit
+stop

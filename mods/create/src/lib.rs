@@ -3800,6 +3800,27 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
                 funnel::use_item_on(context.world, states, kinetics, context)
             });
         }
+        // The ordinary real main-hand pass has no borrowed stack. Route only
+        // the newly durable empty-main handlers; do not forward legacy uses.
+        if context.main_hand
+            && let Some(player) = context.player
+            && !player.is_simulated_player()
+            && let Some(states) = states()
+        {
+            if context.face == 1 && depot::is_depot(states, context.state) {
+                return with_world(context.world, |kinetics| {
+                    depot::use_item_on(&mut kinetics.depots, context)
+                });
+            }
+            if !context.creative {
+                if fluids::runtime::is_item_drain(context.state) {
+                    return fluids::runtime::use_item_on(context).unwrap_or(BlockUseResult::Pass);
+                }
+                if basin::is_basin(states, context.state) {
+                    return basin::pickup_without_item(context, player);
+                }
+            }
+        }
         return BlockUseResult::Pass;
     }
     if !context.sneaking

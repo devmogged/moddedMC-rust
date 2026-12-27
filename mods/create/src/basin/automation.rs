@@ -17,13 +17,60 @@ pub(crate) fn register(reg: &mut Registry<'_>, hopper: bool) -> Result<(), Regis
     if !hopper {
         return Ok(());
     }
-    if let Ok(insert) = containers::require_journaled_insert() {
+    let insert = containers::require_journaled_insert().ok();
+    let extract = containers::require_journaled_extract().ok();
+    if let Some(insert) = insert {
         insert.register(reg, &BASIN_ITEM_PORTS, plan_insert)?;
     }
-    if let Ok(extract) = containers::require_journaled_extract() {
+    if let Some(extract) = extract {
         extract.register(reg, &BASIN_ITEM_PORTS, plan_extract)?;
     }
+    if insert.is_some()
+        && extract.is_some()
+        && let Ok(snapshots) = containers::require_snapshot_item_plans()
+    {
+        snapshots.register_view(reg, &BASIN_ITEM_PORTS, snapshot_view)?;
+    }
     Ok(())
+}
+
+fn snapshot_view(
+    query: containers::ItemSnapshotQuery<'_>,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    if query.face >= 6 || !matches(query.state) {
+        return None;
+    }
+    snapshot_rows(query.entity, emit)
+}
+
+/// The same physical input/output indices as the journaled extract plan.
+/// Reject any present inventory the ordinary loader would silently normalize
+/// (duplicate/out-of-range slots, malformed stacks or unrecognized fields).
+fn snapshot_rows(entity: &[u8], emit: &mut dyn FnMut(u32, &[u8])) -> Option<u32> {
+    let basin = Basin::from_bytes(entity)?;
+    for (key, inventory) in ["InputItems", "OutputItems"]
+        .into_iter()
+        .zip(&basin.inventories)
+    {
+        if basin
+            .data
+            .get(key)
+            .is_some_and(|saved| saved != &inventory.save())
+        {
+            return None;
+        }
+    }
+    for (bank, inventory) in basin.inventories.iter().enumerate() {
+        for slot in 0..BASIN_SLOTS {
+            if let Some(stack) = inventory.slot(slot) {
+                let index = u32::try_from(bank * BASIN_SLOTS + slot).ok()?;
+                let raw = fastnbt::to_bytes(&stack.nbt()).ok()?;
+                emit(index, &raw);
+            }
+        }
+    }
+    Some(SLOTS)
 }
 
 fn credit(basin: &mut Basin, raw: &[u8]) -> Option<()> {
@@ -113,4 +160,79 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
         take.world.update_comparator_output(take.position);
     }
     fastnbt::to_bytes(&one.nbt()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BASIN_SLOTS, Basin, BasinStack, SLOTS, debit, snapshot_rows};
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    #[test]
+    fn snapshot_rows_preserve_physical_indices_and_exact_stack_components() -> Result<(), &'static str>
+    {
+        let plain = BasinStack {
+            id: "minecraft:bucket".to_owned(),
+            amount: 1,
+            components: None,
+        };
+        let marked = BasinStack {
+            id: "minecraft:bucket".to_owned(),
+            amount: 2,
+            components: Some(Value::Compound(HashMap::from([(
+                "minecraft:custom_data".to_owned(),
+                Value::Compound(HashMap::from([("Marker".to_owned(), Value::Int(770))])),
+            )]))),
+        };
+        let empty = fastnbt::to_bytes(&HashMap::<String, Value>::new()).map_err(|_| "empty")?;
+        let mut basin = Basin::from_bytes(&empty).ok_or("basin")?;
+        basin.inventories[0].restore_slot(1, plain.clone());
+        basin.inventories[1].restore_slot(2, marked.clone());
+        let before = basin.saved().ok_or("before")?;
+        let mut rows = Vec::new();
+        assert_eq!(
+            snapshot_rows(&before, &mut |slot, raw| rows.push((slot, raw.to_vec()))),
+            Some(SLOTS)
+        );
+        let output_slot = u32::try_from(BASIN_SLOTS + 2).map_err(|_| "slot")?;
+        let decoded = rows
+            .iter()
+            .map(|(slot, raw)| {
+                let stack = fastnbt::from_bytes::<Value>(raw).ok()?;
+                Some((*slot, BasinStack::from_nbt(&stack)?))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or("rows")?;
+        assert_eq!(decoded, [(1, plain.clone()), (output_slot, marked.clone())]);
+        assert_eq!(debit(&mut basin, 1), Some(plain));
+        let staged = basin.saved().ok_or("staged")?;
+        rows.clear();
+        assert_eq!(
+            snapshot_rows(&staged, &mut |slot, raw| rows.push((slot, raw.to_vec()))),
+            Some(SLOTS)
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, output_slot);
+        let stack = fastnbt::from_bytes::<Value>(&rows[0].1).map_err(|_| "output")?;
+        assert_eq!(BasinStack::from_nbt(&stack), Some(marked));
+
+        let mut invalid = fastnbt::from_bytes::<HashMap<String, Value>>(&before)
+            .map_err(|_| "invalid fixture")?;
+        let Some(Value::Compound(input)) = invalid.get_mut("InputItems") else {
+            return Err("input");
+        };
+        let Some(Value::List(items)) = input.get_mut("Items") else {
+            return Err("items");
+        };
+        let duplicate = items.first().ok_or("row")?.clone();
+        items.push(duplicate);
+        let invalid = fastnbt::to_bytes(&invalid).map_err(|_| "invalid")?;
+        rows.clear();
+        assert_eq!(
+            snapshot_rows(&invalid, &mut |slot, raw| rows.push((slot, raw.to_vec()))),
+            None
+        );
+        assert!(rows.is_empty());
+        Ok(())
+    }
 }

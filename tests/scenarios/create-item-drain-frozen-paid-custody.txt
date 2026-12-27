@@ -1,0 +1,125 @@
+# Immediate ordinary Item Drain container exchange and clean held-stack return while frozen.
+# Real marked water buckets pay or refuse against the actual same tank; a marked honey bottle is physically transported into that water tank and remains blocked.
+# No authored paid outputs or tank contents. Raw clock/UUID/complete inventories bracket the same real frozen uses and two cold boots.
+# -Seed 20261210
+mods target/mods/create.mmc
+start
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd gamemode survival tester
+await-cmd 20 DrainFrozenArenaLoaded$ && execute if loaded 0 151 0 if loaded 15 157 14 if entity @a[name=tester,gamemode=survival] run say DrainFrozenArenaLoaded
+cmd fill 0 151 0 15 151 14 minecraft:smooth_stone
+cmd fill 0 152 0 15 157 14 minecraft:air
+cmd setblock 8 152 10 create:item_drain
+cmd tp tester 8.5 152 8 0 35
+await 8 \[bot\] teleported to .*8\.5.*8
+cmd item replace entity tester hotbar.0 with minecraft:water_bucket[minecraft:custom_data={DrainPaid:941}] 1
+await 8 Replaced a slot on tester
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 DrainFrozenFirstPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[1] unless data block 8 152 10 Tanks[0].TankContent.Fluid unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenFirstPayer
+bot look-at 8.5 152.55 10.1
+await 8 ^\[bot\] did: look-at
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+bot use 8 152 10 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 DrainFrozenFirstImmediate$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[1] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenFirstImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+# A second distinct marked real one-count container cannot add 1000 mB to the remaining 500 mB.
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket[minecraft:custom_data={DrainPaid:942}] 1
+await 8 Replaced a slot on tester
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 DrainFrozenSecondPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenSecondPayer
+bot look-at 8.5 152.55 10.1
+await 8 ^\[bot\] did: look-at
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 8 152 10 north main 0.5 0.5 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 DrainFrozenSecondRefused$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenSecondRefused
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 152 8 0 35
+await 8 \[bot\] teleported to .*8\.5.*8
+await-cmd 20 DrainFrozenDirectCold$ && execute if loaded 8 152 10 if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenDirectCold
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+# Four ordinary solid neighbors keep an actual transported stack inside the Drain.
+cmd setblock 7 152 10 minecraft:smooth_stone
+cmd setblock 9 152 10 minecraft:smooth_stone
+cmd setblock 8 152 9 minecraft:smooth_stone
+cmd setblock 8 152 11 minecraft:smooth_stone
+cmd item replace entity tester hotbar.2 with minecraft:honey_bottle[minecraft:custom_data={DrainPaid:943}] 1
+await 8 Replaced a slot on tester
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 20 DrainFrozenDropPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[3] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenDropPayer
+cmd tick unfreeze
+await 8 The game is running normally
+cmd tp tester 8.5 154 10.5 0 90
+await 8 \[bot\] teleported to .*8\.5.*10\.5
+wait 0.3
+bot look 0 90
+await 8 ^\[bot\] did: look 0 90$
+await-cmd 20 DrainFrozenDropCentered$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester {Rotation:[0f,90f]} if data entity tester Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}}] run say DrainFrozenDropCentered
+await-cmd 8 following entity data: \[0f, 90f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[8\.5d, 15[3-6](?:\.\d+)?d, 10\.5d\]$ && data get entity tester Pos
+bot drop-item
+await 8 ^\[bot\] did: drop-item
+wait 0.3
+cmd tp tester 8.5 152 6.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*6\.5
+wait 3
+await-cmd 20 DrainFrozenTimedSaved$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{DrainPaid:943}}}] unless data entity tester Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 8 152 10 HeldItem.Item{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}} if data block 8 152 10 {ProcessingTicks:20} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenTimedSaved
+cmd tick freeze
+await 8 The game is frozen
+cmd tp tester 8.5 153 8.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*8\.5
+await-cmd 20 DrainFrozenEmptyMain$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[{Slot:2b}] unless data entity tester Inventory[{id:"minecraft:honey_bottle",components:{"minecraft:custom_data":{DrainPaid:943}}}] unless data entity tester Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 8 152 10 HeldItem.Item{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}} if data block 8 152 10 {ProcessingTicks:20} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenEmptyMain
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+bot look-at 8.5 152.95 10.5
+await 8 ^\[bot\] did: look-at
+bot use 8 152 10 up main 0.5 0.95 0.5
+await 8 ^\[bot\] did: use
+await-cmd 20 DrainFrozenPickupImmediate$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[3] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem if data block 8 152 10 {ProcessingTicks:0} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenPickupImmediate
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+bot quit
+stop
+start frozen
+cmd forceload add 0 0 15 14
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 8.5 152 6.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*6\.5
+await-cmd 20 DrainFrozenPickupCold$ && execute if loaded 8 152 10 if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainPaid:943}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity tester Inventory[3] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem if data block 8 152 10 {ProcessingTicks:0} unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenPickupCold
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 8 following block data: \{.*\}$ && data get block 8 152 10
+bot quit
+stop
