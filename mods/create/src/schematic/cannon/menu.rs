@@ -109,6 +109,8 @@ fn show(player: &Player<'_>, entity: Entity<'_>, world: World<'_>, pos: Pos, mac
     if machine.data.schematic.is_some() {
         if machine.data.running {
             button("Pause", "pause");
+        } else if checklist::multiple_clipboards(machine.data.checklist_out.as_ref()) {
+            button("Play (take extra Clipboard copies first)", "play");
         } else {
             button("Play", "play");
         }
@@ -247,7 +249,9 @@ fn apply(
         }
         "play" => {
             let plan = Plan::read(machine.data.schematic.as_ref()?)?;
-            if machine.data.running {
+            if machine.data.running
+                || checklist::multiple_clipboards(machine.data.checklist_out.as_ref())
+            {
                 return None;
             }
             if plan.world_empty() {

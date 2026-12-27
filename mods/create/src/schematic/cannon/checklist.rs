@@ -31,16 +31,87 @@ pub(super) fn stack_capacity(item: &Value) -> i32 {
         _ => 64,
     }
 }
-/// The released handler's internal written-book output slot uses the absolute
-/// stack ceiling. Physical player stacks are still limited by their item.
+// The ordinary Cannon break transaction can include its own one-item drop
+// and the four other saved stack rows (schematic, powder, paper, blank).
+// A Clipboard is a physical singleton, so reserve those rows of the native
+// atomic drop list. Paid in-flight/pending parts are outside this new scope.
+const ORDINARY_OTHER_DROP_ROWS: usize = 5;
+
+fn family_capacity(clipboard: bool) -> i32 {
+    if clipboard {
+        i32::try_from(
+            moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS - ORDINARY_OTHER_DROP_ROWS,
+        )
+        .unwrap_or_default()
+    } else {
+        99
+    }
+}
+
+/// Conservative ordinary non-archive journal headroom. Reserve the largest
+/// native source block-entity image, one native stack envelope for cell and
+/// journal framing, and the other five potential stack publications. A new
+/// default native ItemEntity adds only fixed metadata to its exact stack;
+/// use the native entity data ceiling as a generous per-publication reserve.
+/// This is not an admission for arbitrary custom loot or in-flight parts.
+fn clipboard_capacity(item: &Value) -> i32 {
+    use moddedmc_api::abi::{
+        MAX_BLOCK_ENTITY_BYTES, MAX_ENTITY_DATA_BYTES, MAX_SAVED_DATA_BYTES, MAX_STACK_BYTES,
+    };
+    let Ok(bytes) = fastnbt::to_bytes(&with_count(item, 1)) else {
+        return 0;
+    };
+    let budget = MAX_SAVED_DATA_BYTES.saturating_sub(
+        MAX_BLOCK_ENTITY_BYTES
+            + MAX_STACK_BYTES
+            + ORDINARY_OTHER_DROP_ROWS * (MAX_STACK_BYTES + MAX_ENTITY_DATA_BYTES),
+    );
+    let per_copy = bytes.len().saturating_add(MAX_ENTITY_DATA_BYTES);
+    // Keep the original single Clipboard admission. Additional copies are
+    // bounded by both the real native publication rows and byte headroom.
+    i32::try_from((budget / per_copy).max(1))
+        .unwrap_or(i32::MAX)
+        .min(family_capacity(true))
+}
+
+/// Internal aggregate and legal physical stack sizes are distinct. The
+/// written-book ceiling is unchanged; ordinary Clipboard aggregates obey
+/// the existing native atomic-drop bounds, not the released larger ceiling.
 pub(super) fn output_capacity(item: &Value) -> i32 {
     match item_id(item) {
-        Some(WRITTEN) => 99,
-        // Keep the currently proven ordinary Clipboard path. A multi-copy
-        // Clipboard output needs a separately bounded native drop policy.
-        Some(CLIPBOARD) => 1,
+        Some(WRITTEN) => family_capacity(false),
+        Some(CLIPBOARD) => clipboard_capacity(item),
         _ => 0,
     }
+}
+
+struct PaperAdmission {
+    copies: i32,
+    capacity: i32,
+    expanded: bool,
+}
+
+fn paper_admission(output: Option<&Value>, clipboard: bool) -> Option<PaperAdmission> {
+    let copies = match output {
+        Some(item) => output_count(item)?,
+        None => 0,
+    };
+    // The release uses the newly paid medium's family and replaces the
+    // existing output image, retaining its paid count plus this one copy.
+    // Only a cross-family or additional Clipboard copy is newly admitted.
+    let family = if clipboard { CLIPBOARD } else { WRITTEN };
+    Some(PaperAdmission {
+        copies,
+        capacity: family_capacity(clipboard),
+        expanded: output.is_some_and(|item| clipboard || item_id(item) != Some(family)),
+    })
+}
+
+/// Additional Clipboard copies use the bounded ordinary settled drop
+/// budget. Prevent a later print from admitting extra paid flight rows
+/// until the player withdraws enough copies through the existing menu.
+pub(super) fn multiple_clipboards(output: Option<&Value>) -> bool {
+    output.is_some_and(|item| item_id(item) == Some(CLIPBOARD) && count(item) > 1)
 }
 
 pub(super) fn output_count(item: &Value) -> Option<i32> {
@@ -298,15 +369,21 @@ pub(super) fn finish(
     if !medium(input) {
         return None;
     }
-    if let Some(output) = machine.data.checklist_out.as_ref() {
-        if item_id(output) != Some(if clipboard { CLIPBOARD } else { WRITTEN }) {
+    let admission = paper_admission(machine.data.checklist_out.as_ref(), clipboard)?;
+    if admission.expanded {
+        // Only an ordinary paused plan with no already-paid pending or
+        // in-flight parts can add a new family/Clipboard aggregate here.
+        // A concurrent printer start changes the guarded Cannon preimage.
+        let feed = super::storage::SavedFeed::read(world, pos)?.feed();
+        if machine.data.running || !feed.pending.is_empty() || !feed.flights.is_empty() {
             return None;
         }
-        if output_count(output)? == output_capacity(output) {
-            // A full output resets paper progress without spending another input.
-            machine.data.checklist_due = 0;
-            return machine.write(world, pos)?.then_some(PaperResult::Closed);
-        }
+    }
+    if admission.copies >= admission.capacity {
+        // The released full written-book output and the bounded ordinary
+        // Clipboard output refuse without consuming another physical medium.
+        machine.data.checklist_due = 0;
+        return machine.write(world, pos)?.then_some(PaperResult::Closed);
     }
     let deadline = machine.data.checklist_due;
     if deadline == 0 || world.game_time()? < deadline {
@@ -329,9 +406,15 @@ pub(super) fn finish(
     } else {
         written_book(&series.rows, series.unloaded)
     };
-    // Original same-medium slot replaces its image while preserving paid copies.
-    let quantity = machine.data.checklist_out.as_ref().map_or(0, count);
-    let produced = with_count(&output, quantity.checked_add(1)?);
+    // Each newly paid medium replaces the document family and preserves
+    // the existing paid copies as the release does.
+    let produced = with_count(&output, admission.copies.checked_add(1)?);
+    if count(&produced) > output_capacity(&produced) {
+        // The prospective new document may need more bytes than the old
+        // one. Keep the paid input and let withdrawal reopen the headroom.
+        machine.data.checklist_due = 0;
+        return machine.write(world, pos)?.then_some(PaperResult::Closed);
+    }
     // Keep the original medium if the completed document could not fit in a
     // native player stack. Never consume the paper and strand its output.
     if fastnbt::to_bytes(&produced).ok()?.len() > moddedmc_api::abi::MAX_STACK_DATA {
@@ -356,6 +439,71 @@ pub(super) fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paid_family_replaces_the_image_with_all_copies_and_legal_drop_rows() {
+        let book = written_book(&[], false);
+        let clipboard = written_clipboard(&[], false);
+        let Some(to_clipboard) = paper_admission(Some(&book), true) else {
+            panic!("ordinary cross-family output");
+        };
+        assert_eq!(to_clipboard.copies, 1);
+        assert!(to_clipboard.expanded);
+        let two = with_count(&clipboard, to_clipboard.copies + 1);
+        assert!(multiple_clipboards(Some(&two)));
+        assert!(!multiple_clipboards(Some(&clipboard)));
+        assert!(!multiple_clipboards(Some(&with_count(&book, 99))));
+        assert!(!multiple_clipboards(None));
+        let Some(to_book) = paper_admission(Some(&two), false) else {
+            panic!("ordinary reverse-family output");
+        };
+        assert_eq!(to_book.copies, 2);
+        assert!(to_book.expanded);
+        assert_eq!(to_book.capacity, 99);
+        assert_eq!(
+            count(&with_count(&book, to_book.copies + 1)),
+            3
+        );
+        let limit = output_capacity(&clipboard);
+        assert_eq!(
+            usize::try_from(limit).unwrap_or_default() + ORDINARY_OTHER_DROP_ROWS,
+            moddedmc_api::abi::MAX_BLOCK_BREAK_DROPS
+        );
+        let full = with_count(&clipboard, limit);
+        let Some(parts) = physical_output(&full) else {
+            panic!("legal ordinary Clipboard drops");
+        };
+        assert_eq!(parts.len(), usize::try_from(limit).unwrap_or_default());
+        for part in parts {
+            assert_eq!(fastnbt::from_bytes::<Value>(&part).ok(), Some(clipboard.clone()));
+        }
+        assert!(physical_output(&with_count(&clipboard, limit + 1)).is_none());
+        // A larger ordinary document reserves native byte headroom rather
+        // than admitting all row slots blindly. The original singleton still
+        // remains a legal physical output.
+        let mut larger = clipboard.clone();
+        let Value::Compound(fields) = &mut larger else {
+            panic!("clipboard stack");
+        };
+        let Some(Value::Compound(components)) = fields.get_mut("components") else {
+            panic!("clipboard components");
+        };
+        let Some(Value::Compound(data)) = components.get_mut("minecraft:custom_data") else {
+            panic!("clipboard custom data");
+        };
+        data.insert("test_padding".into(), Value::ByteArray(fastnbt::ByteArray::new(
+            vec![0; moddedmc_api::abi::MAX_STACK_DATA / 2],
+        )));
+        let larger_limit = output_capacity(&larger);
+        assert!(larger_limit > 0 && larger_limit < limit);
+        assert!(physical_output(&larger).is_some());
+        assert!(physical_output(&with_count(&larger, larger_limit + 1)).is_none());
+        let Some(unchanged) = paper_admission(Some(&with_count(&book, 99)), false) else {
+            panic!("existing book capacity");
+        };
+        assert_eq!(unchanged.copies, unchanged.capacity);
+        assert!(!unchanged.expanded);
+    }
+
     #[test]
     fn written_book_aggregate_splits_to_native_limits_without_changing_components() {
         let book = written_book(&[], false);
