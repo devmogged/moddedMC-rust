@@ -380,6 +380,98 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(resp["exit_code"], 0, resp)
             self.assertNotIn(str(base / "ro-cargo"), resp["parsed_json"]["td"])
 
+    def test_remote_env_isolation_cohort_staging_toml_normalize_and_dropped_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            # 1. Colab single-line pasted TOML normalizes into valid TOML.
+            single_line = '[acct1] token_id = "ak-123456789" token_secret = "as-123456789" [acct2] token_id = "ak-abcdefghi" token_secret = "as-abcdefghi" active = true'
+            norm = modal_proxy.normalize_modal_toml(single_line)
+            self.assertIn("\n[acct2]\n", norm)
+            self.assertIn("token_id =", norm)
+
+            # 2. build_remote_env never lets caller PATH / HOME / JAVA_HOME / host paths overwrite container env.
+            env = modal_worker.build_remote_env(
+                {
+                    "PATH": "/content/bad/bin",
+                    "HOME": "/content/badhome",
+                    "JAVA_HOME": r"C:\Program Files\Java\jdk-25",
+                    "MMC_STOCK_GRADLE_HOME": "/content/mmc-public-pilot/inputs/stock-gradle-home",
+                    "RUSTFLAGS": "-C target-cpu=native",
+                    "MMC_PORT_CARGO_PROFILE": "dev-pack",
+                },
+                cargo_cache_dir=base / "cargo",
+                stock_assets_dir=base / "stock",
+            )
+            self.assertNotEqual(env.get("PATH"), "/content/bad/bin")
+            self.assertNotEqual(env.get("HOME"), "/content/badhome")
+            self.assertNotEqual(env.get("JAVA_HOME"), r"C:\Program Files\Java\jdk-25")
+            self.assertNotIn("MMC_STOCK_GRADLE_HOME", env)
+            self.assertIn("-C target-cpu=native", env["RUSTFLAGS"])
+            self.assertEqual(env["MMC_PORT_CARGO_PROFILE"], "dev-pack")
+
+            # 3. Reviewed cohort plan + manifest under cache/ are staged into remote worktree & sub-cwd rebases cleanly.
+            repo = _make_git_repo(base)
+            (repo / "cache" / "demo").mkdir(parents=True)
+            native_path = repo / "cache" / "demo" / "native.json"
+            native_path.write_text(json.dumps({"cases": []}), encoding="utf-8")
+            cohort_path = repo / "cache" / "demo" / "cohort.json"
+            cohort_path.write_text(
+                json.dumps({"version": 1, "tasks": [{"id": "n1", "kind": "native", "manifest": {"path": str(native_path)}}]}),
+                encoding="utf-8",
+            )
+            (repo / "sub").mkdir()
+            (repo / "sub" / "probe.py").write_text(
+                "import json, pathlib, sys; "
+                "assert pathlib.Path('../cache/demo/cohort.json').is_file(); "
+                "assert pathlib.Path('../cache/demo/native.json').is_file(); "
+                "print(json.dumps({'ok': True, 'argv': sys.argv[1:]}))\n",
+                encoding="utf-8",
+            )
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            cfg["modal"]["profiles"] = ["acct1"]
+            cfg["modal"]["repo_url"] = str(repo)
+
+            def local_exec(profile, payload, timeout_s):
+                return modal_worker.execute_remote_job(
+                    payload,
+                    repo_mirror_dir=base / "mirror",
+                    cargo_cache_dir=base / "cargo2",
+                    stock_assets_dir=base / "stock2",
+                )
+
+            pool = modal_proxy.ModalAccountPool(config=cfg, state_dir=base / "state", invoker=local_exec)
+            rc, res = pool.dispatch_job(
+                cmd=[sys.executable, str(repo / "sub" / "probe.py"), "--run-cohort", str(cohort_path)],
+                checkout_root=repo,
+                cwd=repo / "sub",
+                kind="build",
+                plan_path=str(cohort_path),
+            )
+            self.assertEqual(rc, 0, res)
+            self.assertEqual(res["parsed_json"]["ok"], True)
+            self.assertEqual(res["parsed_json"]["argv"][1], "../cache/demo/cohort.json")
+
+            # 4. Dropped receipts due to aggregate byte budget are counted.
+            rcpt_dir = repo / "run" / "importer-cohorts" / ("b" * 64)
+            rcpt_dir.mkdir(parents=True)
+            (rcpt_dir / "result.json").write_text("{" + (" " * 200) + "}", encoding="utf-8")
+            (rcpt_dir / "state.json").write_text("{" + (" " * 200) + "}", encoding="utf-8")
+            kept, dropped = port_delta.collect_receipts_with_stats(repo, max_total_bytes=250)
+            self.assertEqual(len(kept), 1)
+            self.assertEqual(dropped, 1)
+
+            # 5. Laptop stays off heavy compute when Modal is configured even if temporarily at capacity.
+            laptop_cfg = modal_proxy.default_backends_config(base / "none.toml")
+            laptop_cfg["_config_present"] = False
+            laptop_cfg["allow_local_laptop"] = False
+            laptop_cfg["modal"]["profiles"] = ["acct1"]
+            laptop_cfg["modal"]["max_build_concurrency_per_account"] = 1
+            router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "lq", config=laptop_cfg)
+            router.modal.pool.reserve_lease(kind="build")
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=True):
+                with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
+                    router.choose("build", local_slots_free=True)
+
 
 if __name__ == "__main__":
     unittest.main()

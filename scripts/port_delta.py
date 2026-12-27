@@ -25,6 +25,7 @@ import port_queue
 
 DEFAULT_MAX_DELTA_BYTES = 16 << 20   # 16 MiB uncompressed source delta cap
 DEFAULT_MAX_FILE_BYTES = 4 << 20     # 4 MiB per untracked file cap
+DEFAULT_MAX_PLAN_BYTES = 2 << 20     # 2 MiB per staged reviewed cohort/manifest JSON
 DEFAULT_MAX_RECEIPT_BYTES = 8 << 20  # 8 MiB total receipts returned
 DEFAULT_MAX_LOG_TAIL_BYTES = 256 << 10
 
@@ -80,14 +81,28 @@ def _git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: floa
     )
 
 
+def _is_safe_staged_plan(rel_posix: str) -> bool:
+    norm = rel_posix.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm.startswith("/") or ".." in norm.split("/"):
+        return False
+    if not norm.startswith("cache/") or not norm.lower().endswith(".json"):
+        return False
+    if _EXCLUDED_NAME_RE.search(norm):
+        return False
+    return True
+
+
 def pack_delta(
     checkout_root: Path | str,
     *,
     max_bytes: int = DEFAULT_MAX_DELTA_BYTES,
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
     plan_sha256: str | None = None,
+    extra_stage_paths: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """Capture base commit, tracked git diff, and untracked non-ignored files as a compact delta."""
+    """Capture base commit, tracked git diff, untracked non-ignored files, dirty submodule diffs, and reviewed plans."""
     root = Path(checkout_root).resolve(strict=True)
     head, input_sig = port_queue._worktree_identity(root, plan_sha256=plan_sha256)
     if head == "no-git" or head.startswith("unborn:"):
@@ -135,8 +150,36 @@ def pack_delta(
             "data_b64": base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii"),
         })
 
-    # Record initialized submodule HEAD commits if present.
+    # Stage explicitly requested reviewed cohort/manifest JSONs under cache/ (never jars/secrets/binaries).
+    staged_plans: list[dict[str, Any]] = []
+    seen_staged: set[str] = set()
+    for raw_rel in extra_stage_paths or ():
+        norm = str(raw_rel).replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if norm in seen_staged or not _is_safe_staged_plan(norm):
+            continue
+        target = root / _validate_rel_path(norm)
+        try:
+            st = target.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(st.st_mode) or st.st_size > DEFAULT_MAX_PLAN_BYTES:
+            continue
+        data = target.read_bytes()
+        total_bytes += len(data)
+        if total_bytes > max_bytes:
+            raise ValueError(f"worktree delta exceeds total cap ({max_bytes} bytes) at staged plan {norm}")
+        seen_staged.add(norm)
+        staged_plans.append({
+            "path": norm,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "data_b64": base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii"),
+        })
+
+    # Record initialized submodule HEAD commits and any dirty tracked submodule diffs.
     submodules: dict[str, str] = {}
+    submodule_diffs: dict[str, dict[str, Any]] = {}
     stage_res = _git(root, "ls-files", "--stage", "-z")
     if stage_res.returncode == 0:
         for rec in stage_res.stdout.split(b"\0"):
@@ -151,6 +194,17 @@ def pack_delta(
                     sub_head = _git(sub_dir, "rev-parse", "--verify", "HEAD")
                     if sub_head.returncode == 0:
                         submodules[sub_rel] = sub_head.stdout.decode("ascii").strip()
+                    sub_diff = _git(sub_dir, "diff", "--binary", "HEAD")
+                    if sub_diff.returncode == 0 and sub_diff.stdout:
+                        s_bytes = sub_diff.stdout
+                        total_bytes += len(s_bytes)
+                        if total_bytes > max_bytes:
+                            raise ValueError(f"submodule diff {sub_rel} exceeds delta cap ({max_bytes} bytes)")
+                        submodule_diffs[sub_rel] = {
+                            "diff_sha256": hashlib.sha256(s_bytes).hexdigest(),
+                            "diff_bytes": len(s_bytes),
+                            "diff_gz_b64": base64.b64encode(gzip.compress(s_bytes, compresslevel=6)).decode("ascii"),
+                        }
 
     diff_gz = gzip.compress(diff_bytes, compresslevel=6) if diff_bytes else b""
     payload = {
@@ -161,8 +215,10 @@ def pack_delta(
         "diff_bytes": len(diff_bytes),
         "diff_gz_b64": base64.b64encode(diff_gz).decode("ascii"),
         "untracked": untracked_entries,
+        "staged_plans": staged_plans,
         "skipped_untracked_count": len(skipped_untracked),
         "submodules": submodules,
+        "submodule_diffs": submodule_diffs,
         "uncompressed_bytes": total_bytes,
     }
     encoded_size = len(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
@@ -216,10 +272,47 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
             dest.chmod(0o755)
         written += 1
 
+    staged_written = 0
+    for entry in delta.get("staged_plans", ()):
+        rel = entry["path"]
+        if not _is_safe_staged_plan(rel):
+            raise ValueError(f"refusing unsafe staged plan path in delta: {rel}")
+        dest = wt / _validate_rel_path(rel)
+        for parent in (dest, *dest.parents):
+            if parent == wt:
+                break
+            if parent.is_symlink():
+                raise ValueError(f"symlink in staged plan path: {rel}")
+        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError(f"staged plan SHA-256 mismatch: {rel}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        staged_written += 1
+
+    sub_applied = 0
+    for sub_rel, sdiff in (delta.get("submodule_diffs") or {}).items():
+        sub_dir = wt / _validate_rel_path(sub_rel)
+        if not (sub_dir / ".git").exists():
+            continue
+        s_gz = sdiff.get("diff_gz_b64") or ""
+        s_bytes = gzip.decompress(base64.b64decode(s_gz)) if s_gz else b""
+        if hashlib.sha256(s_bytes).hexdigest() != sdiff.get("diff_sha256"):
+            raise ValueError(f"submodule diff SHA-256 mismatch: {sub_rel}")
+        if s_bytes:
+            res = _git(sub_dir, "apply", "--binary", "--whitespace=nowarn", input_bytes=s_bytes)
+            if res.returncode != 0:
+                raise RuntimeError(
+                    f"git apply failed on submodule {sub_rel}: {res.stderr.decode(errors='replace')[:400]}"
+                )
+            sub_applied += 1
+
     return {
         "base_commit": actual_head,
         "applied_diff_bytes": len(diff_bytes),
         "untracked_written": written,
+        "staged_plans_written": staged_written,
+        "submodule_diffs_applied": sub_applied,
     }
 
 
@@ -250,17 +343,18 @@ def _is_collectible_receipt(rel_posix: str) -> bool:
     return False
 
 
-def collect_receipts(
+def collect_receipts_with_stats(
     worktree_dir: Path | str,
     before_snapshot: dict[str, tuple[int, int]] | None = None,
     *,
     max_total_bytes: int = DEFAULT_MAX_RECEIPT_BYTES,
     max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
-) -> list[dict[str, Any]]:
-    """Collect new/updated receipt JSON and bounded log tails produced during remote execution."""
+) -> tuple[list[dict[str, Any]], int]:
+    """Collect new/updated receipt JSON and bounded log tails, returning (receipts, dropped_count)."""
     wt = Path(worktree_dir).resolve()
     before = before_snapshot or {}
     receipts: list[dict[str, Any]] = []
+    dropped = 0
     total = 0
 
     for prefix in _ALLOWED_RECEIPT_PREFIXES:
@@ -282,6 +376,7 @@ def collect_receipts(
                 raw = raw[-max_log_tail_bytes:]
                 truncated = True
             if total + len(raw) > max_total_bytes:
+                dropped += 1
                 continue
             total += len(raw)
             receipts.append({
@@ -290,6 +385,21 @@ def collect_receipts(
                 "truncated": truncated,
                 "data_b64": base64.b64encode(gzip.compress(raw, compresslevel=6)).decode("ascii"),
             })
+    return receipts, dropped
+
+
+def collect_receipts(
+    worktree_dir: Path | str,
+    before_snapshot: dict[str, tuple[int, int]] | None = None,
+    *,
+    max_total_bytes: int = DEFAULT_MAX_RECEIPT_BYTES,
+    max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
+) -> list[dict[str, Any]]:
+    """Collect new/updated receipt JSON and bounded log tails produced during remote execution."""
+    receipts, _ = collect_receipts_with_stats(
+        worktree_dir, before_snapshot,
+        max_total_bytes=max_total_bytes, max_log_tail_bytes=max_log_tail_bytes,
+    )
     return receipts
 
 

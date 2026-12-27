@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+import inspect
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -107,6 +109,25 @@ def backends_config_path() -> Path:
     if override := os.environ.get("MMC_BACKENDS_CONFIG", "").strip():
         return Path(override).expanduser()
     return Path.home() / ".config" / "moddedmc" / "backends.json"
+
+
+def normalize_modal_toml(raw_text: str) -> str:
+    """Normalize raw or single-line pasted Modal TOML (e.g. from Colab Secrets) into valid multi-line TOML."""
+    text = (raw_text or "").strip()
+    if not text:
+        raise ValueError("empty modal.toml content")
+    try:
+        tomllib.loads(text)
+        return text + "\n"
+    except ValueError:
+        pass
+    # Colab single-line Secret inputs often collapse newlines into spaces:
+    # `[acct1] token_id = "..." token_secret = "..." [acct2] ...`
+    rebuilt = re.sub(r"\s+(\[[A-Za-z0-9._-]+\])\s*", r"\n\n\1\n", text)
+    rebuilt = re.sub(r'\s+([A-Za-z0-9_.-]+\s*=)', r"\n\1", rebuilt)
+    rebuilt = re.sub(r"(\[[A-Za-z0-9._-]+\])\s+", r"\1\n", rebuilt).strip() + "\n"
+    tomllib.loads(rebuilt)  # Raises ValueError if still invalid.
+    return rebuilt
 
 
 def discover_modal_profiles(toml_path: Path | None = None) -> list[str]:
@@ -431,6 +452,28 @@ class ModalAccountPool:
         chosen, _ = self._acquire_lease(kind=kind, crates=crates, exclude=exclude)
         return chosen
 
+    def reserve_lease(
+        self,
+        *,
+        kind: str = "build",
+        crates: list[str] | tuple[str, ...] = (),
+        exclude: set[str] | None = None,
+        timeout_s: float | None = None,
+    ) -> tuple[str, str]:
+        """Atomically reserve a Modal account lease prior to claiming a queue execution."""
+        return self._acquire_lease(kind=kind, crates=crates, exclude=exclude, timeout_s=timeout_s)
+
+    def cancel_lease(self, lease_id: str) -> None:
+        """Release an unused reserved lease without recording a run or failure."""
+        if not lease_id:
+            return
+        now = time.time()
+        with closing(connect_proxy_db(self.state_dir)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("DELETE FROM modal_inflight_leases WHERE lease_id = ?", (lease_id,))
+            self._reap_stale_leases(conn, now)
+            conn.commit()
+
     def release_account(
         self,
         profile: str,
@@ -514,8 +557,18 @@ class ModalAccountPool:
                 )
             conn.commit()
 
-    def _default_invoke(self, profile: str, payload: dict[str, Any], timeout_s: float) -> dict[str, Any]:
-        """Invoke the deployed Modal worker function in an isolated child process with MODAL_PROFILE."""
+    def _default_invoke(
+        self,
+        profile: str,
+        payload: dict[str, Any],
+        timeout_s: float,
+        *,
+        stop_event: Any = None,
+        active_procs: dict[str, Any] | None = None,
+        procs_lock: Any = None,
+        exec_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Invoke the deployed Modal worker function in an isolated child process with MODAL_PROFILE and stop propagation."""
         app_name = self.modal_cfg.get("app_name", DEFAULT_APP_NAME)
         fn_name = "run_stock_job" if payload.get("kind") == "stock" else "run_build_or_native"
         env = dict(os.environ)
@@ -528,33 +581,87 @@ class ModalAccountPool:
             "res = fn.remote(payload); "
             "print(json.dumps(res))"
         )
+        proc = subprocess.Popen(
+            [sys.executable, "-B", "-c", runner],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            text=True,
+            start_new_session=(os.name == "posix"),
+        )
+        if active_procs is not None and procs_lock is not None and exec_id:
+            with procs_lock:
+                active_procs[exec_id] = proc
+
+        def _kill_proc() -> None:
+            try:
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except OSError:
+                pass
+
+        deadline = time.monotonic() + timeout_s + 30.0
+        payload_text = json.dumps(payload)
+        stdout_text = ""
+        stderr_text = ""
+        timed_out = False
+        stopped = False
         try:
-            proc = subprocess.run(
-                [sys.executable, "-B", "-c", runner],
-                input=json.dumps(payload),
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=timeout_s + 30.0,
-            )
-        except subprocess.TimeoutExpired as exc:
+            assert proc.stdin is not None
+            try:
+                proc.stdin.write(payload_text)
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
+            while proc.poll() is None:
+                if stop_event is not None and stop_event.is_set():
+                    stopped = True
+                    _kill_proc()
+                    break
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    _kill_proc()
+                    break
+                time.sleep(0.05)
+            try:
+                stdout_text, stderr_text = proc.communicate(timeout=10.0)
+            except subprocess.TimeoutExpired:
+                _kill_proc()
+                stdout_text, stderr_text = proc.communicate(timeout=5.0)
+        finally:
+            if active_procs is not None and procs_lock is not None and exec_id:
+                with procs_lock:
+                    active_procs.pop(exec_id, None)
+
+        if stopped:
+            return {
+                "exit_code": 130,
+                "stdout_tail": redact_secrets(stdout_text or "")[-4000:],
+                "stderr_tail": "Modal remote invocation cancelled by worker stop request",
+                "timed_out": False,
+                "infra_error": False,
+            }
+        if timed_out:
             return {
                 "exit_code": 124,
-                "stdout_tail": "",
-                "stderr_tail": f"Modal remote job exceeded hard timeout ({timeout_s}s): {exc}",
+                "stdout_tail": redact_secrets(stdout_text or "")[-4000:],
+                "stderr_tail": f"Modal remote job exceeded hard timeout ({timeout_s}s)",
                 "timed_out": True,
                 "infra_error": False,
             }
         if proc.returncode != 0:
-            err = redact_secrets((proc.stderr or "") + "\n" + (proc.stdout or ""))
+            err = redact_secrets((stderr_text or "") + "\n" + (stdout_text or ""))
             return {
                 "exit_code": proc.returncode,
-                "stdout_tail": redact_secrets(proc.stdout or "")[-4000:],
+                "stdout_tail": redact_secrets(stdout_text or "")[-4000:],
                 "stderr_tail": err[-4000:],
                 "infra_error": True,
                 "quota_error": is_quota_or_rate_error(err, proc.returncode),
             }
-        lines = [l for l in (proc.stdout or "").splitlines() if l.strip()]
+        lines = [l for l in (stdout_text or "").splitlines() if l.strip()]
         if not lines:
             return {
                 "exit_code": 1,
@@ -563,6 +670,54 @@ class ModalAccountPool:
                 "infra_error": True,
             }
         return json.loads(lines[-1])
+
+    def _collect_cohort_stage_paths(
+        self,
+        root: Path,
+        workdir: Path,
+        cmd: list[str],
+        plan_path: str | None = None,
+    ) -> list[str]:
+        """Locate reviewed cohort.json and any referenced cache/*.json native manifests for remote staging."""
+        candidates: list[str] = []
+        if plan_path:
+            candidates.append(str(plan_path))
+        for i, tok in enumerate(cmd):
+            if tok == "--run-cohort" and i + 1 < len(cmd):
+                candidates.append(cmd[i + 1])
+
+        staged: list[str] = []
+        seen: set[str] = set()
+
+        def _add_path(raw: str) -> Path | None:
+            p = Path(raw)
+            resolved = p.resolve() if p.is_absolute() else (workdir / p).resolve()
+            if not resolved.is_file() or not resolved.is_relative_to(root):
+                return None
+            rel = resolved.relative_to(root).as_posix()
+            if rel not in seen and port_delta._is_safe_staged_plan(rel):
+                seen.add(rel)
+                staged.append(rel)
+                return resolved
+            return None
+
+        for cand in candidates:
+            resolved_plan = _add_path(cand)
+            if resolved_plan is None:
+                continue
+            try:
+                plan_doc = json.loads(resolved_plan.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            for task in (plan_doc.get("tasks") or ()):
+                if not isinstance(task, dict):
+                    continue
+                man = task.get("manifest")
+                if isinstance(man, dict) and isinstance(man.get("path"), str):
+                    _add_path(man["path"])
+                elif isinstance(man, str):
+                    _add_path(man)
+        return staged
 
     def dispatch_job(
         self,
@@ -575,6 +730,13 @@ class ModalAccountPool:
         env: dict[str, str] | None = None,
         timeout_s: float | None = None,
         plan_sha256: str | None = None,
+        plan_path: str | None = None,
+        reserved_lease: tuple[str, str] | None = None,
+        before_invoke_hook: Any = None,
+        stop_event: Any = None,
+        active_procs: dict[str, Any] | None = None,
+        procs_lock: Any = None,
+        exec_id: str | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """Package dirty worktree delta, dispatch across Modal accounts with automatic failover, and write back receipts."""
         root = Path(checkout_root).resolve(strict=True)
@@ -582,8 +744,10 @@ class ModalAccountPool:
         rel_cwd = workdir.relative_to(root).as_posix() if workdir.is_relative_to(root) else "."
         hard_timeout = float(timeout_s if timeout_s is not None else self.modal_cfg.get("job_timeout_s", DEFAULT_JOB_TIMEOUT_S))
 
-        delta = port_delta.pack_delta(root, plan_sha256=plan_sha256)
-        # Rebase local checkout-absolute script paths in cmd to relative paths for remote execution.
+        staged_plans = self._collect_cohort_stage_paths(root, workdir, cmd, plan_path=plan_path)
+        delta = port_delta.pack_delta(root, plan_sha256=plan_sha256, extra_stage_paths=staged_plans)
+
+        # Rebase local checkout-absolute script/file paths in cmd relative to remote `workdir`.
         remote_cmd: list[str] = []
         root_str = str(root)
         for idx, tok in enumerate(cmd):
@@ -593,12 +757,13 @@ class ModalAccountPool:
             try:
                 p = Path(tok)
                 if p.is_absolute() and p.resolve().is_relative_to(root):
-                    remote_cmd.append(p.resolve().relative_to(root).as_posix())
+                    remote_cmd.append(os.path.relpath(p.resolve(), workdir).replace("\\", "/"))
                     continue
             except OSError:
                 pass
             if tok.startswith(root_str):
-                remote_cmd.append(tok[len(root_str):].lstrip("/\\").replace("\\", "/"))
+                rel_from_root = tok[len(root_str):].lstrip("/\\")
+                remote_cmd.append(os.path.relpath(root / rel_from_root, workdir).replace("\\", "/"))
             else:
                 remote_cmd.append(tok)
 
@@ -617,12 +782,32 @@ class ModalAccountPool:
         tried: set[str] = set()
         attempts: list[dict[str, Any]] = []
         last_result: dict[str, Any] = {}
+        pending_lease = reserved_lease
+        hook_called = False
         while True:
-            profile, lease_id = self._acquire_lease(kind=kind, crates=crates, exclude=tried, timeout_s=hard_timeout)
+            if pending_lease is not None:
+                profile, lease_id = pending_lease
+                pending_lease = None
+            else:
+                profile, lease_id = self._acquire_lease(kind=kind, crates=crates, exclude=tried, timeout_s=hard_timeout)
+
+            if not hook_called and before_invoke_hook is not None:
+                hook_called = True
+                if not before_invoke_hook():
+                    self.cancel_lease(lease_id)
+                    return 1, {"backend": "modal", "error": "execution stopped or lost launch reservation before remote dispatch"}
+
             tried.add(profile)
             t0 = time.monotonic()
             try:
-                resp = self._invoker(profile, payload, hard_timeout)
+                if "stop_event" in inspect.signature(self._invoker).parameters:
+                    resp = self._invoker(
+                        profile, payload, hard_timeout,
+                        stop_event=stop_event, active_procs=active_procs,
+                        procs_lock=procs_lock, exec_id=exec_id,
+                    )
+                else:
+                    resp = self._invoker(profile, payload, hard_timeout)
             except Exception as exc:
                 elapsed = time.monotonic() - t0
                 err_txt = redact_secrets(str(exc))
@@ -672,6 +857,7 @@ class ModalAccountPool:
                 "estimated_cost_usd": cost,
                 "delta_wire_bytes": delta["wire_bytes"],
                 "receipts_written": written_receipts,
+                "receipts_dropped": int(resp.get("receipts_dropped", 0)),
                 "attempts": attempts,
                 "stdout_tail": redact_secrets(str(resp.get("stdout_tail", "")))[-4000:],
                 "stderr_tail": err_tail[-4000:],

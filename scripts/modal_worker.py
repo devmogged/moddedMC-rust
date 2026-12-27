@@ -122,18 +122,66 @@ def ensure_repo_mirror(
     return bare_dir
 
 
-def prepare_ephemeral_worktree(bare_dir: Path, work_dir: Path, base_commit: str) -> Path:
+def prepare_ephemeral_worktree(
+    bare_dir: Path,
+    work_dir: Path,
+    base_commit: str,
+    *,
+    submodules: dict[str, str] | None = None,
+) -> Path:
     """Clone an ephemeral detached worktree at `base_commit` from the local mirror using hardlinks."""
     work_dir = Path(work_dir)
     work_dir.parent.mkdir(parents=True, exist_ok=True)
-    # `git clone --shared` / `--reference` avoids modifying bare worktree registries across concurrent containers.
+    # `git clone --shared` avoids modifying bare worktree registries across concurrent containers.
     clone = _git(work_dir.parent, "clone", "--no-checkout", "--shared", str(bare_dir), str(work_dir), timeout=120.0)
     if clone.returncode != 0:
         raise RuntimeError(f"ephemeral clone failed: {clone.stderr.decode(errors='replace')[:400]}")
     checkout = _git(work_dir, "checkout", "--detach", base_commit, timeout=120.0)
     if checkout.returncode != 0:
         raise RuntimeError(f"checkout {base_commit} failed: {checkout.stderr.decode(errors='replace')[:400]}")
+
+    # Initialize submodules cleanly when declared in .gitmodules (e.g., engine/pumpkin).
+    if (work_dir / ".gitmodules").is_file():
+        init_res = _git(work_dir, "submodule", "update", "--init", "--depth", "1", timeout=240.0)
+        if init_res.returncode != 0:
+            raise RuntimeError(f"submodule init failed: {init_res.stderr.decode(errors='replace')[:400]}")
+        for sub_rel, expected_sha in (submodules or {}).items():
+            sub_dir = work_dir / sub_rel
+            if (sub_dir / ".git").exists() and re.fullmatch(r"[0-9a-f]{40}", str(expected_sha)):
+                cur = _git(sub_dir, "rev-parse", "--verify", "HEAD", timeout=15.0)
+                if cur.returncode != 0 or cur.stdout.decode("ascii", errors="ignore").strip() != expected_sha:
+                    _git(sub_dir, "fetch", "--depth", "1", "origin", expected_sha, timeout=180.0)
+                    co = _git(sub_dir, "checkout", "--detach", expected_sha, timeout=60.0)
+                    if co.returncode != 0:
+                        raise RuntimeError(f"submodule {sub_rel} checkout {expected_sha} failed")
     return work_dir
+
+
+# Strict allowlist of portable caller env vars (never forward host PATH, HOME, JAVA_HOME, CARGO_*, or local paths).
+_SAFE_FORWARD_ENV_KEYS = frozenset({
+    "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUST_LOG", "RUST_BACKTRACE",
+    "TERM", "NO_COLOR", "PROPTEST_CASES",
+})
+_SAFE_FORWARD_ENV_PREFIXES = ("CARGO_PROFILE_", "MMC_PORT_", "MMC_CLIENT_")
+_BLOCKED_FORWARD_ENV_KEYS = frozenset({
+    "MMC_PORT_QUEUE_DIR", "MMC_PORT_BACKEND", "MMC_PORT_WORKTREE",
+    "MMC_STOCK_GRADLE_HOME", "MMC_BACKENDS_CONFIG", "MMC_MODAL_TOML",
+    "MMC_MOD_CACHE_DIR", "MMC_CLIENT_GRADLE_HOME",
+})
+
+
+def _is_safe_forward_env(key: str, value: str) -> bool:
+    if not key or key in _BLOCKED_FORWARD_ENV_KEYS:
+        return False
+    upper = key.upper()
+    if any(bad in upper for bad in ("TOKEN", "SECRET", "KEY", "PASS", "AUTH", "CREDENTIAL")):
+        return False
+    # Reject machine-local absolute paths (Windows drive letters or host /content/ /home/ paths).
+    if re.match(r"^[A-Za-z]:[\\/]", value) or value.startswith(("/content/", "/Users/", "/home/", "/root/")):
+        return False
+    if key in _SAFE_FORWARD_ENV_KEYS:
+        return True
+    return any(key.startswith(prefix) for prefix in _SAFE_FORWARD_ENV_PREFIXES)
 
 
 def build_remote_env(
@@ -147,8 +195,9 @@ def build_remote_env(
     """Configure persistent Cargo target/home, sccache, fast linker, and read-only stock assets."""
     env = dict(os.environ)
     for k, v in base_env.items():
-        if not any(bad in k.upper() for bad in ("TOKEN", "SECRET", "KEY", "PASS", "AUTH", "CREDENTIAL")):
-            env[k] = str(v)
+        sv = str(v)
+        if _is_safe_forward_env(k, sv):
+            env[k] = sv
 
     cargo_root = Path(cargo_cache_dir)
     target_dir = Path(ephemeral_target_dir) if ephemeral_target_dir is not None else (cargo_root / "target")
@@ -249,7 +298,10 @@ def execute_remote_job(
             Path(repo_mirror_dir), repo_url, base_commit,
             read_only=read_only_caches, fallback_dir=tmp_path / "mirror-fallback",
         )
-        wt_dir = prepare_ephemeral_worktree(bare_dir, tmp_path / "checkout", base_commit)
+        wt_dir = prepare_ephemeral_worktree(
+            bare_dir, tmp_path / "checkout", base_commit,
+            submodules=delta.get("submodules") or {},
+        )
         delta_info = port_delta.apply_delta(wt_dir, delta)
         before_snap = port_delta.snapshot_receipt_mtimes(wt_dir)
 
@@ -272,7 +324,7 @@ def execute_remote_job(
         rc, stdout, stderr, timed_out = run_bounded_command(
             resolved_cmd, cwd=exec_cwd, env=env, timeout_s=timeout_s,
         )
-        receipts = port_delta.collect_receipts(wt_dir, before_snap)
+        receipts, receipts_dropped = port_delta.collect_receipts_with_stats(wt_dir, before_snap)
 
     elapsed = round(time.monotonic() - t0, 3)
     parsed_json = None
@@ -292,6 +344,7 @@ def execute_remote_job(
         "stderr_tail": stderr[-4000:],
         "parsed_json": parsed_json,
         "receipts": receipts,
+        "receipts_dropped": receipts_dropped,
     }
 
 
@@ -358,13 +411,7 @@ if modal is not None:
             "chmod +x /opt/pwsh/pwsh && ln -sf /opt/pwsh/pwsh /usr/local/bin/pwsh",
         )
         .env({"PATH": "/root/.cargo/bin:/opt/java25/bin:/usr/local/bin:/usr/bin:/bin", "JAVA_HOME": "/opt/java25"})
-        .add_local_file(str(_THIS_DIR / "port_delta.py"), "/app/scripts/port_delta.py")
-        .add_local_file(str(_THIS_DIR / "port_queue.py"), "/app/scripts/port_queue.py")
-        .add_local_file(str(_THIS_DIR / "port_stock_inputs.py"), "/app/scripts/port_stock_inputs.py")
-        .add_local_file(str(_THIS_DIR / "port_jar.py"), "/app/scripts/port_jar.py")
-        .add_local_file(str(_THIS_DIR / "port_capacity.py"), "/app/scripts/port_capacity.py")
-        .add_local_file(str(_THIS_DIR / "port_audit.py"), "/app/scripts/port_audit.py")
-        .add_local_file(str(_THIS_DIR / "port_context.py"), "/app/scripts/port_context.py")
+        .add_local_dir(str(_THIS_DIR), "/app/scripts", ignore=["__pycache__", "*.pyc", "test_*.py"])
     )
 
     @app.function(

@@ -1879,19 +1879,39 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                         continue
                     exec_slot = slot_id
                     exec_demand = dict(demand, _executor=executor)
+                    reserved_modal_lease = None
                 else:
+                    # Reserve remote account capacity BEFORE claiming the queue row so concurrent jobs never over-claim.
+                    reserved_modal_lease = None
+                    if executor.name == "modal":
+                        try:
+                            reserved_modal_lease = executor.pool.reserve_lease(kind=kind, crates=crates)
+                        except Exception:
+                            if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
+                                hol_reserved = True
+                            continue
                     # Remote spillover does not consume local CPU, RAM, ports, or build slots.
                     exec_slot = None
-                    exec_demand = dict(cpu=0, ram_mib=0, build_slot=0, stock_slot=0, ports=set(), _executor=executor)
+                    exec_demand = dict(
+                        cpu=0, ram_mib=0, build_slot=0, stock_slot=0, ports=set(),
+                        _executor=executor, _modal_lease=reserved_modal_lease,
+                    )
 
                 claimed = _claim_execution(conn, row, exec_slot, my_pid, now_w)
                 if claimed is None:
+                    if reserved_modal_lease is not None:
+                        executor.pool.cancel_lease(reserved_modal_lease[1])
                     continue
 
-                fut = pool.submit(
-                    _execute_job, claimed, exec_slot, build_slots, cap, qd, linker, active_procs, procs_lock, exec_demand,
-                    stop_event,
-                )
+                try:
+                    fut = pool.submit(
+                        _execute_job, claimed, exec_slot, build_slots, cap, qd, linker, active_procs, procs_lock, exec_demand,
+                        stop_event,
+                    )
+                except Exception:
+                    if reserved_modal_lease is not None:
+                        executor.pool.cancel_lease(reserved_modal_lease[1])
+                    raise
                 active[row["exec_id"]] = (fut, kind, exec_demand, exec_slot, row["checkout_root"], crates, claimed["attempt"])
                 used_cpu += exec_demand["cpu"]
                 used_ram += exec_demand["ram_mib"]

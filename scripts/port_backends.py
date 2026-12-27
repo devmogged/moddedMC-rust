@@ -158,31 +158,77 @@ class ModalExecutor(BackendExecutor):
     ) -> tuple[int, dict[str, Any]]:
         import port_queue
 
-        if stop_event is not None and stop_event.is_set():
-            return 1, {"backend": "modal", "error": "worker stopping before remote dispatch"}
-        if not port_queue._begin_launch(qdir, exec_row["exec_id"], exec_row["attempt"]):
-            return 1, {"backend": "modal", "error": "execution attempt no longer owns its launch reservation"}
-        if stop_event is not None and stop_event.is_set():
-            port_queue._not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
-            return 1, {"backend": "modal", "error": "worker stopped before Modal dispatch"}
+        reserved_lease = demand.get("_modal_lease") if isinstance(demand, dict) else None
+
+        def _release_reserved() -> None:
+            nonlocal reserved_lease
+            if reserved_lease is not None:
+                self.pool.cancel_lease(reserved_lease[1])
+                reserved_lease = None
 
         cmd = json.loads(exec_row["cmd_json"])
         captured_env = json.loads(exec_row["env_json"] or "{}")
         crates = json.loads(exec_row["crates_json"] or "[]")
         cwd = exec_row["cwd"] or exec_row["checkout_root"]
+        checks = port_queue._is_checks_command(cmd)
+        verify = port_queue._is_verify_command(cmd) or checks
 
-        rc, res = self.pool.dispatch_job(
-            cmd=cmd,
-            checkout_root=exec_row["checkout_root"],
-            cwd=cwd,
-            kind=exec_row["kind"],
-            crates=crates,
-            env=captured_env,
-            plan_sha256=exec_row["plan_sha256"],
-        )
+        def _check_checkout(stage: str) -> dict[str, Any] | None:
+            try:
+                head, current = port_queue._worktree_identity(exec_row["checkout_root"])
+            except port_queue.GitIdentityError as exc:
+                return {"backend": "modal", "error": f"checkout identity unavailable {stage} verification: {exc}"}
+            if head == "no-git" or head.startswith("unborn:"):
+                return {"backend": "modal", "error": f"fixed-checkout verification requires a Git worktree ({stage} verification)"}
+            if current != exec_row["input_sig"]:
+                return {"backend": "modal", "error": f"checkout changed {stage} verification, submit the current inputs"}
+            return None
+
+        if stop_event is not None and stop_event.is_set():
+            _release_reserved()
+            return 1, {"backend": "modal", "error": "worker stopping before remote dispatch"}
+        if verify and (problem := _check_checkout("before")):
+            _release_reserved()
+            return 1, problem
+
+        def _cross_launch_boundary() -> bool:
+            if stop_event is not None and stop_event.is_set():
+                return False
+            if not port_queue._begin_launch(qdir, exec_row["exec_id"], exec_row["attempt"]):
+                return False
+            if stop_event is not None and stop_event.is_set():
+                port_queue._not_launched(qdir, exec_row["exec_id"], exec_row["attempt"])
+                return False
+            return True
+
+        try:
+            rc, res = self.pool.dispatch_job(
+                cmd=cmd,
+                checkout_root=exec_row["checkout_root"],
+                cwd=cwd,
+                kind=exec_row["kind"],
+                crates=crates,
+                env=captured_env,
+                plan_sha256=exec_row["plan_sha256"],
+                plan_path=exec_row["plan_path"],
+                reserved_lease=reserved_lease,
+                before_invoke_hook=_cross_launch_boundary,
+                stop_event=stop_event,
+                active_procs=active_procs,
+                procs_lock=procs_lock,
+                exec_id=exec_row["exec_id"],
+            )
+            reserved_lease = None
+        except Exception:
+            _release_reserved()
+            raise
+
         res.setdefault("slot_id", slot_id)
         res.setdefault("cwd", cwd)
         res.setdefault("checkout_root", exec_row["checkout_root"])
+
+        if verify and rc == 0 and (problem := _check_checkout("during")):
+            return 1, problem
 
         # Preserve port_queue's exact inline diagnosis and gameplay evidence checks on returned receipts.
         if rc != 0 and exec_row["plan_path"]:
@@ -274,7 +320,7 @@ class BackendRouter:
         laptop = modal_proxy.is_laptop_host()
         modal_ready = self.modal.can_handle(kind, laptop_host=laptop)
         ssh_ready = self.ssh.can_handle(kind)
-        remote_ready = modal_ready or ssh_ready
+        remote_configured = bool(self.modal.pool.profiles) or (self.ssh.enabled and bool(self.ssh.hosts))
         policy = str(self.config.get("routing_policy", "colab_first_then_modal")).strip().lower()
         prefer_local_colab = bool(self.config.get("prefer_local_on_colab", True))
 
@@ -293,7 +339,7 @@ class BackendRouter:
         if ssh_ready:
             return self.ssh
 
-        if self.local.is_allowed_for_heavy(remote_available=remote_ready):
+        if self.local.is_allowed_for_heavy(remote_available=remote_configured):
             return self.local
 
         raise BackendUnavailableError(
