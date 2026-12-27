@@ -1,5 +1,5 @@
 # Stock 26.3: an actual charged throw pays one Frostmint Spear; the wave
-# freezes without hurting bystanders or breaking the wall, then the spear is recovered.
+# injures and freezes living bystanders without breaking the wall or item, then the spear is recovered.
 seed 12345
 area 0 146 0 31 159 15
 properties gamemode=survival
@@ -46,13 +46,15 @@ expect frost-loot-retained
 cmd data get entity @e[tag=stock_mint_far,limit=1] Health
 expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] Health
-expect following entity data: 60f$
+expect following entity data: 59f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] Health
-expect following entity data: 60f$
+expect following entity data: (?:3[1-9]|4[0-9]|5[0-8])f$
+cmd execute if data entity @e[tag=stock_mint_open,limit=1] last_hurt_by_player if data entity @e[tag=stock_mint_screened,limit=1] last_hurt_by_player
+expect ^Test passed$
 cmd data get entity @e[tag=stock_mint_open,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+expect following entity data: (?:2[1-9][0-9]|3[0-3][0-9]|340)$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] TicksFrozen
-expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
+expect following entity data: (?:2[1-9][0-9]|3[0-3][0-9]|340)$
 client assert_sound {"id":"alexscaves:frostmint_spear_throw","since_tick":0}
 client assert_sound {"id":"alexscaves:frostmint_spear_hit","since_tick":0}
 client assert_particle {"id":"minecraft:snowflake","since_tick":0}

@@ -1,9 +1,12 @@
-//! The released FrostmintExplosion. A spear's wave only pushes and freezes;
-//! reacting Soda uses the larger damaging wave and its own terrain profile.
+//! Released FrostmintExplosion for an ordinary, loaded player-owned spear.
+//! Keep the existing Soda and unsupported-owner routes separate.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
-    abi::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntityChange, SET_MOTION},
+    abi::{
+        ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_NO_PHYSICS,
+        ENTITY_PLAYER, EntityChange, SET_MOTION,
+    },
     content::World,
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -16,6 +19,8 @@ const DIAMETER: f64 = 4.;
 const SODA_POWER: f32 = 4.;
 const TERRAIN_STOP: &str = "alexscaves:unmovable";
 const FREEZE_TICKS: i32 = 200;
+// The host's native Entity::MAX_FROZEN_TICKS, the ordinary living full-freeze threshold.
+const FULL_FREEZE_TICKS: i32 = 140;
 pub(crate) const ID: &str = "alexscaves:frostmint_spear";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -27,6 +32,28 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(crate) fn freeze(target: Entity<'_>) {
     if let Some(before) = target.ticks_frozen() {
         target.set_ticks_frozen(before.saturating_add(FREEZE_TICKS));
+    }
+}
+
+pub(crate) fn ordinary_owner(owner: Entity<'_>) -> bool {
+    owner.flags() & ENTITY_ALIVE != 0
+        && mobs::require().is_ok_and(|mobs| mobs.game_mode(owner) == Some(0))
+}
+
+fn ordinary_living(target: Entity<'_>) -> bool {
+    let flags = target.flags();
+    flags & (ENTITY_NON_LIVING | ENTITY_NO_PHYSICS) == 0
+        && target.type_id() != "minecraft:armor_stand"
+        && (flags & ENTITY_IS_PLAYER == 0
+            || mobs::require().is_ok_and(|mobs| mobs.game_mode(target) == Some(0)))
+}
+
+pub(crate) fn freeze_direct(target: Entity<'_>, paid_owner: bool) {
+    if paid_owner && ordinary_living(target) {
+        // Both the burst and accepted direct hit set the released absolute dose.
+        target.set_ticks_frozen(FULL_FREEZE_TICKS + FREEZE_TICKS);
+    } else {
+        freeze(target);
     }
 }
 
@@ -107,22 +134,68 @@ pub(crate) fn blast_knockback(target: Entity<'_>, strength: f64) -> f64 {
     strength * (1. - f64::from(level as f32 * 0.15_f32))
 }
 
-pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, center: [f64; 3]) {
-    if let Ok(fx) = effects::require() {
-        fx.emit_game_event(world, "minecraft:explode", center, Some(spear.id()));
+#[derive(Clone, Copy)]
+enum Wave<'a> {
+    LegacySpear,
+    PaidSpear(Entity<'a>),
+    Soda,
+}
+
+fn spear_center([x, y, z]: [f64; 3]) -> [f64; 3] {
+    // The registered spear is 0.5 high; release uses getY(0.5).
+    [x, y + 0.25, z]
+}
+
+pub(crate) fn explode(
+    world: World<'_>,
+    spear: Entity<'_>,
+    owner: Option<i32>,
+    from: [f64; 3],
+) {
+    let [x, y, z] = from;
+    let legacy_center = [x, y + 0.5, z];
+    let paid = owner.is_some_and(|id| {
+        entities::require().is_ok_and(|actors| {
+            actors.with_entity(world, id, |player| {
+                if !ordinary_owner(player) {
+                    return false;
+                }
+                if let Ok(fx) = effects::require() {
+                    fx.emit_game_event(
+                        world,
+                        "minecraft:explode",
+                        spear_center(from),
+                        Some(player.id()),
+                    );
+                }
+                wave(
+                    world,
+                    Some(spear.id()),
+                    legacy_center,
+                    DIAMETER,
+                    Wave::PaidSpear(player),
+                );
+                true
+            }) == Some(true)
+        })
+    });
+    if !paid {
+        if let Ok(fx) = effects::require() {
+            fx.emit_game_event(world, "minecraft:explode", legacy_center, Some(spear.id()));
+        }
+        wave(world, Some(spear.id()), legacy_center, DIAMETER, Wave::LegacySpear);
     }
-    wave(world, Some(spear.id()), center, DIAMETER, false);
 }
 
 pub(crate) fn soda_burst(world: World<'_>, source: Option<i32>, center: [f64; 3]) {
     let Ok(native) = effects::require_world_explosion() else {
         return;
     };
-    wave(world, source, center, f64::from(SODA_POWER) * 2., true);
+    wave(world, source, center, f64::from(SODA_POWER) * 2., Wave::Soda);
     native.fluid_transparent_terrain(world, center, SODA_POWER, TERRAIN_STOP);
 }
 
-fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, damaging: bool) {
+fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, mode: Wave<'_>) {
     let (Ok(entities), Ok(mobs), Ok(contact), Ok(fx)) = (
         entities::require(),
         mobs::require(),
@@ -132,7 +205,16 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
         return;
     };
     fx.particles(world, "minecraft:snowflake", center, [0.34; 3], 0.13, 18);
-    let min = center.map(|v| (v - diameter - 1.).floor());
+    // Keep the old nonliving path and its geometry. The selected ordinary living
+    // path uses the released half-height center and actual owning player.
+    let [x, y, z] = center;
+    let paid_center = [x, y - 0.25, z];
+    let low = if matches!(mode, Wave::PaidSpear(_)) {
+        paid_center
+    } else {
+        center
+    };
+    let min = low.map(|v| (v - diameter - 1.).floor());
     let max = center.map(|v| (v + diameter + 1.).floor());
     for id in entities.entities_matching(world, min, max, source.unwrap_or(-1), 0) {
         entities.with_entity(world, id, |target| {
@@ -145,6 +227,16 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             {
                 return;
             }
+            let payer = match mode {
+                Wave::PaidSpear(player) => {
+                    if target.id() == player.id() {
+                        return;
+                    }
+                    ordinary_living(target).then_some(player)
+                }
+                _ => None,
+            };
+            let center = if payer.is_some() { paid_center } else { center };
             let delta: [f64; 3] = std::array::from_fn(|i| view.position[i] - center[i]);
             let distance = delta.into_iter().map(|v| v * v).sum::<f64>().sqrt();
             if distance > diameter {
@@ -162,7 +254,17 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             }
             let strength =
                 (1. - distance / diameter) * exposure(world, contact, center, body.min, body.max);
-            if damaging {
+            if let Some(player) = payer {
+                // The released owner is the direct and indirect source. Include
+                // the one-point zero-exposure minimum, but never injure an item.
+                mobs.hurt_from(
+                    target,
+                    player,
+                    player,
+                    "minecraft:player_explosion",
+                    damage(strength, diameter),
+                );
+            } else if matches!(mode, Wave::Soda) {
                 target.hurt("minecraft:explosion", damage(strength, diameter));
             }
             let living = view.kind & (ENTITY_PLAYER | ENTITY_LIVING) != 0;
@@ -171,7 +273,16 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             } else {
                 strength
             };
-            let motion = std::array::from_fn(|i| view.motion[i] + shifted[i] / length * knockback);
+            let motion = if payer.is_some() {
+                // The release adds the blast push to actual post-hurt motion.
+                let Some(after) = target.view() else {
+                    return;
+                };
+                after.motion
+            } else {
+                view.motion
+            };
+            let motion = std::array::from_fn(|i| motion[i] + shifted[i] / length * knockback);
             target.change(&EntityChange {
                 mask: SET_MOTION,
                 motion,
@@ -180,7 +291,7 @@ fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, 
             if living {
                 // In the release this still runs when exposure is zero or
                 // the native injury is rejected during a prior hit cooldown.
-                freeze(target);
+                freeze_direct(target, payer.is_some());
             }
         });
     }
@@ -196,5 +307,10 @@ mod tests {
         assert_eq!(damage(0., 8.), 1.);
         assert_eq!(damage(0.5, 8.), 22.);
         assert_eq!(damage(1., 8.), 57.);
+        assert_eq!(damage(0., 4.), 1.);
+        assert_eq!(damage(0.5, 4.), 11.);
+        assert_eq!(damage(1., 4.), 29.);
+        assert_eq!(spear_center([1., 2., 3.]), [1., 2.25, 3.]);
+        assert_eq!(FULL_FREEZE_TICKS + FREEZE_TICKS, 340);
     }
 }

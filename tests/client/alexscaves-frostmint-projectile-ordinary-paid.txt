@@ -1,0 +1,433 @@
+# packages: alexscaves.mmc
+# Ordinary loaded Survival player's actual Frostmint projectile: released exposed injury, minimum one through a full solid wall, owner exclusion and absolute freeze reset. Two real charged physical throws, separate first-flight direct hit, exact plain pickup and one physically dropped marked loose item preserved through cold. No claim about Soda, exotic/nonliving damage, cosmetics or original dispersion.
+seed 12345
+area 1024 146 1024 1087 160 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:freeze_damage false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1087 1047
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1072 150 1024 if loaded 1072 150 1040 if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:frostmint_spear] unless entity @e[type=minecraft:item] run say MINT_PAID_ARENA_LOADED
+expect \bMINT_PAID_ARENA_LOADED$
+cmd fill 1024 149 1024 1087 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 156 1047 minecraft:air
+cmd fill 1040 150 1027 1040 155 1034 minecraft:stone
+cmd summon minecraft:cow 1038.1 151 1032.2 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_open"]}
+cmd attribute @e[tag=mint_paid_open,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_paid_open,limit=1] {Health:60f}
+cmd execute if entity @e[tag=mint_paid_open]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1041.55 151 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_screened"]}
+cmd attribute @e[tag=mint_paid_screened,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_paid_screened,limit=1] {Health:60f}
+cmd execute if entity @e[tag=mint_paid_screened]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1046.5 151 1031.2 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_far"]}
+cmd execute if entity @e[tag=mint_paid_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_far,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:enderman 1039 151 1027.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_ender"]}
+cmd execute if entity @e[tag=mint_paid_ender]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_ender,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1063.8 150.25 1030.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_direct"]}
+cmd attribute @e[tag=mint_paid_direct,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_paid_direct,limit=1] {Health:60f}
+cmd execute if entity @e[tag=mint_paid_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct,limit=1]
+expect following entity data: \{.*\}$
+cmd summon minecraft:cow 1064.5 151 1032.8 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["mint_paid_direct_peer"]}
+cmd attribute @e[tag=mint_paid_direct_peer,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=mint_paid_direct_peer,limit=1] {Health:60f}
+cmd execute if entity @e[tag=mint_paid_direct_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:frostmint_spear[minecraft:custom_data={MintPaid:8831}] 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:frostmint_spear[minecraft:custom_data={MintPaid:8832}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={MintPaid:8833}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}] unless entity @e[type=minecraft:item] run say MINT_PAID_EXACT_FUNDS
+expect \bMINT_PAID_EXACT_FUNDS$
+cmd tp TestClient 1037.5 150 1033.5 0 90
+client wait_position {"pos":[1037.5,150,1033.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity TestClient {OnGround:1b}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] run say MINT_PAID_REAL_LOOSE_DIAMOND
+expect \bMINT_PAID_REAL_LOOSE_DIAMOND$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1030.5 150 1030.5 -90 0
+client wait_position {"pos":[1030.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity TestClient {OnGround:1b}
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[1040.5,151.62,1030.5]}
+client use {"phase":"hold","ticks":1}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[tag=mint_paid_open,limit=1] {TicksFrozen:410}
+cmd data merge entity @e[tag=mint_paid_screened,limit=1] {TicksFrozen:20}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:2,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] if block 1040 151 1030 minecraft:stone if entity @e[tag=mint_paid_open,nbt={Health:60f,TicksFrozen:410},limit=1] if entity @e[tag=mint_paid_screened,nbt={Health:60f,TicksFrozen:20},limit=1] if entity @e[tag=mint_paid_far,nbt={Health:10f},limit=1] if entity @e[tag=mint_paid_ender,nbt={Health:40f},limit=1] unless entity @e[type=alexscaves:frostmint_spear] run say MINT_PAID_WALL_PREIMAGE
+expect \bMINT_PAID_WALL_PREIMAGE$
+client use {"phase":"release","ticks":1}
+cmd execute if entity @e[type=alexscaves:frostmint_spear]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] if entity @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[tag=mint_paid_open,nbt={Health:60f,TicksFrozen:410},limit=1] if entity @e[tag=mint_paid_screened,nbt={Health:60f,TicksFrozen:20},limit=1] run say MINT_PAID_FIRST_REAL_THROW
+expect \bMINT_PAID_FIRST_REAL_THROW$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=mint_paid_open,nbt={Health:60f,TicksFrozen:404},limit=1] if entity @e[tag=mint_paid_screened,nbt={Health:60f,TicksFrozen:14},limit=1] if entity @e[tag=mint_paid_far,nbt={Health:10f},limit=1] if entity @e[tag=mint_paid_ender,nbt={Health:40f},limit=1] if entity @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] if block 1040 151 1030 minecraft:stone run say MINT_PAID_PRE_CONTACT_THREE_TICKS
+expect \bMINT_PAID_PRE_CONTACT_THREE_TICKS$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_far,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_ender,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},distance=..3.75,limit=1]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1036.5 150 1028.1 0 0
+client wait_position {"pos":[1036.5,150,1028.1],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity TestClient Health
+expect following entity data: 20(?:\.0)?f$
+cmd execute unless data entity TestClient TicksFrozen
+expect ^Test passed$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] if entity @a[name=TestClient,distance=..3.75]
+expect ^Test passed\. Count: 1$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity @e[tag=mint_paid_far,limit=1] TicksFrozen unless data entity @e[tag=mint_paid_ender,limit=1] TicksFrozen
+expect ^Test passed$
+cmd execute if block 1040 151 1030 minecraft:stone if entity @e[tag=mint_paid_screened,nbt={Health:59f},limit=1] unless entity @e[tag=mint_paid_open,nbt={Health:60f},limit=1] unless entity @e[tag=mint_paid_open,nbt={Health:59f},limit=1] if entity @e[tag=mint_paid_far,nbt={Health:10f},limit=1] if entity @e[tag=mint_paid_ender,nbt={Health:40f},limit=1] if data entity @e[tag=mint_paid_open,limit=1] last_hurt_by_player if data entity @e[tag=mint_paid_screened,limit=1] last_hurt_by_player if entity @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] if entity @a[name=TestClient,nbt={Health:20f}] unless data entity TestClient TicksFrozen run say MINT_PAID_WALL_SPLASH_CONTROL
+expect \bMINT_PAID_WALL_SPLASH_CONTROL$
+cmd data get entity @e[tag=mint_paid_open,limit=1] Health
+expect following entity data: (?:3[1-9]|4[0-9]|5[0-8])f$
+cmd data get entity @e[tag=mint_paid_open,limit=1] TicksFrozen
+expect following entity data: (?:338|340)$
+cmd data get entity @e[tag=mint_paid_open,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_screened,limit=1] TicksFrozen
+expect following entity data: (?:338|340)$
+cmd data get entity @e[tag=mint_paid_screened,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute unless data entity @e[tag=mint_paid_far,limit=1] TicksFrozen unless data entity @e[tag=mint_paid_ender,limit=1] TicksFrozen
+expect ^Test passed$
+cmd execute if entity @e[tag=mint_paid_screened,nbt={Health:59f},limit=1] unless entity @e[tag=mint_paid_open,nbt={Health:60f},limit=1] if entity @e[tag=mint_paid_far,nbt={Health:10f},limit=1] if entity @e[tag=mint_paid_ender,nbt={Health:40f},limit=1] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] if entity @e[type=alexscaves:frostmint_spear,limit=1] if entity @a[name=TestClient,nbt={Health:20f}] unless data entity TestClient TicksFrozen run say MINT_PAID_ONE_BURST_NO_REPEAT
+expect \bMINT_PAID_ONE_BURST_NO_REPEAT$
+cmd data get entity @e[tag=mint_paid_open,limit=1] TicksFrozen
+expect following entity data: (?:336|338)$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_screened,limit=1] TicksFrozen
+expect following entity data: (?:336|338)$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp TestClient ~ ~ ~
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] unless entity @e[type=alexscaves:frostmint_spear] run say MINT_PAID_FIRST_PLAIN_PICKUP
+expect \bMINT_PAID_FIRST_PLAIN_PICKUP$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1062.5 150 1030.5 -90 0.8
+client wait_position {"pos":[1062.5,150,1030.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity TestClient {OnGround:1b}
+expect ^Test passed$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[1063.8,151.6,1030.5]}
+client use {"phase":"hold","ticks":1}
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data merge entity @e[tag=mint_paid_direct,limit=1] {TicksFrozen:80}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if entity @e[tag=mint_paid_direct,nbt={Health:60f,TicksFrozen:80},limit=1] if entity @e[tag=mint_paid_direct_peer,nbt={Health:60f},limit=1] unless data entity @e[tag=mint_paid_direct_peer,limit=1] TicksFrozen unless entity @e[type=alexscaves:frostmint_spear] run say MINT_PAID_DIRECT_PREIMAGE
+expect \bMINT_PAID_DIRECT_PREIMAGE$
+client use {"phase":"release","ticks":1}
+cmd execute if entity @e[type=alexscaves:frostmint_spear]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[tag=mint_paid_direct_peer,distance=..3.75,limit=1]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:1}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8832}}}] if entity @e[type=alexscaves:frostmint_spear,limit=1] if entity @e[tag=mint_paid_direct,nbt={Health:60f,TicksFrozen:80},limit=1] run say MINT_PAID_SECOND_REAL_THROW
+expect \bMINT_PAID_SECOND_REAL_THROW$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[tag=mint_paid_direct,nbt={Health:54f},limit=1] if data entity @e[tag=mint_paid_direct,limit=1] last_hurt_by_player if entity @e[tag=mint_paid_direct_peer,nbt={Health:60f},limit=1] unless data entity @e[tag=mint_paid_direct_peer,limit=1] TicksFrozen unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8832}}}] if entity @e[type=alexscaves:frostmint_spear,limit=1] run say MINT_PAID_FIRST_FLIGHT_DIRECT_NO_WAVE
+expect \bMINT_PAID_FIRST_FLIGHT_DIRECT_NO_WAVE$
+cmd data get entity @e[tag=mint_paid_direct,limit=1] TicksFrozen
+expect following entity data: (?:338|340)$
+cmd data get entity @e[tag=mint_paid_direct,limit=1] last_hurt_by_player
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=mint_paid_direct,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[tag=mint_paid_direct_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1]
+expect following entity data: \{.*\}$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:frostmint_spear]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:frostmint_spear,limit=1] Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp TestClient ~ ~ ~
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] unless entity @e[type=alexscaves:frostmint_spear] if entity @a[name=TestClient,nbt={Health:20f}] unless data entity TestClient TicksFrozen run say MINT_PAID_SECOND_PLAIN_PICKUP
+expect \bMINT_PAID_SECOND_PLAIN_PICKUP$
+cmd execute if entity @e[tag=mint_paid_open]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_screened]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_far,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_ender]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_ender,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_direct_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1087 1047
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1072 150 1024 if loaded 1072 150 1040 if entity @a[name=TestClient,gamemode=survival] run say MINT_PAID_COLD_LOADED
+expect \bMINT_PAID_COLD_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity @e[tag=mint_paid_far,limit=1] TicksFrozen unless data entity @e[tag=mint_paid_ender,limit=1] TicksFrozen
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8833}}}] unless entity @e[type=alexscaves:frostmint_spear] if block 1040 151 1030 minecraft:stone if entity @e[tag=mint_paid_screened,nbt={Health:59f},limit=1] if entity @e[tag=mint_paid_far,nbt={Health:10f},limit=1] if entity @e[tag=mint_paid_ender,nbt={Health:40f},limit=1] if entity @a[name=TestClient,nbt={Health:20f}] unless data entity TestClient TicksFrozen run say MINT_PAID_COLD_EXACT_CUSTODY
+expect \bMINT_PAID_COLD_EXACT_CUSTODY$
+cmd execute if entity @e[tag=mint_paid_open]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_open,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_screened]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_screened,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_far]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_far,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_ender]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_ender,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_direct]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[tag=mint_paid_direct_peer]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=mint_paid_direct_peer,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] PickupDelay
+expect following entity data: 0s$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}},limit=1] run tp TestClient ~ ~ ~
+client wait_chunks
+cmd data get entity TestClient Pos
+expect following entity data: \[[-0-9.Ee+d, ]+\]$
+tick 2
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{MintPaid:8831}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{MintPaid:8832}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:frostmint_spear",count:2}] unless data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data" if data entity TestClient Inventory[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{MintPaid:8833}}}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:frostmint_spear] run say MINT_PAID_COLD_LOOSE_ITEM_RECOVERED_ONCE
+expect \bMINT_PAID_COLD_LOOSE_ITEM_RECOVERED_ONCE$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

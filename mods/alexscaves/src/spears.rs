@@ -169,11 +169,10 @@ impl Spear {
         }
     }
 
-    fn contact(&mut self, event: &Event<'_>, kind: Kind, from: [f64; 3]) {
+    fn contact(&mut self, event: &Event<'_>, kind: Kind, owner: Option<i32>, from: [f64; 3]) {
         if kind == Kind::Frostmint && !self.burst && self.age > 1 {
             self.burst = true;
-            let [x, y, z] = from;
-            crate::frostmint_spear::explode(event.world, event.actor.entity, [x, y + 0.5, z]);
+            crate::frostmint_spear::explode(event.world, event.actor.entity, owner, from);
         }
     }
 }
@@ -549,7 +548,7 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
         )
     {
         let impact = point(at);
-        spear.contact(event, kind, from);
+        spear.contact(event, kind, owner, from);
         spear.struck = true;
         let moved_enderman = entities.with_entity(world, id, |victim| {
             let damage_id = if kind == Kind::Extinction {
@@ -560,9 +559,13 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
             if kind == Kind::Extinction {
                 mobs.set_on_fire(victim, 100);
             }
+            let mut paid_owner = false;
             let hit = owner
                 .and_then(|id| {
                     entities.with_entity(world, id, |owner| {
+                        if kind == Kind::Frostmint {
+                            paid_owner = crate::frostmint_spear::ordinary_owner(owner);
+                        }
                         let direct = if kind == Kind::Extinction {
                             owner
                         } else {
@@ -586,7 +589,7 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
                 });
             let enderman = crate::mob_catalog::logical_entity_id(victim) == "minecraft:enderman";
             if hit && kind == Kind::Frostmint && !enderman {
-                crate::frostmint_spear::freeze(victim);
+                crate::frostmint_spear::freeze_direct(victim, paid_owner);
             }
             hit && enderman
         }) == Some(true);
@@ -605,7 +608,7 @@ fn step(event: &Event<'_>, kind: Kind, spear: &mut Spear, expected: &[u8]) -> bo
     if let Some(block) = block {
         if block.loaded {
             let impact = point(block.fraction);
-            spear.contact(event, kind, from);
+            spear.contact(event, kind, owner, from);
             contact.block(actor, owner, true, block.block, impact);
             if kind == Kind::Extinction {
                 spear.wiggle = 1;
