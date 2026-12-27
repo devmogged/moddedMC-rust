@@ -62,6 +62,17 @@ bot inventory-click 36 drop-stack
 await 8 ^\[bot\] did: inventory-click
 cmd tp tester 4.5 149 8.5 0 35
 await 8 \[bot\] teleported to .*
+# Read-only disaggregation of the actual failed physical paid-drop aggregate.
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 following entity data: -?\d+$ && data get entity tester SelectedItemSlot
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd data get block 4 149 10
+await 8 ^(?:4, 149, 10 has the following block data: \{|The target block is not a block entity$|That position is not loaded$)
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14]
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",components:{"minecraft:custom_data":{MachineManual:971}}}}]
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",components:{"minecraft:custom_data":{MachineManual:971}}}},limit=1] run data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",components:{"minecraft:custom_data":{MachineManual:971}}}},limit=1,sort=nearest]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 25 MachineManualClayBanked$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualClayBanked
 await-cmd 20 ^create:creative_motor.*9 149 10 Speed=-?24(?:\.0)? Stress= && kinetics 9 149 10 24
 cmd item replace entity tester hotbar.1 with create:andesite_alloy[minecraft:custom_data={MachineManual:974}] 1

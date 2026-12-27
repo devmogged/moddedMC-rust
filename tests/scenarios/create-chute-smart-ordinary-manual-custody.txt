@@ -50,6 +50,22 @@ cmd tp tester 4.5 149 8.5 0 0
 await 8 \[bot\] teleported to .*
 cmd tick sprint 40t
 await 90 commands\.tick\.sprint\.report
+# Read-only disaggregation of the actual failed physical paid-drop aggregate.
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
+await-cmd 8 following entity data: -?\d+$ && data get entity tester SelectedItemSlot
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+cmd data get block 4 150 10
+await 8 ^(?:4, 150, 10 has the following block data: \{|The target block is not a block entity$|That position is not loaded$)
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14]
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChutePickup:976}}}}]
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChutePickup:976}}}},limit=1] run data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:copper_ingot",components:{"minecraft:custom_data":{ChutePickup:976}}}},limit=1,sort=nearest]
+cmd data get block 10 150 10
+await 8 ^(?:10, 150, 10 has the following block data: \{|The target block is not a block entity$|That position is not loaded$)
+await-cmd 8 ^Test (?:passed|failed)$ && execute if block 4 150 10 create:chute[facing=down,shape=window,waterlogged=false]
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6]
+cmd execute if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,limit=1] run data get entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,limit=1,sort=nearest]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 await-cmd 25 ChutePickupWindowHeld$ && execute if entity @a[name=tester,gamemode=survival] if data block 4 150 10 Item{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}} if data block 4 150 10 {ItemPosition:0.5f,Push:0f,Pull:0f} if block 4 150 10 create:chute[facing=down,shape=window,waterlogged=false] unless data entity tester Inventory[{Slot:0b}] if data block 10 150 10 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}} if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ChutePickup:978}}}] if entity @e[type=minecraft:item_display,x=4.5,y=150.5,z=10.5,distance=..0.6,nbt={item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say ChutePickupWindowHeld
 cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={ChutePickup:977}] 2
 await 10 Replaced a slot on tester
