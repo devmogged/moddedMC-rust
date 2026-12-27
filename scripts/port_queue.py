@@ -437,7 +437,7 @@ def job_demand(kind, cap, build_slots):
 
 
 def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, captured_env=None):
-    """Consistent per-slot CARGO_TARGET_DIR, shared mod artifact cache, bounded nested parallelism, and cache-safe linker."""
+    """Consistent per-slot CARGO_TARGET_DIR, bounded nested parallelism, and cache-safe linker."""
     env = dict(os.environ if captured_env is None else captured_env)
     nested = str(max(1, demand_cpu))
     env["CARGO_BUILD_JOBS"] = nested
@@ -447,8 +447,7 @@ def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, ca
     if build_slots > 1 and slot_id is not None:
         base_target = Path(env.get("CARGO_TARGET_DIR") or (qd / "cargo-slots"))
         env["CARGO_TARGET_DIR"] = str(base_target / f"pq-slot-{slot_id}")
-    # Share content-addressed .mmc artifacts across worktrees without Cargo target contention.
-    env.setdefault("MMC_MOD_CACHE_DIR", str(qd / "mod-cache"))
+    # The packer currently disables prebuild .mmc reuse; do not opt jobs into it.
     env.setdefault("MMC_WARM_POOL_DIR", str(qd / "warm-pool"))
     if linker and os.name != "nt":
         existing = env.get("RUSTFLAGS", "")

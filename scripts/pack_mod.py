@@ -717,10 +717,11 @@ def compute_mod_artifact_key(
 
 
 def _artifact_cache_dir(explicit: Path | None = None) -> Path | None:
-    if explicit is not None:
-        return Path(explicit).resolve()
-    env_dir = os.environ.get("MMC_MOD_CACHE_DIR", "").strip()
-    return Path(env_dir).resolve() if env_dir else None
+    # A per-crate prebuild key cannot prove Cargo's transitive path,
+    # feature-unification and effective build inputs. Preserve the ordinary
+    # build/SDK guard even for a previously configured cache. Until an actual
+    # postbuild content receipt is qualified, never restore or write .mmc cache.
+    return None
 
 
 def _try_restore_cached_mmc(cache_dir: Path, crate: str, key: str, dest_dir: Path) -> Path | None:
