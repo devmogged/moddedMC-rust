@@ -197,9 +197,18 @@ await 12 \[bot\] did: inventory-close
 cmd tp LinkKeeper 1026.5 100 1028.5 0 25
 await 10 \[bot\] teleported to .*1026\.5
 bot hotbar 8
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
 bot use 1026 100 1031 north
+await 12 ^\[bot\] did: use 1026 100 1031 north$
+bot expect inventory-within 12 menu-after 72
+await 14 ^\[bot\] did: expect inventory-within 12 menu-after 72$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 12 expect inventory ok slot 0 .* 0
+bot expect inventory-within 12 slot 70 minecraft:diamond 5
+await 14 ^\[bot\] did: expect inventory-within 12 slot 70 minecraft:diamond 5$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-close
 await 12 \[bot\] did: inventory-close
 cmd tp LinkKeeper 1028.5 100 1025.5 0 25
