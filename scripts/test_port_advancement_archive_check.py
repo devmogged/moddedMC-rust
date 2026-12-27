@@ -24,8 +24,8 @@ class ReleaseAdvancementComparison(unittest.TestCase):
     def test_modern_icon_and_equal_recipe_alias_are_the_only_normalized_changes(self):
         a = example()
         b = copy.deepcopy(a)
-        b["display"]["icon"] = {"id": "saintsdragons:cindervane_binder"}
-        b["criteria"]["craft"]["conditions"]["recipe"] = "example:binder"
+        b["display"]["icon"] = {"id": "example:specimen"}
+        b["criteria"]["craft"]["conditions"]["recipe"] = "example:sample_recipe"
         self.assertTrue(equivalent(a, b))
         self.assertTrue(equivalent(b, b))
         self.assertEqual(compare({"first": a}, {"first": b})["trigger_counts"], {"minecraft:recipe_crafted": 1})
