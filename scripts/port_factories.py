@@ -446,6 +446,8 @@ def main(argv=None):
             policy = safe_path(args.port / "scalar_components-rules.json")
             output = safe_path(args.port / SCALAR_COMPONENT_MODULE)
             rules, _ = decode(policy.read_bytes(), policy)
+            if args.write and isinstance(rules, dict) and "native_stack_bindings" in rules:
+                raise ValueError("native scalar stack modules are receipt-owned; use --modules")
             pin = None
             if isinstance(rules, dict) and not ({"archive", "sha256"} & rules.keys()):
                 from port_modules import read_lock

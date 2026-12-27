@@ -21,7 +21,7 @@ use moddedmc_api::{
 
 // Original Java registration includes the existing banktank_air spelling.
 use crate::release_scalar_components::{
-    BACKTANK_AIR as AIR_COMPONENT, read_backtank_air, write_backtank_air,
+    BACKTANK_AIR as AIR_COMPONENT, read_backtank_air, write_backtank_air, write_stack_backtank_air,
 };
 use crate::{
     CONTENT, CRAFTING, DIRECTIONS, EFFECTS, KineticData, StateIds, WRENCH, advancements,
@@ -343,13 +343,7 @@ impl AirSource {
     /// don't replay an older cue on a later debit.
     pub(crate) fn spend(mut self, units: i32) -> Option<PaidAir> {
         let warnings = self.warning_flags(units);
-        let Value::Compound(parts) = self.stack.get_mut("components")? else {
-            return None;
-        };
-        let Value::Compound(custom) = parts.get_mut(CUSTOM_DATA)? else {
-            return None;
-        };
-        write_backtank_air(custom, (self.air - units).max(0));
+        let custom = write_stack_backtank_air(&mut self.stack, (self.air - units).max(0))?;
         if warnings == 0 {
             custom.remove(AIR_WARNING);
         } else {
@@ -740,4 +734,97 @@ pub(crate) fn use_block(context: &UseBlock<'_>, block: &str) -> BlockUseResult {
         );
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod native_scalar_stack_tests {
+    use super::*;
+
+    #[test]
+    fn generated_native_backtank_debit_preserves_whole_stack_and_warning_policy() {
+        fn legacy(mut stack: Compound, air: i32, cost: i32, warnings: u8) -> Option<Compound> {
+            let Value::Compound(parts) = stack.get_mut("components")? else {
+                return None;
+            };
+            let Value::Compound(data) = parts.get_mut(CUSTOM_DATA)? else {
+                return None;
+            };
+            data.insert(AIR_COMPONENT.into(), Value::Int((air - cost).max(0)));
+            if warnings == 0 {
+                data.remove(AIR_WARNING);
+            } else {
+                data.insert(AIR_WARNING.into(), Value::Int(i32::from(warnings)));
+            }
+            Some(stack)
+        }
+
+        let Value::Compound(base) = fastnbt::nbt!({
+            "id": "create:copper_backtank", "count": 1i32, "other_root": 31i32,
+            "components": {
+                "minecraft:damage": 17i32,
+                "!minecraft:custom_data": {},
+                "minecraft:custom_data": {
+                    "create:banktank_air": 50i32, "create:backtank_warning": 9i32,
+                    "unrelated": {"marker": 72i32}
+                }
+            }
+        }) else {
+            unreachable!()
+        };
+        let mut malformed_value = base.clone();
+        let Some(Value::Compound(parts)) = malformed_value.get_mut("components") else {
+            unreachable!()
+        };
+        let Some(Value::Compound(data)) = parts.get_mut(CUSTOM_DATA) else {
+            unreachable!()
+        };
+        data.insert(AIR_COMPONENT.into(), Value::Long(50));
+        let mut missing_custom = base.clone();
+        let Some(Value::Compound(parts)) = missing_custom.get_mut("components") else {
+            unreachable!()
+        };
+        parts.remove(CUSTOM_DATA);
+        let mut malformed_custom = missing_custom.clone();
+        let Some(Value::Compound(parts)) = malformed_custom.get_mut("components") else {
+            unreachable!()
+        };
+        parts.insert(CUSTOM_DATA.into(), Value::Byte(1));
+        let mut missing_parts = base.clone();
+        missing_parts.remove("components");
+        let mut malformed_parts = missing_parts.clone();
+        malformed_parts.insert("components".into(), Value::Int(1));
+
+        for stack in [
+            base,
+            malformed_value,
+            missing_custom,
+            malformed_custom,
+            missing_parts,
+            malformed_parts,
+        ] {
+            for (air, cost, warnings) in [(50, 1, 0), (50, 45, 1), (5, 5, 2), (50, 50, 3)] {
+                let before = fastnbt::to_bytes(&stack).unwrap();
+                let expected = legacy(stack.clone(), air, cost, warnings);
+                let actual = AirSource {
+                    slot: 38,
+                    air,
+                    maximum: 100,
+                    before: before.clone(),
+                    stack: stack.clone(),
+                }
+                .spend(cost);
+                match (expected, actual) {
+                    (Some(expected), Some(paid)) => {
+                        assert_eq!(paid.slot, 38);
+                        assert_eq!(paid.expected, before);
+                        assert_eq!(paid.warnings(), warnings);
+                        let after: Compound = fastnbt::from_bytes(&paid.replacement).unwrap();
+                        assert_eq!(after, expected);
+                    }
+                    (None, None) => {}
+                    _ => panic!("generated existing-only path changed debit admission"),
+                }
+            }
+        }
+    }
 }

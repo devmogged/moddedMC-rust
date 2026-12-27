@@ -104,9 +104,9 @@
     "scalar_components": {
       "path": "src/release_scalar_components.rs",
       "rules": {
-        "scalar_components-rules.json": "c0ecfdac8a3816d2b648be9e3b4b27a7a543aa6a64784688548cbcbcdd2d5840"
+        "scalar_components-rules.json": "0a2a9f3e880d8a35cbe2716bf23f77f7441ff7987ccb54a971e46612436abbb0"
       },
-      "sha256": "3e733e97610c8d04006a28f707de6d9b281c15ed0bda2b908ca335091c5c1cf3"
+      "sha256": "c57337a96583caba3784456b53114f07e9eb93f9a0086a410f824f38689279dd"
     }
   },
   "package": "refinedstorage",
