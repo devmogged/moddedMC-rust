@@ -256,27 +256,40 @@ struct Product {
 }
 #[derive(Default)]
 pub(crate) struct Book {
-    by_item: HashMap<String, Product>,
+    by_item: moddedmc_processing_ingredients::Candidates<Product>,
 }
 
-fn item_ids(
-    ingredient: &Json,
-    tag: &mut (impl FnMut(&str) -> Vec<String> + ?Sized),
-) -> Vec<String> {
-    match ingredient {
-        Json::String(id) => id.strip_prefix('#').map_or_else(|| vec![id.clone()], tag),
-        Json::Array(list) => list.iter().flat_map(|entry| item_ids(entry, tag)).collect(),
-        Json::Object(_) => {
-            if let Some(id) = ingredient.get("item").and_then(Json::as_str) {
-                vec![id.to_owned()]
-            } else if let Some(id) = ingredient.get("tag").and_then(Json::as_str) {
-                tag(id)
-            } else {
-                vec![]
-            }
-        }
-        _ => vec![],
+/// The released RollingRecipe.getResultStack copies the first processing
+/// output rather than rolling it. Preserve the old plain result and admit
+/// the deterministic component-bearing subset of the shared item codec.
+fn product_stack(result: &Json) -> Option<(Value, bool)> {
+    let id = result.get("id")?.as_str()?;
+    if result
+        .as_object()?
+        .keys()
+        .any(|key| !matches!(key.as_str(), "id" | "count" | "components"))
+    {
+        return None;
     }
+    let amount = match result.get("count") {
+        Some(value) => i32::try_from(value.as_i64()?).ok()?,
+        None => 1,
+    };
+    if !(1..=64).contains(&amount) {
+        return None;
+    }
+    let Some(patch) = result.get("components") else {
+        return Some((
+            Value::Compound(HashMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("count".into(), Value::Int(amount)),
+            ])),
+            false,
+        ));
+    };
+    let stack = crate::release_machine_recipes::result_template(id, Some(patch))?;
+    let bytes = moddedmc_processing_results::stack_bytes(stack, amount)?;
+    Some((fastnbt::from_bytes(&bytes).ok()?, true))
 }
 
 impl Book {
@@ -284,11 +297,13 @@ impl Book {
         &mut self,
         _id: String,
         bytes: &[u8],
-        tags: &mut dyn FnMut(&str) -> Vec<String>,
-        _valid: &dyn Fn(&[u8]) -> bool,
+        mut tags: &mut dyn FnMut(&str) -> Vec<String>,
+        valid: &dyn Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Json = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE {
+        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE
+            || !moddedmc_recipe_conditions::enabled(&raw)
+        {
             return None;
         }
         let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
@@ -297,42 +312,37 @@ impl Book {
         let [result] = raw.get("results")?.as_array()?.as_slice() else {
             return None;
         };
-        let id = result.get("id")?.as_str()?;
-        // The published 1.7.2 rolling outputs have only id/count. Do not silently
-        // discard components or interpret custom conditions as unconditional.
-        if result
-            .as_object()?
-            .keys()
-            .any(|key| !matches!(key.as_str(), "id" | "count"))
-            || !moddedmc_recipe_conditions::enabled(&raw)
-        {
-            return None;
+        let (item, patched) = product_stack(result)?;
+        if patched {
+            let bytes = fastnbt::to_bytes(&item).ok()?;
+            // A parsed but normalized output is not the declared physical
+            // result. The existing pure native zero-wear roundtrip must
+            // retain the complete saved component image.
+            if !valid(&bytes)
+                || STACKS
+                    .get()?
+                    .damage(&bytes, 0)
+                    .and_then(|native| fastnbt::from_bytes::<Value>(&native).ok())
+                    .as_ref()
+                    != Some(&item)
+            {
+                return None;
+            }
         }
-        let amount = match result.get("count") {
-            Some(value) => i32::try_from(value.as_i64()?).ok()?,
-            None => 1,
-        };
-        if !(1..=64).contains(&amount) {
-            return None;
-        }
-        let item = Value::Compound(HashMap::from([
-            ("id".into(), Value::String(id.into())),
-            ("count".into(), Value::Int(amount)),
-        ]));
         let limit = max_count(&item);
         if limit <= 0 {
             return None;
         }
-        for input in item_ids(ingredient, tags) {
-            self.by_item.entry(input).or_insert_with(|| Product {
-                item: item.clone(),
-                limit,
-            });
-        }
+        let input = crate::release_machine_recipes::recipe_input(ingredient, &mut tags)?;
+        self.by_item.insert(input, Product { item, limit });
         Some(())
     }
     fn find(&self, item: &Value) -> Option<&Product> {
-        self.by_item.get(item_id(item)?)
+        self.by_item
+            .matching(item_id(item)?, || {
+                fastnbt::to_bytes(item).ok().map(Into::into)
+            })
+            .next()
     }
 }
 
@@ -880,5 +890,41 @@ pub fn tick(world: World<'_>, tick: u64, events: &[ContentEvent], kinetics: Kine
         } else {
             node.upper_shaft.clear(world);
         }
+    }
+}
+
+#[cfg(test)]
+mod typed_recipe_tests {
+    use super::*;
+
+    #[test]
+    fn rolling_product_keeps_the_deterministic_component_patch_and_plain_result() {
+        let raw: Json = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/createaddition-rolling-components/data/typed_rolling/recipe/exact.json"
+        ))
+        .unwrap();
+        let output = raw["results"].as_array().unwrap().first().unwrap();
+        let (item, patched) = product_stack(output).unwrap();
+        assert!(patched);
+        assert_eq!(
+            item,
+            fastnbt::nbt!({"id": "minecraft:amethyst_shard", "count": 2_i32,
+                "components": {"minecraft:custom_data": {"RollingProduct": 991_i32}}})
+        );
+        let (plain, patched) = product_stack(&serde_json::json!({
+            "id": "createaddition:copper_rod", "count": 2
+        }))
+        .unwrap();
+        assert!(!patched);
+        assert_eq!(
+            plain,
+            fastnbt::nbt!({"id": "createaddition:copper_rod", "count": 2_i32})
+        );
+        let mut uncertain = output.clone();
+        uncertain["chance"] = serde_json::json!(0.5);
+        assert!(product_stack(&uncertain).is_none());
+        let mut invalid = output.clone();
+        invalid["count"] = serde_json::json!(0);
+        assert!(product_stack(&invalid).is_none());
     }
 }
