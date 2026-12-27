@@ -1,0 +1,359 @@
+# Paid Forsaken Idol and Beholder neighbor lifecycle: real support-center placement, exact opposite-FACING dry support loss, wet native neighbor tick, genuine piston destroy. No renderer claim.
+mods target/mods/alexscaves.mmc
+start
+await 25 registered content item alexscaves:forsaken_idol
+cmd tick freeze
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1087 1047
+await-cmd 30 \bIDOL_DEVICE_ALL_SETUP_CHUNKS_LOADED$ && execute if loaded 1032 149 1032 if loaded 1032 149 1040 if loaded 1048 149 1032 if loaded 1048 149 1040 if loaded 1064 149 1032 if loaded 1064 149 1040 if loaded 1080 149 1032 if loaded 1080 149 1040 run say IDOL_DEVICE_ALL_SETUP_CHUNKS_LOADED
+cmd fill 1024 148 1024 1087 148 1047 minecraft:smooth_stone
+cmd fill 1024 149 1024 1087 158 1047 minecraft:air
+cmd setblock 1026 150 1032 minecraft:smooth_stone
+cmd setblock 1032 149 1032 minecraft:slime_block
+cmd setblock 1033 150 1032 minecraft:slime_block
+cmd setblock 1032 150 1033 minecraft:slime_block
+cmd setblock 1045 149 1032 minecraft:smooth_stone
+cmd setblock 1045 149 1029 minecraft:smooth_stone
+cmd setblock 1041 149 1032 minecraft:smooth_stone
+cmd setblock 1055 149 1032 minecraft:slime_block
+cmd setblock 1055 149 1029 minecraft:smooth_stone
+cmd setblock 1051 149 1032 minecraft:smooth_stone
+cmd setblock 1072 149 1032 minecraft:smooth_stone
+cmd setblock 1073 149 1032 minecraft:smooth_stone
+cmd setblock 1074 149 1032 minecraft:smooth_stone
+botstart idol_keeper
+await 25 \[bot\] joined as idol_keeper
+bot physics manual
+cmd gamemode survival idol_keeper
+cmd tp idol_keeper 1029.5 149 1032.5 90 0
+await 20 \[bot\] teleported to .*1029\.5.*149.*1032\.5
+bot expect block-within 30 1029 148 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1029 148 1032 smooth_stone$
+cmd item replace entity idol_keeper hotbar.0 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955101}] 1
+cmd item replace entity idol_keeper hotbar.1 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955102}] 1
+cmd item replace entity idol_keeper hotbar.2 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955103}] 1
+cmd item replace entity idol_keeper hotbar.3 with alexscaves:beholder[minecraft:custom_data={IdolPaid:955104}] 1
+cmd item replace entity idol_keeper hotbar.4 with minecraft:water_bucket[minecraft:custom_data={IdolPaid:955105}] 1
+cmd item replace entity idol_keeper hotbar.5 with minecraft:water_bucket[minecraft:custom_data={IdolPaid:955106}] 1
+cmd item replace entity idol_keeper hotbar.6 with minecraft:piston[minecraft:custom_data={IdolPaid:955107}] 1
+cmd item replace entity idol_keeper hotbar.7 with minecraft:lever[minecraft:custom_data={IdolPaid:955108}] 1
+await-cmd 30 \bIDOL_DEVICE_REAL_MARKED_FUNDS$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if data entity idol_keeper Inventory[{Slot:1b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955102}}}] if data entity idol_keeper Inventory[{Slot:2b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955103}}}] if data entity idol_keeper Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955105}}}] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955106}}}] if data entity idol_keeper Inventory[{Slot:6b,id:"minecraft:piston",count:1,components:{"minecraft:custom_data":{IdolPaid:955107}}}] if data entity idol_keeper Inventory[{Slot:7b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity idol_keeper Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_REAL_MARKED_FUNDS
+await-cmd 30 idol_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity idol_keeper UUID
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+await-cmd 45 ^Completed overworld game time 955001: [0-9]+ tick\(s\)$ && tick query completed 955001
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bIDOL_DEVICE_IDOL_NO_CENTER_SUPPORT_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper {SelectedItemSlot:0} if data entity idol_keeper Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_IDOL_NO_CENTER_SUPPORT_PREIMAGE
+bot look-at 1026.99 150.5 1032.5
+await 15 ^\[bot\] did: look-at 1026\.99 150\.5 1032\.5$
+bot use 1026 150 1032 east
+await 15 ^\[bot\] did: use 1026 150 1032 east$
+await-cmd 45 ^Completed overworld game time 955002: [0-9]+ tick\(s\)$ && tick query completed 955002
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_IDOL_UNSUPPORTED_REAL_USE_REFUSED$ && execute if data entity idol_keeper Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_IDOL_UNSUPPORTED_REAL_USE_REFUSED
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bIDOL_DEVICE_BEHOLDER_NO_CENTER_SUPPORT_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper {SelectedItemSlot:3} if data entity idol_keeper Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_BEHOLDER_NO_CENTER_SUPPORT_PREIMAGE
+bot look-at 1026.99 150.5 1032.5
+await 15 ^\[bot\] did: look-at 1026\.99 150\.5 1032\.5$
+bot use 1026 150 1032 east
+await 15 ^\[bot\] did: use 1026 150 1032 east$
+await-cmd 45 ^Completed overworld game time 955003: [0-9]+ tick\(s\)$ && tick query completed 955003
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_BEHOLDER_UNSUPPORTED_REAL_USE_REFUSED$ && execute if data entity idol_keeper Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_BEHOLDER_UNSUPPORTED_REAL_USE_REFUSED
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+cmd tp idol_keeper 1032.5 149 1029.5 0 0
+await 20 \[bot\] teleported to .*1032\.5.*149.*1029\.5
+bot expect block-within 30 1032 148 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1032 148 1029 smooth_stone$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bIDOL_DEVICE_DRY_MARKED_SUPPORTED_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1032 149 1032 minecraft:slime_block if block 1032 150 1032 minecraft:air if block 1033 150 1032 minecraft:slime_block if block 1032 150 1033 minecraft:slime_block run say IDOL_DEVICE_DRY_MARKED_SUPPORTED_PREIMAGE
+bot look-at 1032.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 15 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955004: [0-9]+ tick\(s\)$ && tick query completed 955004
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_DRY_PHYSICALLY_PAID_NORTH$ && execute unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_DRY_PHYSICALLY_PAID_NORTH
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 1032.5 149.5 1032.01
+await 15 ^\[bot\] did: look-at 1032\.5 149\.5 1032\.01$
+bot break 1032 149 1032
+await 15 ^\[bot\] did: break 1032 149 1032$
+await-cmd 45 ^Completed overworld game time 955005: [0-9]+ tick\(s\)$ && tick query completed 955005
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_REAL_FLOOR_REMOVED_BUT_IDOL_REMAINS$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:slime_block if block 1032 150 1033 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_REAL_FLOOR_REMOVED_BUT_IDOL_REMAINS
+cmd tp idol_keeper 1036.5 149 1032.5 90 0
+await 20 \[bot\] teleported to .*1036\.5.*149.*1032\.5
+bot expect block-within 30 1036 148 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1036 148 1032 smooth_stone$
+bot look-at 1033.99 150.5 1032.5
+await 15 ^\[bot\] did: look-at 1033\.99 150\.5 1032\.5$
+bot break 1033 150 1032
+await 15 ^\[bot\] did: break 1033 150 1032$
+await-cmd 45 ^Completed overworld game time 955006: [0-9]+ tick\(s\)$ && tick query completed 955006
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WRONG_EAST_REAL_NEIGHBOR_REMOVED_RETAINS$ && execute if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_WRONG_EAST_REAL_NEIGHBOR_REMOVED_RETAINS
+cmd tp idol_keeper 1032.5 149 1036.5 180 0
+await 20 \[bot\] teleported to .*1032\.5.*149.*1036\.5
+bot expect block-within 30 1032 148 1036 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1032 148 1036 smooth_stone$
+bot look-at 1032.5 150.5 1033.99
+await 15 ^\[bot\] did: look-at 1032\.5 150\.5 1033\.99$
+bot break 1032 150 1033
+await 15 ^\[bot\] did: break 1032 150 1033$
+await-cmd 45 ^Completed overworld game time 955007: [0-9]+ tick\(s\)$ && tick query completed 955007
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_OPPOSITE_SOUTH_REAL_NEIGHBOR_REMOVES_IDOL$ && execute if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @a[name=idol_keeper,gamemode=survival,limit=1] unless data entity idol_keeper Inventory[{id:"alexscaves:forsaken_idol",components:{"minecraft:custom_data":{IdolPaid:955101}}}] run say IDOL_DEVICE_OPPOSITE_SOUTH_REAL_NEIGHBOR_REMOVES_IDOL
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+cmd tp idol_keeper 1045.5 150 1029.5 0 0
+await 20 \[bot\] teleported to .*1045\.5.*150.*1029\.5
+bot expect block-within 30 1045 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1045 149 1029 smooth_stone$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_MARKED_BLOCK_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper Inventory[{Slot:1b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955102}}}] if block 1045 149 1032 minecraft:smooth_stone if block 1045 150 1032 minecraft:air run say IDOL_DEVICE_WET_IDOL_MARKED_BLOCK_PREIMAGE
+bot look-at 1045.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1045\.5 149\.99 1032\.5$
+bot use 1045 149 1032 up
+await 15 ^\[bot\] did: use 1045 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955008: [0-9]+ tick\(s\)$ && tick query completed 955008
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_ACTUAL_BLOCK_PAID$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_ACTUAL_BLOCK_PAID
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+cmd setblock 1045 150 1031 minecraft:smooth_stone
+cmd setblock 1045 150 1033 minecraft:smooth_stone
+cmd setblock 1046 150 1032 minecraft:smooth_stone
+cmd setblock 1044 150 1032 minecraft:slime_block
+cmd setblock 1043 150 1032 minecraft:smooth_stone
+cmd setblock 1044 150 1031 minecraft:smooth_stone
+cmd setblock 1044 150 1033 minecraft:smooth_stone
+cmd setblock 1044 149 1032 minecraft:smooth_stone
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955105}}}] if block 1045 150 1031 minecraft:smooth_stone if block 1045 150 1033 minecraft:smooth_stone if block 1046 150 1032 minecraft:smooth_stone if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE
+bot look-at 1045.5 150.99 1032.5
+await 15 ^\[bot\] did: look-at 1045\.5 150\.99 1032\.5$
+bot use 1045 150 1032 up
+await 15 ^\[bot\] did: use 1045 150 1032 up$
+await-cmd 45 ^Completed overworld game time 955009: [0-9]+ tick\(s\)$ && tick query completed 955009
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955010: [0-9]+ tick\(s\)$ && tick query completed 955010
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_SEALED_SOURCE_SETTLED$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:slime_block if block 1043 150 1032 minecraft:smooth_stone if block 1044 149 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_SEALED_SOURCE_SETTLED
+cmd tp idol_keeper 1041.5 150 1032.5 270 0
+await 20 \[bot\] teleported to .*1041\.5.*150.*1032\.5
+bot expect block-within 30 1041 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1041 149 1032 smooth_stone$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 1044.5 150.99 1032.5
+await 15 ^\[bot\] did: look-at 1044\.5 150\.99 1032\.5$
+bot break 1044 150 1032
+await 15 ^\[bot\] did: break 1044 150 1032$
+await-cmd 45 ^Completed overworld game time 955011: [0-9]+ tick\(s\)$ && tick query completed 955011
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_REAL_SIDE_OPENED_AT_FROZEN_CLOCK$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:air if block 1043 150 1032 minecraft:smooth_stone if block 1045 149 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_REAL_SIDE_OPENED_AT_FROZEN_CLOCK
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955012: [0-9]+ tick\(s\)$ && tick query completed 955012
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_FOUR_TICKS_NO_EARLY_WATER$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:air if block 1043 150 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_FOUR_TICKS_NO_EARLY_WATER
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955013: [0-9]+ tick\(s\)$ && tick query completed 955013
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_IDOL_FIFTH_TICK_REAL_WATER_FLOW$ && execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1043 150 1032 minecraft:smooth_stone if block 1045 149 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_FIFTH_TICK_REAL_WATER_FLOW
+cmd tp idol_keeper 1055.5 150 1029.5 0 0
+await 20 \[bot\] teleported to .*1055\.5.*150.*1029\.5
+bot expect block-within 30 1055 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1055 149 1029 smooth_stone$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_MARKED_BLOCK_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1055 149 1032 minecraft:slime_block if block 1055 150 1032 minecraft:air run say IDOL_DEVICE_WET_BEHOLDER_MARKED_BLOCK_PREIMAGE
+bot look-at 1055.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1055\.5 149\.99 1032\.5$
+bot use 1055 149 1032 up
+await 15 ^\[bot\] did: use 1055 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955014: [0-9]+ tick\(s\)$ && tick query completed 955014
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_ACTUAL_BLOCK_PAID$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=false] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_ACTUAL_BLOCK_PAID
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+cmd setblock 1055 150 1031 minecraft:smooth_stone
+cmd setblock 1055 150 1033 minecraft:smooth_stone
+cmd setblock 1056 150 1032 minecraft:smooth_stone
+cmd setblock 1054 150 1032 minecraft:slime_block
+cmd setblock 1053 150 1032 minecraft:smooth_stone
+cmd setblock 1054 150 1031 minecraft:smooth_stone
+cmd setblock 1054 150 1033 minecraft:smooth_stone
+cmd setblock 1054 149 1032 minecraft:smooth_stone
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=false] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955106}}}] if block 1055 150 1031 minecraft:smooth_stone if block 1055 150 1033 minecraft:smooth_stone if block 1056 150 1032 minecraft:smooth_stone if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE
+bot look-at 1055.5 150.99 1032.5
+await 15 ^\[bot\] did: look-at 1055\.5 150\.99 1032\.5$
+bot use 1055 150 1032 up
+await 15 ^\[bot\] did: use 1055 150 1032 up$
+await-cmd 45 ^Completed overworld game time 955015: [0-9]+ tick\(s\)$ && tick query completed 955015
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+cmd tick sprint 10t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955016: [0-9]+ tick\(s\)$ && tick query completed 955016
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_SEALED_SOURCE_SETTLED$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:slime_block if block 1053 150 1032 minecraft:smooth_stone if block 1054 149 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_SEALED_SOURCE_SETTLED
+cmd tp idol_keeper 1051.5 150 1032.5 270 0
+await 20 \[bot\] teleported to .*1051\.5.*150.*1032\.5
+bot expect block-within 30 1051 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1051 149 1032 smooth_stone$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 1054.5 150.99 1032.5
+await 15 ^\[bot\] did: look-at 1054\.5 150\.99 1032\.5$
+bot break 1054 150 1032
+await 15 ^\[bot\] did: break 1054 150 1032$
+await-cmd 45 ^Completed overworld game time 955017: [0-9]+ tick\(s\)$ && tick query completed 955017
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_REAL_SIDE_OPENED_AT_FROZEN_CLOCK$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:air if block 1053 150 1032 minecraft:smooth_stone if block 1055 149 1032 minecraft:slime_block if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_REAL_SIDE_OPENED_AT_FROZEN_CLOCK
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955018: [0-9]+ tick\(s\)$ && tick query completed 955018
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_FOUR_TICKS_NO_EARLY_WATER$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:air if block 1053 150 1032 minecraft:smooth_stone if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_FOUR_TICKS_NO_EARLY_WATER
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955019: [0-9]+ tick\(s\)$ && tick query completed 955019
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_WET_BEHOLDER_FIFTH_TICK_REAL_WATER_FLOW$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1053 150 1032 minecraft:smooth_stone if block 1055 149 1032 minecraft:slime_block if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_FIFTH_TICK_REAL_WATER_FLOW
+cmd tp idol_keeper 1055.5 149 1028.5 0 0
+await 20 \[bot\] teleported to .*1055\.5.*149.*1028\.5
+bot expect block-within 30 1055 148 1028 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1055 148 1028 smooth_stone$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 1055.5 149.5 1032.01
+await 15 ^\[bot\] did: look-at 1055\.5 149\.5 1032\.01$
+bot break 1055 149 1032
+await 15 ^\[bot\] did: break 1055 149 1032$
+await-cmd 45 ^Completed overworld game time 955020: [0-9]+ tick\(s\)$ && tick query completed 955020
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_BEHOLDER_REAL_FLOOR_REMOVED_WET_DEVICE_RETAINS$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1055 149 1032 minecraft:air if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_BEHOLDER_REAL_FLOOR_REMOVED_WET_DEVICE_RETAINS
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955021: [0-9]+ tick\(s\)$ && tick query completed 955021
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_BEHOLDER_WET_UNSUPPORTED_REAL_DOWNWARD_WATER_RETAINS$ && execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1055 149 1032 minecraft:water if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] run say IDOL_DEVICE_BEHOLDER_WET_UNSUPPORTED_REAL_DOWNWARD_WATER_RETAINS
+cmd tp idol_keeper 1076.5 149 1032.5 90 0
+await 20 \[bot\] teleported to .*1076\.5.*149.*1032\.5
+bot expect block-within 30 1076 148 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1076 148 1032 smooth_stone$
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+await-cmd 30 \bIDOL_DEVICE_PISTON_REAL_MARKED_PREIMAGE$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if data entity idol_keeper Inventory[{Slot:6b,id:"minecraft:piston",count:1,components:{"minecraft:custom_data":{IdolPaid:955107}}}] if block 1073 149 1032 minecraft:smooth_stone if block 1073 150 1032 minecraft:air run say IDOL_DEVICE_PISTON_REAL_MARKED_PREIMAGE
+bot look-at 1073.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1073\.5 149\.99 1032\.5$
+bot use 1073 149 1032 up
+await 15 ^\[bot\] did: use 1073 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955022: [0-9]+ tick\(s\)$ && tick query completed 955022
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_REAL_PISTON_PAID_FACING_EAST$ && execute unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] run say IDOL_DEVICE_REAL_PISTON_PAID_FACING_EAST
+cmd tp idol_keeper 1074.5 149 1029.5 0 0
+await 20 \[bot\] teleported to .*1074\.5.*149.*1029\.5
+bot expect block-within 30 1074 148 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1074 148 1029 smooth_stone$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bIDOL_DEVICE_REAL_PISTON_TARGET_MARKED_IDOL_PREIMAGE$ && execute if data entity idol_keeper Inventory[{Slot:2b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955103}}}] if block 1074 149 1032 minecraft:smooth_stone if block 1074 150 1032 minecraft:air if block 1075 150 1032 minecraft:air run say IDOL_DEVICE_REAL_PISTON_TARGET_MARKED_IDOL_PREIMAGE
+bot look-at 1074.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1074\.5 149\.99 1032\.5$
+bot use 1074 149 1032 up
+await 15 ^\[bot\] did: use 1074 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955023: [0-9]+ tick\(s\)$ && tick query completed 955023
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_PISTON_TARGET_ACTUAL_IDOL_PAID$ && execute unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] if block 1075 150 1032 minecraft:air unless entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_PISTON_TARGET_ACTUAL_IDOL_PAID
+cmd tp idol_keeper 1069.5 149 1032.5 270 0
+await 20 \[bot\] teleported to .*1069\.5.*149.*1032\.5
+bot expect block-within 30 1069 148 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1069 148 1032 smooth_stone$
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+await-cmd 30 \bIDOL_DEVICE_PISTON_MARKED_LEVER_PREIMAGE$ && execute if data entity idol_keeper Inventory[{Slot:7b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{IdolPaid:955108}}}] if block 1072 149 1032 minecraft:smooth_stone if block 1072 150 1032 minecraft:air if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] run say IDOL_DEVICE_PISTON_MARKED_LEVER_PREIMAGE
+bot look-at 1072.5 149.99 1032.5
+await 15 ^\[bot\] did: look-at 1072\.5 149\.99 1032\.5$
+bot use 1072 149 1032 up
+await 15 ^\[bot\] did: use 1072 149 1032 up$
+await-cmd 45 ^Completed overworld game time 955024: [0-9]+ tick\(s\)$ && tick query completed 955024
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_PISTON_REAL_LEVER_PAID_OFF$ && execute unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] if block 1072 150 1032 minecraft:lever[face=floor,powered=false] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] run say IDOL_DEVICE_PISTON_REAL_LEVER_PAID_OFF
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot look-at 1072.5 150.25 1032.5
+await 15 ^\[bot\] did: look-at 1072\.5 150\.25 1032\.5$
+bot use 1072 150 1032 up main 0.5 0.25 0.5
+await 15 ^\[bot\] did: use 1072 150 1032 up main 0\.5 0\.25 0\.5$
+await-cmd 45 ^Completed overworld game time 955025: [0-9]+ tick\(s\)$ && tick query completed 955025
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_PISTON_REAL_LEVER_POWERED$ && execute if block 1072 150 1032 minecraft:lever[face=floor,powered=true] if entity @a[name=idol_keeper,gamemode=survival,limit=1] run say IDOL_DEVICE_PISTON_REAL_LEVER_POWERED
+cmd tick sprint 6t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 955026: [0-9]+ tick\(s\)$ && tick query completed 955026
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bIDOL_DEVICE_PHYSICAL_PISTON_DESTROYS_NOT_MOVES_REAL_IDOL$ && execute if block 1072 150 1032 minecraft:lever[face=floor,powered=true] if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_PHYSICAL_PISTON_DESTROYS_NOT_MOVES_REAL_IDOL
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+await-cmd 30 \bIDOL_DEVICE_WARM_EXACT_TWO_GROUND_PAID_WET_STATES$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1055 149 1032 minecraft:water if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity idol_keeper Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity idol_keeper Inventory[{id:"alexscaves:beholder"}] if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_WARM_EXACT_TWO_GROUND_PAID_WET_STATES
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+await-cmd 30 idol_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity idol_keeper UUID
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+await-cmd 45 ^Completed overworld game time 955027: [0-9]+ tick\(s\)$ && tick query completed 955027
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 45 ^Saved the game$
+bot quit
+stop
+start
+await 25 registered content item alexscaves:forsaken_idol
+cmd tick freeze
+botstart idol_keeper
+await 25 \[bot\] joined as idol_keeper
+bot physics manual
+await-cmd 30 \bIDOL_DEVICE_COLD_ALL_ARENAS_LOADED$ && execute if loaded 1032 149 1032 if loaded 1032 149 1040 if loaded 1048 149 1032 if loaded 1048 149 1040 if loaded 1064 149 1032 if loaded 1064 149 1040 if loaded 1080 149 1032 if loaded 1080 149 1040 run say IDOL_DEVICE_COLD_ALL_ARENAS_LOADED
+await-cmd 45 ^Completed overworld game time 955028: [0-9]+ tick\(s\)$ && tick query completed 955028
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect block-within 30 1069 148 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1069 148 1032 smooth_stone$
+await-cmd 30 \bIDOL_DEVICE_COLD_EXACT_TWO_GROUND_COPIES_AND_WET_BLOCKS$ && execute if entity @a[name=idol_keeper,gamemode=survival,limit=1] if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1055 149 1032 minecraft:water if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if data entity idol_keeper Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity idol_keeper Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] unless data entity idol_keeper Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity idol_keeper Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity idol_keeper Inventory[{id:"alexscaves:beholder"}] if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_COLD_EXACT_TWO_GROUND_COPIES_AND_WET_BLOCKS
+await-cmd 30 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+await-cmd 30 following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$ && data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+await-cmd 30 idol_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity idol_keeper UUID
+await-cmd 30 idol_keeper has the following entity data: \[\{.*\}\]$ && data get entity idol_keeper Inventory
+await-cmd 45 ^Completed overworld game time 955029: [0-9]+ tick\(s\)$ && tick query completed 955029
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

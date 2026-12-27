@@ -1,0 +1,388 @@
+# packages: alexscaves.mmc
+# Genuine paid device lifecycle and native fluid neighbor scheduling; no original renderer.
+seed 12345
+area 1024 148 1024 1087 158 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1087 1047
+cmd execute if loaded 1032 149 1032 if loaded 1032 149 1040 if loaded 1048 149 1032 if loaded 1048 149 1040 if loaded 1064 149 1032 if loaded 1064 149 1040 if loaded 1080 149 1032 if loaded 1080 149 1040 run say IDOL_DEVICE_ALL_SETUP_CHUNKS_LOADED
+expect \bIDOL_DEVICE_ALL_SETUP_CHUNKS_LOADED$
+cmd fill 1024 148 1024 1087 148 1047 minecraft:smooth_stone
+cmd fill 1024 149 1024 1087 158 1047 minecraft:air
+cmd setblock 1026 150 1032 minecraft:smooth_stone
+cmd setblock 1032 149 1032 minecraft:slime_block
+cmd setblock 1033 150 1032 minecraft:slime_block
+cmd setblock 1032 150 1033 minecraft:slime_block
+cmd setblock 1045 149 1032 minecraft:smooth_stone
+cmd setblock 1045 149 1029 minecraft:smooth_stone
+cmd setblock 1041 149 1032 minecraft:smooth_stone
+cmd setblock 1055 149 1032 minecraft:slime_block
+cmd setblock 1055 149 1029 minecraft:smooth_stone
+cmd setblock 1051 149 1032 minecraft:smooth_stone
+cmd setblock 1072 149 1032 minecraft:smooth_stone
+cmd setblock 1073 149 1032 minecraft:smooth_stone
+cmd setblock 1074 149 1032 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1029.5 149 1032.5 90 0
+client wait_position {"pos":[1029.5,149,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955101}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955102}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:forsaken_idol[minecraft:custom_data={IdolPaid:955103}] 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:beholder[minecraft:custom_data={IdolPaid:955104}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket[minecraft:custom_data={IdolPaid:955105}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket[minecraft:custom_data={IdolPaid:955106}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:piston[minecraft:custom_data={IdolPaid:955107}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:lever[minecraft:custom_data={IdolPaid:955108}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955103}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955105}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955106}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:piston",count:1,components:{"minecraft:custom_data":{IdolPaid:955107}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_REAL_MARKED_FUNDS
+expect \bIDOL_DEVICE_REAL_MARKED_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_IDOL_NO_CENTER_SUPPORT_PREIMAGE
+expect \bIDOL_DEVICE_IDOL_NO_CENTER_SUPPORT_PREIMAGE$
+client look_at {"pos":[1026.99,150.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1026,150,1032],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_IDOL_UNSUPPORTED_REAL_USE_REFUSED
+expect \bIDOL_DEVICE_IDOL_UNSUPPORTED_REAL_USE_REFUSED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1026 150 1032 minecraft:smooth_stone if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air run say IDOL_DEVICE_BEHOLDER_NO_CENTER_SUPPORT_PREIMAGE
+expect \bIDOL_DEVICE_BEHOLDER_NO_CENTER_SUPPORT_PREIMAGE$
+client look_at {"pos":[1026.99,150.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1026,150,1032],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1027 150 1032 minecraft:air if block 1027 149 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_BEHOLDER_UNSUPPORTED_REAL_USE_REFUSED
+expect \bIDOL_DEVICE_BEHOLDER_UNSUPPORTED_REAL_USE_REFUSED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd tp TestClient 1032.5 149 1029.5 0 0
+client wait_position {"pos":[1032.5,149,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1032 149 1032 minecraft:slime_block if block 1032 150 1032 minecraft:air if block 1033 150 1032 minecraft:slime_block if block 1032 150 1033 minecraft:slime_block run say IDOL_DEVICE_DRY_MARKED_SUPPORTED_PREIMAGE
+expect \bIDOL_DEVICE_DRY_MARKED_SUPPORTED_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_DRY_PHYSICALLY_PAID_NORTH
+expect \bIDOL_DEVICE_DRY_PHYSICALLY_PAID_NORTH$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1032.5,149.5,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"north"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:slime_block if block 1032 150 1033 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_REAL_FLOOR_REMOVED_BUT_IDOL_REMAINS
+expect \bIDOL_DEVICE_REAL_FLOOR_REMOVED_BUT_IDOL_REMAINS$
+cmd tp TestClient 1036.5 149 1032.5 90 0
+client wait_position {"pos":[1036.5,149,1032.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1033.99,150.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1033,150,1032],"face":"east"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:slime_block unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}] run say IDOL_DEVICE_WRONG_EAST_REAL_NEIGHBOR_REMOVED_RETAINS
+expect \bIDOL_DEVICE_WRONG_EAST_REAL_NEIGHBOR_REMOVED_RETAINS$
+cmd tp TestClient 1032.5 149 1036.5 180 0
+client wait_position {"pos":[1032.5,149,1036.5],"tolerance":0.25}
+client wait_chunks
+client look_at {"pos":[1032.5,150.5,1033.99]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,150,1033],"face":"south"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{id:"alexscaves:forsaken_idol",components:{"minecraft:custom_data":{IdolPaid:955101}}}] run say IDOL_DEVICE_OPPOSITE_SOUTH_REAL_NEIGHBOR_REMOVES_IDOL
+expect \bIDOL_DEVICE_OPPOSITE_SOUTH_REAL_NEIGHBOR_REMOVES_IDOL$
+cmd execute if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$
+cmd tp TestClient 1045.5 150 1029.5 0 0
+client wait_position {"pos":[1045.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955102}}}] if block 1045 149 1032 minecraft:smooth_stone if block 1045 150 1032 minecraft:air run say IDOL_DEVICE_WET_IDOL_MARKED_BLOCK_PREIMAGE
+expect \bIDOL_DEVICE_WET_IDOL_MARKED_BLOCK_PREIMAGE$
+client look_at {"pos":[1045.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1045,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_ACTUAL_BLOCK_PAID
+expect \bIDOL_DEVICE_WET_IDOL_ACTUAL_BLOCK_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd setblock 1045 150 1031 minecraft:smooth_stone
+cmd setblock 1045 150 1033 minecraft:smooth_stone
+cmd setblock 1046 150 1032 minecraft:smooth_stone
+cmd setblock 1044 150 1032 minecraft:slime_block
+cmd setblock 1043 150 1032 minecraft:smooth_stone
+cmd setblock 1044 150 1031 minecraft:smooth_stone
+cmd setblock 1044 150 1033 minecraft:smooth_stone
+cmd setblock 1044 149 1032 minecraft:smooth_stone
+client hotbar_select {"slot":4}
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955105}}}] if block 1045 150 1031 minecraft:smooth_stone if block 1045 150 1033 minecraft:smooth_stone if block 1046 150 1032 minecraft:smooth_stone if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE
+expect \bIDOL_DEVICE_WET_IDOL_SEALED_REAL_WATER_BUCKET_PREIMAGE$
+client look_at {"pos":[1045.5,150.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1045,150,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if block 1044 150 1032 minecraft:slime_block if block 1045 149 1032 minecraft:smooth_stone run say IDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED
+expect \bIDOL_DEVICE_WET_IDOL_REAL_WATER_PAID_RETAINED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:slime_block if block 1043 150 1032 minecraft:smooth_stone if block 1044 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_SEALED_SOURCE_SETTLED
+expect \bIDOL_DEVICE_WET_IDOL_SEALED_SOURCE_SETTLED$
+cmd tp TestClient 1041.5 150 1032.5 270 0
+client wait_position {"pos":[1041.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1044.5,150.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1044,150,1032],"face":"up"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:air if block 1043 150 1032 minecraft:smooth_stone if block 1045 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_REAL_SIDE_OPENED_AT_FROZEN_CLOCK
+expect \bIDOL_DEVICE_WET_IDOL_REAL_SIDE_OPENED_AT_FROZEN_CLOCK$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:air if block 1043 150 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_FOUR_TICKS_NO_EARLY_WATER
+expect \bIDOL_DEVICE_WET_IDOL_FOUR_TICKS_NO_EARLY_WATER$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1043 150 1032 minecraft:smooth_stone if block 1045 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_IDOL_FIFTH_TICK_REAL_WATER_FLOW
+expect \bIDOL_DEVICE_WET_IDOL_FIFTH_TICK_REAL_WATER_FLOW$
+cmd tp TestClient 1055.5 150 1029.5 0 0
+client wait_position {"pos":[1055.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:beholder",count:1,components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1055 149 1032 minecraft:slime_block if block 1055 150 1032 minecraft:air run say IDOL_DEVICE_WET_BEHOLDER_MARKED_BLOCK_PREIMAGE
+expect \bIDOL_DEVICE_WET_BEHOLDER_MARKED_BLOCK_PREIMAGE$
+client look_at {"pos":[1055.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1055,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=false] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_ACTUAL_BLOCK_PAID
+expect \bIDOL_DEVICE_WET_BEHOLDER_ACTUAL_BLOCK_PAID$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd setblock 1055 150 1031 minecraft:smooth_stone
+cmd setblock 1055 150 1033 minecraft:smooth_stone
+cmd setblock 1056 150 1032 minecraft:smooth_stone
+cmd setblock 1054 150 1032 minecraft:slime_block
+cmd setblock 1053 150 1032 minecraft:smooth_stone
+cmd setblock 1054 150 1031 minecraft:smooth_stone
+cmd setblock 1054 150 1033 minecraft:smooth_stone
+cmd setblock 1054 149 1032 minecraft:smooth_stone
+client hotbar_select {"slot":5}
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=false] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{IdolPaid:955106}}}] if block 1055 150 1031 minecraft:smooth_stone if block 1055 150 1033 minecraft:smooth_stone if block 1056 150 1032 minecraft:smooth_stone if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE
+expect \bIDOL_DEVICE_WET_BEHOLDER_SEALED_REAL_WATER_BUCKET_PREIMAGE$
+client look_at {"pos":[1055.5,150.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1055,150,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if block 1054 150 1032 minecraft:slime_block if block 1055 149 1032 minecraft:slime_block run say IDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED
+expect \bIDOL_DEVICE_WET_BEHOLDER_REAL_WATER_PAID_RETAINED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+tick 10
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:slime_block if block 1053 150 1032 minecraft:smooth_stone if block 1054 149 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_SEALED_SOURCE_SETTLED
+expect \bIDOL_DEVICE_WET_BEHOLDER_SEALED_SOURCE_SETTLED$
+cmd tp TestClient 1051.5 150 1032.5 270 0
+client wait_position {"pos":[1051.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1054.5,150.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1054,150,1032],"face":"up"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:air if block 1053 150 1032 minecraft:smooth_stone if block 1055 149 1032 minecraft:slime_block if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_REAL_SIDE_OPENED_AT_FROZEN_CLOCK
+expect \bIDOL_DEVICE_WET_BEHOLDER_REAL_SIDE_OPENED_AT_FROZEN_CLOCK$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:air if block 1053 150 1032 minecraft:smooth_stone if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_FOUR_TICKS_NO_EARLY_WATER
+expect \bIDOL_DEVICE_WET_BEHOLDER_FOUR_TICKS_NO_EARLY_WATER$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1053 150 1032 minecraft:smooth_stone if block 1055 149 1032 minecraft:slime_block if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_WET_BEHOLDER_FIFTH_TICK_REAL_WATER_FLOW
+expect \bIDOL_DEVICE_WET_BEHOLDER_FIFTH_TICK_REAL_WATER_FLOW$
+cmd tp TestClient 1055.5 149 1028.5 0 0
+client wait_position {"pos":[1055.5,149,1028.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1055.5,149.5,1032.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1055,149,1032],"face":"north"}}
+client attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1055 149 1032 minecraft:air if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say IDOL_DEVICE_BEHOLDER_REAL_FLOOR_REMOVED_WET_DEVICE_RETAINS
+expect \bIDOL_DEVICE_BEHOLDER_REAL_FLOOR_REMOVED_WET_DEVICE_RETAINS$
+tick 5
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1055 149 1032 minecraft:water if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] run say IDOL_DEVICE_BEHOLDER_WET_UNSUPPORTED_REAL_DOWNWARD_WATER_RETAINS
+expect \bIDOL_DEVICE_BEHOLDER_WET_UNSUPPORTED_REAL_DOWNWARD_WATER_RETAINS$
+cmd tp TestClient 1076.5 149 1032.5 90 0
+client wait_position {"pos":[1076.5,149,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:piston",count:1,components:{"minecraft:custom_data":{IdolPaid:955107}}}] if block 1073 149 1032 minecraft:smooth_stone if block 1073 150 1032 minecraft:air run say IDOL_DEVICE_PISTON_REAL_MARKED_PREIMAGE
+expect \bIDOL_DEVICE_PISTON_REAL_MARKED_PREIMAGE$
+client look_at {"pos":[1073.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1073,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] run say IDOL_DEVICE_REAL_PISTON_PAID_FACING_EAST
+expect \bIDOL_DEVICE_REAL_PISTON_PAID_FACING_EAST$
+cmd tp TestClient 1074.5 149 1029.5 0 0
+client wait_position {"pos":[1074.5,149,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:forsaken_idol",count:1,components:{"minecraft:custom_data":{IdolPaid:955103}}}] if block 1074 149 1032 minecraft:smooth_stone if block 1074 150 1032 minecraft:air if block 1075 150 1032 minecraft:air run say IDOL_DEVICE_REAL_PISTON_TARGET_MARKED_IDOL_PREIMAGE
+expect \bIDOL_DEVICE_REAL_PISTON_TARGET_MARKED_IDOL_PREIMAGE$
+client look_at {"pos":[1074.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1074,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] if block 1075 150 1032 minecraft:air unless entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_PISTON_TARGET_ACTUAL_IDOL_PAID
+expect \bIDOL_DEVICE_PISTON_TARGET_ACTUAL_IDOL_PAID$
+cmd tp TestClient 1069.5 149 1032.5 270 0
+client wait_position {"pos":[1069.5,149,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:lever",count:1,components:{"minecraft:custom_data":{IdolPaid:955108}}}] if block 1072 149 1032 minecraft:smooth_stone if block 1072 150 1032 minecraft:air if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] run say IDOL_DEVICE_PISTON_MARKED_LEVER_PREIMAGE
+expect \bIDOL_DEVICE_PISTON_MARKED_LEVER_PREIMAGE$
+client look_at {"pos":[1072.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1072,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] if block 1072 150 1032 minecraft:lever[face=floor,powered=false] if block 1073 150 1032 minecraft:piston[extended=false,facing=east] if block 1074 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=false] run say IDOL_DEVICE_PISTON_REAL_LEVER_PAID_OFF
+expect \bIDOL_DEVICE_PISTON_REAL_LEVER_PAID_OFF$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1072.5,150.25,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1072,150,1032]}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1072 150 1032 minecraft:lever[face=floor,powered=true] if entity @a[name=TestClient,gamemode=survival,limit=1] run say IDOL_DEVICE_PISTON_REAL_LEVER_POWERED
+expect \bIDOL_DEVICE_PISTON_REAL_LEVER_POWERED$
+tick 6
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1072 150 1032 minecraft:lever[face=floor,powered=true] if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_PHYSICAL_PISTON_DESTROYS_NOT_MOVES_REAL_IDOL
+expect \bIDOL_DEVICE_PHYSICAL_PISTON_DESTROYS_NOT_MOVES_REAL_IDOL$
+cmd execute if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1055 149 1032 minecraft:water if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity TestClient Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity TestClient Inventory[{id:"alexscaves:beholder"}] if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_WARM_EXACT_TWO_GROUND_PAID_WET_STATES
+expect \bIDOL_DEVICE_WARM_EXACT_TWO_GROUND_PAID_WET_STATES$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$
+cmd data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 1032 149 1032 if loaded 1032 149 1040 if loaded 1048 149 1032 if loaded 1048 149 1040 if loaded 1064 149 1032 if loaded 1064 149 1040 if loaded 1080 149 1032 if loaded 1080 149 1040 run say IDOL_DEVICE_COLD_ALL_ARENAS_LOADED
+expect \bIDOL_DEVICE_COLD_ALL_ARENAS_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client wait_position {"pos":[1069.5,149,1032.5],"tolerance":0.25}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 1032 150 1032 minecraft:air if block 1032 149 1032 minecraft:air if block 1033 150 1032 minecraft:air if block 1032 150 1033 minecraft:air if block 1045 150 1032 alexscaves:forsaken_idol[facing=north,waterlogged=true] if block 1044 150 1032 minecraft:water[level=1] if block 1055 150 1032 alexscaves:beholder[waterlogged=true] if block 1054 150 1032 minecraft:water[level=1] if block 1055 149 1032 minecraft:water if block 1073 150 1032 minecraft:piston[extended=true,facing=east] if block 1074 150 1032 minecraft:piston_head[facing=east,type=normal] if block 1075 150 1032 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{IdolPaid:955108}}}] unless data entity TestClient Inventory[{id:"alexscaves:forsaken_idol"}] unless data entity TestClient Inventory[{id:"alexscaves:beholder"}] if entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] if entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}}] run say IDOL_DEVICE_COLD_EXACT_TWO_GROUND_COPIES_AND_WET_BLOCKS
+expect \bIDOL_DEVICE_COLD_EXACT_TWO_GROUND_COPIES_AND_WET_BLOCKS$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:forsaken_idol"}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=minecraft:item,x=1028,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:102[89]|103[0-8])(?:\.[0-9]+)?d,).*\}$
+cmd data get entity @e[type=minecraft:item,x=1070,y=148,z=1028,dx=9,dy=5,dz=9,nbt={Item:{id:"alexscaves:forsaken_idol",count:1}},limit=1]
+expect following entity data: \{(?=.*\bItem: \{[^}]*alexscaves:forsaken_idol)(?=.*\bUUID: \[I;)(?=.*\bPos: \[(?:107[0-9]|1080)(?:\.[0-9]+)?d,).*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

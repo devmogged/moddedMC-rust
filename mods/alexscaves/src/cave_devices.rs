@@ -694,7 +694,7 @@ pub(crate) fn register(
             let piston = match device.path {
                 "drain" => Some(PistonReaction::Ignore),
                 "nuclear_furnace_component" => Some(PistonReaction::Block),
-                "nuclear_bomb" => Some(PistonReaction::Destroy),
+                "nuclear_bomb" | "forsaken_idol" => Some(PistonReaction::Destroy),
                 _ => None,
             };
             if let Some(piston) = piston {
@@ -721,6 +721,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn require(content: Content) -> Result<(), moddedmc_api::InterfaceUnavailable> {
+    content.require_extension(WorldExtension::SupportFaces)?;
     content.require_extension(WorldExtension::NeighborSignal)
 }
 
@@ -797,10 +798,27 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
     content.state(&format!("{id}[{props}]"))
 }
 
+fn idol_support_update(props: &str, direction: u8) -> bool {
+    facing(props).is_some_and(|side| (2..=5).contains(&side) && usize::from(direction) == (side ^ 1))
+}
+
 pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(query.state)?;
-    let (id, _) = state.split_once('[')?;
+    let (id, props) = state.split_once('[')?;
+    let props = props.strip_suffix(']')?;
+    if id == "alexscaves:forsaken_idol" {
+        // Placement checks the floor. After placement only the opposite-facing
+        // neighbor update can remove an idol whose actual floor is unsupported.
+        // Native waterlogged placement already schedules its water on every shape update.
+        if idol_support_update(props, query.direction)
+            && floor_support("forsaken_idol")?.check_shape(query.world, query.position, 0)
+                == Some(false)
+        {
+            return content.state("minecraft:air");
+        }
+        return None;
+    }
     // These lamps follow a boolean redstone input. The rotating emitter and siren
     // playback use their block entity behaviors.
     if !matches!(id, "alexscaves:siren_light" | "alexscaves:nuclear_siren") {
@@ -827,6 +845,20 @@ pub(crate) fn update_shape(query: &NeighborShape<'_>) -> Option<u32> {
 #[cfg(test)]
 mod released_default_tests {
     use super::*;
+
+    #[test]
+    fn idol_checks_floor_only_after_the_opposite_horizontal_neighbor_update() {
+        for (name, expected) in [("north", 3), ("south", 2), ("west", 5), ("east", 4)] {
+            for wet in [false, true] {
+                let props = format!("facing={name},waterlogged={wet}");
+                for direction in 0..6 {
+                    assert_eq!(idol_support_update(&props, direction), direction == expected);
+                }
+            }
+        }
+        assert!(!idol_support_update("waterlogged=false", 3));
+        assert!(!idol_support_update("facing=up,waterlogged=false", 0));
+    }
 
     #[test]
     fn released_confection_oven_domain_keeps_existing_state_order() {
