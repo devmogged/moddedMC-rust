@@ -20,7 +20,9 @@ client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":-3}
 client hotbar_select {"slot":0}
 client-step 8 assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":8}
 client screenshot {"name":"potato-cannon-held"}
-client-step 4 use {"ticks":1}
+# Give Create two ticks after the confirmed tap to fire the queued shot before sampling recoil.
+client-step 2 use {"ticks":1}
+tick 2
 client assert_held_model_animation {"model":"create:potato_cannon","layers":2,"ticks":4,"min_rotation_step":12}
 tick 1
 cmd data get entity TestClient Inventory[{Slot:1b}].count
