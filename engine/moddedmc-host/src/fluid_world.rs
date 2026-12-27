@@ -203,8 +203,12 @@ fn machine_displacement(before: BlockStateId, source: BlockStateId) -> bool {
                 | pumpkin_data::BlockId::FERN
                 | pumpkin_data::BlockId::DEAD_BUSH
         );
+    // Ordinary oak saplings have the released non-liquid water-displacement
+    // rule. Keep lava and every other new plant outside this bounded cohort.
+    let water_oak_sapling =
+        id == pumpkin_data::BlockId::OAK_SAPLING && source == Block::WATER.default_state.id;
     before.is_vanilla()
-        && (single_plant || paired_flower_half(before).is_some())
+        && (single_plant || water_oak_sapling || paired_flower_half(before).is_some())
         && (source == Block::WATER.default_state.id || source == Block::LAVA.default_state.id)
         && !state.is_air()
         && !state.is_liquid()
@@ -1645,5 +1649,27 @@ mod paired_flower_tests {
         ));
         assert!(paired_flower_half(Block::DANDELION.default_state.id).is_none());
         assert!(paired_flower_position(BlockPos::new(8, i32::MAX, 9), lower).is_none());
+    }
+}
+
+#[cfg(test)]
+mod ordinary_sapling_tests {
+    use super::*;
+
+    #[test]
+    fn admits_only_the_new_oak_water_displacement_and_shared_replay() {
+        let sapling = Block::OAK_SAPLING.default_state.id;
+        let water = Block::WATER.default_state.id;
+        let lava = Block::LAVA.default_state.id;
+        assert!(machine_displacement(sapling, water));
+        assert!(admitted_machine_source(sapling, water));
+        assert!(!machine_displacement(sapling, lava));
+        assert!(!admitted_machine_source(sapling, lava));
+        assert!(!machine_displacement(Block::SPRUCE_SAPLING.default_state.id, water));
+        assert!(!admitted_machine_source(Block::STONE.default_state.id, water));
+        assert!(!admitted_machine_source(lava, water));
+        assert!(!admitted_machine_source(water, water));
+        assert!(machine_displacement(Block::DANDELION.default_state.id, water));
+        assert_eq!(linked_plain_machine_source(sapling, WATER), None);
     }
 }
