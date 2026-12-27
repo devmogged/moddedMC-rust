@@ -1871,12 +1871,14 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                  (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
     router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
-    remote_cap = len(router.modal.pool.profiles) * int(router.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
+    remote_cap = router.remote_capacity()
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
     slot_affinity = {}
     last_busy = time.monotonic()
     last_hb = 0.0
+    last_cap_at = -1.0
+    cap = None
     cycles = 0
 
     try:
@@ -1893,6 +1895,8 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 if slot_id is not None:
                     slot_affinity[slot_id] = (croot, set(crates))
                 last_busy = time.monotonic()
+            if done_ids:
+                cap = None
 
             if active and (now_m - last_hb) >= 5.0:
                 conn.executemany(
@@ -1916,12 +1920,18 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 continue
 
             ready = _fail_blocked_and_list_ready(conn)
-            cap = _machine_snapshot(qd)
+            if ready or cap is None or (now_m - last_cap_at) >= 1.0:
+                if cap is None or (now_m - last_cap_at) >= 1.0 or (ready and not active):
+                    cap = _machine_snapshot(qd)
+                    last_cap_at = now_m
             build_slots = _build_slot_cap(cap)
             stock_slots = _stock_slot_cap(cap)
+            max_light = max(2, min(4, cap["cpus"] // 2))
 
-            used_cpu = sum(info[2]["cpu"] for info in active.values())
-            used_ram = sum(info[2]["ram_mib"] for info in active.values())
+            active_light = sum(1 for info in active.values() if info[1] == "light")
+            active_heavy = any(info[1] != "light" for info in active.values())
+            used_cpu = sum(info[2]["cpu"] for info in active.values() if info[1] != "light")
+            used_ram = sum(info[2]["ram_mib"] for info in active.values() if info[1] != "light")
             used_slots = {info[3] for info in active.values() if info[3] is not None}
             used_stock = sum(info[2]["stock_slot"] for info in active.values())
             used_ports = set().union(*(info[2]["ports"] for info in active.values()))
@@ -1950,12 +1960,17 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     local_pressure = True
                 if hol_reserved and is_heavy:
                     local_pressure = True
-                if is_heavy and active:
+                if is_heavy and active_heavy:
                     if cap["load1"] > cap["cpus"] * 1.25 or (cap["ram_mib"] is not None and cap["ram_mib"] < demand["ram_mib"] + 1024):
                         local_pressure = True
 
-                fits_cpu = (used_cpu + demand["cpu"] <= cap["cpus"]) or (not active)
-                fits_ram = cap["ram_mib"] is None or used_ram + demand["ram_mib"] <= cap["ram_mib"] or not active
+                if not is_heavy:
+                    # Dedicated non-blocking sidecar slots so <2s light checks/preflights never starve behind heavy builds.
+                    fits_cpu = active_light < max_light
+                    fits_ram = True
+                else:
+                    fits_cpu = (used_cpu + demand["cpu"] <= cap["cpus"]) or (not active_heavy)
+                    fits_ram = cap["ram_mib"] is None or used_ram + demand["ram_mib"] <= cap["ram_mib"] or not active_heavy
                 slot_id = None
                 fits_slot = True
                 if demand["build_slot"]:
@@ -2014,8 +2029,12 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                         executor.pool.cancel_lease(reserved_modal_lease[1])
                     raise
                 active[row["exec_id"]] = (fut, kind, exec_demand, exec_slot, row["checkout_root"], crates, claimed["attempt"])
-                used_cpu += exec_demand["cpu"]
-                used_ram += exec_demand["ram_mib"]
+                if not is_heavy:
+                    active_light += 1
+                else:
+                    active_heavy = True
+                    used_cpu += exec_demand["cpu"]
+                    used_ram += exec_demand["ram_mib"]
                 if exec_slot is not None:
                     used_slots.add(exec_slot)
                 used_stock += exec_demand["stock_slot"]

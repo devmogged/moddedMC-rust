@@ -640,7 +640,10 @@ def main(argv=None):
                 validate(entry)
             if args.goals:
                 import port_goals
-                report = port_goals.batch(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = port_goals.batch(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:
@@ -657,7 +660,10 @@ def main(argv=None):
                     port_hooks.summary(report, args.limit)
                 return 0
             if args.native:
-                report = native_report(entries)
+                from port_factory_receivers import reuse_class_tables
+                from port_jar import reuse_release_metadata
+                with reuse_release_metadata(), reuse_class_tables():
+                    report = native_report(entries)
                 if args.json:
                     print(json.dumps(report, sort_keys=True, indent=2))
                 else:
