@@ -2659,9 +2659,9 @@ fn refresh_registered_cooking_main(context: Context, direct: bool) -> bool {
 
 fn registered_cooking_main(context: Context) -> bool {
     ACTIVE.lock().is_ok_and(|views| {
-        views.get(&context.root().0).is_some_and(|view| {
-            view.context == context && view.registered_cooking_main
-        })
+        views
+            .get(&context.root().0)
+            .is_some_and(|view| view.context == context && view.registered_cooking_main)
     })
 }
 

@@ -18,7 +18,8 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
     }
     let ordinary_cooking = processing::cooking_page_kind(context.page).is_some()
         && processing::ordinary_zinc_context(context);
-    let (authorized, direct_main) = HOST.get()
+    let (authorized, direct_main) = HOST
+        .get()
         .and_then(|h| {
             h.entities
                 .with_entity(event.world, context.owner.entity, |entity| {
