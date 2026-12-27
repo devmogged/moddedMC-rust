@@ -172,7 +172,7 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
         raise ValueError("fixture preflight supports at most 32 selected crates")
 
     def git(*args: str) -> bytes:
-        raw = subprocess.run(["git", "--literal-pathspecs", *args], cwd=root, check=True,
+        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, check=True,
                              capture_output=True, timeout=60).stdout
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError("fixture preflight Git receipt exceeds bound")

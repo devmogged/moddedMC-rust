@@ -71,7 +71,7 @@ class PackModTests(unittest.TestCase):
             root = Path(tmp)
 
             def git(*args):
-                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
 
             def write(path, text):
                 dst = root / path
@@ -98,6 +98,7 @@ class PackModTests(unittest.TestCase):
             member = write("tests/fixtures/real.json", "{}\n")
             git("add", ".")
             git("commit", "-m", "tracked direct include test")
+            original = git("rev-parse", "HEAD").decode("ascii").strip()
             receipt = pack_mod.check_test_fixture_includes(root, ["gamma,alpha", "beta"])
             self.assertEqual(receipt["crates"], ["alpha", "beta", "gamma"])
             self.assertEqual(receipt["source_files"], 3)
@@ -137,6 +138,21 @@ class PackModTests(unittest.TestCase):
             self.assertTrue(member.is_file())  # Present but not a committed dependency.
             with self.assertRaisesRegex(ValueError, "untracked or nonregular.*real.json"):
                 pack_mod.check_test_fixture_includes(root, ["alpha"])
+
+            # A Git replacement can disguise the selected commit tree. The
+            # preflight receipt must name the unreplaced exact HEAD object.
+            replacement = git("rev-parse", "HEAD").decode("ascii").strip()
+            member.unlink()
+            git("checkout", "--detach", original)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("GIT_NO_REPLACE_OBJECTS", None)
+                git("replace", original, replacement)
+                self.assertEqual(git("ls-tree", original, "--", "tests/fixtures/real.json"), b"")
+                self.assertIn(b"tests/fixtures/real.json", git("--no-replace-objects", "ls-tree",
+                                                                 original, "--", "tests/fixtures/real.json"))
+                receipt = pack_mod.check_test_fixture_includes(root, ["alpha"])
+                self.assertEqual(receipt["revision"], original)
+                self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
 
     def test_released_machine_recipe_fixture_include_sites(self):
         # Three existing independent mod consumers of the direct literal pattern.
