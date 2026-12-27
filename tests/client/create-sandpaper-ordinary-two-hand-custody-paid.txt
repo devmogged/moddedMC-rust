@@ -1,0 +1,312 @@
+# packages: create.mmc
+# Ordinary main-hand Sand Paper paid Rose Quartz stage, exact 32-tick deterministic finish, early refund, merge and first-free, red last-use, and complete marked physical owner custody through normal cold saves. No other recipes, ground selection, offhand paper, creative, crouching, no-room or crash-atomic claim. Compare typed completed and adjacent raw clock per lane, all actual payer/escrow bytes and raw inventory mandatory.
+seed 20261231
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with create:sand_paper[minecraft:custom_data={PaperCustody:7500},minecraft:damage=2] 1
+expect Replaced a slot on TestClient with \[Sand Paper\]$
+cmd item replace entity TestClient hotbar.5 with create:polished_rose_quartz 2
+expect Replaced a slot on TestClient with \[Polished Rose Quartz\]$
+cmd item replace entity TestClient weapon.offhand with minecraft:stick[minecraft:custom_data={PaperCustody:7509}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongBefore
+expect \bPaperCustodyWrongBefore$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client use {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongRetained
+expect \bPaperCustodyWrongRetained$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":7}
+client key_press {"mapping":"key.swapOffhand","phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:7} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongPhysicallyStored
+expect \bPaperCustodyWrongPhysicallyStored$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7501}] 1
+expect Replaced a slot on TestClient with \[Rose Quartz\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7501}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishBefore
+expect \bPaperCustodyFinishBefore$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client use {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishEscrow
+expect \bPaperCustodyFinishEscrow$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+tick 31
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyBeforeLastTick
+expect \bPaperCustodyBeforeLastTick$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishMerged
+expect \bPaperCustodyFinishMerged$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishCold
+expect \bPaperCustodyFinishCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7502}] 2
+expect Replaced a slot on TestClient with \[Rose Quartz\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeBefore
+expect \bPaperCustodyRefundMergeBefore$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client use {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeEscrow
+expect \bPaperCustodyRefundMergeEscrow$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMerged
+expect \bPaperCustodyRefundMerged$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeCold
+expect \bPaperCustodyRefundMergeCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":4}
+client key_press {"mapping":"key.swapOffhand","phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundPhysicallyStored
+expect \bPaperCustodyRefundPhysicallyStored$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7503}] 1
+expect Replaced a slot on TestClient with \[Rose Quartz\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeBefore
+expect \bPaperCustodyRefundFreeBefore$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client use {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeEscrow
+expect \bPaperCustodyRefundFreeEscrow$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFirstFree
+expect \bPaperCustodyRefundFirstFree$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeCold
+expect \bPaperCustodyRefundFreeCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd item replace entity TestClient hotbar.6 with create:red_sand_paper[minecraft:custom_data={PaperCustody:7506},minecraft:damage=7] 1
+expect Replaced a slot on TestClient with \[Red Sand Paper\]$
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7504}] 1
+expect Replaced a slot on TestClient with \[Rose Quartz\]$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:6}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:red_sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7506},"minecraft:damage":7}}] if data entity TestClient Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7504}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedBefore
+expect \bPaperCustodyRedBefore$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client use {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:red_sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7506},"minecraft:damage":7}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedEscrow
+expect \bPaperCustodyRedEscrow$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;.*\]$
+tick 32
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:4}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedBrokenPaid
+expect \bPaperCustodyRedBrokenPaid$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 4.5 150.0 4.5 0 -90
+client wait_position {"pos":[4.5,150,4.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[4.5,170,4.5]}
+client assert_pick {"expected":null}
+cmd execute if data entity TestClient {Pos:[4.5d,150d,4.5d],SelectedItemSlot:6}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 4 150 4 if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity TestClient Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:4}] if data entity TestClient Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity TestClient Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyBothFinalCold
+expect \bPaperCustodyBothFinalCold$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

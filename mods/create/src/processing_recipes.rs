@@ -1428,6 +1428,15 @@ impl Recipe {
         })
     }
 
+    /// The bounded ordinary hand-polishing caller never rolls uncertain or
+    /// multiple products, and only transfers one complete saved result.
+    pub(crate) fn guaranteed_single_output(&self) -> Option<&Value> {
+        let [output] = self.outputs.as_slice() else {
+            return None;
+        };
+        (self.chances.as_slice() == [1.0] && count(output) == 1).then_some(output)
+    }
+
     pub fn outputs(&self) -> Vec<Value> {
         self.outputs.clone()
     }
@@ -1491,6 +1500,30 @@ pub(crate) use moddedmc_processing_results::json_to_nbt;
 #[cfg(test)]
 mod ingredient_tests {
     use super::*;
+
+    #[test]
+    fn ordinary_single_output_requires_one_guaranteed_paid_unit() {
+        let output = fastnbt::nbt!({
+            "id": "create:polished_rose_quartz",
+            "count": 1_i32,
+            "components": {"minecraft:custom_data": {"PaperMark": 17_i32}}
+        });
+        let mut recipe = Recipe {
+            outputs: vec![output.clone()],
+            chances: vec![1.0],
+            duration: 0,
+        };
+        assert_eq!(recipe.guaranteed_single_output(), Some(&output));
+        recipe.chances[0] = 0.5;
+        assert!(recipe.guaranteed_single_output().is_none());
+        recipe.chances[0] = 1.0;
+        recipe.outputs[0] = with_count(&output, 2);
+        assert!(recipe.guaranteed_single_output().is_none());
+        recipe.outputs[0] = output.clone();
+        recipe.outputs.push(output);
+        recipe.chances.push(1.0);
+        assert!(recipe.guaranteed_single_output().is_none());
+    }
 
     #[test]
     fn processing_rolls_each_unit_per_input_before_stacking_and_capacity() {

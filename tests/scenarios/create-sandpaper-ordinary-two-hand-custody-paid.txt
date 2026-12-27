@@ -1,0 +1,255 @@
+# -Seed 20261231
+# Ordinary main-hand Sand Paper paid Rose Quartz stage, exact 32-tick deterministic finish, early refund, merge and first-free, red last-use, and complete marked physical owner custody through normal cold saves. No other recipes, ground selection, offhand paper, creative, crouching, no-room or crash-atomic claim. Compare typed completed and adjacent raw clock per lane, all actual payer/escrow bytes and raw inventory mandatory.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708001: [0-9]+ tick\(s\)$ && tick query completed 7708001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708002: [0-9]+ tick\(s\)$ && tick query completed 7708002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+await-cmd 30 Replaced a slot on tester with \[Sand Paper\]$ && item replace entity tester hotbar.0 with create:sand_paper[minecraft:custom_data={PaperCustody:7500},minecraft:damage=2] 1
+await-cmd 30 Replaced a slot on tester with \[Polished Rose Quartz\]$ && item replace entity tester hotbar.5 with create:polished_rose_quartz 2
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester weapon.offhand with minecraft:stick[minecraft:custom_data={PaperCustody:7509}] 1
+await-cmd 30 \bPaperCustodyWrongBefore$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongBefore
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 45 ^Completed overworld game time 7708003: [0-9]+ tick\(s\)$ && tick query completed 7708003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 45 ^Completed overworld game time 7708004: [0-9]+ tick\(s\)$ && tick query completed 7708004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyWrongRetained$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongRetained
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+bot swap-hands
+await 8 ^\[bot\] did: swap-hands$
+await-cmd 45 ^Completed overworld game time 7708091: [0-9]+ tick\(s\)$ && tick query completed 7708091
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyWrongPhysicallyStored$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:7} if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyWrongPhysicallyStored
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 Replaced a slot on tester with \[Rose Quartz\]$ && item replace entity tester weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7501}] 1
+await-cmd 30 \bPaperCustodyFinishBefore$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7501}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishBefore
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 45 ^Completed overworld game time 7708005: [0-9]+ tick\(s\)$ && tick query completed 7708005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyFinishEscrow$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishEscrow
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 31t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708006: [0-9]+ tick\(s\)$ && tick query completed 7708006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyBeforeLastTick$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":2}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:2}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyBeforeLastTick
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708007: [0-9]+ tick\(s\)$ && tick query completed 7708007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 45 ^Completed overworld game time 7708008: [0-9]+ tick\(s\)$ && tick query completed 7708008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyFinishMerged$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishMerged
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708009: [0-9]+ tick\(s\)$ && tick query completed 7708009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+await-cmd 30 \bPaperCustodyFinishCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[3] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyFinishCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 Replaced a slot on tester with \[Rose Quartz\]$ && item replace entity tester weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7502}] 2
+await-cmd 30 \bPaperCustodyRefundMergeBefore$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeBefore
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 45 ^Completed overworld game time 7708010: [0-9]+ tick\(s\)$ && tick query completed 7708010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRefundMergeEscrow$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeEscrow
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708011: [0-9]+ tick\(s\)$ && tick query completed 7708011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 45 ^Completed overworld game time 7708012: [0-9]+ tick\(s\)$ && tick query completed 7708012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRefundMerged$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMerged
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708013: [0-9]+ tick\(s\)$ && tick query completed 7708013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+await-cmd 30 \bPaperCustodyRefundMergeCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundMergeCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+bot swap-hands
+await 8 ^\[bot\] did: swap-hands$
+await-cmd 45 ^Completed overworld game time 7708092: [0-9]+ tick\(s\)$ && tick query completed 7708092
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRefundPhysicallyStored$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundPhysicallyStored
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 Replaced a slot on tester with \[Rose Quartz\]$ && item replace entity tester weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7503}] 1
+await-cmd 30 \bPaperCustodyRefundFreeBefore$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeBefore
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 45 ^Completed overworld game time 7708014: [0-9]+ tick\(s\)$ && tick query completed 7708014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRefundFreeEscrow$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeEscrow
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708015: [0-9]+ tick\(s\)$ && tick query completed 7708015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 45 ^Completed overworld game time 7708016: [0-9]+ tick\(s\)$ && tick query completed 7708016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRefundFirstFree$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFirstFree
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708017: [0-9]+ tick\(s\)$ && tick query completed 7708017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:0}
+await-cmd 30 \bPaperCustodyRefundFreeCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRefundFreeCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 Replaced a slot on tester with \[Red Sand Paper\]$ && item replace entity tester hotbar.6 with create:red_sand_paper[minecraft:custom_data={PaperCustody:7506},minecraft:damage=7] 1
+await-cmd 30 Replaced a slot on tester with \[Rose Quartz\]$ && item replace entity tester weapon.offhand with create:rose_quartz[minecraft:custom_data={PaperCustody:7504}] 1
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:6}
+await-cmd 30 \bPaperCustodyRedBefore$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] if data entity tester Inventory[{Slot:6b,id:"create:red_sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7506},"minecraft:damage":7}}] if data entity tester Inventory[{Slot:-106b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7504}}}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" unless data entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[7] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedBefore
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot use-item main
+await 8 ^\[bot\] did: use-item main$
+await-cmd 45 ^Completed overworld game time 7708018: [0-9]+ tick\(s\)$ && tick query completed 7708018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRedEscrow$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:3}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] if data entity tester Inventory[{Slot:6b,id:"create:red_sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7506},"minecraft:damage":7}}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedEscrow
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[B;.*\]$ && data get entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tick sprint 32t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7708019: [0-9]+ tick\(s\)$ && tick query completed 7708019
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot release-item
+await 8 ^\[bot\] did: release-item$
+await-cmd 45 ^Completed overworld game time 7708020: [0-9]+ tick\(s\)$ && tick query completed 7708020
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bPaperCustodyRedBrokenPaid$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:4}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity tester Inventory[{Slot:6b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyRedBrokenPaid
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708021: [0-9]+ tick\(s\)$ && tick query completed 7708021
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 4.5 150.0 4.5 0 -90
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 4.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+bot look 0 -90
+await 8 ^\[bot\] did: look
+await-cmd 30 ^Test passed$ && execute if data entity tester {Pos:[4.5d,150d,4.5d],SelectedItemSlot:6}
+await-cmd 30 \bPaperCustodyBothFinalCold$ && execute if entity @a[name=tester,gamemode=survival] if loaded 4 150 4 if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:0b,id:"create:sand_paper",count:1,components:{"minecraft:custom_data":{PaperCustody:7500},"minecraft:damage":3}}] if data entity tester Inventory[{Slot:5b,id:"create:polished_rose_quartz",count:4}] if data entity tester Inventory[{Slot:4b,id:"create:rose_quartz",count:2,components:{"minecraft:custom_data":{PaperCustody:7502}}}] if data entity tester Inventory[{Slot:1b,id:"create:rose_quartz",count:1,components:{"minecraft:custom_data":{PaperCustody:7503}}}] unless data entity tester Inventory[{Slot:6b}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{PaperCustody:7509}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] run say PaperCustodyBothFinalCold
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7708022: [0-9]+ tick\(s\)$ && tick query completed 7708022
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
