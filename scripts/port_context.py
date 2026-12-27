@@ -113,32 +113,39 @@ def mechanic_links(heading, port, topic):
     return rows[0], links
 
 
-def native_inputs(name, packages):
+def native_inputs(name, packages, *, fast=False):
     """Preview only the inputs. Native preparation will verify all blobs against Git."""
+    import fast_scenario
     import native_batch
 
     files = {}
     total = 0
 
-    def stage(path):
+    def stage(*paths):
         nonlocal total
-        if path in files:
-            return
-        if not native_batch.allowed(path):
-            raise ValueError(f"invalid capsule path {path}")
-        file = safe_path(ROOT / path)
-        size = file.stat().st_size
-        total += size
-        if size > 8 << 20 or total > 32 << 20:
-            raise ValueError(f"oversized capsule fixture {path}")
-        raw = file.read_bytes()
-        if b"\0" in raw:
-            raise ValueError(f"expected text fixture {path}")
-        files[path] = raw.decode("utf-8-sig").splitlines()
+        for path in paths:
+            if path in files:
+                continue
+            if not native_batch.allowed(path):
+                raise ValueError(f"invalid capsule path {path}")
+            file = safe_path(ROOT / path)
+            size = file.stat().st_size
+            total += size
+            if size > 8 << 20 or total > 32 << 20:
+                raise ValueError(f"oversized capsule fixture {path}")
+            raw = file.read_bytes()
+            if b"\0" in raw:
+                raise ValueError(f"expected text fixture {path}")
+            files[path] = raw.decode("utf-8-sig").splitlines()
+
+    def datapack_members(relative):
+        _, members = fast_scenario.strict_datapack_members(ROOT, relative)
+        return [p.relative_to(ROOT).as_posix() for p in members]
 
     stage(f"tests/scenarios/{name}.txt")
     native_batch.inspect_inputs([dict(name=name)], packages, files.__getitem__, stage,
-                                profile="importer", infer_seeds=True)
+                                profile="importer", infer_seeds=True,
+                                datapack_members=datapack_members if fast else None)
 
 
 def fixture(kind, name, source):
@@ -188,7 +195,7 @@ def fixture(kind, name, source):
     try:
         packages = result["declared_packages"] = sorted(f"{p}.mmc" for p in port_checks.packages(file))
         if "standalone" not in result:
-            native_inputs(name, packages)
+            native_inputs(name, packages, fast=result["runner"] == "python-v3")
     except (OSError, ValueError) as error:
         result["kit_issue"] = str(error)[:240]
     return result
