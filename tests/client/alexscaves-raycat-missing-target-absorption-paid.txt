@@ -1,0 +1,341 @@
+seed 12345
+area 1024 146 1024 1055 158 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Raycat ordinary absorption lifecycle: physically paid marked egg and wound; initial owner explicitly assigned from actual player UUID as setup, not taming proof. Both real players carry ordinary hazard protection as environmental setup; effect commands are doses for this test, not a radiation-origin claim.
+# First real cue, incomplete charge, true original player disconnect, 601 actual empty-world ticks, same owner reconnects and retains original dose before clear, then actual distinct peer dose. Reacquisition must finish the retained charge WITHOUT a new cue. A separate later live target is cleared during charge but remains present, and the cat still receives its actual dose. Cold custody only, no mid-charge restart/renderer/dead-local claim.
+# Player effects also tick during freeze: each 600-second actual dose and the replacement duration >=11000 ticks must outlast measured live/actual per-case wall plus the 1220 game ticks. Compare all actual command-specific gametime responses: +25/+2 physical preparation, first actual cue/freeze elapsed source-derived 599..1219 with active preimage (at most three pre-admission placement ticks in stock); +601 empty scan, +1220 replacement bound, +200 self-dose expiry, fresh second cue/freeze source-derived 300..1219 with live pending dose, +20 surviving target transfer, same warm/cold clock. Match all raw UUIDs, actual sound receipt phases and physical payer/actor state; Stock actual first cue and final event counts must be one then two, same client observation history across the reconnect; no cue in the replacement phase.
+start
+expect-startup \bmoddedmc: loaded alexscaves 0\.1\.0 from mods/alexscaves\.mmc$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 run say RAY_LIFECYCLE_ARENA_LOADED
+expect \bRAY_LIFECYCLE_ARENA_LOADED$
+cmd fill 1024 149 1024 1055 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+bot join ray_peer
+cmd gamemode survival TestClient
+cmd gamemode survival ray_peer
+cmd tp ray_peer 1035.5 150 1032.5 90 0
+client camera {"pos":[1032.5,150,1029.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient armor.head with alexscaves:hazmat_mask
+cmd item replace entity TestClient armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity TestClient armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity TestClient armor.feet with alexscaves:hazmat_boots
+cmd item replace entity ray_peer armor.head with alexscaves:hazmat_mask
+cmd item replace entity ray_peer armor.chest with alexscaves:hazmat_chestplate
+cmd item replace entity ray_peer armor.legs with alexscaves:hazmat_leggings
+cmd item replace entity ray_peer armor.feet with alexscaves:hazmat_boots
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity ray_peer Health
+expect entity data: 20(?:\.0)?f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_raycat[minecraft:custom_data={RayRetargetMark:1951}]
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RayRetargetMark:1952}]
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 2 hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_raycat",count:1,components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=alexscaves:raycat] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] if block 1032 149 1032 minecraft:smooth_stone if block 1032 150 1032 minecraft:air run say RAY_LIFECYCLE_PAID_EGG_PREIMAGE
+expect \bRAY_LIFECYCLE_PAID_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1032]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 3 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:raycat]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:raycat,limit=1] add ray_retarget
+cmd data merge entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 24(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:1b} run say RAY_LIFECYCLE_REAL_EGG_PAID
+expect \bRAY_LIFECYCLE_REAL_EGG_PAID$
+client-step 2 hotbar_select {"slot":5}
+client look_at {"pos":[1032.5,150.4,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {NoAI:1b,Health:24f} if data entity TestClient {fall_distance:0d,SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] run say RAY_LIFECYCLE_REAL_WOUND_PREIMAGE
+expect \bRAY_LIFECYCLE_REAL_WOUND_PREIMAGE$
+client-step 2 attack {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 2
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:20f,NoAI:1b} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] run say RAY_LIFECYCLE_REAL_WOUND_PAID
+expect \bRAY_LIFECYCLE_REAL_WOUND_PAID$
+cmd data modify entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner set from entity TestClient UUID
+cmd data merge entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Sitting:1b,NoAI:0b,PersistenceRequired:1b}
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd effect give TestClient alexscaves:irradiated 600 0 false
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: \d+$
+cmd execute if entity @a
+expect ^Test passed\. Count: 2$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity ray_peer Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Sitting:1b,NoAI:0b,Health:20f} if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RAY_LIFECYCLE_FIRST_ACTIVE_DOSE
+expect \bRAY_LIFECYCLE_FIRST_ACTIVE_DOSE$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+live 90000
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0,"timeout_ms":80000}
+freeze
+client assert_result {"pointer":"/count","equals":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: \d+$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Sitting:1b,NoAI:0b,Health:20f} if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RAY_LIFECYCLE_FIRST_CUE_INCOMPLETE_FROZEN
+expect \bRAY_LIFECYCLE_FIRST_CUE_INCOMPLETE_FROZEN$
+client disconnect
+cmd execute unless entity @a[name=TestClient] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Sitting:1b,NoAI:0b,Health:20f} unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] run say RAY_LIFECYCLE_ACTUAL_OWNER_DEPARTED
+expect \bRAY_LIFECYCLE_ACTUAL_OWNER_DEPARTED$
+cmd execute if entity @a
+expect ^Test passed\. Count: 1$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 601
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @a[name=TestClient] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Sitting:1b,NoAI:0b,Health:20f} unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] run say RAY_LIFECYCLE_EMPTY_SCAN_NO_TRANSFER
+expect \bRAY_LIFECYCLE_EMPTY_SCAN_NO_TRANSFER$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @a
+expect ^Test passed\. Count: 2$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity TestClient active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: \d+$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity ray_peer Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] if data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:20f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_ORIGINAL_OWNER_RETURNED_DOSE
+expect \bRAY_LIFECYCLE_ORIGINAL_OWNER_RETURNED_DOSE$
+cmd effect clear TestClient alexscaves:irradiated
+cmd effect give ray_peer alexscaves:irradiated 600 0 false
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: (?:11\d{3}|12000)$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity ray_peer Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:20f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_DISTINCT_PEER_REPLACEMENT
+expect \bRAY_LIFECYCLE_DISTINCT_PEER_REPLACEMENT$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 1220
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 24(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_RETAINED_CHARGE_REAL_TRANSFER
+expect \bRAY_LIFECYCLE_RETAINED_CHARGE_REAL_TRANSFER$
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 200
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_FRESH_SECOND_CHARGE_PREIMAGE
+expect \bRAY_LIFECYCLE_FRESH_SECOND_CHARGE_PREIMAGE$
+cmd effect give ray_peer alexscaves:irradiated 600 0 false
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: \d+$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity ray_peer Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_SECOND_SAME_LIVE_PEER
+expect \bRAY_LIFECYCLE_SECOND_SAME_LIVE_PEER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client ping
+live 90000
+client assert_sound {"id":"alexscaves:raycat_absorb","timeout_ms":80000}
+freeze
+client assert_result {"pointer":"/count","equals":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity ray_peer active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: \d+$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] if data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}].amplifier unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_SECOND_CUE_INCOMPLETE_FROZEN
+expect \bRAY_LIFECYCLE_SECOND_CUE_INCOMPLETE_FROZEN$
+cmd effect clear ray_peer alexscaves:irradiated
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_SAME_TARGET_DOSE_CLEARED
+expect \bRAY_LIFECYCLE_SAME_TARGET_DOSE_CLEARED$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 20
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 24(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: (?:1[89]\d|200)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_PRESENT_TARGET_REAL_CAT_DOSE
+expect \bRAY_LIFECYCLE_PRESENT_TARGET_REAL_CAT_DOSE$
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_no_render_errors
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded alexscaves 0\.1\.0 from mods/alexscaves\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+bot join ray_peer
+cmd forceload add 1024 1024 1055 1039
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 run say RAY_LIFECYCLE_COLD_LOADED
+expect \bRAY_LIFECYCLE_COLD_LOADED$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity ray_peer UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Health
+expect entity data: 24(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}]
+expect following entity data: \{.*alexscaves:irradiated.*\}$
+cmd execute if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect ^Test passed$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect following entity data: (?:1[89]\d|200)$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity ray_peer Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @a[name=ray_peer,gamemode=survival,limit=1] if entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] Owner unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RayRetargetMark:1952}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1951}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RayRetargetMark:1952}}}}] unless data entity TestClient active_effects[{id:"alexscaves:irradiated"}] unless data entity ray_peer active_effects[{id:"alexscaves:irradiated"}] if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier if data entity @e[type=alexscaves:raycat,tag=ray_retarget,limit=1] {Health:24f,NoAI:0b,Sitting:1b} run say RAY_LIFECYCLE_COLD_SAME_CAT_AND_REAL_PAID_CUSTODY
+expect \bRAY_LIFECYCLE_COLD_SAME_CAT_AND_REAL_PAID_CUSTODY$
+client assert_no_render_errors
+client disconnect
+stop

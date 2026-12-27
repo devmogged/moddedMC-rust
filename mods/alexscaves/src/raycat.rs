@@ -68,6 +68,13 @@ fn advance_charge(charge: &mut f32) -> bool {
     *charge == 0.
 }
 
+fn charge_after_lost_target(charge: f32, local: Option<bool>) -> f32 {
+    // RaycatEntity preserves ABSORB_AMOUNT when getAbsorbTarget() is null.
+    // Keep the prior dead-but-still-local rejection separate: its release
+    // death-window behavior is not selected here.
+    if local == Some(false) { 0. } else { charge }
+}
+
 fn distance_squared(from: [f64; 3], to: [f64; 3]) -> f64 {
     from.into_iter().zip(to).map(|(a, b)| (a - b).powi(2)).sum()
 }
@@ -199,9 +206,9 @@ impl StatefulGoal for Absorb {
                 }
                 true
             })
-        }) == Some(true);
-        if !engaged {
-            self.charge = 0.;
+        });
+        if engaged != Some(true) {
+            self.charge = charge_after_lost_target(self.charge, engaged);
             self.target = candidate(world, cat, api, mobs, effects);
             // The original resets after scan even when it found a target, so
             // the selected entity waits the second interval before the cue.
@@ -223,6 +230,25 @@ mod tests {
             }
             assert!(!still_waiting(&mut delay));
         }
+    }
+
+    #[test]
+    fn unavailable_target_keeps_the_remaining_charge_through_empty_scans() {
+        let mut charge = 1.0;
+        for _ in 0..8 {
+            assert!(!advance_charge(&mut charge));
+        }
+        let partial = charge;
+        for _ in 0..3 {
+            charge = charge_after_lost_target(charge, None);
+            assert_eq!(charge.to_bits(), partial.to_bits());
+        }
+        for _ in 0..11 {
+            assert!(!advance_charge(&mut charge));
+        }
+        assert!(advance_charge(&mut charge));
+        assert_eq!(charge_after_lost_target(partial, Some(false)), 0.);
+        assert_eq!(charge_after_lost_target(0., None), 0.);
     }
 
     #[test]
