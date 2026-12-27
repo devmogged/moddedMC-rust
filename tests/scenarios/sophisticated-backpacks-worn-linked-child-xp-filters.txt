@@ -805,8 +805,8 @@ bot expect inventory-within 12 slot 49 minecraft:smithing_table 1
 await 14 \[bot\] did: expect inventory-within 12 slot 49 minecraft:smithing_table 1$
 bot expect inventory-within 12 slot 50 minecraft:book 1
 await 14 \[bot\] did: expect inventory-within 12 slot 50 minecraft:book 1$
-bot expect inventory-within 12 slot 45 minecraft:air 0
-await 14 \[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedcore:ender_linker 1
+await 14 \[bot\] did: expect inventory-within 12 slot 45 sophisticatedcore:ender_linker 1$
 bot expect inventory-within 12 slot 0 minecraft:air 0
 await 14 \[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
 bot expect inventory-within 12 slot 1 minecraft:air 0
