@@ -38,6 +38,9 @@ public final class EntityAudio {
         long end;
         boolean triggered;
         boolean duplicateTrigger;
+        // Only an authenticated existing Create cab playback update opts in.
+        // Unupdated train/remote and all other Display loops keep old behavior.
+        boolean trainEnvelope;
         MovingSound sound;
 
         Entry(UUID playback, int id, SoundSource source, float volume, float pitch, boolean loop, long end) {
@@ -82,6 +85,10 @@ public final class EntityAudio {
                         previous.volume = volume;
                         previous.pitch = pitch;
                         previous.end = end;
+                        if (previous.loop && previous.source == SoundSource.NEUTRAL
+                                && trainHorn(sound) && find(key, previous) instanceof Display.ItemDisplay) {
+                            previous.trainEnvelope = true;
+                        }
                     }
                     return;
                 }
@@ -105,6 +112,10 @@ public final class EntityAudio {
                     previous.volume = volume;
                     previous.pitch = pitch;
                     previous.end = end;
+                    // A different playback must independently supply its own
+                    // valid envelope update; an old manual lease cannot opt in
+                    // the ordinary remote or subsequent playback.
+                    previous.trainEnvelope = false;
                     previous.duplicateTrigger = true;
                     return;
                 }
@@ -129,9 +140,14 @@ public final class EntityAudio {
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> clear(client));
     }
 
+    private static boolean trainHorn(Identifier sound) {
+        return sound.toString().equals("create:whistle_train_manual")
+                || sound.toString().equals("create:whistle_train_manual_low");
+    }
+
     private static void finish(Minecraft client, Entry entry) {
         if (entry == null || entry.sound == null) return;
-        if (entry.sound.displayLoop) entry.sound.fading = true;
+        if (entry.sound.displayLoop && !entry.trainEnvelope) entry.sound.fading = true;
         else client.getSoundManager().stop(entry.sound);
     }
 
@@ -201,7 +217,7 @@ public final class EntityAudio {
             soundLevel = level;
             displayLoop = entry.loop && entity instanceof Display;
             diveLoop = entry.loop && key.sound.toString().equals("saintsdragons:raevyx_dive_loop");
-            gain = diveLoop ? 0.0f : displayLoop ? 0.05f : 1.0f;
+            gain = diveLoop ? 0.0f : displayLoop && !entry.trainEnvelope ? 0.05f : 1.0f;
             direct = entry.source == SoundSource.RECORDS && entity == Minecraft.getInstance().player;
             looping = entry.loop;
             relative = direct;
@@ -224,7 +240,7 @@ public final class EntityAudio {
                 z = player.getZ() + look.z;
                 return;
             }
-            if (displayLoop) {
+            if (displayLoop && !entry.trainEnvelope) {
                 var at = entity.blockPosition();
                 x = at.getX() + 0.5;
                 y = at.getY() + 0.5;
@@ -236,7 +252,9 @@ public final class EntityAudio {
             }
         }
 
-        @Override public boolean canStartSilent() { return diveLoop || super.canStartSilent(); }
+        @Override public boolean canStartSilent() {
+            return diveLoop || (displayLoop && entry.trainEnvelope) || super.canStartSilent();
+        }
 
         @Override public void tick() {
             if (Minecraft.getInstance().level != soundLevel) {
@@ -258,7 +276,9 @@ public final class EntityAudio {
                 else move(entity);
                 return;
             }
-            if (!displayLoop) {
+            // The exact train horn counter already supplies its gain. Do not
+            // multiply by the generic placed Display's independent fade.
+            if (!displayLoop || entry.trainEnvelope) {
                 if (ended) stop();
                 else {
                     volume = entry.volume;

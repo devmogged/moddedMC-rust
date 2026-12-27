@@ -131,6 +131,138 @@ struct Horn {
     until: i64,
     // Only the occupied player cab emits the released HonkPacket resonance.
     pulse_at: Option<i64>,
+    envelope: Option<HonkEnvelope>,
+    tail_sent: bool,
+}
+
+const HORN_LEASE_TICKS: u32 = 12_000;
+
+/// CarriageSounds decrements the received HonkPacket counter before computing
+/// the gain. Keep the pulse and key-release transitions separate from playback.
+#[derive(Clone, Copy)]
+struct HonkEnvelope {
+    remaining: u8,
+    releasing: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HornCue {
+    None,
+    Start,
+    End,
+}
+
+struct HornStep {
+    gain: f32,
+    send: bool,
+    stop: bool,
+    cue: HornCue,
+}
+
+impl HonkEnvelope {
+    const fn new() -> Self {
+        Self {
+            remaining: 20,
+            releasing: false,
+        }
+    }
+
+    fn gain(self) -> f32 {
+        let remaining = i32::from(self.remaining);
+        let fade_out = (3 - remaining).clamp(0, 3) as f32 / 3.0;
+        let fade_in = (remaining - 17).clamp(0, 3) as f32 / 3.0;
+        1.0 - fade_out - fade_in
+    }
+
+    fn step(&mut self, held: bool, pulse: bool) -> HornStep {
+        let previous = self.gain();
+        if !held && self.releasing && self.remaining == 0 {
+            return HornStep {
+                gain: 0.0,
+                send: false,
+                stop: true,
+                cue: HornCue::None,
+            };
+        }
+        let release = !held && !self.releasing;
+        if held && (pulse || self.releasing) {
+            self.remaining = if self.remaining == 0 { 20 } else { 13 };
+            self.releasing = false;
+        } else if release {
+            self.remaining = if self.remaining > 5 { 6 } else { 0 };
+            self.releasing = true;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        let gain = self.gain();
+        HornStep {
+            gain,
+            // Refresh the existing lease on the actual five-tick pulse, even
+            // when gain is steady, so a newly tracking listener can catch up.
+            send: release || pulse || previous.to_bits() != gain.to_bits(),
+            stop: false,
+            cue: match self.remaining {
+                19 if !self.releasing => HornCue::Start,
+                5 if self.releasing => HornCue::End,
+                _ => HornCue::None,
+            },
+        }
+    }
+}
+
+impl Horn {
+    fn matches_voice(&self, train: &Train) -> bool {
+        train.horn().is_some_and(|(low, semitones)| {
+            let sound = if low {
+                "create:whistle_train_manual_low"
+            } else {
+                "create:whistle_train_manual"
+            };
+            self.sound == sound && self.pitch == 2.0_f32.powf(semitones as f32 / 12.0)
+        })
+    }
+
+    fn punctuation(&mut self, world: World<'_>, cue: HornCue) {
+        let volume = match cue {
+            HornCue::None => return,
+            HornCue::Start => 0.5,
+            HornCue::End => {
+                if self.tail_sent {
+                    return;
+                }
+                self.tail_sent = true;
+                1.0
+            }
+        };
+        if let Some(effects) = crate::EFFECTS.get() {
+            effects.start_entity_audio(
+                world,
+                self.actor,
+                self.end,
+                moddedmc_api::effects::SOUND_NEUTRAL,
+                volume,
+                self.pitch,
+                20,
+                false,
+            );
+        }
+    }
+
+    fn set_gain(&mut self, world: World<'_>, time: i64, gain: f32) -> bool {
+        if !moddedmc_api::client_presentation::require().is_ok_and(|audio| {
+            audio.update_moving_audio(
+                world,
+                self.actor,
+                self.sound,
+                gain,
+                self.pitch,
+                HORN_LEASE_TICKS,
+            )
+        }) {
+            return false;
+        }
+        self.until = time.saturating_add(i64::from(HORN_LEASE_TICKS) - 1);
+        true
+    }
 }
 
 const REMOTE_LEASE_TICKS: i64 = 6;
@@ -250,6 +382,30 @@ impl Driver {
         })
     }
 
+    fn advance_manual_horn(
+        &mut self,
+        world: World<'_>,
+        time: i64,
+        held: bool,
+        pulse: bool,
+    ) {
+        let Some(horn) = self.horn.as_mut() else {
+            return;
+        };
+        let Some(envelope) = horn.envelope.as_mut() else {
+            return;
+        };
+        if held && envelope.releasing {
+            // A real re-press may keep the playback but earns its own tail.
+            horn.tail_sent = false;
+        }
+        let step = envelope.step(held, pulse);
+        horn.punctuation(world, step.cue);
+        if step.stop || (step.send && !horn.set_gain(world, time, step.gain)) {
+            self.stop_horn(world);
+        }
+    }
+
     fn update_horn(
         &mut self,
         world: World<'_>,
@@ -261,15 +417,28 @@ impl Driver {
         if !manual && !self.remote.is_some_and(|remote| remote.input.horn) {
             if self
                 .horn
-                .as_ref()
-                .is_some_and(|horn| horn.pulse_at.is_some())
+                .as_mut()
+                .is_some_and(|horn| horn.pulse_at.take().is_some())
             {
                 self.honk_pulse(world, head, false);
             }
-            self.stop_horn(world);
+            if let Some(time) = world.game_time()
+                && self.horn.as_ref().is_some_and(|horn| {
+                    self.remote.is_none()
+                        && horn.envelope.is_some()
+                        && horn.actor == self.seat
+                        && time < horn.until
+                        && horn.matches_voice(train)
+                })
+            {
+                self.advance_manual_horn(world, time, false, false);
+            } else {
+                self.stop_horn(world);
+            }
             return;
         }
         let (Some(effects), Some(time)) = (crate::EFFECTS.get(), world.game_time()) else {
+            self.stop_horn(world);
             return;
         };
         let Some((low, semitones)) = train.horn() else {
@@ -288,22 +457,29 @@ impl Driver {
             )
         };
         let pitch = 2.0_f32.powf(semitones as f32 / 12.0);
-        // The previous wireless path also rechecks the carried whistle.
-        // Do not keep a stale sound if a different pitch or carriage wins.
+        let envelope = manual && moddedmc_api::client_presentation::require().is_ok();
+        // Keep the exact live cab, voice, pitch and old remote behavior.
         if let Some(horn) = self.horn.as_mut().filter(|horn| {
             horn.actor == self.seat
                 && horn.sound == sound
                 && horn.pitch == pitch
+                && horn.envelope.is_some() == envelope
                 && time < horn.until
         }) {
-            if horn.pulse_at.is_some_and(|next| time >= next) {
+            let pulse = manual && horn.pulse_at.is_none_or(|next| time >= next);
+            if pulse {
                 horn.pulse_at = Some(time.saturating_add(5));
                 self.honk_pulse(world, head, false);
+            }
+            if manual {
+                self.advance_manual_horn(world, time, true, pulse);
             }
             return;
         }
         self.stop_horn(world);
-        const DURATION: u32 = 12_000;
+        // Retain the existing full-gain vanilla fallback packet. The exact
+        // live playback update below opts only negotiated listeners into the
+        // released gain, without starting another instance or audio channel.
         if effects.start_entity_audio(
             world,
             self.seat,
@@ -311,7 +487,7 @@ impl Driver {
             moddedmc_api::effects::SOUND_NEUTRAL,
             1.0,
             pitch,
-            DURATION,
+            HORN_LEASE_TICKS,
             true,
         ) {
             self.horn = Some(Horn {
@@ -319,22 +495,17 @@ impl Driver {
                 sound,
                 end,
                 pitch,
-                until: time.saturating_add(i64::from(DURATION) - 1),
+                until: time.saturating_add(i64::from(HORN_LEASE_TICKS) - 1),
                 pulse_at: manual.then(|| time.saturating_add(5)),
+                envelope: envelope.then(HonkEnvelope::new),
+                tail_sent: false,
             });
             if manual {
-                // The release plays the punctuation sample softly when the
-                // held voice first starts, then at full gain on release.
-                effects.start_entity_audio(
-                    world,
-                    self.seat,
-                    end,
-                    moddedmc_api::effects::SOUND_NEUTRAL,
-                    0.5,
-                    pitch,
-                    20,
-                    false,
-                );
+                if envelope {
+                    self.advance_manual_horn(world, time, true, false);
+                } else if let Some(horn) = self.horn.as_mut() {
+                    horn.punctuation(world, HornCue::Start);
+                }
                 self.honk_pulse(world, head, true);
             }
         }
@@ -371,20 +542,13 @@ impl Driver {
     }
 
     fn stop_horn(&mut self, world: World<'_>) {
-        if let Some(horn) = self.horn.take()
-            && let Some(effects) = crate::EFFECTS.get()
-        {
-            effects.stop_entity_audio(world, horn.actor, horn.sound);
-            effects.start_entity_audio(
-                world,
-                horn.actor,
-                horn.end,
-                moddedmc_api::effects::SOUND_NEUTRAL,
-                1.0,
-                horn.pitch,
-                20,
-                false,
-            );
+        if let Some(mut horn) = self.horn.take() {
+            if let Some(effects) = crate::EFFECTS.get() {
+                effects.stop_entity_audio(world, horn.actor, horn.sound);
+            }
+            // Loss of the real mount/driver/lease still stops immediately. A
+            // released soft tail that already sounded must not play a copy.
+            horn.punctuation(world, HornCue::End);
         }
     }
 
@@ -2096,6 +2260,50 @@ impl TrainRuntime {
 fn manual_speed_cap(straight: f64, turn: Option<f64>, throttle: f64, slow: bool) -> f64 {
     let cap = turn.unwrap_or(straight) * if slow { 0.25 } else { 1.0 };
     cap.min(straight * throttle)
+}
+
+#[cfg(test)]
+#[test]
+fn manual_honk_counter_fades_refreshes_and_stops_without_a_second_tail() {
+    let mut envelope = HonkEnvelope::new();
+    let equal_gain = |actual: f32, expected: f32| {
+        assert!((actual - expected).abs() < f32::EPSILON);
+    };
+    for (gain, cue) in [
+        (1.0 / 3.0, HornCue::Start),
+        (2.0 / 3.0, HornCue::None),
+        (1.0, HornCue::None),
+    ] {
+        let step = envelope.step(true, false);
+        equal_gain(step.gain, gain);
+        assert!(step.send && !step.stop);
+        assert_eq!(step.cue, cue);
+    }
+    assert!(!envelope.step(true, false).send);
+    assert!(!envelope.step(true, false).send);
+    let pulse = envelope.step(true, true);
+    assert_eq!(envelope.remaining, 12);
+    assert!(pulse.send && !pulse.stop);
+    equal_gain(pulse.gain, 1.0);
+    let release = envelope.step(false, false);
+    assert_eq!(release.cue, HornCue::End);
+    assert!(release.send && !release.stop);
+    for gain in [1.0, 1.0, 2.0 / 3.0, 1.0 / 3.0, 0.0] {
+        let step = envelope.step(false, false);
+        equal_gain(step.gain, gain);
+        assert_eq!(step.cue, HornCue::None);
+        assert!(!step.stop);
+    }
+    assert!(envelope.step(false, false).stop);
+
+    let mut envelope = HonkEnvelope::new();
+    envelope.step(true, false);
+    envelope.step(false, false);
+    let resumed = envelope.step(true, true);
+    assert_eq!(envelope.remaining, 12);
+    assert_eq!(resumed.cue, HornCue::None);
+    equal_gain(resumed.gain, 1.0);
+    assert_eq!(envelope.step(false, false).cue, HornCue::End);
 }
 
 #[cfg(test)]

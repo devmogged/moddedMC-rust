@@ -25,6 +25,7 @@ public final class MovingAudioObservation {
     private final ClientLevel level;
     private final Identifier id;
     private final UUID entity;
+    private final Vec3 initialVehicle;
     private UUID playback;
     private int entityId, starts, wireStarts, updates, stops, lease;
     private long deadline;
@@ -36,14 +37,17 @@ public final class MovingAudioObservation {
     private Executor mixer;
     private MixerChannel firstMixerChannel; // Used only on the sound engine executor.
 
-    private MovingAudioObservation(ClientLevel level, Identifier id, UUID entity) {
+    private MovingAudioObservation(ClientLevel level, Identifier id, UUID entity, Vec3 initialVehicle) {
         this.level = level;
         this.id = id;
         this.entity = entity;
+        this.initialVehicle = initialVehicle;
     }
 
     static void arm(Minecraft client, Identifier id, UUID entity) {
-        watch = new MovingAudioObservation(client.level, id, entity);
+        var vehicle = client.player == null ? null : client.player.getVehicle();
+        Vec3 initial = vehicle != null && entity.equals(vehicle.getUUID()) ? vehicle.position() : null;
+        watch = new MovingAudioObservation(client.level, id, entity, initial);
     }
 
     static void clear() { watch = null; }
@@ -107,7 +111,8 @@ public final class MovingAudioObservation {
 
     record ClientSample(int starts, int wireStarts, int updates, int stops, int lease, String playback,
                         long gameTime, long deadline, long firstStop, boolean stoppedAfterWire,
-                        boolean tracked, boolean badPacket, int mapped,
+                        boolean tracked, boolean localVehicle, Vec3 entityPosition, double vehicleMotion,
+                        boolean badPacket, int mapped,
                         boolean sameInstance, boolean sameHandle, Vec3 position, float volume, float pitch) {
         JsonObject result(Mixer mixer) {
             return Wire.object("starts", starts, "wire_starts", wireStarts, "updates", updates,
@@ -153,10 +158,10 @@ public final class MovingAudioObservation {
     static CompletableFuture<Sample> sample(Minecraft client) {
         var current = watch;
         if (current == null || current.level != client.level) return null;
-        return current.sample();
+        return current.sampleCurrent(client);
     }
 
-    private CompletableFuture<Sample> sample() {
+    private CompletableFuture<Sample> sampleCurrent(Minecraft client) {
         int mapped = 0;
         boolean sameInstance = false, sameHandle = false;
         if (channels != null) {
@@ -168,9 +173,12 @@ public final class MovingAudioObservation {
             }
         }
         var emitter = playback == null ? null : level.getEntity(entityId);
+        boolean tracked = emitter != null && emitter.isAlive() && entity.equals(emitter.getUUID());
         var sample = new ClientSample(starts, wireStarts, updates, stops, lease, playback == null ? null : playback.toString(),
-                level.getGameTime(), deadline, firstStop, stoppedAfterWire,
-                emitter != null && emitter.isAlive() && entity.equals(emitter.getUUID()),
+                level.getGameTime(), deadline, firstStop, stoppedAfterWire, tracked,
+                tracked && client.player != null && client.player.getVehicle() == emitter,
+                tracked ? emitter.position() : null,
+                tracked && initialVehicle != null ? emitter.position().distanceTo(initialVehicle) : -1.0,
                 badPacket, mapped, sameInstance, sameHandle,
                 firstSound == null ? null : new Vec3(firstSound.getX(), firstSound.getY(), firstSound.getZ()),
                 firstSound == null ? 0 : firstSound.getVolume(), firstSound == null ? 0 : firstSound.getPitch());

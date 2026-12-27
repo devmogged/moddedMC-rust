@@ -1,0 +1,170 @@
+# -Seed 20261210
+# Genuine paid ordinary moving train horn: exact same live cab and playback gain packets through release, then cold silent.
+mods target/mods/create.mmc
+start frozen
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set 41
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 ^Test passed$ && execute if loaded 2434 99 2442 if loaded 2459 108 2455
+cmd fill 2434 100 2442 2459 108 2455 minecraft:air
+cmd fill 2434 99 2442 2459 99 2455 minecraft:stone
+cmd fill 2440 100 2443 2443 100 2447 minecraft:stone
+cmd fill 2450 100 2443 2453 100 2447 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2440.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2440\.5.*2447\.5
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Create railway: Graphs=1 && railway 2448 100 2449
+cmd item replace entity tester hotbar.0 with create:track_station[minecraft:custom_data={HornStation:71}] 2
+await-cmd 8 HornTwoStationPayers$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:2,components:{"minecraft:custom_data":{HornStation:71}}}] run say HornTwoStationPayers
+bot use 2439 100 2449
+wait 0.35
+bot use 2440 99 2450
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
+await-cmd 8 HornOneStationPaid$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{HornStation:71}}}] run say HornOneStationPaid
+cmd tp tester 2451.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2451\.5.*2447\.5
+bot use 2449 100 2449
+wait 0.35
+bot use 2451 99 2450
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 Track Station targets 2449 100 2449 Connected && station 2451 100 2450
+await-cmd 8 HornBothStationsPaid$ && execute unless data entity tester Inventory[{id:"create:track_station"}] run say HornBothStationsPaid
+bot use 2451 100 2450
+await-cmd 8 Assembling$ && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with create:railway_casing[minecraft:custom_data={HornCasing:72}]
+await-cmd 8 HornCasingPayer$ && execute if data entity tester Inventory[{Slot:0b,id:"create:railway_casing",count:1,components:{"minecraft:custom_data":{HornCasing:72}}}] run say HornCasingPayer
+bot use 2450 100 2449
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 HornCasingActuallyPaid$ && execute if block 2450 101 2449 create:small_bogey unless data entity tester Inventory[{id:"create:railway_casing"}] run say HornCasingActuallyPaid
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 101 2449 create:fluid_tank
+cmd setblock 2451 102 2449 create:steam_whistle[facing=east,powered=false,size=large,wall=false]
+cmd setblock 2451 103 2449 create:steam_whistle_extension[shape=double_connected,size=large]
+cmd setblock 2451 104 2449 create:steam_whistle_extension[shape=double,size=large]
+cmd tick sprint 5t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 following block data: 4$ && data get block 2451 102 2449 Pitch
+cmd item replace entity tester hotbar.0 with create:super_glue[minecraft:custom_data={HornGlue:73}]
+bot use 2450 101 2449 south
+wait 0.35
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+bot use 2450 101 2449 south
+wait 0.35
+bot use 2451 101 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
+await-cmd 8 HornMarkedGlueRetained$ && execute if data entity tester Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] run say HornMarkedGlueRetained
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+bot input sneak
+await 8 ^\[bot\] did: input sneak$
+wait 0.35
+bot use 2451 100 2450
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air
+bot input none
+cmd setblock 2450 100 2451 minecraft:stone
+cmd tp tester 2450.5 101 2451.5 180 0
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+bot input sprint
+wait 0.35
+cmd tick sprint 5t
+wait 0.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+await 20 \[bot\].*commands.tick.sprint.report
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=false}]
+bot input none
+bot look-at 2450.5 102.5 2449.5
+bot use-item main
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+bot input forward
+await 8 ^\[bot\] did: input forward$
+wait 0.35
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["horn_motion_origin"]}
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as tester on vehicle run data get entity @s UUID
+await-cmd 8 following entity data: \[.*d,.*d,.*d\]$ && execute as tester on vehicle run data get entity @s Pos
+# Same true forward input, now add Sprint only. Freeze between exact gain observations.
+bot input forward sprint
+await 8 ^\[bot\] did: input forward sprint$
+wait 0.35
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":0\.333333[0-9]*,.*"pitch":0\.7937[0-9]*.*"update":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":0\.5,.*"pitch":0\.7937[0-9]*.*"loop":false && \[bot\].*commands.tick.sprint.report
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":0\.666666[0-9]*,.*"pitch":0\.7937[0-9]*.*"update":true && \[bot\].*commands.tick.sprint.report
+cmd tick sprint 1t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"update":true && \[bot\].*commands.tick.sprint.report
+cmd tick sprint 3t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"update":true && \[bot\].*commands.tick.sprint.report
+await-cmd 8 HornSameRealMovingBogey$ && execute at @e[type=minecraft:marker,tag=horn_motion_origin,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.25..3.0,limit=1] run say HornSameRealMovingBogey
+await-cmd 8 following entity data: \[.*d,.*d,.*d\]$ && execute as tester on vehicle run data get entity @s Pos
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
+# Release Sprint but continue real forward while the same horn lease decays.
+bot input forward
+await 8 ^\[bot\] did: input forward$
+wait 0.35
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":false && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":1\.0,.*"update":true && \[bot\].*commands.tick.sprint.report
+cmd tick sprint 3t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":0\.666666[0-9]*,.*"update":true && \[bot\].*commands.tick.sprint.report
+cmd tick sprint 1t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":0\.333333[0-9]*,.*"update":true && \[bot\].*commands.tick.sprint.report
+cmd tick sprint 2t
+await-all 20 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"volume":0\.0,.*"update":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"stop":true && \[bot\].*commands.tick.sprint.report
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && execute as tester on vehicle run data get entity @s UUID
+await-cmd 8 following entity data: \[.*d,.*d,.*d\]$ && execute as tester on vehicle run data get entity @s Pos
+bot input none
+wait 0.35
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+bot input sneak
+wait 0.35
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+await-cmd 8 HornWarmPaidCustody$ && execute if entity @a[name=tester,gamemode=survival,advancements={create:train_whistle=true},limit=1] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:track_station"}] unless data entity tester Inventory[{id:"create:railway_casing"}] unless entity @e[type=minecraft:item] run say HornWarmPaidCustody
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+bot quit
+stop
+start frozen
+cmd forceload add 2434 2442 2459 2455
+await-cmd 30 ^Test passed$ && execute if loaded 2434 99 2442 if loaded 2459 108 2455
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tick sprint 8t
+wait 0.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 HornColdPaidCustody$ && execute if entity @a[name=tester,gamemode=survival,advancements={create:train_whistle=true},limit=1] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{id:"create:track_station"}] unless data entity tester Inventory[{id:"create:railway_casing"}] unless entity @e[type=minecraft:item] run say HornColdPaidCustody
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[.*\]$ && data get entity tester Inventory
+wait 0.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
+bot quit
+stop

@@ -1,0 +1,156 @@
+# Genuine paid moving locomotive horn envelope: exact live cab, actual one channel and released gain/ending progression, cold silent.
+seed 20261210
+area -6 150 -6 19 159 8
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -6 -6 19 8
+tick 20
+cmd fill -6 151 -6 19 159 8 minecraft:air
+cmd fill -6 150 -6 19 150 8 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setworldspawn 11 151 4
+tick 20
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station[minecraft:custom_data={HornStation:71}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{HornStation:71}}}] run say HornStationPayer
+expect ^.*HornStationPayer$
+client hotbar_select {"slot":0}
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"create:track_station"}] run say HornStationActuallyPaid
+expect ^.*HornStationActuallyPaid$
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing[minecraft:custom_data={HornCasing:72}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:railway_casing",count:1,components:{"minecraft:custom_data":{HornCasing:72}}}] run say HornCasingPayer
+expect ^.*HornCasingPayer$
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[10.5,151.1,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 10 152 1 create:small_bogey[axis=x] unless data entity TestClient Inventory[{id:"create:railway_casing"}] run say HornCasingActuallyPaid
+expect ^.*HornCasingActuallyPaid$
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 11 152 1 create:fluid_tank
+cmd setblock 11 153 1 create:steam_whistle[facing=east,powered=false,size=large,wall=false]
+cmd setblock 11 154 1 create:steam_whistle_extension[shape=double_connected,size=large]
+cmd setblock 11 155 1 create:steam_whistle_extension[shape=double,size=large]
+tick 5
+cmd data get block 11 153 1 Pitch
+expect following block data: 4$
+cmd item replace entity TestClient hotbar.0 with create:super_glue[minecraft:custom_data={HornGlue:73}]
+client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,153.5,1.95]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=10.5,y=152,z=1.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[10.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,152.5,1.95]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=11,y=152,z=1.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] run say HornMarkedGlueRetained
+expect ^.*HornMarkedGlueRetained$
+client hotbar_select {"slot":1}
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd execute if block 11 153 1 minecraft:air
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,advancements={create:train_whistle=false},limit=1] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] run say HornOrdinaryUnboarded
+expect ^.*HornOrdinaryUnboarded$
+client-step 5 key_press {"mapping":"key.sprint","ticks":3}
+client assert_sound {"id":"create:whistle_train_manual_low","count":0}
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=false}]
+expect ^Test passed\. Count: 1$
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say HornActualCab
+expect ^.*HornActualCab$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client key_press {"mapping":"key.forward","phase":"hold","ticks":3}
+tick 8
+client moving_audio {"phase":"arm","id":"create:whistle_train_manual_low","vehicle":true}
+cmd execute as TestClient on vehicle run data get entity @s UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute as TestClient on vehicle run data get entity @s Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+# The real Sprint key adds horn input while the independently held forward key keeps moving.
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":3}
+cmd time query gametime
+tick 1
+cmd time query gametime
+client moving_audio {"phase":"playing","vehicle":true,"updates":1,"lease":12000,"gain":0.3333333,"pitch":0.7937005}
+tick 1
+client moving_audio {"phase":"playing","vehicle":true,"updates":2,"lease":12000,"gain":0.6666667,"pitch":0.7937005}
+tick 1
+client moving_audio {"phase":"playing","vehicle":true,"updates":3,"lease":12000,"gain":1.0,"pitch":0.7937005}
+tick 3
+client moving_audio {"phase":"playing","vehicle":true,"min_motion":0.25,"updates":4,"lease":12000,"gain":1.0,"pitch":0.7937005}
+cmd execute as TestClient on vehicle run data get entity @s Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true},gamemode=survival,limit=1] run say HornActualAdvancement
+expect ^.*HornActualAdvancement$
+# Release only Sprint; the actual same vehicle continues moving through the tail.
+client key_press {"mapping":"key.sprint","phase":"release","ticks":3}
+cmd time query gametime
+tick 1
+client moving_audio {"phase":"playing","vehicle":true,"min_motion":0.25,"updates":5,"lease":12000,"gain":1.0,"pitch":0.7937005}
+tick 3
+client moving_audio {"phase":"playing","vehicle":true,"min_motion":0.25,"updates":6,"lease":12000,"gain":0.6666667,"pitch":0.7937005}
+tick 1
+client moving_audio {"phase":"playing","vehicle":true,"min_motion":0.25,"updates":7,"lease":12000,"gain":0.3333333,"pitch":0.7937005}
+tick 2
+cmd time query gametime
+client moving_audio {"phase":"stopped","vehicle":true,"updates":8,"lease":12000}
+client assert_sound {"id":"create:whistle_train_manual_low_end","count":2,"since_tick":0}
+cmd execute as TestClient on vehicle run data get entity @s UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute as TestClient on vehicle run data get entity @s Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+client key_press {"mapping":"key.forward","phase":"release","ticks":3}
+tick 8
+client-step 8 sneak {"ticks":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,advancements={create:train_whistle=true},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{id:"create:track_station"}] unless data entity TestClient Inventory[{id:"create:railway_casing"}] unless entity @e[type=minecraft:item] run say HornWarmPaidCustody
+expect ^.*HornWarmPaidCustody$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client disconnect
+restart
+cmd forceload add -6 -6 19 8
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true},gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{HornGlue:73}}}] unless data entity TestClient Inventory[1] unless data entity TestClient Inventory[{id:"create:track_station"}] unless data entity TestClient Inventory[{id:"create:railway_casing"}] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},limit=1] unless entity @e[type=minecraft:item] run say HornColdPaidCustody
+expect ^.*HornColdPaidCustody$
+cmd execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client wait_ticks {"ticks":20}
+client assert_sound {"id":"create:whistle_train_manual_low","count":0}
+client wait_ticks {"ticks":20}
+client assert_sound {"id":"create:whistle_train_manual_low_end","count":0}
+client assert_no_render_errors
+stop

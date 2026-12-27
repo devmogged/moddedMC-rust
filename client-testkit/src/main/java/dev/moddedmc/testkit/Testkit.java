@@ -258,10 +258,22 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         var args = r.args();
         String phase = Wire.string(args, "phase");
+        boolean vehicle = bool(args, "vehicle", false);
         if (phase.equals("arm")) {
             var id = Identifier.parse(Wire.string(args, "id"));
-            var entity = UUID.fromString(Wire.string(args, "entity"));
-            ctx.runOnClient(mc -> MovingAudioObservation.arm(mc, id, entity));
+            if (vehicle && args.has("entity")) throw new IllegalArgumentException("Choose a vehicle or explicit entity");
+            var entity = ctx.computeOnClient(mc -> {
+                UUID target;
+                if (vehicle) {
+                    if (mc.player == null || !(mc.player.getVehicle() instanceof net.minecraft.world.entity.Display.ItemDisplay cab))
+                        throw blocked("PREREQUISITE", "Board the live item-display cab first");
+                    target = cab.getUUID();
+                } else {
+                    target = UUID.fromString(Wire.string(args, "entity"));
+                }
+                MovingAudioObservation.arm(mc, id, target);
+                return target;
+            });
             return Wire.object("id", id.toString(), "entity", entity.toString());
         }
         boolean playing = phase.equals("playing");
@@ -272,7 +284,11 @@ public final class Testkit implements FabricClientGameTest {
         int stops = phase.equals("stopped") ? 1 : 0;
         double gain = playing ? number(args.get("gain")) : 0;
         double pitch = playing ? number(args.get("pitch")) : 0;
-        Vec3 pos = playing ? position(args) : null;
+        if (vehicle && args.has("pos")) throw new IllegalArgumentException("Vehicle position is observed, not authored");
+        double minimumMotion = args.has("min_motion") ? number(args.get("min_motion")) : 0;
+        if (minimumMotion < 0 || minimumMotion > 32 || (args.has("min_motion") && (!vehicle || !playing)))
+            throw new IllegalArgumentException("Invalid vehicle motion bound");
+        Vec3 pos = playing && !vehicle ? position(args) : null;
         MovingAudioObservation.Sample last = null;
         while (true) {
             checkActive(r);
@@ -284,22 +300,36 @@ public final class Testkit implements FabricClientGameTest {
             last = pending.join();
             var observed = last.client();
             var mixer = last.mixer();
+            Vec3 target = vehicle ? observed.entityPosition() : pos;
             if (observed.badPacket() || observed.starts() > 1 || observed.wireStarts() > 1 || mixer.starts() > 1
                     || observed.updates() > updates || observed.stops() > stops)
                 throw fail("ASSERTION", "Unexpected moving audio playback or payload: " + last.result());
             if (observed.starts() == 1 && observed.wireStarts() == 1 && mixer.starts() == 1 && observed.updates() == updates
                     && observed.stops() == stops && observed.lease() == lease && observed.tracked()
+                    && (!vehicle || observed.localVehicle() && observed.vehicleMotion() >= minimumMotion)
                     && expired == (observed.gameTime() >= observed.deadline())) {
-                if (playing ? observed.firstStop() < 0 && observed.mapped() == 1 && observed.sameInstance() && observed.sameHandle()
+                if (playing ? target != null && observed.firstStop() < 0 && observed.mapped() == 1 && observed.sameInstance() && observed.sameHandle()
                         && mixer.playing() && Math.abs(mixer.gain() - gain) < 0.001
                         && Math.abs(mixer.pitch() - pitch) < 0.001
-                        && mixer.position().distanceTo(pos) < 0.08
+                        && mixer.position().distanceTo(target) < 0.08
                         && Math.abs(observed.volume() - gain) < 0.001
                         && Math.abs(observed.pitch() - pitch) < 0.001
-                        && observed.position().distanceTo(pos) < 0.08
+                        && observed.position().distanceTo(target) < 0.08
                         : observed.mapped() == 0 && mixer.source() == null && observed.firstStop() >= 0
                         && expired == (observed.firstStop() >= observed.deadline())
-                        && observed.stoppedAfterWire() == !expired) return last.result();
+                        && observed.stoppedAfterWire() == !expired) {
+                    var result = last.result();
+                    if (vehicle) {
+                        result.addProperty("local_vehicle", true);
+                        result.addProperty("vehicle_motion", observed.vehicleMotion());
+                        var coords = new JsonArray();
+                        coords.add(observed.entityPosition().x());
+                        coords.add(observed.entityPosition().y());
+                        coords.add(observed.entityPosition().z());
+                        result.add("vehicle_pos", coords);
+                    }
+                    return result;
+                }
             }
             tick();
         }
