@@ -1258,6 +1258,59 @@ class TestStructures(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             self.assertEqual(json.loads(archive.read("data/" + path))["elements"][0]["weight"], 150)
 
+    def test_raw_template_pool_expanded_weight_has_bounded_admission(self):
+        def fixture(pool_name, total):
+            rows = data()
+            # Both pools remain distinct, with a genuine named fallback.
+            # The limit applies to each raw pool, not their combined weights.
+            rows["worldgen/template_pool/square.json"]["fallback"] = "demo:inn"
+            for name in ("square", "inn"):
+                row = rows[f"worldgen/template_pool/{name}.json"]
+                row["elements"][0]["weight"] = 150
+            row = rows[f"worldgen/template_pool/{pool_name}.json"]
+            element = row["elements"][0]["element"]
+            full, tail = divmod(total, 150)
+            row["elements"] = [dict(element=element, weight=150) for _ in range(full)]
+            if tail:
+                row["elements"].append(dict(element=element, weight=tail))
+            return rows
+
+        accepted = (("square", 150), ("square", 65535), ("square", 65536), ("inn", 65536))
+        for index, (pool_name, total) in enumerate(accepted):
+            with self.subTest(pool=pool_name, total=total):
+                path = f"demo/worldgen/template_pool/{pool_name}.json"
+                rows = fixture(pool_name, total)
+                release = self.jar(f"bounded-pool-weight-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("demo/worldgen/template_pool/square.json", row["resources"])
+                self.assertIn("demo/worldgen/template_pool/inn.json", row["resources"])
+                self.assertIn("demo/worldgen/processor_list/processors.json", row["resources"])
+                output = self.root / f"bounded-pool-weight-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + path)
+                    self.assertEqual(raw, release.data[path][1])
+                    self.assertEqual(sum(entry["weight"] for entry in json.loads(raw)["elements"]), total)
+                    self.assertEqual(archive.read("data/demo/worldgen/template_pool/inn.json"),
+                                     release.data["demo/worldgen/template_pool/inn.json"][1])
+                    self.assertEqual(archive.read("data/demo/structure/square.nbt"),
+                                     rows["structures/square.nbt"])
+
+        refused = (("square", 65537), ("inn", 65537), ("square", 131072))
+        for index, (pool_name, total) in enumerate(refused):
+            with self.subTest(pool=pool_name, total=total):
+                path = f"demo/worldgen/template_pool/{pool_name}.json"
+                release = self.jar(f"oversize-pool-weight-{index}.jar", fixture(pool_name, total))
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("review template-pool expanded weight above bounded admission", row["review"][path])
+                output = self.root / f"blocked-pool-weight-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_empty_start_pool_is_review_but_shared_empty_fallback_is_allowed(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
