@@ -59,7 +59,8 @@ def preflight_native_scenario(
     except (OSError, UnicodeDecodeError) as exc:
         return [{"kind": "native", "case": scenario_path.stem, "error": f"unreadable UTF-8 fixture: {exc}"}]
 
-    # Check UUID 4-int assertion contracts on all await-cmd lines.
+    # Diagnose each known impossible literal await-cmd independently. The
+    # full strict reader below still fails closed on structural/grammar errors.
     for lineno, line in enumerate(raw_lines, 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
@@ -69,6 +70,16 @@ def preflight_native_scenario(
                 nb.check_uuid_assertion(stripped, scenario_path.name, lineno)
             except ValueError as exc:
                 issues.append({"kind": "native", "case": scenario_path.stem, "line": lineno, "error": str(exc)})
+            try:
+                _, _, command, patterns, _ = fs.parse_assertion("await-cmd", stripped[len("await-cmd "):])
+            except ValueError:
+                # The ordinary strict reader owns unsupported grammar; this
+                # supplemental pass only recognizes valid parsed literal pairs.
+                continue
+            problem = fs.item_replace_feedback_issue(command, patterns[0])
+            if problem:
+                issues.append({"kind": "native", "case": scenario_path.stem, "line": lineno,
+                               "error": f"{scenario_path.name}:{lineno}: {problem}"})
 
     # Full v3 strict syntax, matcher, botstart, config, and sprint-wait validation.
     if strict_v3:
@@ -81,7 +92,10 @@ def preflight_native_scenario(
             # Crash/datapack fixtures need v2/scenario.ps1 rather than v3; not a syntax failure.
             pass
         except (OSError, ValueError) as exc:
-            issues.append({"kind": "native", "case": scenario_path.stem, "error": str(exc)})
+            # The full reader can independently report the same exact
+            # diagnostic first. Keep all distinct errors, even at one line.
+            if not any(issue["error"] == str(exc) for issue in issues):
+                issues.append({"kind": "native", "case": scenario_path.stem, "error": str(exc)})
         finally:
             fs.ROOT = prev_root
 
