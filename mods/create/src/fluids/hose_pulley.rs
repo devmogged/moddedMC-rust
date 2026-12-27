@@ -9,7 +9,7 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_displays::BlockDisplay,
-    content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, State, World},
+    content::{self, Block, BlockUpdate, Content, ContentEvent, EntitySnapshot, Placement, State, World},
     effects::{ParticleOption, SOUND_BLOCKS},
     fluid_world::{self, FluidCell, NativeFluidPlacementSource, NativeFluidPlacementStatus},
     resources::{RecipeCache, Resources},
@@ -654,6 +654,74 @@ fn below(position: Pos, distance: f32) -> Pos {
         y: position.y.saturating_sub(distance.ceil() as i32),
         ..position
     }
+}
+
+/// Decode the ordinary retracted internal buffer without silently clamping
+/// an overfilled or otherwise unrecognized saved fluid image.
+fn retracted_buffer(data: &HashMap<String, Value>) -> Option<TankInventory> {
+    if data.contains_key("AffectedArea") {
+        return None;
+    }
+    if let Some(offset) = data.get("Offset") {
+        let Value::Compound(offset) = offset else {
+            return None;
+        };
+        if offset.get("Value") != Some(&Value::Float(0.0))
+            || ["Target", "Speed"]
+                .into_iter()
+                .any(|key| offset.get(key).is_some_and(|v| *v != Value::Float(0.0)))
+        {
+            return None;
+        }
+    }
+    let mut tank = TankInventory::new(CAPACITY, 1).ok()?;
+    if let Some(saved) = data.get("Tank") {
+        tank.read_content_nbt(saved).ok()?;
+        if tank.content_nbt() != *saved {
+            return None;
+        }
+    }
+    if tank
+        .fluid()
+        .is_some_and(|fluid| !is_vanilla_liquid(&fluid.id) || fluid.components.is_some())
+    {
+        return None;
+    }
+    Some(tank)
+}
+
+/// Only the idle, fully retracted dry buffer can share the ordinary Hatch's
+/// player/cell journal. Its motion and active world-fluid searches are not
+/// detached tank state. The caller retains the current kinetics lock through
+/// the guarded payment; no world source or moving store is touched here.
+pub(super) fn retracted_hatch_buffer(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    position: Pos,
+    expected: &EntitySnapshot,
+) -> Option<(HashMap<String, Value>, TankInventory)> {
+    if !is_pulley(expected.state)
+        || crate::states()?.kind(expected.state) != kinetics.kind(position)
+        || kinetics.get(position)?.get_speed() != 0.0
+        || !crate::server_settings::fluid_output().hose_placement
+        || fluids()?.water_evaporates(world, position)
+        || world.fluid_id(position).as_deref() != Some("minecraft:empty")
+    {
+        return None;
+    }
+    let pulley = kinetics.hose_pulleys.get(&position)?;
+    if pulley.offset != 0.0
+        || pulley.speed != 0.0
+        || pulley.moving
+        || pulley.drain.is_some()
+        || pulley.fill.is_some()
+        || pulley.affected.is_some()
+    {
+        return None;
+    }
+    let data = fastnbt::from_bytes(&expected.nbt).ok()?;
+    let tank = retracted_buffer(&data)?;
+    Some((data, tank))
 }
 
 pub fn load_tank(world: World<'_>, position: Pos) -> Option<TankInventory> {
@@ -1318,5 +1386,37 @@ impl HoseTransfer {
 
     pub fn refund(&self, world: World<'_>, tank: &TankInventory) -> bool {
         save_tank(world, self.position, tank)
+    }
+}
+
+#[cfg(test)]
+mod hatch_buffer_tests {
+    use super::*;
+
+    #[test]
+    fn retracted_hatch_buffer_accepts_only_exact_ordinary_saved_fluid() {
+        let mut data = HashMap::new();
+        assert_eq!(retracted_buffer(&data).unwrap().capacity(), 1500);
+        data.insert("Offset".into(), fastnbt::nbt!({"Value":0.0f32,"Target":0.0f32,"Speed":0.0f32}));
+        let ordinary = fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":250i32}});
+        data.insert("Tank".into(), ordinary.clone());
+        let tank = retracted_buffer(&data).unwrap();
+        assert_eq!(tank.amount(), 250);
+        assert_eq!(tank.content_nbt(), ordinary);
+        for denied in [
+            fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":1501i32}}),
+            fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":250i32,"components":{"Marker":7i32}}}),
+            fastnbt::nbt!({"Fluid":{"id":"minecraft:milk","amount":250i32}}),
+            fastnbt::nbt!({"Fluid":{"id":"minecraft:water","amount":250i32},"Unknown":9i32}),
+        ] {
+            data.insert("Tank".into(), denied);
+            assert!(retracted_buffer(&data).is_none());
+        }
+        data.insert("Tank".into(), ordinary);
+        data.insert("Offset".into(), fastnbt::nbt!({"Value":1.0f32}));
+        assert!(retracted_buffer(&data).is_none());
+        data.remove("Offset");
+        data.insert("AffectedArea".into(), Value::Int(1));
+        assert!(retracted_buffer(&data).is_none());
     }
 }
