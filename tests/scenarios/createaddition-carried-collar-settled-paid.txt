@@ -1,0 +1,124 @@
+# -Seed 20270113
+# CAA carried collar release model: finite FE, stationary controls, one real frozen tick per visual transition. No change to moving geometry or transport.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+start frozen
+await 30 moddedmc: loaded create\b
+await 30 moddedmc: loaded createaddition\b
+cmd forceload add -6 -6 8 6
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7993001: [0-9]+ tick\(s\)$ && tick query completed 7993001
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 45 ^Test passed$ && execute if loaded -1 149 -1 if loaded -1 149 0 if loaded 0 149 -1 if loaded 0 149 0
+cmd fill -6 149 -6 8 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 8 155 6 minecraft:air
+cmd setblock 0 150 0 createaddition:servo_motor[facing=up,powered=false]
+cmd setblock 0 151 0 minecraft:slime_block
+cmd setblock 1 151 0 createaddition:modular_accumulator
+cmd data merge block 1 151 0 {EnergyContent:{energy:1900000}}
+cmd setblock 1 151 -1 minecraft:slime_block
+cmd setblock 2 151 -1 minecraft:slime_block
+cmd setblock 2 151 0 createaddition:portable_energy_interface[facing=east]
+cmd setblock 4 151 0 createaddition:portable_energy_interface[facing=west]
+cmd setblock 4 150 0 createaddition:modular_accumulator
+cmd data merge block 4 150 0 {EnergyContent:{energy:100000}}
+cmd setblock 0 150 -1 createaddition:creative_energy
+await-cmd 45 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={CollarPaid:9917}] 1
+cmd tp tester 0.5 150.0 2.5 180 30
+await 15 \[bot\] teleported to .*
+bot expect pos 0.5 150 2.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 45 following entity data: \[0\.5d,\s*150(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993002: [0-9]+ tick\(s\)$ && tick query completed 7993002
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedPlacedFiniteReady$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {servo_active:1b,Running:0b,Angle:0.0f,TargetAngle:0.0f} if data block 1 151 0 {EnergyContent:{energy:1900000},EnergyCapacity:2000000} if data block 4 150 0 {EnergyContent:{energy:100000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedPlacedFiniteReady
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+bot look-at 0.5 150.5 0.999
+await 8 ^\[bot\] did: look-at
+bot use 0 150 0 south main 0.5 0.5 0.999
+await 8 ^\[bot\] did: use
+cmd tick sprint 25t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993003: [0-9]+ tick\(s\)$ && tick query completed 7993003
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedFinitePaidConnected$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=3.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=3.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=3,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] run say PEICarriedFinitePaidConnected
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 45 block data: 0$ && data get block 4 150 0 EnergyContent.energy
+cmd setblock 4 152 0 minecraft:redstone_block
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993004: [0-9]+ tick\(s\)$ && tick query completed 7993004
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedReleaseMoving$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=3,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.75,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=3.984375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.21875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedReleaseMoving
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993005: [0-9]+ tick\(s\)$ && tick query completed 7993005
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedArrivalStillUnsettled$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.0625,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedArrivalStillUnsettled
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993006: [0-9]+ tick\(s\)$ && tick query completed 7993006
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedSettledRetractedPowered$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedSettledRetractedPowered
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993007: [0-9]+ tick\(s\)$ && tick query completed 7993007
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedStationaryRetractedUnpowered$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedStationaryRetractedUnpowered
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+bot look-at 0.5 150.5 0.999
+await 8 ^\[bot\] did: look-at
+bot use 0 150 0 south main 0.5 0.5 0.999
+await 8 ^\[bot\] did: use
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993008: [0-9]+ tick\(s\)$ && tick query completed 7993008
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedDisassembledFinitePaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedDisassembledFinitePaid
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+await-cmd 45 block data: 2000000$ && data get block 1 151 0 EnergyContent.energy
+await-cmd 45 block data: 0$ && data get block 4 150 0 EnergyContent.energy
+await-cmd 45 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd save-all flush
+bot quit
+await 8 \[bot\] did: quit
+stop
+start frozen
+await 30 moddedmc: loaded create\b
+await 30 moddedmc: loaded createaddition\b
+cmd forceload add -6 -6 8 6
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 45 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7993009: [0-9]+ tick\(s\)$ && tick query completed 7993009
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 following entity data: \[0\.5d,\s*150(?:\.0)?d,\s*2\.5d\]$ && data get entity tester Pos
+await-cmd 45 \bPEICarriedColdFiniteCustody$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block run say PEICarriedColdFiniteCustody
+await-cmd 45 block data: 2000000$ && data get block 1 151 0 EnergyContent.energy
+await-cmd 45 block data: 0$ && data get block 4 150 0 EnergyContent.energy
+await-cmd 45 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7993010: [0-9]+ tick\(s\)$ && tick query completed 7993010
+await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 \bPEICarriedColdBothPlacedModels$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:0b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:slime_block if block 1 151 0 createaddition:modular_accumulator if data block 1 151 0 {EnergyContent:{energy:2000000},EnergyCapacity:2000000} if block 2 151 0 createaddition:portable_energy_interface[facing=east] if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if block 1 151 -1 minecraft:slime_block if block 2 151 -1 minecraft:slime_block if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.125,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] unless entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedColdBothPlacedModels
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|accumulator rollback failed|\[bot\] error
+bot quit
+await 8 \[bot\] did: quit
+stop
