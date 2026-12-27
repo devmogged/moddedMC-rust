@@ -248,6 +248,21 @@ fn axis(entry: &PaletteEntry) -> Option<u8> {
         .map(|axis| axis as u8)
 }
 
+fn glueable_entry_face(entry: &PaletteEntry, face: u8) -> Option<bool> {
+    if face >= 6 {
+        return None;
+    }
+    if !is_chassis(&entry.name) {
+        return Some(false);
+    }
+    Some(glueable_side(&entry.name, axis(entry)?, face).is_some())
+}
+
+/// A known loaded chassis face where Super Glue must retain block interaction.
+pub(crate) fn glueable_face(world: World<'_>, pos: Pos, face: u8) -> Option<bool> {
+    glueable_entry_face(&read(world, pos)?, face)
+}
+
 fn sticky(entry: &PaletteEntry, axis: u8, face: u8) -> bool {
     glueable_side(&entry.name, axis, face)
         .and_then(|key| entry.properties.get(key))
@@ -696,4 +711,24 @@ pub fn apply_rotation(entry: &PaletteEntry, transform: StructureTransform) -> Op
         entry.name,
         properties(&entry.name, new_axis, glue)
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glue_click_preserves_only_known_glueable_chassis_faces() {
+        let linear = PaletteEntry::parse("create:linear_chassis[axis=z,sticky_top=false,sticky_bottom=false]");
+        assert_eq!(glueable_entry_face(&linear, 3), Some(true));
+        assert_eq!(glueable_entry_face(&linear, 2), Some(true));
+        assert_eq!(glueable_entry_face(&linear, 1), Some(false));
+        let radial = PaletteEntry::parse("create:radial_chassis[axis=y]");
+        assert_eq!(glueable_entry_face(&radial, 2), Some(true));
+        assert_eq!(glueable_entry_face(&radial, 1), Some(false));
+        let barrel = PaletteEntry::parse("minecraft:barrel[facing=up,open=false]");
+        assert_eq!(glueable_entry_face(&barrel, 1), Some(false));
+        assert_eq!(glueable_entry_face(&barrel, 6), None);
+        assert_eq!(glueable_entry_face(&PaletteEntry::parse("create:linear_chassis"), 3), None);
+    }
 }

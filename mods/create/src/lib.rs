@@ -3422,7 +3422,8 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
 }
 
 fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    display_link::pre_use(context)
+    glue::pre_use(context)
+        .or_else(|| display_link::pre_use(context))
         .or_else(|| clipboard::pre_use(context))
         .or_else(|| value_settings::pre_use(context))
         .or_else(|| arm::pre_use(context))

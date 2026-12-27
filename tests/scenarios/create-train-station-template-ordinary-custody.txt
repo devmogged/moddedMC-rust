@@ -1,0 +1,205 @@
+# -Seed 20261230
+# Ordinary first-free exact archive Station template retrieval; no train movement.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -15 -8 15 10
+await-cmd 30 ^Test passed$ && execute if loaded 3 151 0 if loaded 5 151 1
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401001: [0-9]+ tick\(s\)$ && tick query completed 7401001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 5.5 151 -0.5 90 36
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 -0.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7401002: [0-9]+ tick\(s\)$ && tick query completed 7401002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationArchiveArena$ && execute if entity @a[name=tester,gamemode=survival] if block 3 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 5 151 1 minecraft:air unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveArena
+await-cmd 30 Replaced a slot on tester with \[Train Station\]$ && item replace entity tester hotbar.4 with create:track_station[minecraft:custom_data={StationPaid:7404}] 1
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:4}
+await-cmd 30 \bStationArchivePlaceOffer$ && execute if data entity tester Inventory[{Slot:4b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{StationPaid:7404}}}] if block 5 151 1 minecraft:air run say StationArchivePlaceOffer
+bot look-at 3.5 151.1 0.5
+await 8 ^\[bot\] did: look-at
+bot use 3 151 0 up main 0.5 0.1 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7401003: [0-9]+ tick\(s\)$ && tick query completed 7401003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationArchiveTargetSelected$ && execute if data entity tester Inventory[{Slot:4b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{StationPaid:7404}}}] if block 5 151 1 minecraft:air if block 3 151 0 create:track[shape=xo,turn=false,waterlogged=false] run say StationArchiveTargetSelected
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot look-at 5.5 150.999 1.5
+await 8 ^\[bot\] did: look-at
+bot use 5 150 1 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7401004: [0-9]+ tick\(s\)$ && tick query completed 7401004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$ && station 5 151 1
+await-cmd 30 \bStationArchiveRealStation$ && execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] unless data entity tester Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveRealStation
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.0 with minecraft:stick[minecraft:custom_data={StationPaid:7403}] 1
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd setblock 5 152 1 minecraft:hopper[facing=down,enabled=false]
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401005: [0-9]+ tick\(s\)$ && tick query completed 7401005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 151 3.5 180 0
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 Replaced a slot on tester with \[Train Schedule\]$ && item replace entity tester hotbar.2 with create:schedule[minecraft:custom_data={StationPaid:7401}] 1
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+await-cmd 30 \bStationArchiveOffer7401$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:2b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless data block 5 152 1 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOffer7401
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot look-at 5.5 152.5 1.9
+await 8 ^\[bot\] did: look-at
+bot use 5 152 1 south main 0.5 0.5 0.9
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401006: [0-9]+ tick\(s\)$ && tick query completed 7401006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu-after 41
+await 12 ^\[bot\] expect inventory ok menu 41 after generation [0-9]+: window [0-9]+ generation [0-9]+$
+bot inventory-click 34 shift-left
+await 8 ^\[bot\] did: inventory-click
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401007: [0-9]+ tick\(s\)$ && tick query completed 7401007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationArchiveHopperPaid7401$ && execute if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveHopperPaid7401
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+cmd setblock 6 152 1 minecraft:air
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401008: [0-9]+ tick\(s\)$ && tick query completed 7401008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$ && station 5 151 1
+await-cmd 30 \bStationArchiveFirstStored$ && execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] unless data block 5 152 1 Items[0] unless data entity tester Inventory[{id:"create:schedule"}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveFirstStored
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401009: [0-9]+ tick\(s\)$ && tick query completed 7401009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Replaced a slot on tester with \[Train Schedule\]$ && item replace entity tester hotbar.2 with create:schedule[minecraft:custom_data={StationPaid:7402}] 1
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+await-cmd 30 \bStationArchiveOffer7402$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:2b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless data block 5 152 1 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOffer7402
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+bot look-at 5.5 152.5 1.9
+await 8 ^\[bot\] did: look-at
+bot use 5 152 1 south main 0.5 0.5 0.9
+await 8 ^\[bot\] did: use
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401010: [0-9]+ tick\(s\)$ && tick query completed 7401010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu-after 41
+await 12 ^\[bot\] expect inventory ok menu 41 after generation [0-9]+: window [0-9]+ generation [0-9]+$
+bot inventory-click 34 shift-left
+await 8 ^\[bot\] did: inventory-click
+cmd tick sprint 12t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401011: [0-9]+ tick\(s\)$ && tick query completed 7401011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationArchiveHopperPaid7402$ && execute if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveHopperPaid7402
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+bot inventory-close
+await 8 ^\[bot\] did: inventory-close
+bot menu-mark closed
+await 8 ^\[bot\] menu mark ok closed generation [0-9]+$
+cmd setblock 6 152 1 minecraft:air
+cmd tick sprint 16t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401012: [0-9]+ tick\(s\)$ && tick query completed 7401012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$ && station 5 151 1
+await-cmd 30 \bStationArchiveOccupiedRefused$ && execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] unless data entity tester Inventory[{id:"create:schedule"}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOccupiedRefused
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd tick sprint 2t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7401013: [0-9]+ tick\(s\)$ && tick query completed 7401013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$ && station 5 151 1
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+await-cmd 45 ^Completed overworld game time 7401014: [0-9]+ tick\(s\)$ && tick query completed 7401014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationArchiveBeforeOrdinaryTake$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:6b}] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveBeforeOrdinaryTake
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+bot look-at 5.5 151.45 1.999
+await 8 ^\[bot\] did: look-at
+bot use 5 151 1 south main 0.5 0.45 0.999
+await 8 ^\[bot\] did: use
+await 15 Train Station schedule template returned
+await-cmd 45 ^Completed overworld game time 7401015: [0-9]+ tick\(s\)$ && tick query completed 7401015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$ && station 5 151 1
+await-cmd 30 \bStationArchivePaidFirstFree$ && execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity tester Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchivePaidFirstFree
+await-cmd 30 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7401016: [0-9]+ tick\(s\)$ && tick query completed 7401016
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp tester 5.5 151 3.5 180 0
+await 15 \[bot\] teleported to .*
+bot expect pos 5.5 151 3.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:6}
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$ && station 5 151 1
+await-cmd 30 \bStationArchiveColdPaid$ && execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity tester Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveColdPaid
+await-cmd 30 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+await-cmd 45 ^Completed overworld game time 7401017: [0-9]+ tick\(s\)$ && tick query completed 7401017
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 5.5 151.45 1.999
+await 8 ^\[bot\] did: look-at
+bot use 5 151 1 south main 0.5 0.45 0.999
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7401018: [0-9]+ tick\(s\)$ && tick query completed 7401018
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Assembling$ && station 5 151 1
+await-cmd 30 \bStationArchiveMissingNoCopy$ && execute if block 5 151 1 create:track_station[assembling=true,waterlogged=false] if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:6} if data entity tester Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity tester Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveMissingNoCopy
+await-cmd 30 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 following block data: \{.*\}$ && data get block 5 152 1
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

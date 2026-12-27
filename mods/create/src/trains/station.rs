@@ -16,7 +16,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
-    player_transactions::require_atomic_give,
+    player_transactions::{self, require_atomic_give},
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -164,10 +164,14 @@ pub(crate) fn has_saved_data(world: World<'_>) -> bool {
 
 pub(super) fn read(world: World<'_>) -> Option<Stations> {
     let &(save, key) = SAVE.get()?;
-    let mut data: Stations = match save.read(&world, key) {
-        Some(bytes) => fastnbt::from_bytes(&bytes).ok()?,
-        None => return Some(Stations::default()),
-    };
+    match save.read(&world, key) {
+        Some(bytes) => decode_stations(&bytes),
+        None => Some(Stations::default()),
+    }
+}
+
+fn decode_stations(bytes: &[u8]) -> Option<Stations> {
+    let mut data: Stations = fastnbt::from_bytes(bytes).ok()?;
     let mut id = data
         .trains
         .iter()
@@ -1358,9 +1362,180 @@ impl moddedmc_api::interaction::MapWaypointSource for StationMapSource {
     }
 }
 
+struct OrdinaryTemplateTake {
+    item: fastnbt::Value,
+    archive: Vec<u8>,
+}
+
+/// Plan a single, uniquely located physical Station row without normalizing
+/// unrelated trains, mail, other stations or any unknown archive fields.
+fn ordinary_template_image(
+    before: &[u8],
+    dimension: &str,
+    position: Pos,
+) -> Option<Option<OrdinaryTemplateTake>> {
+    use fastnbt::Value;
+    // Admit the complete archive, including the existing checked legacy train
+    // ID normalization, exactly as the original reader did. Only the raw
+    // selected Station is edited below; the normalized copy is not written.
+    let admitted = decode_stations(before)?;
+    let Value::Compound(mut root) = fastnbt::from_bytes(before).ok()? else {
+        return None;
+    };
+    let Value::List(rows) = root.get_mut("Stations")? else {
+        return None;
+    };
+    if rows.len() != admitted.stations.len() {
+        return None;
+    }
+    let mut matching = None;
+    for (index, station) in admitted.stations.iter().enumerate() {
+        if station.dimension == dimension
+            && station.position == coords(position)
+            && matching.replace(index).is_some()
+        {
+            return None;
+        }
+    }
+    let Some(index) = matching else {
+        return Some(None);
+    };
+    let Value::Compound(fields) = rows.get_mut(index)? else {
+        return None;
+    };
+    let Some(item) = fields.remove("schedule_template") else {
+        return Some(None);
+    };
+    if !is_schedule_template(&item) || !crate::manual_machine_pickup::stack_shape(&item) {
+        return None;
+    }
+    fields.remove("template_visit");
+    let archive = fastnbt::to_bytes(&Value::Compound(root)).ok()?;
+    Some(Some(OrdinaryTemplateTake { item, archive }))
+}
+
+/// Native ordinary give merges selected/offhand/main stacks first and then
+/// fills the first empty main slot. This scope has an actually empty main
+/// hand and no other Schedule to merge with; retain the legacy routes for
+/// other hand/creative/merge/overflow cases.
+fn ordinary_template_destination(
+    inventory: &player_transactions::InventorySnapshot,
+) -> Option<Option<u32>> {
+    let selected = usize::from(inventory.selected);
+    if inventory.slots.len() != 41 || selected >= 9 {
+        return None;
+    }
+    if !inventory.cursor.is_empty() || !inventory.slots[selected].is_empty() {
+        return Some(None);
+    }
+    let main = &inventory.slots[..36];
+    for bytes in main.iter().chain(std::iter::once(&inventory.slots[40])) {
+        if bytes.is_empty() {
+            continue;
+        }
+        let stack: fastnbt::Value = fastnbt::from_bytes(bytes).ok()?;
+        if crate::processing_recipes::item_id(&stack)? == schedule::ID {
+            return Some(None);
+        }
+    }
+    Some(Some(u32::try_from(main.iter().position(Vec::is_empty)?).ok()?))
+}
+
+fn ordinary_template_take(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if context.with_item || !context.main_hand || context.sneaking || context.creative {
+        return None;
+    }
+    let player = context.player?;
+    if moddedmc_api::mobs::require().ok()?.game_mode(player) != Some(0) {
+        return None;
+    }
+    let world = context.world;
+    let (save, key) = schedule_save()?;
+    let before = save.read(&world, key)?;
+    let Some(plan) = world
+        .dimension_id()
+        .and_then(|dimension| ordinary_template_image(&before, &dimension, context.position))
+    else {
+        return Some(BlockUseResult::Fail);
+    };
+    let plan = plan?;
+    let Some(inventory) = player_transactions::require_archive_transfers()
+        .ok()
+        .and_then(|api| api.snapshot(player))
+    else {
+        return Some(BlockUseResult::Fail);
+    };
+    let Some(destination) = ordinary_template_destination(&inventory) else {
+        return Some(BlockUseResult::Fail);
+    };
+    let destination = destination?;
+    let committed = (|| {
+        let cell = world
+            .entity_snapshot(context.position)
+            .filter(|cell| cell.state == context.state)?;
+        let paid = fastnbt::to_bytes(&plan.item).ok()?;
+        let stacks = crate::STACKS.get()?;
+        let info = stacks.info(&paid)?;
+        if info.count != 1
+            || info.max_count == 0
+            || !stacks.damage(&paid, 0).is_some_and(|native| {
+                crate::manual_machine_pickup::same_saved_stack(&plan.item, &native)
+            })
+        {
+            return None;
+        }
+        let slots: Vec<_> = inventory
+            .slots
+            .iter()
+            .zip(0..41_u32)
+            .map(|(expected, slot)| player_transactions::SlotEdit {
+                slot,
+                expected,
+                replacement: if slot == destination { &paid } else { expected },
+            })
+            .collect();
+        Some(player_transactions::require_archive_cell_transfers().ok()?.compare(
+            world,
+            player,
+            player_transactions::ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &plan.archive,
+                slots: &slots,
+                selected: Some(inventory.selected),
+                selected_after: None,
+                cursor: Some(player_transactions::StackEdit {
+                    expected: &inventory.cursor,
+                    replacement: &inventory.cursor,
+                }),
+                item: None,
+            },
+            player_transactions::CellEdit {
+                position: context.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: Some(&cell.nbt),
+                replacement_state: cell.state,
+                replacement: Some(&cell.nbt),
+            },
+        ))
+    })();
+    // Once selected, no separately written archive, give, or rollback is
+    // allowed on rejection. The Host compares the complete loaded cell and
+    // physical player image while committing the exact archive replacement.
+    if committed != Some(true) {
+        return Some(BlockUseResult::Fail);
+    }
+    template_pickup_feedback(context);
+    Some(BlockUseResult::Success)
+}
+
 /// StationBlock.useItemOn returns the Depot's original, not an installed
 /// itinerary copy. The native give also drops overflow for a full inventory.
 fn reclaim_template(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    if let Some(result) = ordinary_template_take(context) {
+        return Some(result);
+    }
     let world = context.world;
     let dimension = world.dimension_id()?;
     let mut data = read(world)?;
@@ -1383,6 +1558,12 @@ fn reclaim_template(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         }
         return Some(BlockUseResult::Fail);
     }
+    template_pickup_feedback(context);
+    Some(BlockUseResult::Success)
+}
+
+fn template_pickup_feedback(context: &UseBlock<'_>) {
+    let world = context.world;
     if let (Some(effects), Some(player)) = (
         crate::EFFECTS.get(),
         context.player.and_then(|entity| entity.as_player()),
@@ -1399,7 +1580,6 @@ fn reclaim_template(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         );
     }
     context.action_bar("Train Station schedule template returned");
-    Some(BlockUseResult::Success)
 }
 
 fn can_enter_assembly(world: World<'_>, content: Content, station: &Station) -> bool {
@@ -2145,6 +2325,89 @@ pub(crate) fn describe(world: World<'_>, content: Content, position: Pos) -> Opt
 #[cfg(test)]
 mod depot_tests {
     use super::*;
+
+    fn marked_schedule(marker: i32) -> fastnbt::Value {
+        fastnbt::nbt!({
+            "id": "create:schedule", "count": 1i32,
+            "components": {"minecraft:custom_data": {"StationPaid": marker}},
+        })
+    }
+
+    fn archive_station(at: [i32; 3], item: fastnbt::Value) -> fastnbt::Value {
+        fastnbt::nbt!({
+            "dimension": "minecraft:overworld",
+            "position": [at[0], at[1], at[2]],
+            "target": [0i32, 151i32, 0i32],
+            "front": true,
+            "name": "Station",
+            "schedule_template": item,
+            "template_visit": {"train": 8i32},
+            "future_field": "retain",
+        })
+    }
+
+    #[test]
+    fn ordinary_take_debits_only_the_unique_saved_station_template() {
+        use fastnbt::{Value, nbt};
+        let position = Pos { x: 5, y: 151, z: 1 };
+        let target = archive_station(coords(position), marked_schedule(71));
+        let other = archive_station([8, 151, 1], marked_schedule(72));
+        let before = nbt!({
+            "Stations": [target.clone(), other.clone()],
+            "future_archive": {"opaque": "unchanged"},
+        });
+        let encoded = fastnbt::to_bytes(&before).unwrap();
+        let plan = ordinary_template_image(&encoded, "minecraft:overworld", position)
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.item, marked_schedule(71));
+        let mut expected = before.clone();
+        let Value::Compound(root) = &mut expected else { unreachable!() };
+        let Some(Value::List(rows)) = root.get_mut("Stations") else { unreachable!() };
+        let Value::Compound(fields) = &mut rows[0] else { unreachable!() };
+        fields.remove("schedule_template");
+        fields.remove("template_visit");
+        assert_eq!(fastnbt::from_bytes::<Value>(&plan.archive).unwrap(), expected);
+        assert!(ordinary_template_image(&plan.archive, "minecraft:overworld", position)
+            .unwrap()
+            .is_none());
+
+        let duplicate = fastnbt::to_bytes(&nbt!({"Stations": [target.clone(), target]})).unwrap();
+        assert!(ordinary_template_image(&duplicate, "minecraft:overworld", position).is_none());
+        assert!(ordinary_template_image(&encoded, "minecraft:the_nether", position)
+            .unwrap()
+            .is_none());
+
+        let malformed = fastnbt::to_bytes(&nbt!({
+            "Stations": [archive_station(coords(position), marked_schedule(71))],
+            "Trains": "not a train list",
+        }))
+        .unwrap();
+        assert!(decode_stations(&malformed).is_none());
+        assert!(ordinary_template_image(&malformed, "minecraft:overworld", position).is_none());
+    }
+
+    #[test]
+    fn ordinary_take_uses_first_free_main_only_when_native_has_no_schedule_merge() {
+        let mut inventory = player_transactions::InventorySnapshot {
+            slots: vec![Vec::new(); 41],
+            selected: 6,
+            cursor: Vec::new(),
+        };
+        let stick = fastnbt::to_bytes(&fastnbt::nbt!({"id":"minecraft:stick","count":1i32})).unwrap();
+        inventory.slots[0] = stick.clone();
+        assert_eq!(ordinary_template_destination(&inventory), Some(Some(1)));
+        inventory.slots[1] = stick.clone();
+        assert_eq!(ordinary_template_destination(&inventory), Some(Some(2)));
+        inventory.slots[40] = fastnbt::to_bytes(&marked_schedule(71)).unwrap();
+        assert_eq!(ordinary_template_destination(&inventory), Some(None));
+        inventory.slots[40].clear();
+        inventory.slots[8] = fastnbt::to_bytes(&marked_schedule(72)).unwrap();
+        assert_eq!(ordinary_template_destination(&inventory), Some(None));
+        inventory.slots[8].clear();
+        inventory.slots[6] = stick;
+        assert_eq!(ordinary_template_destination(&inventory), Some(None));
+    }
 
     #[test]
     fn blank_schedule_is_a_depot_item_but_not_a_runnable_route() {

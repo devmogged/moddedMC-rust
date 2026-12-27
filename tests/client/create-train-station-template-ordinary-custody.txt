@@ -1,0 +1,239 @@
+# packages: create.mmc
+# Ordinary first-free exact archive Station template retrieval; no train movement.
+seed 20261230
+area -15 145 -8 15 160 10
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -15 -8 15 10
+cmd execute if loaded 3 151 0 if loaded 5 151 1
+expect ^Test passed$
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 151 -0.5 90 36
+client wait_position {"pos":[5.5,151,-0.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 3 151 0 create:track[shape=xo,turn=false,waterlogged=false] if block 5 151 1 minecraft:air unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveArena
+expect \bStationArchiveArena$
+cmd item replace entity TestClient hotbar.4 with create:track_station[minecraft:custom_data={StationPaid:7404}] 1
+expect Replaced a slot on TestClient with \[Train Station\]$
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{StationPaid:7404}}}] if block 5 151 1 minecraft:air run say StationArchivePlaceOffer
+expect \bStationArchivePlaceOffer$
+client look_at {"pos":[3.5,151.1,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,0],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"create:track_station",count:1,components:{"minecraft:custom_data":{StationPaid:7404}}}] if block 5 151 1 minecraft:air if block 3 151 0 create:track[shape=xo,turn=false,waterlogged=false] run say StationArchiveTargetSelected
+expect \bStationArchiveTargetSelected$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+client look_at {"pos":[5.5,150.999,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,1],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] unless data entity TestClient Inventory[{Slot:4b}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveRealStation
+expect \bStationArchiveRealStation$
+cmd item replace entity TestClient hotbar.0 with minecraft:stick[minecraft:custom_data={StationPaid:7403}] 1
+expect Replaced a slot on TestClient with \[Stick\]$
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd setblock 5 152 1 minecraft:hopper[facing=down,enabled=false]
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 151 3.5 180 0
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with create:schedule[minecraft:custom_data={StationPaid:7401}] 1
+expect Replaced a slot on TestClient with \[Train Schedule\]$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless data block 5 152 1 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOffer7401
+expect \bStationArchiveOffer7401$
+client look_at {"pos":[5.5,152.5,1.9]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,1],"face":"south"}}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Item Hopper"}
+client assert_result {"pointer":"/slots/34/count","equals":1}
+client-step 12 slot_click {"slot":34,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveHopperPaid7401
+expect \bStationArchiveHopperPaid7401$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+client close_screen
+cmd setblock 6 152 1 minecraft:air
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$
+cmd execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] unless data block 5 152 1 Items[0] unless data entity TestClient Inventory[{id:"create:schedule"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveFirstStored
+expect \bStationArchiveFirstStored$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+cmd setblock 6 152 1 minecraft:redstone_block
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd item replace entity TestClient hotbar.2 with create:schedule[minecraft:custom_data={StationPaid:7402}] 1
+expect Replaced a slot on TestClient with \[Train Schedule\]$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:2b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless data block 5 152 1 Items[0] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOffer7402
+expect \bStationArchiveOffer7402$
+client look_at {"pos":[5.5,152.5,1.9]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,1],"face":"south"}}
+client-step 8 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/title","equals":"Item Hopper"}
+client assert_result {"pointer":"/slots/34/count","equals":1}
+client-step 12 slot_click {"slot":34,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client read_screen
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+cmd execute if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveHopperPaid7402
+expect \bStationArchiveHopperPaid7402$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+client close_screen
+cmd setblock 6 152 1 minecraft:air
+tick 16
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$
+cmd execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] unless data entity TestClient Inventory[{id:"create:schedule"}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveOccupiedRefused
+expect \bStationArchiveOccupiedRefused$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+cmd setblock 6 152 1 minecraft:redstone_block
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Auto Schedule ready$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveBeforeOrdinaryTake
+expect \bStationArchiveBeforeOrdinaryTake$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+client look_at {"pos":[5.5,151.45,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"south"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity TestClient Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchivePaidFirstFree
+expect \bStationArchivePaidFirstFree$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 151 3.5 180 0
+client wait_position {"pos":[5.5,151,3.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+$
+cmd execute if block 5 151 1 create:track_station[assembling=false,waterlogged=false] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity TestClient Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveColdPaid
+expect \bStationArchiveColdPaid$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[5.5,151.45,1.999]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,1],"face":"south"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected at [0-9.]+/[0-9.]+ Assembling$
+cmd execute if block 5 151 1 create:track_station[assembling=true,waterlogged=false] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:1b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7401}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationPaid:7403}}}] unless data entity TestClient Inventory[{Slot:6b}] if data block 5 152 1 Items[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationPaid:7402}}}] if block 5 152 1 minecraft:hopper[facing=down,enabled=false] unless entity @e[type=minecraft:item,x=-15,y=149,z=-8,dx=30,dy=10,dz=18] run say StationArchiveMissingNoCopy
+expect \bStationArchiveMissingNoCopy$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item\(s\) on player TestClient$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 5 152 1
+expect following block data: \{.*\}$
+client assert_no_render_errors
+stop
