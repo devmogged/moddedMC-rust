@@ -21,7 +21,6 @@ client wait_chunks
 client hotbar_select {"slot":0}
 cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0}] if entity @e[tag=fd_horse,type=minecraft:horse] if entity @e[tag=fd_wolf,type=minecraft:wolf] unless entity @e[tag=fd_horse,nbt={active_effects:[{id:"minecraft:speed"}]}] unless entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"}]}] run say FD_FEED_STAR_SETUP
 expect FD_FEED_STAR_SETUP$
-cmd clear TestClient
 cmd clear TestClient minecraft:bowl 0
 expect ^No items were found on player TestClient\.?$
 cmd item replace entity TestClient hotbar.0 with farmersdelight:horse_feed 2
