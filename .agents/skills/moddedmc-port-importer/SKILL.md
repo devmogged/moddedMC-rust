@@ -22,13 +22,13 @@ python scripts/port_batch.py cache/changed.json --methods
 ## Generate what the importer owns
 
 - Use [generated projects](../../../docs/PORT-IMPORT.md#generate-and-test-a-batch-of-native-projects) (`release-lock.json`) for data/recipe/item/block ports. In handwritten ports, [preview modules](../../../docs/PORT-IMPORT.md#update-generated-modules-inside-a-handwritten-port), keep custom Rust outside `module-lock.json`, and wire generated code into gameplay ([menus](../../../docs/PORT-IMPORT.md#generate-menu-dimensions-and-stage-gui-art), [states](../../../docs/PORT-IMPORT.md#generate-block-models-from-release-states), [data maps](../../../docs/PORT-IMPORT.md#update-registry-data-maps), [spouts](../../../docs/PORT-IMPORT.md#test-spouts-and-item-drains)).
-- **Lane policy**: keep <=1 `importer` lane on multi-mod generalizers or cycle-time wins; the other 5 lanes port and qualify mechanics (`queue lanes`).
+- **Lane policy**: <=1 `importer` lane on multi-mod generalizers/cycle-time; the other 5 port and qualify (`queue lanes`).
 
 ## Pipeline and verify
 
-- **Preflight (<2s)**: run `mmc_port.py preflight` / `checks` before queuing heavy runs so bad specs fail fast. Use `stock-inputs --auto-recover` on fresh VMs.
-- **Async 2-3 item pipeline**: never block on `queue wait`. Keep 2-3 independent mechanics in flight per worker: `queue submit` -> switch branch/worktree for the next mechanic -> `queue pipeline --lane LANE --ack` to drain results.
-- **Warm vs cold**: Tier 1 warm pool (`fast_scenario.py --warm` / `queue pool`) for isolated probes; Tier 2 cold boot runs automatically for startup, persistence, config and strict qualification.
+- **Preflight (<2s)**: run `mmc_port.py preflight` / `checks` before heavy runs; `stock-inputs --auto-recover` on fresh VMs.
+- **Async 2-3 item pipeline**: never block on `queue wait`; submit -> switch worktree -> `queue pipeline --lane LANE --ack`.
+- **Warm + Modal routing**: Tier 1 warm pool (`--warm`/`queue pool`) stays free locally; heavy `build`/`stock` spill across Modal (`mmc_port.py modal status`), keeping laptops off heavy work. Tier 2 cold boot runs for strict qualification.
 - Use the [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for stock qualification; never count native-only passes as stock-qualified. Report release, artifact, checks, failures and gaps.
 
 Adapted from [devmogged/moddedmc-port-skill](https://github.com/devmogged/moddedmc-port-skill/tree/0d7122bb2ca29559efbcfc4b8a43ae7aaa8fbc4c) ([Apache-2.0](LICENSE)).
