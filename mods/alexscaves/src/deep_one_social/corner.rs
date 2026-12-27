@@ -2,11 +2,12 @@
 
 use moddedmc_api::{
     InterfaceUnavailable,
+    abi::ENTITY_ALIVE,
     content::World,
     effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::MobAi,
-    mobs::{self, ProjectileImpact},
+    mobs::{self, MobsExtension, ProjectileImpact},
 };
 
 use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog};
@@ -30,7 +31,13 @@ const INK_EFFECTS: [CloudTimedEffect<'_>; 2] = [
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::RidingQueries)?;
+    entities.require_registry_id()?;
     entities.require_opaque_data()?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::Taming)?;
+    mobs.require_extension(MobsExtension::ControlledProjectiles)?;
     crate::ink_bombs::require()
 }
 
@@ -149,10 +156,23 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
     } else {
         return false;
     };
+    // Read the actual native owner reference before claiming removal. The
+    // borrowed projectile remains valid for this synchronous impact callback.
+    let paid_owner = if original_ink {
+        None
+    } else {
+        event
+            .projectile
+            .projectile_owner()
+            .zip(event.projectile.projectile_owner_uuid())
+    };
     // Resolve an actual contact and remove the marked carrier once; never
     // let the native Snowball path add unrelated damage or a second impact.
     if !event.projectile.discard() || event.world_border {
         return true;
+    }
+    if let Some((id, uuid)) = paid_owner {
+        ordinary_paid_ink_contact(event, id, uuid);
     }
     if let Some(rider) = event.target.and_then(crate::submarine::ink_blackout)
         && let Ok(api) = entities::require()
@@ -212,6 +232,39 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
         );
     }
     true
+}
+
+// Release calls thrown(this, owner) with amount zero before applying ink.
+// Keep the existing once-removal admission, then use the real borrowed direct
+// projectile and resolved owner. Other target and owner routes remain unchanged.
+fn ordinary_paid_ink_contact(event: &ProjectileImpact<'_>, owner_id: i32, owner_uuid: [u8; 16]) {
+    let (Some(target), Ok(entities), Ok(mobs)) =
+        (event.target, entities::require(), mobs::require())
+    else {
+        return;
+    };
+    if target.flags() & ENTITY_ALIVE == 0
+        || target.as_player().is_some()
+        || !target
+            .view()
+            .is_some_and(|at| at.kind & entities::ENTITY_LIVING != 0)
+        || !target.registry_id().starts_with("minecraft:")
+        || mobs.kind(target).is_some()
+        || target.vehicle().is_some()
+        || target.controlling_passenger().is_some()
+    {
+        return;
+    }
+    entities.with_entity(event.world, owner_id, |owner| {
+        if owner.as_player().is_some()
+            && owner.flags() & ENTITY_ALIVE != 0
+            && mobs.uuid(owner) == Some(owner_uuid)
+            && mobs.game_mode(owner) == Some(0)
+            && owner.vehicle().is_none()
+        {
+            let _ = mobs.hurt_from(target, event.projectile, owner, "minecraft:thrown", 0.);
+        }
+    });
 }
 
 fn apply_ink(target: Entity<'_>) {
