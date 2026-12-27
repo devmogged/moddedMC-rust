@@ -69,12 +69,14 @@ def stage(home, output):
     output = safe_path(output.absolute(), directory=True)
     if output.exists() or output.is_relative_to(home.resolve()):
         raise ValueError("choose a new private directory outside the source Gradle home")
-    if any((parent / ".git").exists() for parent in output.parents):
-        ignored = subprocess.run(["git", "-C", str(output.parent), "check-ignore", "-q", "--", output.name + "/"])
-        if ignored.returncode:
-            raise ValueError("stage private game files only under ignored storage or outside a checkout")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         target = Path(tmp)
+        if any((parent / ".git").exists() for parent in output.parents):
+            # A rule for the final directory alone leaves the temporary copy visible to git add.
+            for path in (output, target):
+                ignored = subprocess.run(["git", "-C", str(output.parent), "check-ignore", "-q", "--", path.name + "/"])
+                if ignored.returncode:
+                    raise ValueError("choose a parent under ignored storage or outside a checkout")
         report = inspect(home, target)
         if report["missing"] or report["changed"]:
             raise ValueError("stock game inputs incomplete, no files published")

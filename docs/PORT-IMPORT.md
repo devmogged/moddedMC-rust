@@ -42,7 +42,7 @@ python -B scripts/mmc_port.py stock-inputs --gradle-home HOME
 
 The command checks the wrapper marker and launcher, the Minecraft 26.3 client JAR, asset index 34 and every unique indexed object. It reports missing and changed files separately. A missing or changed index leaves the expected object count unknown. The audit records counts only. Stock Companion preparation checks these inputs once before the build.
 
-For authorized private recovery, run `python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --stage-to NEW` locally. Choose a fresh private directory under ignored storage. Staging reads only the pinned game files and publishes the verified subset under `NEW/caches/fabric-loom`. It excludes Gradle configuration, credentials, wrappers and libraries. Keep game files private. Never run the harness against a personal Gradle home.
+For authorized private recovery, run `python -B scripts/mmc_port.py stock-inputs --gradle-home SOURCE --stage-to NEW` locally. Choose a fresh directory outside a checkout or inside an ignored parent such as `cache/`. Both the temporary copy and the final directory must stay ignored. Staging reads only the pinned game files and publishes the verified subset under `NEW/caches/fabric-loom`. It excludes Gradle configuration, credentials, wrappers and libraries. Keep game files private. Never run the harness against a personal Gradle home.
 
 Provision the pinned wrapper, JDK and dependencies separately. Follow the [offline client checks](CLIENT-HARNESS.md) including `--offline -p client-testkit verifyStockRuntimeArtifacts`. Only a real stock run can qualify gameplay.
 

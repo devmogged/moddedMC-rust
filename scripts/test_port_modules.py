@@ -4113,14 +4113,15 @@ class BatchRegistrationProcessProof(JavaFixture):
             (grouped, ("--index-views", "--tables", "--factory-receivers",
                        "--settings-facades")),
         ]
-        prefix = ["java", "-Xmx256m", "-Xlog:all=off:stdout",
+        java = port_classfile._resolve_jdk_tool("java")
+        prefix = [java, "-Xmx256m", "-Xlog:all=off:stdout",
                   "-Xlog:all=warning:stderr"]
         with patch.object(port_classfile.subprocess, "run",
                           wraps=port_classfile.subprocess.run) as cold_launches:
             expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
                         for frames, options in requests]
             java_commands = [call.args[0] for call in cold_launches.call_args_list
-                             if call.args[0][0] == "java"]
+                             if call.args[0][0] == java]
             self.assertEqual([cmd[:4] for cmd in java_commands], [prefix] * len(requests))
         # The standalone baseline already compiled exactly this local helper.
         # Count actual OS process starts, not mocked reader results.

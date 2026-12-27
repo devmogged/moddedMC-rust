@@ -58,8 +58,15 @@ class StockInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ignored storage"):
             stock.stage(self.home, self.output)
         (self.output.parent / ".gitignore").write_text("/output/\n")
+        with patch.object(stock, "inspect", wraps=stock.inspect) as inspect:
+            with self.assertRaisesRegex(ValueError, "ignored storage"):
+                stock.stage(self.home, self.output)
+            inspect.assert_not_called()
+        self.assertFalse(self.output.exists())
+        self.output.mkdir()
+        self.output = self.output / "private"
         stock.stage(self.home, self.output)
-        self.assertTrue(self.output.exists())
+        self.assertEqual(stock.verify(self.output)["objects_verified"], 1)
 
     def test_wrong_index_is_never_parsed(self):
         (self.loom / stock.INDEX[0]).write_bytes(b"!" * stock.INDEX[1])
