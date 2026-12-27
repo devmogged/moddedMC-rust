@@ -20,7 +20,7 @@ expect DrainFrozenArenaLoaded$
 cmd fill 0 151 0 15 151 14 minecraft:smooth_stone
 cmd fill 0 152 0 15 157 14 minecraft:air
 cmd setblock 8 152 10 create:item_drain
-cmd tp TestClient 8.5 152 8 0 35
+cmd tp TestClient 8.5 152 8.0 0 35
 client wait_position {"pos":[8.5,152,8],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket[minecraft:custom_data={DrainPaid:941}] 1
 client hotbar_select {"slot":0}
@@ -71,7 +71,7 @@ cmd forceload add 0 0 15 14
 client reconnect
 client wait_resource_pack
 client wait_chunks
-cmd tp TestClient 8.5 152 8 0 35
+cmd tp TestClient 8.5 152 8.0 0 35
 client wait_position {"pos":[8.5,152,8],"tolerance":0.2}
 cmd execute if loaded 8 152 10 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{DrainPaid:941}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{DrainPaid:942}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",components:{"minecraft:custom_data":{DrainPaid:941}}}] unless data entity TestClient Inventory[2] if data block 8 152 10 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} unless data block 8 152 10 HeldItem unless entity @e[type=minecraft:item,x=0,y=151,z=0,dx=15,dy=7,dz=14] run say DrainFrozenDirectCold
 expect DrainFrozenDirectCold$
