@@ -1,0 +1,178 @@
+# FUTURE OPT-IN #199 graphical acceptance of current Nucleus stock fallback and block-light propagation.
+# Exact normal Saints Dragons package without original-assets only, current matched host/Companion/Testkit.
+# Creative observer; no controller, encounter/progression, original rig, map pixels or harvest/mining test.
+# No real result from this source. Preserve failed/blocked actual orientation, model or light receipts.
+seed 5136
+area 1024 195 1024 1071 210 1039
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1071 1039
+cmd fill 1024 200 1024 1071 200 1039 minecraft:stone
+cmd fill 1024 201 1024 1071 207 1039 minecraft:air
+cmd setworldspawn 1039 201 1026
+cmd setblock 1039 201 1032 minecraft:bedrock
+cmd setblock 1063 201 1032 minecraft:obsidian
+cmd setblock 1038 201 1032 minecraft:glass
+cmd setblock 1040 201 1032 minecraft:glass
+cmd setblock 1062 201 1032 minecraft:glass
+cmd setblock 1064 201 1032 minecraft:glass
+cmd execute if loaded 1024 200 1024 if loaded 1040 200 1024 if loaded 1071 200 1039 if block 1039 201 1032 minecraft:bedrock if block 1063 201 1032 minecraft:obsidian
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode creative TestClient
+cmd execute if entity @a[name=TestClient,gamemode=creative] unless entity @a[gamemode=survival] run say NUCLEUS_LIGHT_CREATIVE_FIRST
+expect NUCLEUS_LIGHT_CREATIVE_FIRST$
+# Measure the actual non-emitting stock carriers and same physical glass probes before any custom block.
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 40 wait_ticks {"ticks":40}
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/bedrock","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client camera {"pos":[1063.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1063,201,1032],"expected":"minecraft:block/obsidian","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1062,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1064,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+# Independent vanilla emitter control; the east probe of x1039 is in a different chunk.
+# The second site is 24 blocks distant and must not receive block light from this source.
+cmd setblock 1039 201 1032 minecraft:sea_lantern
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/sea_lantern","lighting":true}
+client assert_result {"pointer":"/block_light","equals":15}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":14}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":14}
+client camera {"pos":[1063.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1063,201,1032],"expected":"minecraft:block/obsidian","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1062,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1064,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+cmd setblock 1039 201 1032 minecraft:bedrock
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/bedrock","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":0}
+# Place only the two already registered logical states with the server console; never player-use a controller.
+# Nucleus encounter autostart requires a nearby Survival player; isolated Creative observer is intentional.
+cmd setblock 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+cmd setblock 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=true]
+cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=false] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=true]
+expect ^Test passed$
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+# The declared fallback model is obsidian for both physical carriers. Model identity and actual
+# center brightness use separate probes: expected model lookup may resolve a display instead.
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1039,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client screenshot {"name":"nucleus-locked-fallback","hide_hud":true}
+client camera {"pos":[1063.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1063,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1063,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1062,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1064,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client screenshot {"name":"nucleus-harvestable-fallback","hide_hud":true}
+# In-place property changes must keep both measured emissions and the exact alternate state.
+cmd setblock 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true]
+cmd setblock 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+expect ^Test passed$
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1039,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client camera {"pos":[1063.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1063,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1063,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1062,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1064,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+expect ^Test passed$
+# Normal stop/restart with the same world. Reconnect stays Creative and no encounter is started.
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode creative TestClient
+cmd execute if entity @a[name=TestClient,gamemode=creative] unless entity @a[gamemode=survival] run say NUCLEUS_LIGHT_CREATIVE_COLD
+expect NUCLEUS_LIGHT_CREATIVE_COLD$
+cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+expect ^Test passed$
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client-step 60 wait_ticks {"ticks":60}
+client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1039,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1039,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1038,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1040,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client screenshot {"name":"nucleus-harvestable-cold-fallback","hide_hud":true}
+client camera {"pos":[1063.5,201.05,1028.5],"yaw":0,"pitch":16}
+client wait_chunks
+client assert_model {"pos":[1063,201,1032],"expected":"minecraft:block/obsidian"}
+client assert_model {"pos":[1063,201,1032],"lighting":true}
+client assert_result {"pointer":"/block_light","equals":8}
+client assert_model {"pos":[1062,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client assert_model {"pos":[1064,201,1032],"expected":"minecraft:block/glass","lighting":true}
+client assert_result {"pointer":"/block_light","equals":7}
+client screenshot {"name":"nucleus-locked-cold-fallback","hide_hud":true}
+cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
