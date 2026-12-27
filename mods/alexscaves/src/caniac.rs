@@ -10,6 +10,11 @@ use moddedmc_api::{
 pub(crate) const ID: &str = "alexscaves:caniac";
 const SPEED: &str = "minecraft:movement_speed";
 const RUNNING: &str = "alexscaves:caniac_pursuit_speed";
+const STEP_HEIGHT: &str = "minecraft:step_height";
+const RUNNING_STEP: &str = "alexscaves:caniac_pursuit_step";
+// The ordinary Zombie carrier starts at 0.6; the released running body
+// steps 1.1. Native collision consumes the effective live attribute as f32.
+const RUNNING_STEP_BONUS: f64 = 0.5;
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
@@ -152,7 +157,22 @@ impl Combat {
                 AttributeOperation::AddValue,
                 false,
             );
+            if self.running
+                && mob
+                    .attribute_value(STEP_HEIGHT)
+                    .is_some_and(|step| step.to_bits() == 0.6_f64.to_bits())
+            {
+                attributes.set(
+                    mob,
+                    STEP_HEIGHT,
+                    RUNNING_STEP,
+                    RUNNING_STEP_BONUS,
+                    AttributeOperation::AddValue,
+                    false,
+                );
+            }
         } else {
+            attributes.remove(mob, STEP_HEIGHT, RUNNING_STEP);
             attributes.remove(mob, SPEED, RUNNING);
             self.running = false;
         }
@@ -482,6 +502,11 @@ impl StatefulGoal for WolfAvoid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_running_step_matches_the_released_f32_height() {
+        assert_eq!((0.6_f64 + RUNNING_STEP_BONUS) as f32, 1.1_f32);
+    }
 
     #[test]
     fn lunge_pulses_do_not_overlap_and_damage_is_strictly_bounded() {

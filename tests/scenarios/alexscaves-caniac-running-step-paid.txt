@@ -1,0 +1,670 @@
+# -Seed 12345
+# Released ordinary Caniac running step height 1.1F and stopped 0.6F.
+# One real Survival marked spawn egg and actual same actor. No motion, NoAI,
+# target or attributes authored; real distant Survival pursuit through one full
+# block step, then actual visitor becomes spectator/out of range. Actual raw
+# completed same-clock position, motion, OnGround and effective step/speed must
+# prove a true consecutive grounded +1 physical step (not an airborne jump).
+# Original arm/lunge, altered-base or movement outside ordinary scope held.
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1087 1047
+await-cmd 25 \bCANIAC_STEP_ALL_CHUNKS_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1040 if loaded 1040 150 1024 if loaded 1040 150 1040 if loaded 1056 150 1024 if loaded 1056 150 1040 if loaded 1072 150 1024 if loaded 1072 150 1040 run say CANIAC_STEP_ALL_CHUNKS_LOADED
+cmd fill 1028 149 1029 1082 149 1035 minecraft:smooth_stone
+cmd fill 1028 150 1029 1082 156 1035 minecraft:air
+cmd fill 1028 150 1030 1082 153 1030 minecraft:stone
+cmd fill 1028 150 1034 1082 153 1034 minecraft:stone
+cmd fill 1037 150 1031 1080 150 1033 minecraft:smooth_stone
+await-cmd 25 \bCANIAC_STEP_REAL_ONE_BLOCK_LEDGE$ && execute if block 1036 149 1032 minecraft:smooth_stone if block 1036 150 1032 minecraft:air if block 1037 149 1032 minecraft:smooth_stone if block 1037 150 1031 minecraft:smooth_stone if block 1037 150 1032 minecraft:smooth_stone if block 1037 150 1033 minecraft:smooth_stone if block 1037 151 1032 minecraft:air if block 1037 152 1032 minecraft:air if block 1037 151 1030 minecraft:stone if block 1037 151 1034 minecraft:stone if block 1075 150 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say CANIAC_STEP_REAL_ONE_BLOCK_LEDGE
+botstart caniac_payer
+await 30 \[bot\] joined as caniac_payer
+bot physics manual
+cmd gamemode survival caniac_payer
+cmd tp caniac_payer 1030.5 150 1032.5 -90 35
+await 15 \[bot\] teleported to .*1030\.5.*1032\.5
+bot expect pos 1030.5 150 1032.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1030 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1030 149 1032 smooth_stone$
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1032 smooth_stone$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 45 ^Completed overworld game time 1043001: [0-9]+ tick\(s\)$ && tick query completed 1043001
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043002: [0-9]+ tick\(s\)$ && tick query completed 1043002
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed$ && execute if data entity caniac_payer {OnGround:1b}
+cmd item replace entity caniac_payer hotbar.0 with alexscaves:spawn_egg_caniac[minecraft:custom_data={CaniacStep:1043}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity caniac_payer {SelectedItemSlot:0}
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caniac_payer UUID
+await-cmd 25 \bCANIAC_STEP_REAL_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=caniac_payer,gamemode=survival,limit=1] if data entity caniac_payer Inventory[{Slot:0b,id:"alexscaves:spawn_egg_caniac",count:1,components:{"minecraft:custom_data":{CaniacStep:1043}}}] unless entity @e[type=alexscaves:caniac] unless entity @e[type=minecraft:item] run say CANIAC_STEP_REAL_MARKED_EGG_PREIMAGE
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 45 ^Completed overworld game time 1043003: [0-9]+ tick\(s\)$ && tick query completed 1043003
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caniac]
+cmd tag @e[type=alexscaves:caniac,limit=1] add step_caniac
+cmd data merge entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {PersistenceRequired:1b}
+await-cmd 25 \bCANIAC_STEP_REAL_ACTOR_PAID$ && execute if entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] if data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {Health:38f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] last_hurt_by_mob unless data entity caniac_payer Inventory[{components:{"minecraft:custom_data":{CaniacStep:1043}}}] unless entity @e[type=minecraft:item] if entity @a[name=caniac_payer,gamemode=survival,nbt={Health:20f},limit=1] run say CANIAC_STEP_REAL_ACTOR_PAID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] UUID
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 following entity data: \[.*\]$ && data get entity caniac_payer Inventory
+cmd gamemode creative caniac_payer
+cmd tp caniac_payer 1075.5 151 1032.5 90 0
+await 15 \[bot\] teleported to .*1075\.5.*1032\.5
+bot expect pos 1075.5 151 1032.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1075 150 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1075 150 1032 smooth_stone$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+await-cmd 45 ^Completed overworld game time 1043004: [0-9]+ tick\(s\)$ && tick query completed 1043004
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043005: [0-9]+ tick\(s\)$ && tick query completed 1043005
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCANIAC_STEP_STOPPED_LOW_REAL_PREIMAGE$ && execute if entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] if data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {Health:38f,PersistenceRequired:1b,OnGround:1b} unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] last_hurt_by_mob if entity @e[tag=step_caniac,x=1030.5,y=150,z=1031,dx=4,dy=0,dz=2,limit=1] if entity @a[name=caniac_payer,gamemode=creative,nbt={Health:20f},limit=1] unless entity @e[type=minecraft:item] run say CANIAC_STEP_STOPPED_LOW_REAL_PREIMAGE
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height base get
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed base get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 following entity data: \[[-0-9.Ee+d, ]+\]$ && data get entity caniac_payer Pos
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caniac_payer UUID
+cmd gamemode survival caniac_payer
+await-cmd 25 \bCANIAC_STEP_REAL_DISTANT_SURVIVAL_TARGET$ && execute if entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] if entity @a[name=caniac_payer,gamemode=survival,nbt={Health:20f},limit=1] if entity @a[name=caniac_payer,x=1075.5,y=151,z=1032.5,distance=..0.3,limit=1] unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI run say CANIAC_STEP_REAL_DISTANT_SURVIVAL_TARGET
+await-cmd 45 ^Completed overworld game time 1043006: [0-9]+ tick\(s\)$ && tick query completed 1043006
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043007: [0-9]+ tick\(s\)$ && tick query completed 1043007
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043008: [0-9]+ tick\(s\)$ && tick query completed 1043008
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043009: [0-9]+ tick\(s\)$ && tick query completed 1043009
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043010: [0-9]+ tick\(s\)$ && tick query completed 1043010
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043011: [0-9]+ tick\(s\)$ && tick query completed 1043011
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043012: [0-9]+ tick\(s\)$ && tick query completed 1043012
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043013: [0-9]+ tick\(s\)$ && tick query completed 1043013
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043014: [0-9]+ tick\(s\)$ && tick query completed 1043014
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043015: [0-9]+ tick\(s\)$ && tick query completed 1043015
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043016: [0-9]+ tick\(s\)$ && tick query completed 1043016
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043017: [0-9]+ tick\(s\)$ && tick query completed 1043017
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043018: [0-9]+ tick\(s\)$ && tick query completed 1043018
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043019: [0-9]+ tick\(s\)$ && tick query completed 1043019
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043020: [0-9]+ tick\(s\)$ && tick query completed 1043020
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043021: [0-9]+ tick\(s\)$ && tick query completed 1043021
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043022: [0-9]+ tick\(s\)$ && tick query completed 1043022
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043023: [0-9]+ tick\(s\)$ && tick query completed 1043023
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043024: [0-9]+ tick\(s\)$ && tick query completed 1043024
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043025: [0-9]+ tick\(s\)$ && tick query completed 1043025
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043026: [0-9]+ tick\(s\)$ && tick query completed 1043026
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043027: [0-9]+ tick\(s\)$ && tick query completed 1043027
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043028: [0-9]+ tick\(s\)$ && tick query completed 1043028
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043029: [0-9]+ tick\(s\)$ && tick query completed 1043029
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043030: [0-9]+ tick\(s\)$ && tick query completed 1043030
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043031: [0-9]+ tick\(s\)$ && tick query completed 1043031
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043032: [0-9]+ tick\(s\)$ && tick query completed 1043032
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043033: [0-9]+ tick\(s\)$ && tick query completed 1043033
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043034: [0-9]+ tick\(s\)$ && tick query completed 1043034
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043035: [0-9]+ tick\(s\)$ && tick query completed 1043035
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043036: [0-9]+ tick\(s\)$ && tick query completed 1043036
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043037: [0-9]+ tick\(s\)$ && tick query completed 1043037
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043038: [0-9]+ tick\(s\)$ && tick query completed 1043038
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043039: [0-9]+ tick\(s\)$ && tick query completed 1043039
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043040: [0-9]+ tick\(s\)$ && tick query completed 1043040
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043041: [0-9]+ tick\(s\)$ && tick query completed 1043041
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043042: [0-9]+ tick\(s\)$ && tick query completed 1043042
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043043: [0-9]+ tick\(s\)$ && tick query completed 1043043
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043044: [0-9]+ tick\(s\)$ && tick query completed 1043044
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043045: [0-9]+ tick\(s\)$ && tick query completed 1043045
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043046: [0-9]+ tick\(s\)$ && tick query completed 1043046
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043047: [0-9]+ tick\(s\)$ && tick query completed 1043047
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043048: [0-9]+ tick\(s\)$ && tick query completed 1043048
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043049: [0-9]+ tick\(s\)$ && tick query completed 1043049
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043050: [0-9]+ tick\(s\)$ && tick query completed 1043050
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043051: [0-9]+ tick\(s\)$ && tick query completed 1043051
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043052: [0-9]+ tick\(s\)$ && tick query completed 1043052
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043053: [0-9]+ tick\(s\)$ && tick query completed 1043053
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043054: [0-9]+ tick\(s\)$ && tick query completed 1043054
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043055: [0-9]+ tick\(s\)$ && tick query completed 1043055
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043056: [0-9]+ tick\(s\)$ && tick query completed 1043056
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043057: [0-9]+ tick\(s\)$ && tick query completed 1043057
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043058: [0-9]+ tick\(s\)$ && tick query completed 1043058
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043059: [0-9]+ tick\(s\)$ && tick query completed 1043059
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043060: [0-9]+ tick\(s\)$ && tick query completed 1043060
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043061: [0-9]+ tick\(s\)$ && tick query completed 1043061
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043062: [0-9]+ tick\(s\)$ && tick query completed 1043062
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043063: [0-9]+ tick\(s\)$ && tick query completed 1043063
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043064: [0-9]+ tick\(s\)$ && tick query completed 1043064
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043065: [0-9]+ tick\(s\)$ && tick query completed 1043065
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043066: [0-9]+ tick\(s\)$ && tick query completed 1043066
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043067: [0-9]+ tick\(s\)$ && tick query completed 1043067
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043068: [0-9]+ tick\(s\)$ && tick query completed 1043068
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043069: [0-9]+ tick\(s\)$ && tick query completed 1043069
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+cmd tick sprint 1t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043070: [0-9]+ tick\(s\)$ && tick query completed 1043070
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 is (?:0\.6|1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25|0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+await-cmd 25 goals alexscaves:caniac id=[0-9]+ .*running=\[[^\]]*custom:10683874855242356337[^\]]*\].*$ && moddedmc goals alexscaves:caniac
+await-cmd 25 \bCANIAC_STEP_REAL_RUNNING_UPPER_LANE$ && execute if entity @e[tag=step_caniac,x=1037,y=151,z=1031,dx=34,dy=0,dz=2,limit=1] if data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {Health:38f,PersistenceRequired:1b,OnGround:1b} unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] last_hurt_by_mob if entity @a[name=caniac_payer,gamemode=survival,nbt={Health:20f},limit=1] unless entity @e[type=minecraft:item] if block 1037 150 1032 minecraft:smooth_stone run say CANIAC_STEP_REAL_RUNNING_UPPER_LANE
+await-cmd 25 is (?:1\.1)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.4)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height base get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed base get
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caniac_payer UUID
+await-cmd 25 following entity data: \[[-0-9.Ee+d, ]+\]$ && data get entity caniac_payer Pos
+await-cmd 45 ^Completed overworld game time 1043071: [0-9]+ tick\(s\)$ && tick query completed 1043071
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd gamemode spectator caniac_payer
+cmd tp caniac_payer 1075.5 220 1032.5 90 0
+await 15 \[bot\] teleported to .*1075\.5.*1032\.5
+bot expect pos 1075.5 220 1032.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 45 ^Completed overworld game time 1043072: [0-9]+ tick\(s\)$ && tick query completed 1043072
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 10t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 1043073: [0-9]+ tick\(s\)$ && tick query completed 1043073
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCANIAC_STEP_SAME_ACTOR_STOPPED_REAL_CONTROL$ && execute if entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] if data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {Health:38f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] last_hurt_by_mob if entity @a[name=caniac_payer,gamemode=spectator,nbt={Health:20f},limit=1] unless data entity caniac_payer Inventory[{components:{"minecraft:custom_data":{CaniacStep:1043}}}] unless entity @e[type=minecraft:item] run say CANIAC_STEP_SAME_ACTOR_STOPPED_REAL_CONTROL
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height base get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed base get
+await-cmd 25 goals alexscaves:caniac id=[0-9]+ .*running=\[[^\]]*\].*$ && moddedmc goals alexscaves:caniac
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caniac_payer UUID
+await-cmd 25 following entity data: \[.*\]$ && data get entity caniac_payer Inventory
+await-cmd 45 ^Completed overworld game time 1043074: [0-9]+ tick\(s\)$ && tick query completed 1043074
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded alexscaves
+cmd forceload add 1024 1024 1087 1047
+botstart caniac_payer
+await 30 \[bot\] joined as caniac_payer
+bot physics manual
+await-cmd 25 \bCANIAC_STEP_COLD_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if loaded 1072 150 1024 if loaded 1072 150 1040 run say CANIAC_STEP_COLD_ARENA_LOADED
+await-cmd 45 ^Completed overworld game time 1043075: [0-9]+ tick\(s\)$ && tick query completed 1043075
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:caniac]
+await-cmd 25 \bCANIAC_STEP_COLD_SAME_STOPPED_ACTOR$ && execute if entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] if data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] {Health:38f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] NoAI if entity @a[name=caniac_payer,gamemode=spectator,nbt={Health:20f},limit=1] unless data entity caniac_payer Inventory[{components:{"minecraft:custom_data":{CaniacStep:1043}}}] unless entity @e[type=minecraft:item] if block 1037 150 1032 minecraft:smooth_stone run say CANIAC_STEP_COLD_SAME_STOPPED_ACTOR
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed get
+await-cmd 25 is (?:0\.6)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:step_height base get
+await-cmd 25 is (?:0\.25)$ && attribute @e[type=alexscaves:caniac,tag=step_caniac,limit=1] minecraft:movement_speed base get
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:caniac,tag=step_caniac,limit=1] UUID
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity caniac_payer UUID
+await-cmd 25 following entity data: \[.*\]$ && data get entity caniac_payer Inventory
+await-cmd 45 ^Completed overworld game time 1043076: [0-9]+ tick\(s\)$ && tick query completed 1043076
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
