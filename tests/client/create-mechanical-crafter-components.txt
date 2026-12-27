@@ -1,0 +1,289 @@
+# Shaped mechanical recipe uses actual physical exact/selected-component stacks and real component-bearing result.
+# Four independent two-Crafter grids: extra exact component is refused, wrong selected mark is refused, true selected extra component succeeds, and plain marked stack IDs still work.
+# Genuine payer hands, exact retained refused stacks, real output Barrels, and cold physical returns.
+seed 20261210
+area 0 149 0 15 156 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/create-mechanical-crafter-components/pack.mcmeta datapacks/crafter-components/pack.mcmeta
+world-file ../fixtures/create-mechanical-crafter-components/data/typed_crafter/recipe/exact_selected.json datapacks/crafter-components/data/typed_crafter/recipe/exact_selected.json
+world-file ../fixtures/create-mechanical-crafter-components/data/typed_crafter/recipe/plain_control.json datapacks/crafter-components/data/typed_crafter/recipe/plain_control.json
+start
+cmd datapack enable "file/crafter-components" last
+cmd datapack list enabled
+expect \[file/crafter-components\]
+restart
+cmd datapack list enabled
+expect \[file/crafter-components\]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd weather clear
+cmd forceload add 0 0 15 12
+cmd gamemode survival TestClient
+cmd tp TestClient 8.5 151 4.5
+tick 8
+cmd execute if loaded 0 150 0 if loaded 15 154 12 if entity @a[name=TestClient,gamemode=survival] run say TypedCrafterArena
+expect TypedCrafterArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd fill 0 150 0 15 150 12 minecraft:smooth_stone
+cmd fill 0 151 0 15 156 12 minecraft:air
+cmd setblock 2 151 7 minecraft:barrel
+cmd setblock 2 152 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 2 153 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 1 152 7 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 1 152 8 create:creative_motor[facing=north]
+cmd setblock 6 151 7 minecraft:barrel
+cmd setblock 6 152 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 6 153 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 5 152 7 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 5 152 8 create:creative_motor[facing=north]
+cmd setblock 10 151 7 minecraft:barrel
+cmd setblock 10 152 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 10 153 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 9 152 7 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 9 152 8 create:creative_motor[facing=north]
+cmd setblock 14 151 7 minecraft:barrel
+cmd setblock 14 152 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 14 153 7 create:mechanical_crafter[facing=north,pointing=down]
+cmd setblock 13 152 7 create:cogwheel[axis=z,waterlogged=false]
+cmd setblock 13 152 8 create:creative_motor[facing=north]
+tick 20
+cmd kinetics 1 152 8 0
+cmd kinetics 5 152 8 0
+cmd kinetics 9 152 8 0
+cmd kinetics 13 152 8 0
+client hotbar_select {"slot":0}
+cmd tp TestClient 2.5 151 4.5
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={CrafterInput:961},minecraft:enchantment_glint_override=true] 1
+client look_at {"pos":[2.5,153.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,153,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 2 153 7 Crafter.Slot{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid11
+expect TypedCrafterPaid11$
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard[minecraft:custom_data={CrafterInput:962}] 1
+client look_at {"pos":[2.5,152.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,152,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 2 152 7 Crafter.Slot{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid12
+expect TypedCrafterPaid12$
+cmd tp TestClient 6.5 151 4.5
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={CrafterInput:961}] 1
+client look_at {"pos":[6.5,153.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,153,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 6 153 7 Crafter.Slot{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}} unless data block 6 153 7 Crafter.Slot.components."minecraft:enchantment_glint_override" unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid21
+expect TypedCrafterPaid21$
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard[minecraft:custom_data={CrafterInput:964}] 1
+client look_at {"pos":[6.5,152.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,152,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 6 152 7 Crafter.Slot{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid22
+expect TypedCrafterPaid22$
+cmd tp TestClient 10.5 151 4.5
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={CrafterInput:961}] 1
+client look_at {"pos":[10.5,153.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,153,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 10 153 7 Crafter.Slot{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}} unless data block 10 153 7 Crafter.Slot.components."minecraft:enchantment_glint_override" unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid31
+expect TypedCrafterPaid31$
+cmd item replace entity TestClient hotbar.0 with minecraft:echo_shard[minecraft:custom_data={CrafterInput:962},minecraft:enchantment_glint_override=true] 1
+client look_at {"pos":[10.5,152.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 10 152 7 Crafter.Slot{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962},"minecraft:enchantment_glint_override":1b}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid32
+expect TypedCrafterPaid32$
+cmd tp TestClient 14.5 151 4.5
+cmd item replace entity TestClient hotbar.0 with minecraft:glow_ink_sac[minecraft:custom_data={CrafterInput:965}] 1
+client look_at {"pos":[14.5,153.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,153,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 14 153 7 Crafter.Slot{id:"minecraft:glow_ink_sac",count:1,components:{"minecraft:custom_data":{CrafterInput:965}}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid41
+expect TypedCrafterPaid41$
+cmd item replace entity TestClient hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={CrafterInput:966}] 1
+client look_at {"pos":[14.5,152.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,152,7]}
+client-step 5 use
+tick 5
+cmd execute if data block 14 152 7 Crafter.Slot{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:966}}} unless data entity TestClient Inventory[{Slot:0b}] run say TypedCrafterPaid42
+expect TypedCrafterPaid42$
+cmd tp TestClient 8.5 151 1.5
+cmd kinetics 1 152 8 128
+cmd kinetics 5 152 8 128
+cmd kinetics 9 152 8 128
+cmd kinetics 13 152 8 128
+tick 160
+cmd execute unless data block 2 151 7 Items[0] unless data block 2 152 7 Crafter.Slot.id unless data block 2 152 7 Crafter.GroupedItems[0] unless data block 2 153 7 Crafter.Slot.id unless data block 2 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane1Warm
+expect TypedCrafterLane1Warm$
+cmd execute unless data block 6 151 7 Items[0] unless data block 6 152 7 Crafter.Slot.id unless data block 6 152 7 Crafter.GroupedItems[0] unless data block 6 153 7 Crafter.Slot.id unless data block 6 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane2Warm
+expect TypedCrafterLane2Warm$
+cmd execute if data block 10 151 7 Items[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] unless data block 10 151 7 Items[1] unless data block 10 152 7 Crafter.Slot.id unless data block 10 152 7 Crafter.GroupedItems[0] unless data block 10 153 7 Crafter.Slot.id unless data block 10 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane3Warm
+expect TypedCrafterLane3Warm$
+cmd execute if data block 14 151 7 Items[{id:"minecraft:calcite",count:1}] unless data block 14 151 7 Items[1] unless data block 14 152 7 Crafter.Slot.id unless data block 14 152 7 Crafter.GroupedItems[0] unless data block 14 153 7 Crafter.Slot.id unless data block 14 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane4Warm
+expect TypedCrafterLane4Warm$
+cmd data get block 14 151 7 Items[0].components
+expect following block data: \{\}$
+cmd execute if entity @e[type=minecraft:item,x=2.5,y=151,z=6.75,distance=..3,nbt={Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=2.5,y=151,z=6.75,distance=..3,nbt={Item:{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=6.5,y=151,z=6.75,distance=..3,nbt={Item:{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=6.5,y=151,z=6.75,distance=..3,nbt={Item:{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute unless entity @e[type=minecraft:item,x=6.5,y=151,z=6.75,distance=..3,nbt={Item:{id:"minecraft:recovery_compass",components:{"minecraft:enchantment_glint_override":1b}}}] run say TypedCrafterRefusedExactNoGlint
+expect TypedCrafterRefusedExactNoGlint$
+cmd tp TestClient 2.5 151 6.75
+tick 20
+cmd tp TestClient 6.5 151 6.75
+tick 20
+cmd execute if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}}] if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=6,dz=12] run say TypedCrafterRefusalsReturned
+expect TypedCrafterRefusalsReturned$
+cmd data get entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:recovery_compass 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:echo_shard 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:glow_ink_sac 0
+expect No items were found
+cmd clear TestClient minecraft:amethyst_shard 0
+expect No items were found
+cmd clear TestClient minecraft:prismarine_shard 0
+expect No items were found
+cmd clear TestClient minecraft:calcite 0
+expect No items were found
+cmd execute if data block 10 151 7 Items[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] if data block 14 151 7 Items[{id:"minecraft:calcite",count:1}] unless data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] unless data entity TestClient Inventory[{id:"minecraft:calcite",count:1}] run say TypedCrafterProductsSaved
+expect TypedCrafterProductsSaved$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd forceload add 0 0 15 12
+tick 8
+cmd execute if loaded 0 150 0 if loaded 15 154 12 if entity @a[name=TestClient,gamemode=survival] run say TypedCrafterColdArena
+expect TypedCrafterColdArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}}] if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=6,dz=12] run say TypedCrafterRefusalsCold
+expect TypedCrafterRefusalsCold$
+cmd data get entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:recovery_compass 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:echo_shard 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:glow_ink_sac 0
+expect No items were found
+cmd clear TestClient minecraft:amethyst_shard 0
+expect No items were found
+cmd clear TestClient minecraft:prismarine_shard 0
+expect No items were found
+cmd clear TestClient minecraft:calcite 0
+expect No items were found
+cmd execute unless data block 2 151 7 Items[0] unless data block 2 152 7 Crafter.Slot.id unless data block 2 152 7 Crafter.GroupedItems[0] unless data block 2 153 7 Crafter.Slot.id unless data block 2 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane1Cold
+expect TypedCrafterLane1Cold$
+cmd execute unless data block 6 151 7 Items[0] unless data block 6 152 7 Crafter.Slot.id unless data block 6 152 7 Crafter.GroupedItems[0] unless data block 6 153 7 Crafter.Slot.id unless data block 6 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane2Cold
+expect TypedCrafterLane2Cold$
+cmd execute if data block 10 151 7 Items[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] unless data block 10 151 7 Items[1] unless data block 10 152 7 Crafter.Slot.id unless data block 10 152 7 Crafter.GroupedItems[0] unless data block 10 153 7 Crafter.Slot.id unless data block 10 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane3Cold
+expect TypedCrafterLane3Cold$
+cmd execute if data block 14 151 7 Items[{id:"minecraft:calcite",count:1}] unless data block 14 151 7 Items[1] unless data block 14 152 7 Crafter.Slot.id unless data block 14 152 7 Crafter.GroupedItems[0] unless data block 14 153 7 Crafter.Slot.id unless data block 14 153 7 Crafter.GroupedItems[0] run say TypedCrafterLane4Cold
+expect TypedCrafterLane4Cold$
+cmd data get block 14 151 7 Items[0].components
+expect following block data: \{\}$
+cmd tp TestClient 10.5 151 4.5
+client look_at {"pos":[10.5,151.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,7]}
+client-step 3 use {"phase":"tap"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:prismarine_shard"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 5 wait_ticks {"ticks":5}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] unless data block 10 151 7 Items[0] run say TypedCrafterRetrieved3
+expect TypedCrafterRetrieved3$
+cmd tp TestClient 14.5 151 4.5
+client look_at {"pos":[14.5,151.5,7.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,7]}
+client-step 3 use {"phase":"tap"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:calcite"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 5 wait_ticks {"ticks":5}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:calcite",count:1}] unless data block 14 151 7 Items[0] run say TypedCrafterRetrieved4
+expect TypedCrafterRetrieved4$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}}] if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}}] if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] if data entity TestClient Inventory[{id:"minecraft:calcite",count:1}] unless data block 2 151 7 Items[0] unless data block 2 152 7 Crafter.Slot.id unless data block 2 153 7 Crafter.Slot.id unless data block 6 151 7 Items[0] unless data block 6 152 7 Crafter.Slot.id unless data block 6 153 7 Crafter.Slot.id unless data block 10 151 7 Items[0] unless data block 10 152 7 Crafter.Slot.id unless data block 10 153 7 Crafter.Slot.id unless data block 14 151 7 Items[0] unless data block 14 152 7 Crafter.Slot.id unless data block 14 153 7 Crafter.Slot.id unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=6,dz=12] run say TypedCrafterAllReturned
+expect TypedCrafterAllReturned$
+cmd data get entity TestClient Inventory[{id:"minecraft:calcite",count:1}].components
+expect following entity data: \{\}$
+cmd data get entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:recovery_compass 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:echo_shard 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:glow_ink_sac 0
+expect No items were found
+cmd clear TestClient minecraft:amethyst_shard 0
+expect No items were found
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd forceload add 0 0 15 12
+tick 8
+cmd execute if loaded 0 150 0 if loaded 15 154 12 if entity @a[name=TestClient,gamemode=survival] run say TypedCrafterFinalArena
+expect TypedCrafterFinalArena$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;.*\]$
+cmd execute if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:962}}}] if data entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961}}}] if data entity TestClient Inventory[{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{CrafterInput:964}}}] if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{CrafterProduct:963}}}] if data entity TestClient Inventory[{id:"minecraft:calcite",count:1}] unless data block 2 151 7 Items[0] unless data block 2 152 7 Crafter.Slot.id unless data block 2 153 7 Crafter.Slot.id unless data block 6 151 7 Items[0] unless data block 6 152 7 Crafter.Slot.id unless data block 6 153 7 Crafter.Slot.id unless data block 10 151 7 Items[0] unless data block 10 152 7 Crafter.Slot.id unless data block 10 153 7 Crafter.Slot.id unless data block 14 151 7 Items[0] unless data block 14 152 7 Crafter.Slot.id unless data block 14 153 7 Crafter.Slot.id unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=6,dz=12] run say TypedCrafterFinalCold
+expect TypedCrafterFinalCold$
+cmd data get entity TestClient Inventory[{id:"minecraft:calcite",count:1}].components
+expect following entity data: \{\}$
+cmd data get entity TestClient Inventory[{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{CrafterInput:961},"minecraft:enchantment_glint_override":1b}}].count
+expect following entity data: 1$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:recovery_compass 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:echo_shard 0
+expect Found 2 matching item
+cmd clear TestClient minecraft:glow_ink_sac 0
+expect No items were found
+cmd clear TestClient minecraft:amethyst_shard 0
+expect No items were found
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
