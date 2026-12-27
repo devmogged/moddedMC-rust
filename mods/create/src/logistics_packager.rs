@@ -1634,6 +1634,28 @@ fn pickup_ordinary_package(
     BlockUseResult::Success
 }
 
+fn ordinary_stock_attachment(state: PackagerState, item: &Value, physical_count: u32) -> bool {
+    !state.repack
+        && !state.linked
+        && physical_count > 0
+        && item_id(item) == Some(crate::logistics_stock::LINK)
+        && u32::try_from(count(item)).ok() == Some(physical_count)
+}
+
+#[test]
+fn unlinked_packager_admits_only_the_real_stock_link_attachment_offer() {
+    let state = PackagerState { repack: false, facing: 3, linked: false, powered: false };
+    let link = fastnbt::nbt!({"id": "create:stock_link", "count": 1_i32,
+        "components": {"minecraft:custom_data": {"Attachment": 7_i32}}});
+    let other = fastnbt::nbt!({"id": "create:factory_gauge", "count": 1_i32});
+    assert!(ordinary_stock_attachment(state, &link, 1));
+    assert!(!ordinary_stock_attachment(PackagerState { linked: true, ..state }, &link, 1));
+    assert!(!ordinary_stock_attachment(PackagerState { repack: true, ..state }, &link, 1));
+    assert!(!ordinary_stock_attachment(state, &link, 0));
+    assert!(!ordinary_stock_attachment(state, &link, 2));
+    assert!(!ordinary_stock_attachment(state, &other, 1));
+}
+
 pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let state = state(context.state)?;
     let data = load(context.world, context.position)?;
@@ -1641,6 +1663,33 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         .stack
         .read()
         .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+    // The release leaves the first Stock Link to its ordinary held-item
+    // placement. The Host's default block callback lends an empty scratch
+    // stack even when the actual selected slot still holds this item. Skip
+    // that unrelated empty retrieval path only for the genuine staged offer.
+    if context.with_item
+        && context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && context.player.is_some_and(|player| {
+            player.may_build()
+                && !player.is_simulated_player()
+                && player.player_selected_slot().is_some_and(|slot| slot <= 8)
+        })
+        && held.as_ref().is_some_and(|item| {
+            ordinary_stock_attachment(state, item, context.stack.count())
+        })
+    {
+        return Some(if context.world.entity_snapshot(context.position).is_some_and(|snapshot| {
+            snapshot.state == context.state
+                && snapshot.incarnation != 0
+                && fastnbt::from_bytes::<Data>(&snapshot.nbt).is_ok()
+        }) {
+            BlockUseResult::Pass
+        } else {
+            BlockUseResult::Consume
+        });
+    }
     if held.as_ref().and_then(item_id).is_some_and(|id| {
         matches!(
             id,
