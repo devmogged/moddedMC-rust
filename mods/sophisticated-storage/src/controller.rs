@@ -355,7 +355,7 @@ fn deposit(
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
                 let known = if route == Route::IntrinsicFilter {
-                    intrinsic_scope(&container, &inventory)
+                    intrinsic_scope(world, &container, &inventory)
                 } else {
                     eligible(&inventory, item, &offered, &stack, route)
                 };
@@ -491,9 +491,17 @@ fn eligible(
     }
 }
 
-fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventory) -> bool {
+fn intrinsic_scope(
+    world: World<'_>,
+    container: &Container,
+    inventory: &crate::inventory::Inventory,
+) -> bool {
     container.other.is_none()
-        && container.shared_bank().is_none()
+        && container.shared_bank().is_none_or(|bank| {
+            bank.ordinary_intrinsic_group(world)
+                && crate::blocks::storage(container.snapshot.state)
+                    .is_some_and(|shell| shell.id == bank.profile().id)
+        })
         && !container.storage.is_limited()
         && !crate::locking::is_locked(inventory.entity_data())
         && !crate::locking::reserves_slots(inventory.entity_data())
@@ -502,8 +510,9 @@ fn intrinsic_scope(container: &Container, inventory: &crate::inventory::Inventor
         && crate::compression::admits_view(container, inventory)
 }
 
-/// Only a real ordinary unshared Compression family may promote a zero
-/// denomination; its paid quote cannot fall back to a different slot.
+/// A real ordinary Compression family may promote a zero denomination;
+/// the paid quote cannot fall back to a different slot. A linked quote
+/// additionally requires a complete offer in its existing ordinary group.
 pub(crate) fn quote_intrinsic(
     world: World<'_>,
     container: &Container,
@@ -511,13 +520,14 @@ pub(crate) fn quote_intrinsic(
     base_limit: u32,
     raw: &[u8],
 ) -> Option<(crate::inventory::Inventory, usize, Vec<u8>)> {
-    if !intrinsic_scope(container, inventory)
+    if !intrinsic_scope(world, container, inventory)
         || !shulkers::accepts(container.storage, raw)
         || !filters::allows(inventory, raw, Transfer::Input)
     {
         return None;
     }
-    crate::compression::quote_intrinsic_offer(world, inventory, base_limit, raw)
+    let quote = crate::compression::quote_intrinsic_offer(world, inventory, base_limit, raw)?;
+    (container.shared_bank().is_none() || quote.2.is_empty()).then_some(quote)
 }
 
 fn plan(
