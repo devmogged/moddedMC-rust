@@ -1,0 +1,418 @@
+# Alex's Caves 2.0.2 ordinary Licowitch damage tolerance: released Hunger-only refusal and minus two physical fall integer. Real marked Survival eggs/splash/sword, ordinary Witch controls; no broad renderer, spell or native base rounding parity.
+mods target/mods/alexscaves.mmc
+seed 12345
+area 1024 149 1024 1071 163 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:fall_damage true
+cmd gamerule minecraft:mob_griefing false
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1055
+cmd execute if loaded 1032 149 1032 if loaded 1032 149 1048 if loaded 1048 149 1032 if loaded 1048 149 1048 if loaded 1064 149 1032 if loaded 1064 149 1048 run say LICTOL_SETUP_ALL_SIX_LOADED
+expect \bLICTOL_SETUP_ALL_SIX_LOADED$
+cmd fill 1024 149 1024 1071 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 163 1055 minecraft:air
+cmd setblock 1032 154 1032 minecraft:smooth_stone
+cmd setblock 1032 154 1029 minecraft:smooth_stone
+cmd setblock 1040 154 1032 minecraft:smooth_stone
+cmd setblock 1040 154 1029 minecraft:smooth_stone
+cmd setblock 1032 159 1044 minecraft:smooth_stone
+cmd setblock 1032 159 1041 minecraft:smooth_stone
+cmd setblock 1040 159 1044 minecraft:smooth_stone
+cmd setblock 1040 159 1041 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_licowitch[minecraft:custom_data={LicTolerancePaid:958101}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:witch_spawn_egg[minecraft:custom_data={LicTolerancePaid:958102}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_licowitch[minecraft:custom_data={LicTolerancePaid:958103}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:witch_spawn_egg[minecraft:custom_data={LicTolerancePaid:958104}] 1
+cmd item replace entity TestClient hotbar.4 with alexscaves:spawn_egg_licowitch[minecraft:custom_data={LicTolerancePaid:958105}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:witch_spawn_egg[minecraft:custom_data={LicTolerancePaid:958106}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:splash_potion[minecraft:custom_data={LicTolerancePaid:958107},minecraft:potion_contents={custom_effects:[{id:"minecraft:hunger",duration:1800,amplifier:4}]}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:splash_potion[minecraft:custom_data={LicTolerancePaid:958108},minecraft:potion_contents={potion:"minecraft:poison"}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:iron_sword[minecraft:custom_data={LicTolerancePaid:958109},minecraft:damage=7] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958107},"minecraft:potion_contents":{custom_effects:[{id:"minecraft:hunger",duration:1800,amplifier:4}]}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958108},"minecraft:potion_contents":{potion:"minecraft:poison"}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":7}}] unless entity @e[type=alexscaves:licowitch] unless entity @e[type=minecraft:witch] run say LICTOL_ALL_MARKED_SURVIVAL_FUNDS
+expect \bLICTOL_ALL_MARKED_SURVIVAL_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}] if block 1064 149 1032 minecraft:smooth_stone if block 1064 150 1032 minecraft:air if block 1064 151 1032 minecraft:air unless entity @e[type=alexscaves:licowitch,x=1064.5,y=150,z=1032.5,distance=..1,tag=!lictol_known] run say LICTOL_EFFECT_LIC_ACTUAL_EGG_BEFORE
+expect \bLICTOL_EFFECT_LIC_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1064.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=!lictol_known,x=1064.5,y=150,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:licowitch,tag=!lictol_known,x=1064.5,y=150,z=1032.5,distance=..1,limit=1,sort=nearest] add lictol_effect_lic
+cmd tag @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] add lictol_known
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] attributes[{base:40d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}}] run say LICTOL_EFFECT_LIC_ACTUAL_EGG_PAID
+expect \bLICTOL_EFFECT_LIC_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1066.5 150 1029.5 0 0
+client wait_position {"pos":[1066.5,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}] if block 1066 149 1032 minecraft:smooth_stone if block 1066 150 1032 minecraft:air if block 1066 151 1032 minecraft:air unless entity @e[type=minecraft:witch,x=1066.5,y=150,z=1032.5,distance=..1,tag=!lictol_known] run say LICTOL_EFFECT_WITCH_ACTUAL_EGG_BEFORE
+expect \bLICTOL_EFFECT_WITCH_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1066.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1066,149,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:witch,tag=!lictol_known,x=1066.5,y=150,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:witch,tag=!lictol_known,x=1066.5,y=150,z=1032.5,distance=..1,limit=1,sort=nearest] add lictol_effect_witch
+cmd tag @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] add lictol_known
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] {Health:26f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] attributes[{base:26d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}}] run say LICTOL_EFFECT_WITCH_ACTUAL_EGG_PAID
+expect \bLICTOL_EFFECT_WITCH_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1065.5 150 1035.1 180 0
+client wait_position {"pos":[1065.5,150,1035.1],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958107},"minecraft:potion_contents":{custom_effects:[{id:"minecraft:hunger",duration:1800,amplifier:4}]}}}] unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:hunger"}] unless data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:hunger"}] run say LICTOL_HUNGER_ACTUAL_THROW_BEFORE
+expect \bLICTOL_HUNGER_ACTUAL_THROW_BEFORE$
+client look_at {"pos":[1065.5,150.15,1032.7]}
+client-step 1 use {"phase":"tap"}
+tick 14
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:hunger"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}}] unless entity @e[type=minecraft:splash_potion] run say LICTOL_HUNGER_ACTUAL_PAID_EFFECT
+expect \bLICTOL_HUNGER_ACTUAL_PAID_EFFECT$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client hotbar_select {"slot":7}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:7} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958108},"minecraft:potion_contents":{potion:"minecraft:poison"}}}] unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:poison"}] run say LICTOL_POISON_ACTUAL_THROW_BEFORE
+expect \bLICTOL_POISON_ACTUAL_THROW_BEFORE$
+client look_at {"pos":[1065.5,150.15,1032.7]}
+client-step 1 use {"phase":"tap"}
+tick 14
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}}] unless entity @e[type=minecraft:splash_potion] run say LICTOL_POISON_ACTUAL_PAID_EFFECT
+expect \bLICTOL_POISON_ACTUAL_PAID_EFFECT$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:hunger"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}}] run say LICTOL_HUNGER_ONLY_NOT_POISON
+expect \bLICTOL_HUNGER_ONLY_NOT_POISON$
+cmd tp TestClient 1032.5 155 1029.5 0 0
+client wait_position {"pos":[1032.5,155,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}] if block 1032 154 1032 minecraft:smooth_stone if block 1032 155 1032 minecraft:air if block 1032 156 1032 minecraft:air unless entity @e[type=alexscaves:licowitch,x=1032.5,y=155,z=1032.5,distance=..1,tag=!lictol_known] run say LICTOL_SHORT_LIC_ACTUAL_EGG_BEFORE
+expect \bLICTOL_SHORT_LIC_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1032.5,154.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,154,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=!lictol_known,x=1032.5,y=155,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:licowitch,tag=!lictol_known,x=1032.5,y=155,z=1032.5,distance=..1,limit=1,sort=nearest] add lictol_short_lic
+cmd tag @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] add lictol_known
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] attributes[{base:40d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}}] run say LICTOL_SHORT_LIC_ACTUAL_EGG_PAID
+expect \bLICTOL_SHORT_LIC_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1040.5 155 1029.5 0 0
+client wait_position {"pos":[1040.5,155,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}] if block 1040 154 1032 minecraft:smooth_stone if block 1040 155 1032 minecraft:air if block 1040 156 1032 minecraft:air unless entity @e[type=minecraft:witch,x=1040.5,y=155,z=1032.5,distance=..1,tag=!lictol_known] run say LICTOL_SHORT_WITCH_ACTUAL_EGG_BEFORE
+expect \bLICTOL_SHORT_WITCH_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1040.5,154.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,154,1032],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:witch,tag=!lictol_known,x=1040.5,y=155,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:witch,tag=!lictol_known,x=1040.5,y=155,z=1032.5,distance=..1,limit=1,sort=nearest] add lictol_short_witch
+cmd tag @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] add lictol_known
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:26f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] attributes[{base:26d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}}] run say LICTOL_SHORT_WITCH_ACTUAL_EGG_PAID
+expect \bLICTOL_SHORT_WITCH_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1032.5 160 1041.5 0 0
+client wait_position {"pos":[1032.5,160,1041.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:spawn_egg_licowitch",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}] if block 1032 159 1044 minecraft:smooth_stone if block 1032 160 1044 minecraft:air if block 1032 161 1044 minecraft:air unless entity @e[type=alexscaves:licowitch,x=1032.5,y=160,z=1044.5,distance=..1,tag=!lictol_known] run say LICTOL_LONG_LIC_ACTUAL_EGG_BEFORE
+expect \bLICTOL_LONG_LIC_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1032.5,159.99,1044.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,159,1044],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=!lictol_known,x=1032.5,y=160,z=1044.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:licowitch,tag=!lictol_known,x=1032.5,y=160,z=1044.5,distance=..1,limit=1,sort=nearest] add lictol_long_lic
+cmd tag @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] add lictol_known
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:40f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] attributes[{base:40d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}}] run say LICTOL_LONG_LIC_ACTUAL_EGG_PAID
+expect \bLICTOL_LONG_LIC_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd tp TestClient 1040.5 160 1041.5 0 0
+client wait_position {"pos":[1040.5,160,1041.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:witch_spawn_egg",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}] if block 1040 159 1044 minecraft:smooth_stone if block 1040 160 1044 minecraft:air if block 1040 161 1044 minecraft:air unless entity @e[type=minecraft:witch,x=1040.5,y=160,z=1044.5,distance=..1,tag=!lictol_known] run say LICTOL_LONG_WITCH_ACTUAL_EGG_BEFORE
+expect \bLICTOL_LONG_WITCH_ACTUAL_EGG_BEFORE$
+client look_at {"pos":[1040.5,159.99,1044.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1040,159,1044],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:witch,tag=!lictol_known,x=1040.5,y=160,z=1044.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:witch,tag=!lictol_known,x=1040.5,y=160,z=1044.5,distance=..1,limit=1,sort=nearest] add lictol_long_witch
+cmd tag @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] add lictol_known
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:26f,NoAI:1b,PersistenceRequired:1b} if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] attributes[{base:26d,id:"minecraft:max_health"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}}] run say LICTOL_LONG_WITCH_ACTUAL_EGG_PAID
+expect \bLICTOL_LONG_WITCH_ACTUAL_EGG_PAID$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1036.5 150 1037.5 180 0
+client wait_position {"pos":[1036.5,150,1037.5],"tolerance":0.01}
+client wait_chunks
+# Real dry one-cell shafts: the two actors' different released widths both fit; no actor is given positive fall distance or synthetic motion.
+cmd fill 1031 150 1031 1031 157 1033 minecraft:smooth_stone
+cmd fill 1033 150 1031 1033 157 1033 minecraft:smooth_stone
+cmd fill 1032 150 1031 1032 157 1031 minecraft:smooth_stone
+cmd fill 1032 150 1033 1032 157 1033 minecraft:smooth_stone
+cmd execute if block 1032 149 1032 minecraft:smooth_stone if block 1032 154 1032 minecraft:smooth_stone if block 1032 155 1032 minecraft:air if block 1032 156 1032 minecraft:air if block 1031 155 1032 minecraft:smooth_stone if block 1033 155 1032 minecraft:smooth_stone if block 1032 155 1031 minecraft:smooth_stone if block 1032 155 1033 minecraft:smooth_stone if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f,NoAI:1b} if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] attributes[{base:0d,id:"minecraft:armor"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] attributes[{base:3d,id:"minecraft:safe_fall_distance"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] attributes[{base:1d,id:"minecraft:fall_damage_multiplier"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] attributes[{base:0.08d,id:"minecraft:gravity"}] run say LICTOL_SHORT_LIC_SHAFT
+expect \bLICTOL_SHORT_LIC_SHAFT$
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:0b}
+cmd fill 1039 150 1031 1039 157 1033 minecraft:smooth_stone
+cmd fill 1041 150 1031 1041 157 1033 minecraft:smooth_stone
+cmd fill 1040 150 1031 1040 157 1031 minecraft:smooth_stone
+cmd fill 1040 150 1033 1040 157 1033 minecraft:smooth_stone
+cmd execute if block 1040 149 1032 minecraft:smooth_stone if block 1040 154 1032 minecraft:smooth_stone if block 1040 155 1032 minecraft:air if block 1040 156 1032 minecraft:air if block 1039 155 1032 minecraft:smooth_stone if block 1041 155 1032 minecraft:smooth_stone if block 1040 155 1031 minecraft:smooth_stone if block 1040 155 1033 minecraft:smooth_stone if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:26f,NoAI:1b} if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] attributes[{base:0d,id:"minecraft:armor"}] if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] attributes[{base:3d,id:"minecraft:safe_fall_distance"}] if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] attributes[{base:1d,id:"minecraft:fall_damage_multiplier"}] if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] attributes[{base:0.08d,id:"minecraft:gravity"}] run say LICTOL_SHORT_WITCH_SHAFT
+expect \bLICTOL_SHORT_WITCH_SHAFT$
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:0b}
+cmd fill 1031 150 1043 1031 162 1045 minecraft:smooth_stone
+cmd fill 1033 150 1043 1033 162 1045 minecraft:smooth_stone
+cmd fill 1032 150 1043 1032 162 1043 minecraft:smooth_stone
+cmd fill 1032 150 1045 1032 162 1045 minecraft:smooth_stone
+cmd execute if block 1032 149 1044 minecraft:smooth_stone if block 1032 159 1044 minecraft:smooth_stone if block 1032 160 1044 minecraft:air if block 1032 161 1044 minecraft:air if block 1031 160 1044 minecraft:smooth_stone if block 1033 160 1044 minecraft:smooth_stone if block 1032 160 1043 minecraft:smooth_stone if block 1032 160 1045 minecraft:smooth_stone if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:40f,NoAI:1b} if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] attributes[{base:0d,id:"minecraft:armor"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] attributes[{base:3d,id:"minecraft:safe_fall_distance"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] attributes[{base:1d,id:"minecraft:fall_damage_multiplier"}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] attributes[{base:0.08d,id:"minecraft:gravity"}] run say LICTOL_LONG_LIC_SHAFT
+expect \bLICTOL_LONG_LIC_SHAFT$
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:0b}
+cmd fill 1039 150 1043 1039 162 1045 minecraft:smooth_stone
+cmd fill 1041 150 1043 1041 162 1045 minecraft:smooth_stone
+cmd fill 1040 150 1043 1040 162 1043 minecraft:smooth_stone
+cmd fill 1040 150 1045 1040 162 1045 minecraft:smooth_stone
+cmd execute if block 1040 149 1044 minecraft:smooth_stone if block 1040 159 1044 minecraft:smooth_stone if block 1040 160 1044 minecraft:air if block 1040 161 1044 minecraft:air if block 1039 160 1044 minecraft:smooth_stone if block 1041 160 1044 minecraft:smooth_stone if block 1040 160 1043 minecraft:smooth_stone if block 1040 160 1045 minecraft:smooth_stone if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:26f,NoAI:1b} if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] attributes[{base:0d,id:"minecraft:armor"}] if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] attributes[{base:3d,id:"minecraft:safe_fall_distance"}] if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] attributes[{base:1d,id:"minecraft:fall_damage_multiplier"}] if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] attributes[{base:0.08d,id:"minecraft:gravity"}] run say LICTOL_LONG_WITCH_SHAFT
+expect \bLICTOL_LONG_WITCH_SHAFT$
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:0b}
+tick 3
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f,OnGround:1b,fall_distance:0d} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoGravity:1b} if block 1032 154 1032 minecraft:smooth_stone run say LICTOL_SHORT_LIC_REAL_STANDING
+expect \bLICTOL_SHORT_LIC_REAL_STANDING$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd setblock 1032 154 1032 minecraft:air
+cmd execute if entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:26f,OnGround:1b,fall_distance:0d} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoGravity:1b} if block 1040 154 1032 minecraft:smooth_stone run say LICTOL_SHORT_WITCH_REAL_STANDING
+expect \bLICTOL_SHORT_WITCH_REAL_STANDING$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd setblock 1040 154 1032 minecraft:air
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:40f,OnGround:1b,fall_distance:0d} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoGravity:1b} if block 1032 159 1044 minecraft:smooth_stone run say LICTOL_LONG_LIC_REAL_STANDING
+expect \bLICTOL_LONG_LIC_REAL_STANDING$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd setblock 1032 159 1044 minecraft:air
+cmd execute if entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:26f,OnGround:1b,fall_distance:0d} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoGravity:1b} if block 1040 159 1044 minecraft:smooth_stone run say LICTOL_LONG_WITCH_REAL_STANDING
+expect \bLICTOL_LONG_WITCH_REAL_STANDING$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd setblock 1040 159 1044 minecraft:air
+cmd execute if block 1032 154 1032 minecraft:air if block 1032 149 1032 minecraft:smooth_stone if block 1040 154 1032 minecraft:air if block 1040 149 1032 minecraft:smooth_stone if block 1032 159 1044 minecraft:air if block 1032 149 1044 minecraft:smooth_stone if block 1040 159 1044 minecraft:air if block 1040 149 1044 minecraft:smooth_stone run say LICTOL_REAL_LEDGE_SUPPORTS_REMOVED
+expect \bLICTOL_REAL_LEDGE_SUPPORTS_REMOVED$
+tick 6
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f,OnGround:0b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoGravity:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {fall_distance:0d} run say LICTOL_SHORT_LIC_REAL_AIRBORNE
+expect \bLICTOL_SHORT_LIC_REAL_AIRBORNE$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:26f,OnGround:0b} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {fall_distance:0d} run say LICTOL_SHORT_WITCH_REAL_AIRBORNE
+expect \bLICTOL_SHORT_WITCH_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:40f,OnGround:0b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoGravity:1b} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {fall_distance:0d} run say LICTOL_LONG_LIC_REAL_AIRBORNE
+expect \bLICTOL_LONG_LIC_REAL_AIRBORNE$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:26f,OnGround:0b} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:1b} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoGravity:1b} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {fall_distance:0d} run say LICTOL_LONG_WITCH_REAL_AIRBORNE
+expect \bLICTOL_LONG_WITCH_REAL_AIRBORNE$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 18
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {OnGround:1b,DeathTime:0s,fall_distance:0d} unless data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b} if block 1032 149 1032 minecraft:smooth_stone run say LICTOL_SHORT_LIC_ACTUAL_LANDED
+expect \bLICTOL_SHORT_LIC_ACTUAL_LANDED$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b}
+cmd execute if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {OnGround:1b,DeathTime:0s,fall_distance:0d} unless data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:1b} if block 1040 149 1032 minecraft:smooth_stone run say LICTOL_SHORT_WITCH_ACTUAL_LANDED
+expect \bLICTOL_SHORT_WITCH_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {NoAI:1b}
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {OnGround:1b,DeathTime:0s,fall_distance:0d} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b} if block 1032 149 1044 minecraft:smooth_stone run say LICTOL_LONG_LIC_ACTUAL_LANDED
+expect \bLICTOL_LONG_LIC_ACTUAL_LANDED$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data merge entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b}
+cmd execute if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {OnGround:1b,DeathTime:0s,fall_distance:0d} unless data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:1b} if block 1040 149 1044 minecraft:smooth_stone run say LICTOL_LONG_WITCH_ACTUAL_LANDED
+expect \bLICTOL_LONG_WITCH_ACTUAL_LANDED$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data merge entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {NoAI:1b}
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f} if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:25f} run say LICTOL_SHORT_REAL_CLAMP_BASE_1
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:40f} if data entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] {Health:24f} run say LICTOL_SHORT_REAL_CLAMP_BASE_2
+expect \bLICTOL_SHORT_REAL_CLAMP_BASE_[12]$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:36f} if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:20f} run say LICTOL_LONG_REAL_MINUS_TWO_BASE_6
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:35f} if data entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] {Health:19f} run say LICTOL_LONG_REAL_MINUS_TWO_BASE_7
+expect \bLICTOL_LONG_REAL_MINUS_TWO_BASE_[67]$
+# Supplemental controlled explicit damage source, not physical fall credit.
+cmd damage @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] 2 minecraft:fall
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {Health:38f} if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {OnGround:1b,NoAI:1b} run say LICTOL_EXPLICIT_RAW_FALL_NOT_REDUCED
+expect \bLICTOL_EXPLICIT_RAW_FALL_NOT_REDUCED$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 21
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] {NoAI:1b,OnGround:1b,DeathTime:0s} run say LICTOL_SHORT_LIC_STILL_LIVE_BEFORE_SWORD
+expect \bLICTOL_SHORT_LIC_STILL_LIVE_BEFORE_SWORD$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b,OnGround:1b,DeathTime:0s} run say LICTOL_LONG_LIC_STILL_LIVE_BEFORE_SWORD
+expect \bLICTOL_LONG_LIC_STILL_LIVE_BEFORE_SWORD$
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:35f} run say LICTOL_LONG_PRE_SWORD_HP_35
+cmd execute if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:36f} run say LICTOL_LONG_PRE_SWORD_HP_36
+expect \bLICTOL_LONG_PRE_SWORD_HP_3[56]$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd fill 1032 150 1043 1032 162 1043 minecraft:air
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 150 1041.5 0 0
+client wait_position {"pos":[1032.5,150,1041.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":7}}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b,OnGround:1b} run say LICTOL_REAL_SWORD_INITIAL_SEVEN
+expect \bLICTOL_REAL_SWORD_INITIAL_SEVEN$
+client look_at {"pos":[1032.5,151.1,1044.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.5,3.5]}}
+client-step 1 attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":8}}] if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958109}}}}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] last_hurt_by_player unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:35f} unless data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {Health:36f} run say LICTOL_REAL_SWORD_SEVEN_TO_EIGHT
+expect \bLICTOL_REAL_SWORD_SEVEN_TO_EIGHT$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] if entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:hunger"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:poison"}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":8}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}}] unless entity @e[type=minecraft:splash_potion] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958109}}}}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] last_hurt_by_player run say LICTOL_WARM_SAME_ACTORS_PAID_NO_COPY
+expect \bLICTOL_WARM_SAME_ACTORS_PAID_NO_COPY$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1055
+cmd execute if loaded 1032 149 1032 if loaded 1032 149 1048 if loaded 1048 149 1032 if loaded 1048 149 1048 if loaded 1064 149 1032 if loaded 1064 149 1048 run say LICTOL_COLD_ALL_SIX_LOADED
+expect \bLICTOL_COLD_ALL_SIX_LOADED$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1032.5,150,1041.5],"tolerance":0.02}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] if entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1] if entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] if entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1] unless data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:hunger"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:hunger",amplifier:4b}] if data entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1] active_effects[{id:"minecraft:poison"}] if data entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1] active_effects[{id:"minecraft:poison"}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":8}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958101}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958102}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958103}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958104}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958105}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958106}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958107}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958108}}}}] unless entity @e[type=minecraft:splash_potion] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{LicTolerancePaid:958109}}}}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] last_hurt_by_player run say LICTOL_COLD_SAME_ACTORS_PAID_NO_COPY
+expect \bLICTOL_COLD_SAME_ACTORS_PAID_NO_COPY$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_effect_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_effect_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_effect_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_short_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_short_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_short_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_lic"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=minecraft:witch,tag=lictol_long_witch,limit=1]
+expect (?:Witch|Licowitch) has the following entity data: \{.*\bTags: \[[^\]]*"lictol_long_witch"[^\]]*\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: (?:\[\]|\[\{.*\}\])$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+stop
