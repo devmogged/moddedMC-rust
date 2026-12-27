@@ -430,6 +430,37 @@ fn support_panels(world: World<'_>, pos: Pos) -> Option<Vec<PanelPosition>> {
     list(&fields, "LinkedGauges")
 }
 
+/// The release DisplayLinkBlockEntity.getSourcePosition selects the first
+/// ordered linked panel, and only falls back to its adjacent block when the
+/// real list is empty. A malformed or not-yet-restored first link is unknown,
+/// not permission to use an unrelated adjacent source or a later panel.
+fn first_display_panel(fields: &Compound) -> Option<Option<(Pos, usize)>> {
+    let panels = list::<PanelPosition>(fields, "LinkedGauges")?;
+    match panels.first() {
+        Some(first) => Some(Some(first.location()?)),
+        None => Some(None),
+    }
+}
+
+pub(crate) fn first_linked_display_source(
+    world: World<'_>,
+    support: Pos,
+    fields: &Compound,
+) -> Option<Option<Pos>> {
+    let Some((position, slot)) = first_display_panel(fields)? else {
+        return Some(None);
+    };
+    if read(world, position) == content::UNLOADED_STATE {
+        return None;
+    }
+    let (_, _, gauge) = snapshot(world, position)?;
+    let panel = slot_fields(&gauge, slot)?;
+    list::<Connection>(&panel, "TargetedByLinks")?
+        .iter()
+        .any(|link| link.position.location().is_some_and(|(pos, _)| pos == support))
+        .then_some(Some(position))
+}
+
 fn reconcile_support_links(world: World<'_>, pos: Pos) {
     let Some(before) = world.entity_snapshot(pos) else {
         return;
@@ -2110,4 +2141,41 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         false,
     );
     Some(BlockUseResult::Success)
+}
+
+#[cfg(test)]
+mod linked_display_source_tests {
+    use super::*;
+
+    #[test]
+    fn first_linked_panel_is_ordered_and_only_empty_list_permits_adjacent_fallback() {
+        let first = Pos { x: 12, y: 151, z: -4 };
+        let second = Pos { x: 3, y: 150, z: 8 };
+        let mut fields = Compound::new();
+        assert_eq!(first_display_panel(&fields), Some(None));
+        assert!(put_list::<PanelPosition>(&mut fields, "LinkedGauges", &[]));
+        assert_eq!(first_display_panel(&fields), Some(None));
+        assert!(put_list(
+            &mut fields,
+            "LinkedGauges",
+            &[PanelPosition::new(first, 2), PanelPosition::new(second, 0)],
+        ));
+        assert_eq!(first_display_panel(&fields), Some(Some((first, 2))));
+        assert!(put_list(
+            &mut fields,
+            "LinkedGauges",
+            &[PanelPosition::new(second, 0), PanelPosition::new(first, 2)],
+        ));
+        assert_eq!(first_display_panel(&fields), Some(Some((second, 0))));
+        let mut invalid = PanelPosition::new(first, 2);
+        invalid.slot = "unknown".into();
+        assert!(put_list(
+            &mut fields,
+            "LinkedGauges",
+            &[invalid, PanelPosition::new(second, 0)],
+        ));
+        assert!(first_display_panel(&fields).is_none());
+        fields.insert("LinkedGauges".into(), Value::Int(1));
+        assert!(first_display_panel(&fields).is_none());
+    }
 }

@@ -542,6 +542,13 @@ fn display_on_sign(world: World<'_>, pos: Pos, line: i32, text: &str) {
         world.restore_block_entity(pos, &bytes);
     }
 }
+fn source_position(world: World<'_>, pos: Pos, link: Link, fields: &Compound) -> Option<Pos> {
+    Some(
+        crate::logistics_factory::first_linked_display_source(world, pos, fields)?
+            .unwrap_or_else(|| shift(pos, link.facing ^ 1)),
+    )
+}
+
 fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static str> {
     let id = read(world, pos);
     if states.nixies.contains_key(&id) {
@@ -709,6 +716,40 @@ fn source_choices(source: &str) -> Vec<SourceChoice> {
     );
     choices
 }
+
+fn offers_source(primary: Option<&str>, active: &str) -> bool {
+    primary.is_some_and(|primary| source_choices(primary).iter().any(|choice| choice.0 == active))
+}
+
+// Only the changed linked-panel path and a previously selected Gauge need
+// this new admission check. Preserve the unrelated adjacent-source path,
+// including its original power-edge reset order.
+fn validate_panel_source(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    source_pos: Pos,
+    linked: bool,
+    fields: &Compound,
+) -> Option<bool> {
+    let Value::Compound(config) = fields.get("Source")? else {
+        return None;
+    };
+    let Value::String(active) = config.get("Id")? else {
+        return None;
+    };
+    if !linked && active != "create:gauge_status" {
+        return Some(true);
+    }
+    let dest = offset(fields).and_then(|o| target(pos, o))?;
+    if read(world, source_pos) == content::UNLOADED_STATE
+        || read(world, dest) == content::UNLOADED_STATE
+    {
+        return None;
+    }
+    Some(offers_source(source_id(world, states, source_pos), active))
+}
+
 fn depot_item_name(item: &Value, block_item: bool) -> Option<serde_json::Value> {
     if let Some(name) = crate::nixie_tube::name_component(item) {
         return serde_json::from_str(&name).ok();
@@ -1657,7 +1698,9 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         return Some(BlockUseResult::Success);
     };
     let signal_target = crate::signal_displays::target(ctx.world, dest).is_some();
-    let Some(source) = source_id(ctx.world, states, shift(ctx.position, link.facing ^ 1)) else {
+    let Some(source) = source_position(ctx.world, ctx.position, *link, &fields)
+        .and_then(|pos| source_id(ctx.world, states, pos))
+    else {
         player.action_bar("No supported Display Source");
         return Some(BlockUseResult::Success);
     };
@@ -1853,12 +1896,15 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         let Some(link) = states.display_links.get(&before.state) else {
             return;
         };
-        if source_id(world, states, shift(session.pos, link.facing ^ 1)) != Some(session.source) {
-            return;
-        }
         let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
             return;
         };
+        let Some(source_pos) = source_position(world, session.pos, *link, &fields) else {
+            return;
+        };
+        if source_id(world, states, source_pos) != Some(session.source) {
+            return;
+        }
         let Some(dest) = offset(&fields).and_then(|o| target(session.pos, o)) else {
             return;
         };
@@ -1950,8 +1996,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
         };
         if id == timetable::SUMMARY {
-            let station = shift(session.pos, link.facing ^ 1);
-            timetable::populate(&mut source, crate::trains::station::name_at(world, station));
+            timetable::populate(&mut source, crate::trains::station::name_at(world, source_pos));
         }
         if id == "create:kinetic_speed" {
             source.insert("Directional".into(), Value::Int(mode));
@@ -2136,6 +2181,14 @@ impl Active {
             let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
                 continue;
             };
+            // Adjacent Brass Tunnel events do not own a link redirected
+            // through a real Factory Gauge (nor an unresolved linked route).
+            if !matches!(
+                crate::logistics_factory::first_linked_display_source(world, pos, &fields),
+                Some(None)
+            ) {
+                continue;
+            }
             let Some(Value::Compound(source)) = fields.get_mut("Source") else {
                 continue;
             };
@@ -2248,6 +2301,26 @@ impl Active {
             let Ok(mut fields) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
                 continue;
             };
+            let Some(linked) =
+                crate::logistics_factory::first_linked_display_source(world, pos, &fields)
+            else {
+                continue;
+            };
+            let source_pos = linked.unwrap_or_else(|| shift(pos, link.facing ^ 1));
+            let Some(valid) =
+                validate_panel_source(world, states, pos, source_pos, linked.is_some(), &fields)
+            else {
+                continue;
+            };
+            if !valid {
+                // The released link clears an unavailable active Source;
+                // leave the actual target and all other saved fields intact.
+                fields.remove("Source");
+                if let Ok(bytes) = fastnbt::to_bytes(&fields) {
+                    world.compare_entity(pos, &before, &bytes);
+                }
+                continue;
+            }
             if link.powered
                 && let Some(Value::Compound(source)) = fields.get_mut("Source")
                 && matches!(source.get("Id"), Some(Value::String(id)) if matches!(id.as_str(), "create:accumulate_items" | "create:item_throughput"))
@@ -2267,7 +2340,6 @@ impl Active {
                 continue;
             };
             let id = id.clone();
-            let source_pos = shift(pos, link.facing ^ 1);
             let direct_signal = crate::signal_displays::source(&id)
                 && source_id(world, states, source_pos) == Some(crate::trains::signal::ID);
             if direct_signal {
@@ -2613,5 +2685,25 @@ impl Active {
                 world.compare_entity(pos, &before, &bytes);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod linked_panel_source_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_primary_gauge_does_not_offer_the_old_adjacent_clock_or_tunnel_sources() {
+        let gauge = Some("create:gauge_status");
+        assert!(offers_source(gauge, "create:gauge_status"));
+        assert!(!offers_source(gauge, "create:stop_watch"));
+        assert!(!offers_source(gauge, "create:item_throughput"));
+        assert!(!offers_source(gauge, "create:accumulate_items"));
+        assert!(offers_source(Some("create:time_of_day"), "create:stop_watch"));
+        assert!(offers_source(
+            Some("create:accumulate_items"),
+            "create:item_throughput"
+        ));
+        assert!(!offers_source(None, "create:gauge_status"));
     }
 }
