@@ -1392,6 +1392,45 @@ class TestStructures(unittest.TestCase):
             self.assertEqual(archive.read("data/" + path),
                              json.dumps(rows["worldgen/processor_list/processors.json"]).encode())
 
+    def test_raw_gravity_offset_keeps_bounded_authored_vertical_reach(self):
+        path = "demo/worldgen/processor_list/processors.json"
+        for index, fields in enumerate(({}, {"offset": 0}, {"offset": -2},
+                                        {"offset": -4064}, {"offset": 4064})):
+            with self.subTest(fields=fields):
+                rows = data()
+                processor = dict(processor_type="minecraft:gravity", **fields)
+                rows["worldgen/processor_list/processors.json"] = dict(processors=[processor])
+                release = self.jar(f"bounded-gravity-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"bounded-gravity-{index}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + path)
+                    self.assertEqual(raw, release.data[path][1])
+                    self.assertEqual(json.loads(raw)["processors"], [processor])
+
+        invalid = [
+            *[(value, "invalid processor gravity offset")
+              for value in (None, True, False, 1.5, "2", -(1 << 31) - 1, 1 << 31)],
+            *[(value, "review processor gravity offset outside bounded vertical reach")
+              for value in (-4065, 4065, -(1 << 31), (1 << 31) - 1)],
+        ]
+        for index, (offset, diagnostic) in enumerate(invalid):
+            with self.subTest(offset=offset):
+                rows = data()
+                rows["worldgen/processor_list/processors.json"] = dict(processors=[
+                    dict(processor_type="minecraft:gravity", offset=offset)])
+                release = self.jar(f"invalid-gravity-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][path])
+                output = self.root / f"blocked-gravity-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_adopted_nested_caps_preserve_raw_definitions_and_loot_closure(self):
         rows = data()
         processor_path = "worldgen/processor_list/processors.json"
