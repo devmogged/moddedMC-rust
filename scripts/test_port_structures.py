@@ -589,6 +589,52 @@ class TestStructures(unittest.TestCase):
             self.assertEqual(json.loads(archive.read("data/" + town))["placement"]["exclusion_zone"],
                              root["placement"]["exclusion_zone"])
 
+    def test_structure_exclusion_radius_has_bounded_native_work_admission(self):
+        town = "demo/worldgen/structure_set/town.json"
+        engine = self.root / "minecraft/worldgen/structure_set/villages.json"
+        engine.parent.mkdir(parents=True)
+        engine.write_bytes(b"{}")
+        # Retain zero as the existing native same-chunk tolerance and exercise
+        # the established ordinary radius and exact conservative review edge.
+        for radius in (0, 4, 16):
+            with self.subTest(radius=radius):
+                rows = data()
+                zone = dict(other_set="minecraft:villages", chunk_count=radius)
+                rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = zone
+                release = self.jar(f"bounded-exclusion-{radius}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn("minecraft/worldgen/structure_set/villages.json", row["engine"])
+                output = self.root / f"bounded-exclusion-{radius}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(raw, release.data[town][1])
+                    self.assertEqual(json.loads(raw)["placement"]["exclusion_zone"], zone)
+
+        invalid = [
+            (-1, "negative structure exclusion radius"),
+            *[(value, "invalid structure exclusion radius")
+              for value in (None, True, False, 1.5, "4", structures.MAX_NATIVE_I32 + 1)],
+            *[(value, "review structure exclusion radius above bounded admission")
+              for value in (17, 1 << 20,
+                            structures.MAX_NATIVE_I32)],
+        ]
+        for index, (radius, diagnostic) in enumerate(invalid):
+            with self.subTest(radius=radius):
+                rows = data()
+                rows["worldgen/structure_set/town.json"]["placement"]["exclusion_zone"] = dict(
+                    other_set="minecraft:villages", chunk_count=radius)
+                release = self.jar(f"invalid-exclusion-{index}.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn(diagnostic, row["review"][town])
+                output = self.root / f"blocked-exclusion-{index}.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_local_structure_exclusion_cycles_block_dependent_sets_and_staging(self):
         rows = data()
         town = "demo/worldgen/structure_set/town.json"
