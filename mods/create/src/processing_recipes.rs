@@ -1330,7 +1330,7 @@ fn is_registered_output(output: &Value) -> bool {
 
 /// Keep the old plain fluid result admission, but require the current native
 /// codec to preserve every declared item component before accepting a patch.
-fn fluid_item_output_matches_host(
+pub(super) fn fluid_item_output_matches_host(
     output: &Value,
     info: impl FnOnce(&[u8]) -> Option<(u32, u32)>,
     canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
