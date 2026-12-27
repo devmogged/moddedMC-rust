@@ -20,11 +20,11 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
 cmd tp TestClient 1032.5 200 1035.5 180 0
 client wait_position {"pos":[1032.5,200,1035.5],"tolerance":0.2}
-client wait_chunks
 cmd execute if loaded 1032 201 1032
 expect ^Test passed$
 cmd fill 1024 199 1024 1039 199 1039 minecraft:smooth_stone
 cmd fill 1024 200 1024 1039 206 1039 minecraft:air
+client wait_chunks
 cmd gamemode survival TestClient
 cmd tp TestClient 1032.5 200 1035.5 180 0
 client wait_position {"pos":[1032.5,200,1035.5],"tolerance":0.2}
