@@ -819,22 +819,24 @@ class LineStream:
             return len(self._lines)
 
 
-def observed_replies(lines: list[str]) -> list[str]:
-    """Keep distinct replies from the assertion window, even amid repeated sound packets."""
-    recent, relevant, bot_errors = [], [], []
+def observed_replies(lines: list[str], *, limit: int = 6) -> list[str]:
+    """Keep distinct replies from the assertion window, surfacing bot/mod errors and data replies first."""
+    recent, relevant, errors = [], [], []
     for line in reversed(lines):
         reply = line.strip()[:240]
-        if not reply or reply in recent or reply in relevant or reply in bot_errors:
+        if not reply or reply in recent or reply in relevant or reply in errors:
             continue
-        if reply.startswith("[bot] error:"):
-            bot_errors.append(reply)
-            if len(bot_errors) == 3:
-                break
-        elif len(relevant) < 3 and ("following entity data:" in reply or "following block data:" in reply):
+        low = reply.lower()
+        if reply.startswith("[bot] error:") or ("moddedmc" in low and ("error" in low or "panic" in low or "failed" in low)):
+            if len(errors) < limit:
+                errors.append(reply)
+        elif len(relevant) < limit and ("following entity data:" in reply or "following block data:" in reply):
             relevant.append(reply)
-        elif len(recent) < 3:
+        elif len(recent) < limit:
             recent.append(reply)
-    return (bot_errors + relevant + recent)[:3]
+        if len(errors) >= limit:
+            break
+    return (errors + relevant + recent)[:limit]
 
 
 def _pump_stream(stream, sink: LineStream) -> None:
@@ -951,7 +953,7 @@ def run_scenario(
     default_seed: str | None = None, default_simulation_distance: int | None = None,
     required_mmc_count: int | None = None, compression: bool = False,
     keep_run_dir: bool = False, fail_fast: bool = False, quiet: bool = False,
-    probe_interval_s: float = 0.25, strict_proof: bool = False, no_cache: bool = False,
+    probe_interval_s: float = 0.10, strict_proof: bool = False, no_cache: bool = False,
 ) -> ScenarioResult:
     t0 = time.monotonic()
     actual_port = None
@@ -1132,10 +1134,13 @@ def run_scenario(
                         b.stdin.flush()
                 except OSError:
                     pass
+        # Wait across all bots against a shared 3s deadline instead of serializing 3s per bot.
+        bot_deadline = time.monotonic() + 3.0
         for b in bots.values():
             if b.poll() is None:
+                rem = max(0.0, bot_deadline - time.monotonic())
                 try:
-                    b.wait(timeout=3.0)
+                    b.wait(timeout=rem)
                 except subprocess.TimeoutExpired:
                     b.kill()
                     b.wait(timeout=2.0)
