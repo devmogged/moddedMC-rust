@@ -24,7 +24,13 @@ const LAST: &str = "LastLaunchedHookUUID";
 const REEL: &str = "Reeling";
 const LAUNCH_SOUND: &str = "alexscaves:candy_cane_hook_launch";
 const REEL_SOUND: &str = "alexscaves:candy_cane_hook_reel";
+const FAR_FLUNG: &str = "alexscaves:far_flung";
 type Nbt = HashMap<String, Value>;
+
+fn launch_speed(direction: [f64; 3], far_flung: i32) -> f64 {
+    let distance = 0.5 + f64::from(far_flung.clamp(0, 3)) * 0.2;
+    distance / length(direction) + 0.5
+}
 
 pub(crate) struct Factory;
 
@@ -172,7 +178,11 @@ fn launch(
         -f64::from(view.pitch).to_radians().tan().clamp(-5., 5.),
         cos,
     ];
-    let speed = 0.5 / length(direction) + 0.5;
+    let before = ctx.stack.read()?;
+    let speed = launch_speed(
+        direction,
+        crate::weapon_enchantments::level_in_archive(&before, FAR_FLUNG),
+    );
     let hook = Hook {
         kind: ID.to_owned(),
         owner: crate::gum_worm::words(owner_uuid),
@@ -186,7 +196,6 @@ fn launch(
     };
     let uuid = crate::abyssal_waves::new_uuid(world)?;
     let bytes = fastnbt::to_bytes(&hook).ok()?;
-    let before = ctx.stack.read()?;
     let after = set_hook_state(&before, uuid, false)?;
     let actor = projectile_world::require_named().ok()?;
     if !ctx.stack.write(&after) {
@@ -513,4 +522,19 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         event.actor.set_data(&data);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_far_flung_changes_the_existing_launch_speed() {
+        let direction = [0., 0., 1.];
+        assert_eq!(launch_speed(direction, 0), 1.);
+        assert_eq!(launch_speed(direction, 1), 1.2);
+        assert_eq!(launch_speed(direction, 3), 1.6);
+        assert_eq!(launch_speed(direction, 4), launch_speed(direction, 3));
+        assert_eq!(launch_speed(direction, -1), 1.);
+    }
 }

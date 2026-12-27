@@ -1,0 +1,126 @@
+# 2.0.2 Far Flung on actual ordinary paid hook flight beside a plain hook. No synthetic actor, motion, gravity or ownership.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1047 1047
+botstart hook_payer
+await 30 \[bot\] joined as hook_payer
+bot physics manual
+cmd gamemode survival hook_payer
+await-cmd 20 \bHOOK_FLIGHT_LOADED$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1047 150 1024 if loaded 1024 150 1047 if loaded 1047 150 1047 run say HOOK_FLIGHT_LOADED
+cmd fill 1024 149 1024 1047 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1047 155 1047 minecraft:air
+cmd tp hook_payer 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1030\.5
+bot look 0 0
+await 8 ^\[bot\] did: look
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer UUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd item replace entity hook_payer hotbar.0 with alexscaves:candy_cane_hook[minecraft:damage=7,minecraft:custom_data={HookFlight:2301}] 1
+cmd item replace entity hook_payer hotbar.1 with alexscaves:candy_cane_hook[minecraft:damage=7,minecraft:custom_data={HookFlight:2302}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 ^Test passed$ && execute if data entity hook_payer {SelectedItemSlot:1}
+cmd enchant hook_payer alexscaves:far_flung 3
+await 20 [Ee]nchant.*
+await-cmd 20 following entity data: 3$ && data get entity hook_payer Inventory[{Slot:1b}].components."minecraft:enchantments"."alexscaves:far_flung"
+await-cmd 20 \bHOOK_FLIGHT_REAL_FUNDS$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:far_flung" unless data entity hook_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:straight_hook" unless data entity hook_payer Inventory[{Slot:1b}].components."minecraft:enchantments"."alexscaves:straight_hook" unless data entity hook_payer Inventory[{Slot:2b}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_REAL_FUNDS
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp hook_payer 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1030\.5
+bot look 0 0
+await 8 ^\[bot\] did: look
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity hook_payer Pos
+await-cmd 20 following entity data: \[-?0(?:\.0)?f,\s*-?0(?:\.0)?f\]$ && data get entity hook_payer Rotation
+await-cmd 20 \bHOOK_FLIGHT_BASE_REAL_PREIMAGE$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:0} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data".LastLaunchedHookUUID unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_BASE_REAL_PREIMAGE
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+bot use-item main
+await-all 30 \[bot\] did: use-item main && \[bot\] sound: alexscaves:candy_cane_hook_launch
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 20 \bHOOK_FLIGHT_BASE_REAL_LAUNCH$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:0} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] if data entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data".LastLaunchedHookUUID if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.45,distance=..0.16,limit=1] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_BASE_REAL_LAUNCH
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data".LastLaunchedHookUUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 20 \bHOOK_FLIGHT_BASE_FIVE_REAL_TICKS$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:0} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] if data entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data".LastLaunchedHookUUID if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.89608,z=1035.5451,distance=..0.16,limit=1] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_BASE_FIVE_REAL_TICKS
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data".LastLaunchedHookUUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await-all 30 \[bot\] did: use-item main && \[bot\] sound: alexscaves:candy_cane_hook_reel
+await-cmd 20 \bHOOK_FLIGHT_BASE_REAL_PAID_REEL$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if data entity hook_payer {SelectedItemSlot:0} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:0b}].components."minecraft:custom_data"{Reeling:1b} unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_BASE_REAL_PAID_REEL
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 \bHOOK_FLIGHT_BASE_RETURN$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:0} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_BASE_RETURN
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp hook_payer 1032.5 150 1030.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1030\.5
+bot look 0 0
+await 8 ^\[bot\] did: look
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity hook_payer Pos
+await-cmd 20 following entity data: \[-?0(?:\.0)?f,\s*-?0(?:\.0)?f\]$ && data get entity hook_payer Rotation
+await-cmd 20 \bHOOK_FLIGHT_FAR_REAL_PREIMAGE$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:1} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data".LastLaunchedHookUUID unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FAR_REAL_PREIMAGE
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+bot use-item main
+await-all 30 \[bot\] did: use-item main && \[bot\] sound: alexscaves:candy_cane_hook_launch
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 20 \bHOOK_FLIGHT_FAR_REAL_LAUNCH$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:1} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] if data entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data".LastLaunchedHookUUID if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=151.62,z=1031.45,distance=..0.16,limit=1] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FAR_REAL_LAUNCH
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data".LastLaunchedHookUUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 20 \bHOOK_FLIGHT_FAR_FIVE_REAL_TICKS$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:1} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] if data entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data".LastLaunchedHookUUID if entity @e[type=alexscaves:candy_cane_hook,x=1032.05,y=150.89608,z=1038.00216,distance=..0.16,limit=1] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FAR_FIVE_REAL_TICKS
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:candy_cane_hook,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data".LastLaunchedHookUUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot use-item main
+await-all 30 \[bot\] did: use-item main && \[bot\] sound: alexscaves:candy_cane_hook_reel
+await-cmd 20 \bHOOK_FLIGHT_FAR_REAL_PAID_REEL$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if data entity hook_payer {SelectedItemSlot:1} if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] if data entity hook_payer Inventory[{Slot:1b}].components."minecraft:custom_data"{Reeling:1b} unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FAR_REAL_PAID_REEL
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 12 The game is frozen
+await-cmd 20 \bHOOK_FLIGHT_FAR_RETURN$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if entity @a[name=hook_payer,x=1032.5,y=150,z=1030.5,distance=..0.1,limit=1] if data entity hook_payer {SelectedItemSlot:1} if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FAR_RETURN
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1047 1047
+botstart hook_payer
+await 30 \[bot\] joined as hook_payer
+bot physics manual
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_payer UUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bHOOK_FLIGHT_FINAL_COLD_CUSTODY$ && execute if entity @a[name=hook_payer,gamemode=survival,limit=1] if loaded 1024 150 1024 if loaded 1047 150 1047 if data entity hook_payer Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2301}}}] if data entity hook_payer Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{HookFlight:2302},"minecraft:enchantments":{"alexscaves:far_flung":3}}}] unless data entity hook_payer Inventory[{Slot:2b}] unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item] run say HOOK_FLIGHT_FINAL_COLD_CUSTODY
+await-cmd 20 following entity data: \[.*\]$ && data get entity hook_payer Inventory
+reject-log (?i)panicked|failed to register
+bot quit
+stop
