@@ -79,6 +79,12 @@ impl FluidPort {
     }
 }
 
+/// Actual stationary standard fluid port, connected by the current dock owner.
+pub(crate) fn connected_standard_fluid(state: u32) -> bool {
+    Interface::from_state(state)
+        .is_some_and(|port| port.kind == Kind::Fluid && port.connected)
+}
+
 pub(crate) fn fluid_port(state: u32) -> Option<FluidPort> {
     match Interface::from_state(state)?.kind {
         Kind::Storage | Kind::Energy(_) => None,

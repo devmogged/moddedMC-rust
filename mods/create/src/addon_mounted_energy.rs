@@ -209,6 +209,18 @@ fn point(frame: Frame, local: [i32; 3], direction: [f64; 3]) -> [f64; 3] {
 fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum()
 }
+fn moving_away(
+    before: Frame,
+    after: Frame,
+    local: [i32; 3],
+    direction: [f64; 3],
+    target: Pos,
+) -> bool {
+    let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
+    distance2(point(before, local, direction), target_center)
+        < distance2(point(after, local, direction), target_center)
+}
+
 fn nearest(v: [f64; 3]) -> Option<usize> {
     DIRECTIONS.iter().position(|&d| distance2(d, v) <= 0.25)
 }
@@ -357,12 +369,59 @@ fn tick_docks_inner(
         }
         attachment_changed |= was_connected != (dock.timer >= 4);
         if !carriage && dock.timer > 4 {
-            let target_center = xyz(target).map(|n| f64::from(n) + 0.5);
-            stall |= distance2(point(before, local, direction), target_center)
-                < distance2(point(after, local, direction), target_center);
+            stall |= moving_away(before, after, local, direction, target);
         }
     }
     (stall, attachment_changed)
+}
+
+/// The ordinary standard fluid collar must hold the body at its actual
+/// current transform, not merely have a recent display or a stopped motor.
+pub(crate) fn held_standard_fluid_dock(
+    blocks: &Blocks,
+    world: World<'_>,
+    target: Pos,
+    before: Frame,
+    after: Frame,
+) -> bool {
+    let Some(now) = world.game_time() else {
+        return false;
+    };
+    if blocks.docks.len() != 1 {
+        return false;
+    }
+    let Some((&index, dock)) = blocks.docks.iter().next() else {
+        return false;
+    };
+    let Some(block) = blocks.block_list.get(index) else {
+        return false;
+    };
+    let Some(entry) = blocks.palette.get(block.palette_index()) else {
+        return false;
+    };
+    let Some(face) = entry.facing() else {
+        return false;
+    };
+    if entry.name != crate::portable_interface::FLUID
+        || blocks.disabled_actors.disables(&entry.name)
+        || dock.timer <= 4
+        || dock.fluid_port() != Some(crate::portable_interface::FluidPort::Standard)
+        || dock.native_target(world, now).map(|(pos, _)| pos) != Some(target)
+    {
+        return false;
+    }
+    let local = block.local_pos();
+    let Some((projected, incarnation, state, _)) = dock_target(world, entry, local, before) else {
+        return false;
+    };
+    if projected != target
+        || incarnation != dock.incarnation
+        || !crate::portable_interface::same_port(state, dock.state)
+    {
+        return false;
+    }
+    let direction = DIRECTIONS[usize::from(face)];
+    moving_away(before, after, local, direction, target)
 }
 
 pub(crate) fn connected(blocks: &Blocks, world: World<'_>, target: Pos) -> bool {
@@ -911,4 +970,29 @@ pub(crate) fn placements(
         }
     }
     Some(placements)
+}
+
+#[cfg(test)]
+mod hatch_stall_tests {
+    use super::*;
+
+    #[test]
+    fn off_axis_standard_collar_holds_at_the_genuine_port_projection() {
+        let anchor = Pos { x: 5, y: 152, z: 5 };
+        let target = Pos { x: 8, y: 152, z: 5 };
+        let center = Frame::rotating(anchor, 1, 0.);
+        let after = Frame::rotating(anchor, 1, 0.3);
+        let reversed = Frame::rotating(anchor, 1, -0.3);
+        let east = DIRECTIONS[5];
+        assert!(moving_away(center, after, [1, 0, 0], east, target));
+        assert!(moving_away(center, reversed, [1, 0, 0], east, target));
+        assert!(!moving_away(after, center, [1, 0, 0], east, target));
+        assert!(!moving_away(
+            center,
+            after,
+            [0, 1, 0],
+            DIRECTIONS[1],
+            Pos { x: 5, y: 155, z: 5 },
+        ));
+    }
 }

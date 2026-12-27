@@ -274,6 +274,39 @@ impl MechanicalBearing {
         self.data.valid_external_body().then_some(self.data.angle)
     }
 
+    /// A standard native dock can hold an ordinary powered bearing at one
+    /// real transform. A zero RPM bearing ordinarily disassembles instead.
+    pub(crate) fn ordinary_stalled_hatch_body(
+        &self,
+        world: World<'_>,
+        facing: u8,
+        speed: f32,
+        target: Pos,
+    ) -> Option<BearingData> {
+        if !self.data.valid_external_body()
+            || self.assemble_next_tick
+            || !speed.is_finite()
+            || speed == 0.0
+            || self.previous_speed != speed
+            || self.data.sequenced_angle_limit.is_some()
+        {
+            return None;
+        }
+        let contraption = self.data.contraption.as_ref()?;
+        let anchor = contraption.anchor()?;
+        let angle = self.data.angle;
+        let next = (angle + speed * 360.0 / 60.0 / 20.0) % 360.0;
+        (next != angle
+            && crate::addon_mounted_energy::held_standard_fluid_dock(
+                &contraption.blocks,
+                world,
+                target,
+                collider::Frame::rotating(anchor, face_axis(facing), angle),
+                collider::Frame::rotating(anchor, face_axis(facing), next),
+            ))
+        .then(|| self.data.clone())
+    }
+
     pub(crate) fn controlled_remove(
         &mut self,
         world: World<'_>,
