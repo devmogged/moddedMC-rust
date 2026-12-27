@@ -750,7 +750,7 @@ else:
                     self.assertIsNone(result["finished_at"])
                     self.assertIsNone(result["exit_code"])
                     self.assertEqual(json.loads(result["result_json"])["outcome"], "unconfirmed")
-                self.assertEqual(port_queue.queue_window(conn, now=30, seconds=25)["wall_s"]["unconfirmed"], 18)
+                self.assertEqual(port_queue.queue_window(conn, now=30, seconds=25)["wall_s"]["unconfirmed"], 20)
                 # Reclaiming a never-launched reservation cannot authorize a
                 # stale future to launch or complete the later attempt.
                 new_attempt = port_queue._claim_execution(conn, row(reserved), None, 9999, 15)
@@ -774,9 +774,16 @@ else:
             status = port_queue.queue_status(qdir)
             self.assertEqual({item["exec_id"] for item in status["recovery_required"]},
                              {launched["exec_id"], legacy["exec_id"]})
-            for ticket in (launched, shared):
-                job, = port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]], unacked=True)["jobs"]
+            duplicate = port_queue.submit_job(cmd, qdir=qdir, root=root, lane="duplicate",
+                                              deduplicate=False, autostart=False)
+            self.assertEqual(duplicate["exec_id"], launched["exec_id"])
+            self.assertEqual(duplicate["status"], "unconfirmed")
+            for ticket in (launched, shared, duplicate):
+                job, = port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]], unacked=True,
+                                               ack=True)["jobs"]
                 self.assertEqual(job["status"], "unconfirmed")
+                job, = port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]], unacked=True)["jobs"]
+                self.assertFalse(job["acked"])
             pending = port_queue.wait_for_jobs(qdir=qdir, job_ids=[independent["job_id"]], timeout=0)
             self.assertFalse(pending["ok"])
             self.assertTrue(pending["recovery_required"])
@@ -805,9 +812,101 @@ else:
             results = {item["job_id"]: item for item in port_queue.poll_results(qdir=qdir)["jobs"]}
             self.assertEqual(results[launched["job_id"]]["status"], "cancelled")
             self.assertEqual(results[shared["job_id"]]["status"], "cancelled")
+            self.assertEqual(results[duplicate["job_id"]]["status"], "cancelled")
+            job, = port_queue.poll_results(qdir=qdir, job_ids=[shared["job_id"]], unacked=True)["jobs"]
+            self.assertEqual(job["status"], "cancelled")
             self.assertEqual(results[dependent["job_id"]]["status"], "blocked")
             self.assertEqual(results[independent["job_id"]]["status"], "queued")
             self.assertEqual(results[legacy["job_id"]]["result"]["outcome"], "unconfirmed")
+
+    @_isolated_queue_git
+    def test_unexpected_future_error_after_launch_is_not_a_reported_child_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            root.mkdir()
+            qdir = Path(directory) / "queue"
+            conn = port_queue.connect(qdir)
+            try:
+                def reserve(command):
+                    ticket = port_queue.submit_job(command, qdir=qdir, root=root, autostart=False)
+                    row = conn.execute("SELECT * FROM executions WHERE exec_id=?", (ticket["exec_id"],)).fetchone()
+                    return port_queue._claim_execution(conn, row, None, 9999, time.time())
+                # Mock unexpected failure before and after launch permission.
+                safe = reserve([sys.executable, "-c", "print('before')"])
+                ambiguous = reserve([sys.executable, "-c", "print('after')"])
+                self.assertTrue(port_queue._begin_launch(qdir, ambiguous["exec_id"], ambiguous["attempt"]))
+                future = mock.Mock()
+                future.result.side_effect = OSError("no observed terminal process result")
+                for row in (safe, ambiguous):
+                    port_queue._settle_future(conn, row["exec_id"], row["attempt"], future)
+                states = dict(conn.execute("SELECT exec_id, status FROM executions"))
+                self.assertEqual(states[safe["exec_id"]], "failed")
+                self.assertEqual(states[ambiguous["exec_id"]], "unconfirmed")
+                self.assertEqual(len(port_queue._recovery_fences(conn)), 1)
+                # A fenced idle exit rechecks under a transaction. Once
+                # reconciled, it must not unlock and strand queued jobs.
+                with mock.patch.object(port_queue.os, "close") as close:
+                    close.side_effect = lambda _fd: self.assertTrue(conn.in_transaction)
+                    self.assertTrue(port_queue._unlock_if_fenced(conn, 123))
+                    close.assert_called_once_with(123)
+                port_queue.reconcile_orphan(qdir=qdir, exec_id=ambiguous["exec_id"],
+                                            attempt=ambiguous["attempt"], confirmed_stopped=True,
+                                            evidence="mocked independent stopped evidence")
+                with mock.patch.object(port_queue.os, "close") as close:
+                    self.assertFalse(port_queue._unlock_if_fenced(conn, 123))
+                    close.assert_not_called()
+            finally:
+                conn.close()
+
+    @_isolated_queue_git
+    def test_worker_finally_holds_singleton_until_paused_launcher_has_settled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            root.mkdir()
+            qdir = Path(directory) / "queue"
+            ticket = port_queue.submit_job([sys.executable, "-c", "print('not launched')"],
+                                           qdir=qdir, root=root, autostart=False)
+            pool, future = mock.Mock(), mock.Mock()
+            future.done.return_value = False
+            ownership = {}
+            real_open, real_close = os.open, os.close
+
+            def opened(path, *args, **kwargs):
+                fd = real_open(path, *args, **kwargs)
+                if Path(path).name == "worker.lock":
+                    ownership["fd"] = fd
+                return fd
+
+            def submit(function, row, *args):
+                # Model a worker paused after the durable CAS and before
+                # Popen. No actual command/spawn occurs.
+                self.assertTrue(port_queue._begin_launch(qdir, row["exec_id"], row["attempt"]))
+                return future
+
+            def shutdown(*, wait, cancel_futures):
+                self.assertTrue(wait)
+                self.assertTrue(cancel_futures)
+                self.assertNotIn(mock.call(ownership["fd"]), close.call_args_list)
+                future.result.return_value = (0, {"mock_terminal_receipt": True})
+
+            pool.submit.side_effect = submit
+            pool.shutdown.side_effect = shutdown
+            cap = {"cpus": 4, "ram_mib": 16384, "disk_mib": 100000, "load1": 0.0,
+                   "low_disk": False, "tight_disk": False}
+            # Interrupt the scheduler loop only after submission; finally
+            # must wait for the simulated future with the singleton held.
+            with (mock.patch.object(port_queue, "ThreadPoolExecutor", return_value=pool),
+                  mock.patch.object(port_queue, "_machine_snapshot", return_value=cap),
+                  mock.patch.object(port_queue.os, "open", side_effect=opened),
+                  mock.patch.object(port_queue.os, "close", wraps=real_close) as close,
+                  mock.patch.object(port_queue.time, "sleep", side_effect=RuntimeError("mocked scheduler stop"))):
+                with self.assertRaisesRegex(RuntimeError, "mocked scheduler stop"):
+                    port_queue.run_worker(qdir, poll_interval=0.01)
+                pool.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+                self.assertIn(mock.call(ownership["fd"]), close.call_args_list)
+            job, = port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]])["jobs"]
+            self.assertEqual(job["status"], "passed")
+            self.assertTrue(job["result"]["mock_terminal_receipt"])
 
     @_isolated_queue_git
     def test_slot_env_bounds_nested_parallelism_and_low_disk_pauses_heavy(self):
