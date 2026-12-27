@@ -230,6 +230,21 @@ else:
     @_isolated_queue_git
     def test_qualification_is_atomic_pinned_and_blocks_stock_after_failure(self):
         import importer_cohort as cohort
+        from types import SimpleNamespace
+
+        # Exercise only the local transaction/blocking state machine. Neither
+        # queue_status nor run_worker should inspect desktop/cloud routing
+        # configuration, and blocked prerequisites must never choose a route.
+        router = SimpleNamespace(
+            modal=SimpleNamespace(pool=SimpleNamespace(profiles=(), modal_cfg={})),
+            summary=mock.Mock(return_value={}),
+            choose=mock.Mock(side_effect=AssertionError("blocked qualification must not route work")),
+        )
+        self.enterContext(mock.patch("port_backends.BackendRouter", return_value=router))
+        execute = self.enterContext(mock.patch.object(
+            port_queue, "_execute_job",
+            side_effect=AssertionError("blocked qualification must not execute work"),
+        ))
 
         self.enterContext(mock.patch("port_stock_inputs.has_auto_recovery_config", return_value=False))
         recovery = self.enterContext(mock.patch(
@@ -338,6 +353,9 @@ else:
             self.assertEqual(port_queue._gameplay_evidence(row)["cases"], [dict(kind="stock", name="case", steps=3)])
             recovery.assert_not_called()
             worker.assert_not_called()
+            router.summary.assert_called_once_with()
+            router.choose.assert_not_called()
+            execute.assert_not_called()
 
     @_isolated_queue_git
     def test_qualification_rejects_semantic_pending_claims_without_partial_submit(self):
