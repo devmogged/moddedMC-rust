@@ -1862,6 +1862,133 @@ def released_armor_lines(methods, namespace, policy):
     return lines
 
 
+TOOL_PROPERTIES_MODULE = "src/release_tool_properties.rs"
+TOOL_PROPERTIES_RULES = "tool-rules.json"
+
+
+def native_armor_policy(rules):
+    """An explicit native encoding policy, separate from original Java operands."""
+    import re
+
+    if not isinstance(rules, dict):
+        raise ValueError("expected a native armor policy object")
+    if "native_armor_components" not in rules:
+        return None
+    binding = rules["native_armor_components"]
+    if (not isinstance(binding, dict) or binding.keys() != {"modifier_identity", "prior_compiled"}
+            or binding["modifier_identity"] not in ("logical_item", "logical_attribute", "vanilla_slot")
+            or not isinstance(binding["prior_compiled"], dict)
+            or binding["prior_compiled"].keys() != {"commit", "rule_sha256", "rust_sha256"}
+            or any(not isinstance(binding["prior_compiled"][key], str)
+                   or not re.fullmatch(pattern, binding["prior_compiled"][key])
+                   for key, pattern in (("commit", r"[0-9a-f]{40}"),
+                                        ("rule_sha256", r"[0-9a-f]{64}"),
+                                        ("rust_sha256", r"[0-9a-f]{64}")))):
+        raise ValueError("expected an explicit native armor encoding and exact prior compiled proof")
+    mode = binding["modifier_identity"]
+    # The reviewed Java material families and their current native identity
+    # strategies are intentionally not inferred from item names.
+    expected = {"logical_item": "registered", "logical_attribute": "legacy"}
+    if mode in expected:
+        armor = rules.get("armor")
+        if (not isinstance(armor, dict) or not armor or "armor_pieces" in rules
+                or any(not isinstance(row, dict) or row.get("kind") != expected[mode]
+                       for row in armor.values())):
+            raise ValueError("native armor encoding requires matching released material family")
+    elif not isinstance(rules.get("armor_pieces"), dict) or "armor" in rules:
+        raise ValueError("native vanilla slot armor requires configured released pieces")
+    return binding
+
+
+def native_armor_component_lines(binding):
+    """Emit the same typed NBT construction for the three explicit identity contracts."""
+    mode = binding["modifier_identity"]
+    logical = "_logical_id" if mode == "vanilla_slot" else "logical_id"
+    identity = {
+        "logical_item": "logical_id.to_owned()",
+        "logical_attribute": 'format!("{logical_id}/{attribute}")',
+        "vanilla_slot": "slot_modifier_id.to_owned()",
+    }[mode]
+    slot_identity = [
+        "    let slot_modifier_id = match slot {",
+        '        "head" => "minecraft:armor.helmet",',
+        '        "chest" => "minecraft:armor.chestplate",',
+        '        "legs" => "minecraft:armor.leggings",',
+        '        "feet" => "minecraft:armor.boots",',
+        '        _ => unreachable!("unknown catalog armor slot"),',
+        "    };",
+    ] if mode == "vanilla_slot" else []
+    zero = 'amount == 0.0' if mode == "vanilla_slot" else 'amount == 0.0 && attribute != "armor"'
+    lines = [
+        "/// Native armor component construction; the caller retains dynamic stats, repair and extras.",
+        "#[rustfmt::skip]",
+        "pub(crate) fn native_armor_components(",
+        "    equipped: [&str; 4],",
+        "    amounts: [f64; 3],",
+        "    counts: [i32; 2],",
+        "    additional_attributes: Vec<fastnbt::Value>,",
+        "    mut decorate: impl FnMut(&str, f64, &mut std::collections::HashMap<String, fastnbt::Value>),",
+        ") -> std::collections::HashMap<String, fastnbt::Value> {",
+        "    use fastnbt::{Value, nbt};",
+        "    use std::collections::HashMap;",
+        f"    let [{logical}, slot, sound, asset] = equipped;",
+        "    let [durability, enchantability] = counts;",
+        *slot_identity,
+        "    let mut attributes = Vec::new();",
+        '    for (attribute, amount) in ["armor", "armor_toughness", "knockback_resistance"].into_iter().zip(amounts) {',
+        f"        if {zero} {{",
+        "            continue;",
+        "        }",
+        f"        let modifier_id = {identity};",
+        "        let mut modifier = HashMap::from([",
+        '            ("id".into(), Value::String(modifier_id)),',
+        '            ("type".into(), Value::String(format!("minecraft:{attribute}"))),',
+        '            ("amount".into(), Value::Double(amount)),',
+        '            ("operation".into(), Value::String("add_value".into())),',
+        '            ("slot".into(), Value::String(slot.into())),',
+        "        ]);",
+        "        decorate(attribute, amount, &mut modifier);",
+        "        attributes.push(Value::Compound(modifier));",
+        "    }",
+        "    attributes.extend(additional_attributes);",
+        "    let mut components = HashMap::from([",
+        '        ("minecraft:max_stack_size".into(), Value::Int(1)),',
+        '        ("minecraft:max_damage".into(), Value::Int(durability)),',
+        '        ("minecraft:enchantable".into(), nbt!({"value": enchantability})),',
+        '        ("minecraft:equippable".into(), nbt!({"slot": slot, "equip_sound": sound, "asset_id": asset})),',
+        "    ]);",
+    ]
+    if mode == "vanilla_slot":
+        lines.extend([
+            "    if !attributes.is_empty() {",
+            '        components.insert("minecraft:attribute_modifiers".into(), Value::List(attributes));',
+            "    }",
+        ])
+    else:
+        lines.extend([
+            '    components.insert("minecraft:damage".into(), Value::Int(0));',
+            '    components.insert("minecraft:attribute_modifiers".into(), Value::List(attributes));',
+        ])
+    return [*lines, "    components", "}"]
+
+
+def render_retained_native_armor(old_output, before, after):
+    """Append only the new native encoder to the exact previously compiled tool module."""
+    import hashlib
+    import json
+
+    binding = native_armor_policy(after)
+    if (binding is None or not isinstance(before, dict) or "native_armor_components" in before
+            or json.dumps(before, sort_keys=True) != json.dumps(
+                {key: value for key, value in after.items() if key != "native_armor_components"}, sort_keys=True)
+            or not isinstance(old_output, bytes) or not 0 < len(old_output) <= MAX_PROFILE_BYTES
+            or hashlib.sha256(old_output).hexdigest() != binding["prior_compiled"]["rust_sha256"]
+            or not old_output.startswith(b"// Generated from original registered item properties by scripts/port_factories.py --tools.\n")
+            or not old_output.endswith(b"\n") or b"native_armor_components" in old_output):
+        raise ValueError("native armor binding must preserve the exact previously compiled tool module")
+    return old_output + ("\n" + "\n".join(native_armor_component_lines(binding)) + "\n").encode()
+
+
 def released_tool_module(jar, rules):
     """Compile original item properties; neither identity nor defaults are inferred from names."""
     import re
@@ -1871,7 +1998,7 @@ def released_tool_module(jar, rules):
     from port_registrate import release_methods
 
     if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent",
-                                                    "fire_opt_ins", "enchantability", "armor", "armor_pieces"}
+                                                    "fire_opt_ins", "enchantability", "armor", "armor_pieces", "native_armor_components"}
             or not all(isinstance(rules.get(key), str) for key in ("sha256", "namespace", "owner"))
             or not re.fullmatch(r"[a-z][a-z0-9_]*", rules["namespace"]) or rules["namespace"] == "minecraft"
             or not re.fullmatch(r"[\w$/]+", rules["owner"], re.ASCII)
@@ -1882,6 +2009,7 @@ def released_tool_module(jar, rules):
             or any(not isinstance(path, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", path) for path in rules["tools"])
             or len(set(rules["tools"])) != len(rules["tools"])):
         raise ValueError("expected pinned, named tool registration policy")
+    binding = native_armor_policy(rules)
     release = Release(jar, normalize=False)
     if release.sha256 != rules["sha256"]:
         raise ValueError("tool registrations require the exact gameplay release")
@@ -1947,7 +2075,11 @@ def released_tool_module(jar, rules):
                 output.append("")
             output.extend(released_armor_piece_lines(release_methods(release, archive, "--typed-tables"),
                                                      rules, rules["armor_pieces"]))
-    return ("\n".join(output) + "\n").encode()
+    baseline = ("\n".join(output) + "\n").encode()
+    if binding is not None:
+        previous = {key: value for key, value in rules.items() if key != "native_armor_components"}
+        return render_retained_native_armor(baseline, previous, rules)
+    return baseline
 
 
 

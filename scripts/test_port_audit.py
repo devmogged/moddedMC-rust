@@ -226,6 +226,22 @@ class AuditTest(unittest.TestCase):
         self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
         self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
 
+    def test_locked_native_armor_components_render_is_distinct_from_fresh_archive_modules(self):
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-armor-components"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], False), "batch"), 1)
+            self.assertEqual(audit.run(lambda: 1, "batch"), 1)
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": []}], False), "batch"), 0)
+        with patch.object(sys, "argv", ["batch", "--render-locked-native-armor-components", "--write"]):
+            self.assertEqual(audit.run(lambda: audit.module_exit([{"changes": ["private.rs"]}], True), "batch"), 0)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["modes"], {
+            "render-locked-native-armor-components-preview": 3,
+            "render-locked-native-armor-components": 1,
+        })
+        self.assertEqual(report["nonzero_modes"], {"render-locked-native-armor-components-preview": 2})
+        self.assertEqual((report["previews_with_changes"], report["other_nonzero"]), (1, 1))
+        self.assertNotIn("private.rs", "".join(p.read_text() for p in self.files()))
+
     def test_connection_failure_precedes_fixture_type_and_ignores_history(self):
         first = dict(previous="client wait_chunks", step="client entity_bounds", reason="No unique tracked cod")
         self.assertEqual(audit.failure_group(first, "failed"), "entity")

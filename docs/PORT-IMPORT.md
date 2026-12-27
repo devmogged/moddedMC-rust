@@ -3370,9 +3370,42 @@ explicit fields onto an existing item/placement. Storage packing, Toolbox invent
 Controller energy remain separate native operations. Placement is enabled only after
 checking the original block entity's item-component reader, not inferred from loot alone.
 
-To regenerate native tool properties for an adopted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
+To regenerate standalone native tool properties for an unreceipted port, run `python scripts/port_factories.py PATH_TO_PINNED_JAR --port mods/PORT --tools --write`; omit `--write` for a byte-exact comparison. Receipt-owned native armor output instead uses `--modules` so its selected lock row remains consistent. Each `tool-rules.json` names the actual gameplay archive, registration owner, and selected IDs, not their durability numbers. This matters for Sophisticated Storage, whose gameplay and configuration releases differ. The pass follows typed item-property transformers, Forge fresh/default versus explicit durability setters, and NeoForge constructor parameters into their actual setters; a separate returned boolean controls Packing Tape foil. Unrecognized transformations, conditionally registered IDs, unsupported parent constructors and out-of-range native limits remain manual. Native consumers still own item behavior and the real stack transaction.
 
 The same `--tools` pass can generate exact armor defaults. The `armor` policy names the release-local field for an old material constructor or a deferred vanilla material. The `armor_pieces` policy selects actual item IDs and follows each configured piece's registered slot, material, constructor and matching defaults. The compiler accepts primitive and boxed slot arrays, checks that both durability and protection reach the selected equipment slot, and preserves the float values and original equip cue. Unknown factory branches and equipment slots stay out; user overrides, repair policy, special effects and assets remain owned by the port. Alex's Caves 2.0.2 adopts all six materials, Create 6.0.10 consumes its Cardboard and Copper definitions (including the existing Copper Backtank enchantability), and Epic Knights 10.18 uses the stable NeoForge 26.1.2 release for all 70 humanoid pieces. The Epic resource preparer uses the same generated slots for worn models and recipe eligibility. The [native](../tests/scenarios/released-armor-materials.txt) and [stock Java](../tests/client/released-armor-materials.txt) fixtures equip pieces from all three ports together and check wear and cold reload.
+
+The optional `native_armor_components` policy binds the native component encoder
+to the same released material or configured-piece facts, including explicit
+modifier identity (logical item, logical item/attribute, or vanilla armor slot),
+zero-defense/empty-list admission and damage initialization. The caller retains
+exact runtime/configured amounts, durability, repair, display overrides, special
+attributes and item/asset identity. The selected `tool` module is receipt-owned;
+existing standalone tool policies are not promoted by ordinary planning.
+
+The first retained-only adoption is restricted to the exact three standalone
+rule/output blobs from the protected, previously archive-regenerated
+[armor proof #4662](https://github.com/devmogged/moddedMC-rust/pull/4662).
+The current protected main and source must retain those exact prior blobs and
+primary archive pins. Create and Alex's Caves retain every existing lock row;
+Epic Knights has no prior module lock, so its exact protected stock-kit primary
+pin and package are required before making its first canonical receipt.
+The reviewed policy pins the full compiled proof commit and both raw digests.
+Use the existing port-only manifest (exact three port paths, no archive):
+
+```sh
+python -B scripts/port_batch.py --render-locked-native-armor-components <port-only-manifest> --prior-commit <verified-full-protected-commit> --json
+# Review the exact two-path-per-port preview, then:
+python -B scripts/port_batch.py --render-locked-native-armor-components <port-only-manifest> --prior-commit <verified-full-protected-commit> --json --write
+```
+
+Repeat for a no-change receipt. A missing prior lock is not an exact old byte
+pair; do not use `--receipt-patch` for the initial three-port adoption. The
+result records no fresh archive proof, and later ordinary `--modules` with
+the exact primary archive must emit the identical native encoder. Require the
+selected raw generated-lock guard, scoped strict checks and all three real
+native full-component NBT equivalence tests; registration/equipment gameplay
+and fresh original extraction remain separate.
+
 
 Adopt the `comparator` module when the block's exact release reads a multiblock controller and scales its current storage into an analogue redstone level. The Create 6.0.10 and Crafts & Additions 1.7.2 profiles require the same controller, zero fallback, capacity/amount storage, and single-precision division before widening into Create's clamped double helper. Use `--modules --adopt comparator` with the corresponding JAR and the reviewed `comparator-rules.json`. Sophisticated Storage takes the primary tank instead and uses wide integer multiplication and division rather than the Create helper. Its gameplay and settings JARs differ; compare the generated code with `python scripts/port_blocks.py GAMEPLAY.jar --comparator mods/sophisticated-storage/comparator-gameplay.json --check mods/sophisticated-storage/src/release_comparators.rs`. The projection is generated; each native port still owns the live controller and world invalidation.
 

@@ -87,7 +87,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
             yield dict(rules=str(rules), family=name, status="review", reason=str(error))
             continue
         if not rules.exists():
-            if output.exists():
+            if output.exists() and (name != "tool" or families is not None):
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
             continue
         row = dict(path=str(output), rules=str(rules), family=name)
@@ -109,6 +109,16 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
                 row.update(machine_owners=owners)
                 if products is not None:
                     products["machine_owners_source"] = owners
+            elif name == "tool":
+                policy, _ = decode(rules.read_bytes(), rules)
+                if not isinstance(policy, dict) or "native_armor_components" not in policy:
+                    if families is None:
+                        # Existing unadopted standalone tool rules keep their independent workflow.
+                        continue
+                    raise ValueError("tool module receipt requires explicit native armor encoding")
+                if policy.get("sha256") != entry["sha256"]:
+                    raise ValueError("native armor tool module requires the reviewed primary archive")
+                expected = port_item_profiles.released_tool_module(entry["jar"], policy)
             elif name == "drink_timing":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
