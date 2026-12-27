@@ -166,6 +166,9 @@ def plan_report(entries, allowed):
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
         data = scan(entries, allowed, methods=True, allow_new=True)
+        if not isinstance(data, dict) or "releases" not in data:
+            native = native_report(entries)
+            return port_plan.build(data, native, entries)
         prescanned = port_plan.prescan(entries, data["releases"])
         with ThreadPoolExecutor(max_workers=1) as hooks_pool:
             hooks_future = hooks_pool.submit(port_plan.finish_hook_batches, prescanned)

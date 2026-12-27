@@ -300,6 +300,8 @@ def category(name):
 # by path. This bound covers ordered raw data rows and retained decoded metadata;
 # class, asset, nested archive and mixin payloads are never retained.
 _RELEASE_REUSE = ContextVar("release_metadata_reuse", default=None)
+_MEMBER_RECEIPT_REUSE = ContextVar("member_receipt_reuse", default=None)
+MAX_MEMBER_RECEIPT_ENTRIES = 32
 _RELEASE_CACHE_LOCK = threading.Lock()
 
 
@@ -334,9 +336,11 @@ def reuse_release_metadata():
         yield
         return
     token = _RELEASE_REUSE.set(OrderedDict())
+    member_token = _MEMBER_RECEIPT_REUSE.set(OrderedDict())
     try:
         yield
     finally:
+        _MEMBER_RECEIPT_REUSE.reset(member_token)
         _RELEASE_REUSE.reset(token)
 
 
@@ -610,7 +614,12 @@ def _remember_member_receipt(cache, sha256, hashes):
               + port_classfile.retained_class_index_bytes(hashes))
     if weight > MAX_REUSE_ESTIMATE:
         return
-    _retain_release_entry(cache, ("members", sha256), (weight, hashes.copy()))
+    mcache = _MEMBER_RECEIPT_REUSE.get()
+    if mcache is not None:
+        mcache.pop(sha256, None)
+        mcache[sha256] = hashes.copy()
+        while len(mcache) > MAX_MEMBER_RECEIPT_ENTRIES:
+            mcache.popitem(last=False)
 
 
 def _remember_raw_release(cache, key, release, fabric, rows, row_weight):
@@ -899,17 +908,20 @@ class Release:
                    and type(normalize) is bool and type(inventory_progression) is bool else None)
             if cache is not None and key is not None:
                 raw_key = (self.sha256,)
-                members_key = ("members", self.sha256)
                 if _members_only:
                     found_hashes = None
+                    mcache = _MEMBER_RECEIPT_REUSE.get()
                     with _RELEASE_CACHE_LOCK:
-                        for receipt in (key, raw_key, members_key):
+                        for receipt in (key, raw_key):
                             if receipt in cache:
                                 found_hashes = cache[receipt][-1].copy()
                                 cache.move_to_end(receipt)
                                 if raw_key in cache:
                                     cache.move_to_end(raw_key)
                                 break
+                        if found_hashes is None and mcache is not None and self.sha256 in mcache:
+                            found_hashes = mcache[self.sha256].copy()
+                            mcache.move_to_end(self.sha256)
                     if found_hashes is not None:
                         self.hashes = found_hashes
                         if visit:
