@@ -1,0 +1,220 @@
+# .2294 ordinary dry non-tag Sleeping Bag key deployment: blacklisted and no-layout refusals, two physical glass/top-slab camps, exact marked cold return.
+# -Seed 26081
+mods target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-backpacks-interaction-terrain.json sophisticated-backpacks/storage.json
+start
+await 35 sophisticated_backpacks ready
+botstart CampTerrain
+await 30 \[bot\] joined as CampTerrain
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 \bCAMP2294_ARENA_LOADED$ && execute if loaded 1028 150 1028 if loaded 1040 150 1028 run say CAMP2294_ARENA_LOADED
+cmd fill 1024 149 1024 1055 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+cmd fill 1025 149 1024 1031 149 1031 minecraft:air
+cmd fill 1028 149 1026 1028 149 1028 minecraft:glass
+cmd setblock 1028 149 1028 minecraft:terracotta
+cmd fill 1040 149 1026 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false]
+cmd gamemode survival CampTerrain
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CampTerrain UUID
+await-cmd 20 \bCAMP2294_EMPTY_ARENA$ && execute if entity @a[name=CampTerrain,gamemode=survival] if block 1028 149 1028 minecraft:terracotta if block 1028 149 1027 minecraft:glass if block 1028 149 1026 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_EMPTY_ARENA
+cmd tp CampTerrain 1028.5 150 1032.5 180 20
+await 15 \[bot\] teleported to .*
+cmd item replace entity CampTerrain hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Camp2294Shell:4201}] 1
+cmd item replace entity CampTerrain hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={Camp2294Upgrade:4202}] 1
+cmd item replace entity CampTerrain hotbar.3 with minecraft:diamond[minecraft:custom_data={Camp2294Cargo:4203}] 7
+await-cmd 20 \bCAMP2294_4201_OFFER$ && execute if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] if data entity CampTerrain Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity CampTerrain Inventory[{Slot:3b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_OFFER
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 1028.5 156 1032.5
+await 15 ^\[bot\] did: look-at 1028\.5 156 1032\.5$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bCAMP2294_4201_PAID$ && execute if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity CampTerrain Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_PAID
+bot look-at 1028.5 149.98 1028.5
+await 15 ^\[bot\] did: look-at 1028\.5 149\.98 1028\.5$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+wait 0.5
+await-cmd 20 \bCAMP2294_BLACKLIST_REFUSED$ && execute if block 1028 149 1028 minecraft:terracotta if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity CampTerrain Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_BLACKLIST_REFUSED
+cmd setblock 1028 149 1028 minecraft:glass
+cmd fill 1028 149 1026 1028 149 1027 minecraft:air
+bot look-at 1028.5 149.98 1028.5
+await 15 ^\[bot\] did: look-at 1028\.5 149\.98 1028\.5$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+wait 0.5
+await-cmd 20 \bCAMP2294_LAYOUT_REFUSED$ && execute if block 1028 149 1028 minecraft:glass if block 1028 149 1027 minecraft:air if block 1028 149 1026 minecraft:air if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_LAYOUT_REFUSED
+cmd fill 1028 149 1026 1028 149 1027 minecraft:glass
+bot look-at 1028.5 149.98 1028.5
+await 15 ^\[bot\] did: look-at 1028\.5 149\.98 1028\.5$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+await-cmd 20 \bCAMP2294_GLASS_PAID$ && execute if block 1028 149 1028 minecraft:glass if block 1028 149 1027 minecraft:glass if block 1028 149 1026 minecraft:glass if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity CampTerrain Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_GLASS_PAID
+await-cmd 20 following block data: \[B;.*\]$ && data get block 1028 150 1028 carrier
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1027 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1027 deployment
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1026 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1026 deployment
+cmd tp CampTerrain 1040.5 150 1032.5 180 20
+await 15 \[bot\] teleported to .*
+cmd item replace entity CampTerrain hotbar.4 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={Camp2294Shell:4211}] 1
+cmd item replace entity CampTerrain hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={Camp2294Upgrade:4212}] 1
+cmd item replace entity CampTerrain hotbar.3 with minecraft:emerald[minecraft:custom_data={Camp2294Cargo:4213}] 4
+await-cmd 20 \bCAMP2294_4211_OFFER$ && execute if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] if data entity CampTerrain Inventory[{Slot:1b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity CampTerrain Inventory[{Slot:3b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_OFFER
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 1040.5 156 1032.5
+await 15 ^\[bot\] did: look-at 1040\.5 156 1032\.5$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot inventory-click 84 shift-left
+await 15 ^\[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:emerald 4$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot inventory-click 82 shift-left
+await 15 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 10 minecraft:red_bed 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bCAMP2294_4211_PAID$ && execute if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity CampTerrain Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_PAID
+bot look-at 1040.5 149.98 1028.5
+await 15 ^\[bot\] did: look-at 1040\.5 149\.98 1028\.5$
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await 15 ^\[bot\] did: action sophisticatedbackpacks:inventory_interaction pressed$
+await-cmd 20 \bCAMP2294_TOP_SLAB_PAID$ && execute if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 149 1027 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 149 1026 minecraft:stone_slab[type=top,waterlogged=false] if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity CampTerrain Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_TOP_SLAB_PAID
+await-cmd 20 following block data: \[B;.*\]$ && data get block 1040 150 1028 carrier
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1027 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1027 deployment
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1026 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1026 deployment
+bot quit
+stop
+start
+await 35 sophisticated_backpacks ready
+botstart CampTerrain
+await 30 \[bot\] joined as CampTerrain
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CampTerrain UUID
+await-cmd 20 \bCAMP2294_COLD_BOTH$ && execute if loaded 1028 150 1028 if loaded 1040 150 1028 if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if block 1028 149 1028 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] unless data entity CampTerrain Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] unless data entity CampTerrain Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_COLD_BOTH
+await-cmd 20 following block data: \[B;.*\]$ && data get block 1028 150 1028 carrier
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1027 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1027 deployment
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1026 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1028 150 1026 deployment
+await-cmd 20 following block data: \[B;.*\]$ && data get block 1040 150 1028 carrier
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1027 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1027 deployment
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1026 backpack
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 1040 150 1026 deployment
+cmd tp CampTerrain 1028.5 150 1032.5 180 30
+await 15 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 1028.5 150.25 1028.97
+await 15 ^\[bot\] did: look-at 1028\.5 150\.25 1028\.97$
+await-cmd 20 \bCAMP2294_4201_PICKUP_READY$ && execute if block 1028 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1028 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1028 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if data entity CampTerrain {SelectedItemSlot:0} unless data entity CampTerrain Inventory[{Slot:0b}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_PICKUP_READY
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+wait 0.5
+bot use 1028 150 1028 south
+await 15 ^\[bot\] did: use 1028 150 1028 south$
+bot input none
+await 15 ^\[bot\] did: input none$
+await-cmd 20 \bCAMP2294_4201_RETURNED$ && execute if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_RETURNED
+cmd tp CampTerrain 1040.5 150 1032.5 180 30
+await 15 \[bot\] teleported to .*
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 1040.5 150.25 1028.97
+await 15 ^\[bot\] did: look-at 1040\.5 150\.25 1028\.97$
+await-cmd 20 \bCAMP2294_4211_PICKUP_READY$ && execute if block 1040 150 1028 sophisticatedbackpacks:netherite_backpack_block if block 1040 150 1027 sophisticatedbackpacks:sleeping_bag[facing=south,part=head,occupied=false] if block 1040 150 1026 sophisticatedbackpacks:sleeping_bag[facing=south,part=foot,occupied=false] if data entity CampTerrain {SelectedItemSlot:4} unless data entity CampTerrain Inventory[{Slot:4b}] unless data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_PICKUP_READY
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+wait 0.5
+bot use 1040 150 1028 south
+await 15 ^\[bot\] did: use 1040 150 1028 south$
+bot input none
+await 15 ^\[bot\] did: input none$
+await-cmd 20 \bCAMP2294_4211_RETURNED$ && execute if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_RETURNED
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 1040.5 156 1032.5
+await 15 ^\[bot\] did: look-at 1040\.5 156 1032\.5$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:diamond 7$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+await-cmd 20 \bCAMP2294_4201_CARGO_RETURN$ && execute if data entity CampTerrain Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_CARGO_RETURN
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+await-cmd 20 \bCAMP2294_4201_UPGRADE_RETURN$ && execute if data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity CampTerrain Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4201_UPGRADE_RETURN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot look-at 1040.5 156 1032.5
+await 15 ^\[bot\] did: look-at 1040\.5 156 1032\.5$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:emerald 4$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+await-cmd 20 \bCAMP2294_4211_CARGO_RETURN$ && execute if data entity CampTerrain Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_CARGO_RETURN
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:arrow 1$
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:paper 1$
+bot inventory-click 0 shift-left
+await 15 ^\[bot\] did: inventory-click 0 shift-left$
+await-cmd 20 \bCAMP2294_4211_UPGRADE_RETURN$ && execute if data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity CampTerrain Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_4211_UPGRADE_RETURN
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bCAMP2294_FINAL_NO_COPY$ && execute if block 1028 150 1028 minecraft:air if block 1028 150 1027 minecraft:air if block 1028 150 1026 minecraft:air if block 1040 150 1028 minecraft:air if block 1040 150 1027 minecraft:air if block 1040 150 1026 minecraft:air if block 1028 149 1028 minecraft:glass if block 1040 149 1028 minecraft:stone_slab[type=top,waterlogged=false] if data entity CampTerrain Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4201}}}] if data entity CampTerrain Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{Camp2294Shell:4211}}}] if data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4202}}}] if data entity CampTerrain Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Camp2294Upgrade:4212}}}] if data entity CampTerrain Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Camp2294Cargo:4203}}}] if data entity CampTerrain Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{Camp2294Cargo:4213}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=31,dy=9,dz=15] run say CAMP2294_FINAL_NO_COPY
+await-cmd 20 ^Found 2 matching item && clear CampTerrain sophisticatedbackpacks:netherite_backpack 0
+await-cmd 20 ^Found 2 matching item && clear CampTerrain sophisticatedbackpacks:sleeping_upgrade 0
+await-cmd 20 ^Found 7 matching item && clear CampTerrain minecraft:diamond 0
+await-cmd 20 ^Found 4 matching item && clear CampTerrain minecraft:emerald 0
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity CampTerrain UUID
+reject-log (?i)panicked|failed to register|\[bot\] error:|clicked invalid slot
+bot quit
+stop
