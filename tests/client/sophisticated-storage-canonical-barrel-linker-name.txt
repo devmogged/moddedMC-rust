@@ -199,7 +199,7 @@ client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
-client-step 15 slot_click {"slot":0,"button":7,"mode":"swap"}
+client-step 15 screen_key {"key":"key.keyboard.8","slot":0}
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{LinkNameCargo:3207}}}] if data block 1026 100 1031 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1030 100 1031 {"sophisticatedstorage:shared_bank":{Group:1L,Member:3L}} unless data block 1026 100 1031 Items[0] unless data block 1030 100 1031 Items[0] unless entity @e[type=minecraft:item] run say CANON_BARREL_WARM_CARGO_PAID
 expect CANON_BARREL_WARM_CARGO_PAID$
 client-step 15 close_screen
@@ -242,7 +242,7 @@ client hotbar_select {"slot":8}
 client-step 20 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":5}
-client-step 15 slot_click {"slot":0,"button":7,"mode":"swap"}
+client-step 15 screen_key {"key":"key.keyboard.8","slot":0}
 cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{LinkNameCargo:3207}}}] if data block 1026 100 1031 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1030 100 1031 {"sophisticatedstorage:shared_bank":{Group:1L,Member:3L}} unless data block 1026 100 1031 Items[0] unless data block 1030 100 1031 Items[0] unless entity @e[type=minecraft:item] run say CANON_BARREL_COLD_CARGO_RETURN
 expect CANON_BARREL_COLD_CARGO_RETURN$
 client-step 15 close_screen
