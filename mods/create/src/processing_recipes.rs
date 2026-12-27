@@ -1328,9 +1328,9 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
-/// Keep the old plain fluid result admission, but require the current native
-/// codec to preserve every declared item component before accepting a patch.
-fn fluid_item_output_matches_host(
+/// Require the current native codec to preserve every declared item component.
+/// Fluid callers keep their positive-count admission for legacy plain results.
+pub(super) fn item_output_matches_host(
     output: &Value,
     info: impl FnOnce(&[u8]) -> Option<(u32, u32)>,
     canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
@@ -1358,7 +1358,7 @@ fn is_registered_fluid_item_output(output: &Value) -> bool {
     let Some(stacks) = STACKS.get() else {
         return false;
     };
-    fluid_item_output_matches_host(
+    item_output_matches_host(
         output,
         |bytes| stacks.info(bytes).map(|info| (info.count, info.max_count)),
         |bytes| stacks.damage(bytes, 0),
@@ -1671,19 +1671,19 @@ mod ingredient_tests {
         let not_called = |_: &[u8]| -> Option<Vec<u8>> {
             panic!("native roundtrip must not run");
         };
-        assert!(fluid_item_output_matches_host(&output, info, same_native));
-        assert!(!fluid_item_output_matches_host(
+        assert!(item_output_matches_host(&output, info, same_native));
+        assert!(!item_output_matches_host(
             &output,
             |_| Some((2, 64)),
             not_called
         ));
         let oversized = with_count(&output, 2);
-        assert!(!fluid_item_output_matches_host(
+        assert!(!item_output_matches_host(
             &oversized,
             |_| Some((2, 1)),
             not_called
         ));
-        assert!(!fluid_item_output_matches_host(
+        assert!(!item_output_matches_host(
             &output,
             |_| None,
             not_called
@@ -1700,17 +1700,17 @@ mod ingredient_tests {
         let normalized = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
             "components": {}});
         let normalized = fastnbt::to_bytes(&normalized).unwrap();
-        assert!(!fluid_item_output_matches_host(&transient, info, |_| {
+        assert!(!item_output_matches_host(&transient, info, |_| {
             Some(normalized)
         }));
         let malformed = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
             "components":"not a compound"});
-        assert!(!fluid_item_output_matches_host(
+        assert!(!item_output_matches_host(
             &malformed, info, not_called
         ));
         let plain = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32});
-        assert!(fluid_item_output_matches_host(&plain, info, not_called));
-        assert!(!fluid_item_output_matches_host(
+        assert!(item_output_matches_host(&plain, info, not_called));
+        assert!(!item_output_matches_host(
             &plain,
             |_| Some((0, 64)),
             not_called
