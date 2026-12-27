@@ -1,0 +1,643 @@
+seed 46
+area 1021 145 1021 1056 158 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Exact six ordinary machine hardness values: Survival one real hand-mined block per type, warm then cold.
+# Native player ticks keep advancing during freeze. All mining clock pairs must be genuine live gametime.
+# Each measured command pair must use its own real output, not an expect fence. New .5 on the existing ordinary Barrel material: grounded empty hand, no effects, actual before-start to after-air delta 11..29 ticks; old 1.5 STOP progress needs >=32 player ticks. No exact 15-tick or sound/tool-tag claim.
+# Each original plain block is physically placed, mined, returned and placed again before cold; no new paid items or synthetic drops after initial funding.
+start
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd forceload add 1024 1024 1055 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_WARM_LOADED
+expect \bSSN_STRENGTH_WARM_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd fill 1024 150 1022 1047 155 1030 minecraft:air
+cmd fill 1024 149 1022 1047 149 1030 minecraft:smooth_stone
+tick 18
+cmd execute if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air if block 1025 149 1026 minecraft:smooth_stone if block 1025 149 1023 minecraft:smooth_stone if block 1029 149 1026 minecraft:smooth_stone if block 1029 149 1023 minecraft:smooth_stone if block 1033 149 1026 minecraft:smooth_stone if block 1033 149 1023 minecraft:smooth_stone if block 1037 149 1026 minecraft:smooth_stone if block 1037 149 1023 minecraft:smooth_stone if block 1041 149 1026 minecraft:smooth_stone if block 1041 149 1023 minecraft:smooth_stone if block 1045 149 1026 minecraft:smooth_stone if block 1045 149 1023 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say SSN_STRENGTH_ARENA
+expect \bSSN_STRENGTH_ARENA$
+cmd execute unless data entity TestClient Inventory[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with storagenetwork:master 1
+cmd item replace entity TestClient hotbar.1 with storagenetwork:request 1
+cmd item replace entity TestClient hotbar.2 with storagenetwork:request_expanded 1
+cmd item replace entity TestClient hotbar.3 with storagenetwork:inventory 1
+cmd item replace entity TestClient hotbar.4 with storagenetwork:collector 1
+cmd item replace entity TestClient hotbar.5 with storagenetwork:exchange 1
+cmd item replace entity TestClient hotbar.7 with minecraft:iron_ingot[minecraft:custom_data={StrengthPayer:8627}] 3
+tick 18
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_PHYSICAL_FUNDS
+expect \bSSN_STRENGTH_PHYSICAL_FUNDS$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1025 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_OFFER
+expect \bSSN_STRENGTH_WARM_MASTER_OFFER$
+client look_at {"pos":[1025.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1025 150 1026 storagenetwork:master if data block 1025 150 1026 {id:"storagenetwork:master"} unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_PAID
+expect \bSSN_STRENGTH_WARM_MASTER_PAID$
+client camera {"pos":[1029.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":1}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1029 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_OFFER
+expect \bSSN_STRENGTH_WARM_REQUEST_OFFER$
+client look_at {"pos":[1029.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1029 150 1026 storagenetwork:request if data block 1029 150 1026 {id:"storagenetwork:request"} unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_PAID
+expect \bSSN_STRENGTH_WARM_REQUEST_PAID$
+client camera {"pos":[1033.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1033 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_OFFER
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_OFFER$
+client look_at {"pos":[1033.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1033 150 1026 storagenetwork:request_expanded if data block 1033 150 1026 {id:"storagenetwork:request_expanded"} unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_PAID
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_PAID$
+client camera {"pos":[1037.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":3}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1037 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_OFFER
+expect \bSSN_STRENGTH_WARM_INVENTORY_OFFER$
+client look_at {"pos":[1037.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1037 150 1026 storagenetwork:inventory if data block 1037 150 1026 {id:"storagenetwork:inventory"} unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_PAID
+expect \bSSN_STRENGTH_WARM_INVENTORY_PAID$
+client camera {"pos":[1041.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":4}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1041 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_OFFER
+expect \bSSN_STRENGTH_WARM_COLLECTOR_OFFER$
+client look_at {"pos":[1041.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1041 150 1026 storagenetwork:collector if data block 1041 150 1026 {id:"storagenetwork:collector"} unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_PAID
+expect \bSSN_STRENGTH_WARM_COLLECTOR_PAID$
+client camera {"pos":[1045.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":5}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1045 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_OFFER
+expect \bSSN_STRENGTH_WARM_EXCHANGE_OFFER$
+client look_at {"pos":[1045.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1045 150 1026 storagenetwork:exchange if data block 1045 150 1026 {id:"storagenetwork:exchange"} unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_PAID
+expect \bSSN_STRENGTH_WARM_EXCHANGE_PAID$
+cmd execute if block 1025 150 1026 storagenetwork:master if block 1029 150 1026 storagenetwork:request if block 1033 150 1026 storagenetwork:request_expanded if block 1037 150 1026 storagenetwork:inventory if block 1041 150 1026 storagenetwork:collector if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_ALL_WARM_PAID
+expect \bSSN_STRENGTH_ALL_WARM_PAID$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1025.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:master if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_MINER
+expect \bSSN_STRENGTH_WARM_MASTER_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1025 150 1026 storagenetwork:master unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_MASTER_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_WARM_MASTER_BROKEN
+expect \bSSN_STRENGTH_WARM_MASTER_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}}] if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:master"}] run say SSN_STRENGTH_WARM_MASTER_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_MASTER_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[2] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_MASTER_RETURNED
+expect \bSSN_STRENGTH_WARM_MASTER_RETURNED$
+client camera {"pos":[1029.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1029.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1029 150 1026 storagenetwork:request if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_MINER
+expect \bSSN_STRENGTH_WARM_REQUEST_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1029 150 1026 storagenetwork:request unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_REQUEST_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_BROKEN
+expect \bSSN_STRENGTH_WARM_REQUEST_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}}] if block 1029 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:request"}] run say SSN_STRENGTH_WARM_REQUEST_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_REQUEST_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1029 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_RETURNED
+expect \bSSN_STRENGTH_WARM_REQUEST_RETURNED$
+client camera {"pos":[1033.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1033.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1026 storagenetwork:request_expanded if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_MINER
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] if block 1033 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1033 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_REQUEST_EXPANDED_RETURNED
+expect \bSSN_STRENGTH_WARM_REQUEST_EXPANDED_RETURNED$
+client camera {"pos":[1037.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1037.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1037 150 1026 storagenetwork:inventory if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_MINER
+expect \bSSN_STRENGTH_WARM_INVENTORY_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1037 150 1026 storagenetwork:inventory unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_INVENTORY_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_WARM_INVENTORY_BROKEN
+expect \bSSN_STRENGTH_WARM_INVENTORY_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}}] if block 1037 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] run say SSN_STRENGTH_WARM_INVENTORY_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_INVENTORY_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1037 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_INVENTORY_RETURNED
+expect \bSSN_STRENGTH_WARM_INVENTORY_RETURNED$
+client camera {"pos":[1041.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1041.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1041 150 1026 storagenetwork:collector if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_MINER
+expect \bSSN_STRENGTH_WARM_COLLECTOR_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1041 150 1026 storagenetwork:collector unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_COLLECTOR_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_WARM_COLLECTOR_BROKEN
+expect \bSSN_STRENGTH_WARM_COLLECTOR_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}}] if block 1041 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] run say SSN_STRENGTH_WARM_COLLECTOR_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_COLLECTOR_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1041 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_COLLECTOR_RETURNED
+expect \bSSN_STRENGTH_WARM_COLLECTOR_RETURNED$
+client camera {"pos":[1045.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1045.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1045 150 1026 storagenetwork:exchange if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_MINER
+expect \bSSN_STRENGTH_WARM_EXCHANGE_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT
+expect \bSSN_STRENGTH_WARM_EXCHANGE_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_WARM_EXCHANGE_BROKEN
+expect \bSSN_STRENGTH_WARM_EXCHANGE_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}}] if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] run say SSN_STRENGTH_WARM_EXCHANGE_SOLE_DROP
+expect \bSSN_STRENGTH_WARM_EXCHANGE_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_WARM_EXCHANGE_RETURNED
+expect \bSSN_STRENGTH_WARM_EXCHANGE_RETURNED$
+cmd execute if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_ALL_WARM_RETURNED
+expect \bSSN_STRENGTH_ALL_WARM_RETURNED$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":0}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1025 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_MASTER_OFFER
+expect \bSSN_STRENGTH_REPLACE_MASTER_OFFER$
+client look_at {"pos":[1025.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1025 150 1026 storagenetwork:master if data block 1025 150 1026 {id:"storagenetwork:master"} unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_MASTER_PAID
+expect \bSSN_STRENGTH_REPLACE_MASTER_PAID$
+client camera {"pos":[1029.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":1}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1029 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_REQUEST_OFFER
+expect \bSSN_STRENGTH_REPLACE_REQUEST_OFFER$
+client look_at {"pos":[1029.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1029 150 1026 storagenetwork:request if data block 1029 150 1026 {id:"storagenetwork:request"} unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_REQUEST_PAID
+expect \bSSN_STRENGTH_REPLACE_REQUEST_PAID$
+client camera {"pos":[1033.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":2}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1033 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_REQUEST_EXPANDED_OFFER
+expect \bSSN_STRENGTH_REPLACE_REQUEST_EXPANDED_OFFER$
+client look_at {"pos":[1033.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1033 150 1026 storagenetwork:request_expanded if data block 1033 150 1026 {id:"storagenetwork:request_expanded"} unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_REQUEST_EXPANDED_PAID
+expect \bSSN_STRENGTH_REPLACE_REQUEST_EXPANDED_PAID$
+client camera {"pos":[1037.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":3}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1037 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_INVENTORY_OFFER
+expect \bSSN_STRENGTH_REPLACE_INVENTORY_OFFER$
+client look_at {"pos":[1037.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1037 150 1026 storagenetwork:inventory if data block 1037 150 1026 {id:"storagenetwork:inventory"} unless data entity TestClient Inventory[{Slot:3b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_INVENTORY_PAID
+expect \bSSN_STRENGTH_REPLACE_INVENTORY_PAID$
+client camera {"pos":[1041.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":4}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1041 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_COLLECTOR_OFFER
+expect \bSSN_STRENGTH_REPLACE_COLLECTOR_OFFER$
+client look_at {"pos":[1041.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1041 150 1026 storagenetwork:collector if data block 1041 150 1026 {id:"storagenetwork:collector"} unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_COLLECTOR_PAID
+expect \bSSN_STRENGTH_REPLACE_COLLECTOR_PAID$
+client camera {"pos":[1045.5,150,1023.5],"yaw":0,"pitch":35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":5}
+tick 18
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] if block 1045 150 1026 minecraft:air unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_EXCHANGE_OFFER
+expect \bSSN_STRENGTH_REPLACE_EXCHANGE_OFFER$
+client look_at {"pos":[1045.5,149.95,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,149,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 10 wait_ticks {"ticks":6}
+client-step 12 use {"ticks":1}
+tick 18
+cmd execute if block 1045 150 1026 storagenetwork:exchange if data block 1045 150 1026 {id:"storagenetwork:exchange"} unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_REPLACE_EXCHANGE_PAID
+expect \bSSN_STRENGTH_REPLACE_EXCHANGE_PAID$
+cmd execute if block 1025 150 1026 storagenetwork:master if block 1029 150 1026 storagenetwork:request if block 1033 150 1026 storagenetwork:request_expanded if block 1037 150 1026 storagenetwork:inventory if block 1041 150 1026 storagenetwork:collector if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_PREIMAGE_PAID
+expect \bSSN_STRENGTH_COLD_PREIMAGE_PAID$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd forceload add 1024 1024 1055 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_COLD_LOADED
+expect \bSSN_STRENGTH_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 storagenetwork:master if block 1029 150 1026 storagenetwork:request if block 1033 150 1026 storagenetwork:request_expanded if block 1037 150 1026 storagenetwork:inventory if block 1041 150 1026 storagenetwork:collector if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_RESTORED_PAID
+expect \bSSN_STRENGTH_COLD_RESTORED_PAID$
+client camera {"pos":[1025.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1025.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1025.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1025 150 1026 storagenetwork:master if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_MINER
+expect \bSSN_STRENGTH_COLD_MASTER_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1025 150 1026 storagenetwork:master unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_MASTER_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1025 150 1026 minecraft:air run say SSN_STRENGTH_COLD_MASTER_BROKEN
+expect \bSSN_STRENGTH_COLD_MASTER_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}}] if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:master"}] run say SSN_STRENGTH_COLD_MASTER_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_MASTER_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:master",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1025 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[2] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_MASTER_RETURNED
+expect \bSSN_STRENGTH_COLD_MASTER_RETURNED$
+client camera {"pos":[1029.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1029.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1029.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1029 150 1026 storagenetwork:request if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_MINER
+expect \bSSN_STRENGTH_COLD_REQUEST_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1029 150 1026 storagenetwork:request unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_REQUEST_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1029 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_BROKEN
+expect \bSSN_STRENGTH_COLD_REQUEST_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}}] if block 1029 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:request"}] run say SSN_STRENGTH_COLD_REQUEST_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_REQUEST_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1029 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[3] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_RETURNED
+expect \bSSN_STRENGTH_COLD_REQUEST_RETURNED$
+client camera {"pos":[1033.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1033.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1033.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1033 150 1026 storagenetwork:request_expanded if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_MINER
+expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1033 150 1026 storagenetwork:request_expanded unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1033 150 1026 minecraft:air run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN
+expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}}] if block 1033 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:request_expanded"}] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:request_expanded",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1033 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[4] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_REQUEST_EXPANDED_RETURNED
+expect \bSSN_STRENGTH_COLD_REQUEST_EXPANDED_RETURNED$
+client camera {"pos":[1037.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1037.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1037,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1037.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1037 150 1026 storagenetwork:inventory if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_MINER
+expect \bSSN_STRENGTH_COLD_INVENTORY_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1037 150 1026 storagenetwork:inventory unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_INVENTORY_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1037 150 1026 minecraft:air run say SSN_STRENGTH_COLD_INVENTORY_BROKEN
+expect \bSSN_STRENGTH_COLD_INVENTORY_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}}] if block 1037 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:inventory"}] run say SSN_STRENGTH_COLD_INVENTORY_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_INVENTORY_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:inventory",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1037 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_INVENTORY_RETURNED
+expect \bSSN_STRENGTH_COLD_INVENTORY_RETURNED$
+client camera {"pos":[1041.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1041.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1041,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1041.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1041 150 1026 storagenetwork:collector if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_MINER
+expect \bSSN_STRENGTH_COLD_COLLECTOR_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1041 150 1026 storagenetwork:collector unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_COLLECTOR_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1041 150 1026 minecraft:air run say SSN_STRENGTH_COLD_COLLECTOR_BROKEN
+expect \bSSN_STRENGTH_COLD_COLLECTOR_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}}] if block 1041 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:collector"}] run say SSN_STRENGTH_COLD_COLLECTOR_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_COLLECTOR_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:collector",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1041 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[6] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_COLLECTOR_RETURNED
+expect \bSSN_STRENGTH_COLD_COLLECTOR_RETURNED$
+client camera {"pos":[1045.5,150,1023.5],"yaw":0,"pitch":20}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+tick 18
+client look_at {"pos":[1045.5,150.7,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1045,150,1026]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1045.5,y=150,z=1023.5,distance=..0.5] if data entity TestClient {OnGround:1b,SelectedItemSlot:8} unless data entity TestClient active_effects[0] unless data entity TestClient Inventory[{Slot:8b}] if block 1045 150 1026 storagenetwork:exchange if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_MINER
+expect \bSSN_STRENGTH_COLD_EXCHANGE_MINER$
+live 5000
+cmd time query gametime
+expect ^The game time is \d+$
+client attack {"phase":"hold","ticks":2}
+cmd execute if block 1045 150 1026 storagenetwork:exchange unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT
+expect \bSSN_STRENGTH_COLD_EXCHANGE_NOT_INSTANT$
+client wait_ticks {"ticks":16}
+client attack {"phase":"release","ticks":1}
+cmd execute if block 1045 150 1026 minecraft:air run say SSN_STRENGTH_COLD_EXCHANGE_BROKEN
+expect \bSSN_STRENGTH_COLD_EXCHANGE_BROKEN$
+cmd time query gametime
+expect ^The game time is \d+$
+freeze
+cmd execute if entity @e[type=minecraft:item]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}}] if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[{id:"storagenetwork:exchange"}] run say SSN_STRENGTH_COLD_EXCHANGE_SOLE_DROP
+expect \bSSN_STRENGTH_COLD_EXCHANGE_SOLE_DROP$
+cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"storagenetwork:exchange",count:1}},sort=nearest,limit=1]
+tick 30
+cmd execute if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_COLD_EXCHANGE_RETURNED
+expect \bSSN_STRENGTH_COLD_EXCHANGE_RETURNED$
+cmd execute if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_FINAL_COLD_NO_COPY
+expect \bSSN_STRENGTH_FINAL_COLD_NO_COPY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+restart
+expect-startup \bmoddedmc: loaded storagenetwork 0\.1\.0 from mods/storagenetwork\.mmc$
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd difficulty peaceful
+cmd gamemode survival TestClient
+cmd forceload add 1024 1024 1055 1039
+tick 50
+tick 18
+cmd execute if loaded 1024 150 1024 if loaded 1055 150 1024 run say SSN_STRENGTH_FINAL_LOADED
+expect \bSSN_STRENGTH_FINAL_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1026 minecraft:air if block 1029 150 1026 minecraft:air if block 1033 150 1026 minecraft:air if block 1037 150 1026 minecraft:air if block 1041 150 1026 minecraft:air if block 1045 150 1026 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:master",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"storagenetwork:request",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"storagenetwork:request_expanded",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"storagenetwork:inventory",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:collector",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"storagenetwork:exchange",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StrengthPayer:8627}}}] unless data entity TestClient Inventory[7] unless data entity TestClient Inventory[{Slot:8b}] unless entity @e[type=minecraft:item] run say SSN_STRENGTH_FINAL_DURABLE_NO_COPY
+expect \bSSN_STRENGTH_FINAL_DURABLE_NO_COPY$
+client assert_no_render_errors
+client disconnect
+stop

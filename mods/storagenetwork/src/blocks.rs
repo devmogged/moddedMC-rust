@@ -146,10 +146,22 @@ fn drawer_facing(yaw: f32) -> Option<&'static str> {
     })
 }
 
-fn non_cable_hardness(role: Role) -> f32 {
-    match role {
-        Role::Cradle => crate::release_block_strengths::CRADLE_HARDNESS,
-        Role::Receiver => crate::release_block_strengths::RECEIVER_HARDNESS,
+fn non_cable_hardness(block: Definition) -> f32 {
+    use crate::{release_block_strengths as strength, release_machine_owners as owner};
+
+    match block.role {
+        Role::Root if block.id == single_owner(owner::MASTER) => strength::ROOT_HARDNESS,
+        Role::Request if block.id == single_owner(owner::REQUEST) => strength::REQUEST_HARDNESS,
+        Role::Request
+            if block.id == single_owner(owner::INVENTORY)
+                || block.id == single_owner(owner::REQUEST_EXPANDED) =>
+        {
+            strength::INVENTORY_HARDNESS
+        }
+        Role::Collector if block.id == single_owner(owner::COLLECTOR) => strength::COLLECTION_HARDNESS,
+        Role::Cable if block.id == single_owner(owner::EXCHANGE) => strength::EXCHANGE_HARDNESS,
+        Role::Cradle => strength::CRADLE_HARDNESS,
+        Role::Receiver => strength::RECEIVER_HARDNESS,
         _ => 1.5,
     }
 }
@@ -215,7 +227,7 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 } else {
                     "minecraft:barrel"
                 },
-                hardness: Some(non_cable_hardness(block.role)),
+                hardness: Some(non_cable_hardness(*block)),
                 map_color: None,
             },
         )?;
@@ -283,14 +295,24 @@ fn released_remaining_tile_ids_preserve_the_native_definition_order() {
 }
 
 #[test]
-fn released_cradle_and_receiver_strength_arguments_preserve_native_values() {
+fn released_ordinary_machine_strengths_change_only_the_six_selected_blocks() {
     for block in BLOCKS {
-        let previous = if matches!(block.role, Role::Cradle | Role::Receiver) {
+        let expected = if matches!(
+            block.id,
+            "storagenetwork:master"
+                | "storagenetwork:request"
+                | "storagenetwork:request_expanded"
+                | "storagenetwork:inventory"
+                | "storagenetwork:collector"
+                | "storagenetwork:exchange"
+                | "storagenetwork:cradle"
+                | "storagenetwork:receiver"
+        ) {
             0.5_f32
         } else {
             1.5_f32
         };
-        assert_eq!(non_cable_hardness(block.role).to_bits(), previous.to_bits());
+        assert_eq!(non_cable_hardness(*block).to_bits(), expected.to_bits(), "{}", block.id);
     }
 }
 
