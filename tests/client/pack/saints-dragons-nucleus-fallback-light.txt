@@ -1,5 +1,6 @@
 # FUTURE OPT-IN #199 graphical acceptance of current Nucleus stock fallback and block-light propagation.
 # Exact normal Saints Dragons package without original-assets only, current matched host/Companion/Testkit.
+# Future run only with already-provisioned isolated source-matched host/bot/harness and offline client, one stock MMC, MODDEDMC_PACKAGED_ASSETS_ONLY=1; verify artifact and package identities, no source/JAR fallback.
 # Creative observer; no controller, encounter/progression, original rig, map pixels or harvest/mining test.
 # No real result from this source. Preserve failed/blocked actual orientation, model or light receipts.
 seed 5136
@@ -15,6 +16,9 @@ cmd gamerule minecraft:advance_time false
 cmd time set midnight
 cmd weather clear
 cmd forceload add 1024 1024 1071 1039
+tick 40
+cmd execute if loaded 1024 200 1024 if loaded 1040 200 1024 if loaded 1071 200 1039 run say NUCLEUS_LIGHT_AREA_READY
+expect NUCLEUS_LIGHT_AREA_READY$
 cmd fill 1024 200 1024 1071 200 1039 minecraft:stone
 cmd fill 1024 201 1024 1071 207 1039 minecraft:air
 cmd setworldspawn 1039 201 1026
@@ -146,6 +150,9 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode creative TestClient
 cmd execute if entity @a[name=TestClient,gamemode=creative] unless entity @a[gamemode=survival] run say NUCLEUS_LIGHT_CREATIVE_COLD
 expect NUCLEUS_LIGHT_CREATIVE_COLD$
+client wait_chunks
+cmd execute if loaded 1024 200 1024 if loaded 1040 200 1024 if loaded 1071 200 1039 run say NUCLEUS_LIGHT_AREA_COLD
+expect NUCLEUS_LIGHT_AREA_COLD$
 cmd execute if block 1039 201 1032 saintsdragons:draconian_nucleus[harvestable=true] if block 1063 201 1032 saintsdragons:draconian_nucleus[harvestable=false]
 expect ^Test passed$
 client camera {"pos":[1039.5,201.05,1028.5],"yaw":0,"pitch":16}
