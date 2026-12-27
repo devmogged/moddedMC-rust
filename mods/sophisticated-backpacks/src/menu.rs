@@ -88,6 +88,24 @@ pub(super) fn open(
         player.action_bar("Backpack carrier changed, is missing, or is duplicated.");
         return false;
     }
+    // A fixed-layout registered Zinc refresh need not replace the real
+    // cursor. Resolve the exact active direct carrier and its live nonempty
+    // native cursor before borrowing the archive lock.
+    let direct_paid_auto_refresh = if let OpenRequest::From {
+        context,
+        destination: Destination::Page(page),
+    } = request
+        && context.page == page
+        && processing::cooking_page_kind(page) == Some(crafting::CookingKind::Smelting)
+        && processing::ordinary_zinc_context(context)
+        && direct_main_carrier(entity, root_id, root_tier)
+    {
+        host.cursor
+            .get(&player, kind, context.menu)
+            .is_some_and(|cursor| !cursor.is_empty())
+    } else {
+        false
+    };
     let Some(store_lock) = STORE_LOCK.lock().ok() else {
         player.action_bar("Backpack storage is unavailable.");
         return false;
@@ -2189,13 +2207,25 @@ pub(super) fn open(
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a
                 // placed child's automatic station refreshes its ghost slots.
+                // The selected ordinary direct Zinc auto-smelter uses the
+                // very same fixed layout and must not settle that real sample
+                // on a same-page ghost refresh. Empty-cursor navigation/rules
+                // and all other ordinary stations retain the existing path.
+                let (index, station) = smelting_state.as_ref()?;
+                let auto = station.automatic.as_ref()?;
+                let direct_zinc = direct_paid_auto_refresh
+                    && processing::ordinary_zinc_bag(&bag)
+                    && auto.input.templates.iter().flatten().any(|raw| {
+                        item_id(raw).as_deref() == Some("create:raw_zinc")
+                            && processing::cooking_cargo_stack(raw)
+                    });
                 if previous.guest_holder.is_none()
                     && !(previous.placed.is_some() && previous.parent.is_some())
+                    && !direct_zinc
                 {
                     return None;
                 }
-                let (index, station) = smelting_state.as_ref()?;
-                station.automatic.as_ref().map(|_| *index)
+                Some(*index)
             })
     {
         next.context.menu = previous.menu;

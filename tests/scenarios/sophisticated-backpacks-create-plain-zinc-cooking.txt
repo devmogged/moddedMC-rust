@@ -208,12 +208,16 @@ bot menu-mark
 await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 9 left
 await 15 ^\[bot\] did: inventory-click 9 left$
-bot expect inventory-within 12 menu-after 90
-await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
 bot expect inventory-within 12 slot 9 create:raw_zinc 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 create:raw_zinc 1$
 bot expect inventory-within 12 cursor create:raw_zinc 3
 await 15 ^\[bot\] did: expect inventory-within 12 cursor create:raw_zinc 3$
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 88 minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 88 left
 await 15 ^\[bot\] did: inventory-click 88 left$
 bot expect inventory-within 12 cursor minecraft:air 0
@@ -243,12 +247,16 @@ bot menu-mark
 await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 27 left
 await 15 ^\[bot\] did: inventory-click 27 left$
-bot expect inventory-within 12 menu-after 90
-await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 menu 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu 90$
 bot expect inventory-within 12 slot 27 minecraft:coal 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 27 minecraft:coal 1$
 bot expect inventory-within 12 cursor minecraft:coal 1
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:coal 1$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 85 left
 await 15 ^\[bot\] did: inventory-click 85 left$
 bot expect inventory-within 12 cursor minecraft:air 0
