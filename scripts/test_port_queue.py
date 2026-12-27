@@ -456,7 +456,7 @@ class PortQueueV2Tests(unittest.TestCase):
                   mock.patch.object(port_queue.shutil, "which", return_value=None)):
                 self.assertEqual(identity, port_queue._worktree_identity(plain))
                 with self.assertRaises(port_queue.GitIdentityError):
-                    port_queue._worktree_identity(unborn))
+                    port_queue._worktree_identity(unborn)
 
     @_isolated_queue_git
     def test_dependency_aware_dedup_and_conflicting_prereqs(self):
