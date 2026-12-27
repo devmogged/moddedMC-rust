@@ -127,6 +127,22 @@ client read_screen {"expected_class":null}
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:0b}] if data block 9 150 8 {Arm:{Phase:"SearchInputs",MovementProgress:1.0f}} if data entity TestClient {SelectedItemSlot:2} run say ArmManualFirstHandDebitedBeforeDepotSave
+expect \bArmManualFirstHandDebitedBeforeDepotSave$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 8 150 9
+expect following block data: \{.*\}$
+cmd data get block 9 150 8
+expect following block data: \{.*\}$
+cmd kinetics 9 150 8
+expect ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f,Arm:{Phase:"SearchInputs",MovementProgress:1.0f}} unless data block 9 150 8 Arm.HeldItem
+expect ^Test passed$
 cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} if data block 8 150 9 HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{ArmManual:7601}}} unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:0b}] run say ArmManualFirstDepotPaid
 expect \bArmManualFirstDepotPaid$
 cmd data get entity TestClient Inventory
@@ -297,6 +313,22 @@ client read_screen {"expected_class":null}
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} unless data block 8 150 9 HeldItem unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] if data block 9 150 8 {Arm:{Phase:"SearchInputs",MovementProgress:1.0f}} if data entity TestClient {SelectedItemSlot:3} run say ArmManualSecondHandDebitedBeforeDepotSave
+expect \bArmManualSecondHandDebitedBeforeDepotSave$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+cmd data get block 8 150 9
+expect following block data: \{.*\}$
+cmd data get block 9 150 8
+expect following block data: \{.*\}$
+cmd kinetics 9 150 8
+expect ^create:mechanical_arm\[ceiling=false\] at 9 150 8 Speed=0 Stress=[0-9.]+ Capacity=[0-9.]+$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f,Arm:{Phase:"SearchInputs",MovementProgress:1.0f}} unless data block 9 150 8 Arm.HeldItem
+expect ^Test passed$
 cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 150 8 create:mechanical_arm[ceiling=false] if block 8 150 8 create:cogwheel[axis=y,waterlogged=false] if block 8 149 8 create:creative_motor[facing=up] if block 8 150 9 create:depot if block 10 150 9 create:depot if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[-1,0,1],take:1b}] if data block 9 150 8 Arm.InteractionPoints[{kind:"depot",pos:[1,0,1],take:0b}] unless data block 9 150 8 Arm.InteractionPoints[2] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ArmManual:7603}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=11,dz=15] if block 9 150 7 minecraft:redstone_block if data block 9 150 8 {Speed:0f} if data block 8 150 9 HeldItem.Item{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ArmManual:7602}}} unless data block 10 150 9 HeldItem unless data block 9 150 8 Arm.HeldItem unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:0b}] run say ArmManualSecondDepotPaid
 expect \bArmManualSecondDepotPaid$
 cmd data get entity TestClient Inventory
