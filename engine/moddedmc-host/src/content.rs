@@ -9393,7 +9393,9 @@ fn open_registry(
     let comparator_cursor = std::cell::Cell::new(0usize);
     let physics_cursor = std::cell::Cell::new(0usize);
     let mut registry = content::Registry::from_saved_ids(
-        save_assignments.then_some(path.join(REGISTRY_IDS)).as_deref(),
+        save_assignments
+            .then_some(path.join(REGISTRY_IDS))
+            .as_deref(),
         saved_ids,
         &definitions,
         items,
