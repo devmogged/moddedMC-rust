@@ -8,6 +8,7 @@ use moddedmc_api::{
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     effects::SOUND_BLOCKS,
     interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas::{self, Participant},
     player_transactions::{self, SlotEdit},
     stacks::ItemDisplay,
 };
@@ -337,10 +338,92 @@ pub(crate) fn fluid_filter(
     Ok(data.filter)
 }
 
+/// Absent or unsupported admission retains the legacy route. A genuine
+/// admitted full bank or rejected filter is an ordinary no-payment success.
+fn admitted_hatch_offer<T>(admission: Option<Option<T>>, matches_filter: bool) -> Option<Option<T>> {
+    admission.map(|plan| plan.filter(|_| matches_filter))
+}
+
+/// A real ordinary hand can settle one item into one actual mounted Barrel.
+/// The same borrowed world state is used throughout; never re-enter WORLDS.
+fn ordinary_portable_deposit(
+    context: &mut UseBlock<'_>,
+    state: Hatch,
+    data: &Data,
+    item: &Value,
+    target: Pos,
+    kinetics: &mut crate::Kinetics,
+) -> Option<BlockUseResult> {
+    if !context.with_item || !context.main_hand || context.sneaking || context.creative
+        || count(item) != 1 || context.stack.count() != 1 || !eligible(item)
+        || !item_id(item).is_some_and(|id| id.starts_with("minecraft:"))
+    {
+        return None;
+    }
+    let player = context.player.filter(|player|
+        !player.is_simulated_player() && player.may_build())?;
+    let world = context.world;
+    let pos = context.position;
+    let port = world.entity_snapshot(target)?;
+    if !crate::portable_interface::connected_standard_storage(port.state) {
+        return None;
+    }
+    let hatch = world.entity_snapshot(pos).filter(|snapshot| snapshot.state == context.state)?;
+    let current: Data = fastnbt::from_bytes(&hatch.nbt).ok()?;
+    if fastnbt::to_value(&current).ok()? != fastnbt::to_value(data).ok()? {
+        return None;
+    }
+    let slot = player.player_selected_slot().filter(|&slot| slot < 9)?;
+    let held = player.player_inventory_stack(slot)?;
+    if &fastnbt::from_bytes::<Value>(&held).ok()? != item {
+        return None;
+    }
+    let Some(plan) = admitted_hatch_offer(
+        crate::portable_storage::prepare_hatch_deposit(
+            world, kinetics, target, port.state, item,
+        ),
+        current.filter.matches(item),
+    )? else {
+        return Some(BlockUseResult::Success);
+    };
+    // From this point an admitted physical offer never falls back to the
+    // legacy container path: a rejected commit owns no changed live image.
+    let result = (|| {
+        // Same close timer as the old ordinary deposit, but preserve every
+        // other raw Hatch field and guard the port's complete loaded image.
+        let mut hatch_data: HashMap<String, Value> = fastnbt::from_bytes(&hatch.nbt).ok()?;
+        if !state.open {
+            hatch_data.insert("moddedmc:CloseAt".into(),
+                Value::Long(world.game_time()?.saturating_add(OPEN_TICKS)));
+        }
+        let hatch_next = fastnbt::to_bytes(&hatch_data).ok()?;
+        let bearing = kinetics.get_mut(plan.controller)?.bearing.as_mut()?;
+        if !multi_entity_cas::require_player().ok()?.compare_player(
+            world,
+            player,
+            &[SlotEdit { slot, expected: &held, replacement: &[] }],
+            &[
+                Participant { position: pos, expected: &hatch, replacement: &hatch_next },
+                Participant { position: target, expected: &port, replacement: &port.nbt },
+                Participant { position: plan.controller, expected: &plan.expected, replacement: &plan.next },
+            ],
+            None,
+        ) {
+            return Some(BlockUseResult::Fail);
+        }
+        bearing.data = plan.data;
+        if !state.open && set_open(world, pos, state, true) {
+            kinetics.hatches.pending.insert(pos);
+        }
+        Some(deposit_cue(context))
+    })();
+    Some(result.unwrap_or(BlockUseResult::Fail))
+}
+
 pub(crate) fn use_block(
     context: &mut UseBlock<'_>,
     state: Hatch,
-    active: &mut Active,
+    kinetics: &mut crate::Kinetics,
 ) -> BlockUseResult {
     let world = context.world;
     let pos = context.position;
@@ -361,13 +444,22 @@ pub(crate) fn use_block(
     {
         let result = set_filter(context, &mut data, held.as_ref());
         if matches!(result, BlockUseResult::Success) {
-            active.dirty.insert(pos);
+            kinetics.hatches.dirty.insert(pos);
         }
         return result;
     }
+    let target_pos = shift(pos, state.facing);
+    if let Some(item) = held.as_ref()
+        && let Some(result) = ordinary_portable_deposit(
+            context, state, &data, item, target_pos, kinetics,
+        )
+    {
+        return result;
+    }
+    let active = &mut kinetics.hatches;
     let Some(target) = CONTAINERS
         .get()
-        .and_then(|c| c.at(world, shift(pos, state.facing), NO_FACE))
+        .and_then(|c| c.at(world, target_pos, NO_FACE))
     else {
         return BlockUseResult::Fail;
     };
@@ -430,6 +522,11 @@ pub(crate) fn use_block(
             active.pending.insert(pos);
         }
     }
+    deposit_cue(context)
+}
+
+fn deposit_cue(context: &UseBlock<'_>) -> BlockUseResult {
+    let (world, pos) = (context.world, context.position);
     if let Some(effects) = EFFECTS.get() {
         effects.play_sound(
             world,
@@ -527,5 +624,19 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
 pub(crate) fn drop_filter(world: World<'_>, pos: Pos) {
     if let Some(data) = Data::load(world, pos) {
         data.filter.drop_item(world, pos);
+    }
+}
+
+#[cfg(test)]
+mod portable_admission_tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_portable_offer_keeps_legacy_even_when_filter_refuses() {
+        assert_eq!(admitted_hatch_offer::<u8>(None, false), None);
+        assert_eq!(admitted_hatch_offer::<u8>(None, true), None);
+        assert_eq!(admitted_hatch_offer::<u8>(Some(None), true), Some(None));
+        assert_eq!(admitted_hatch_offer(Some(Some(7_u8)), false), Some(None));
+        assert_eq!(admitted_hatch_offer(Some(Some(7_u8)), true), Some(Some(7)));
     }
 }

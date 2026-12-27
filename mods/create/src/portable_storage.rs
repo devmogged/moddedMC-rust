@@ -1,9 +1,11 @@
 //! Item access to a docked contraption's exposed mounted inventories.
 
+use std::collections::HashMap;
+
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
-    content::World,
+    content::{EntitySnapshot, World},
     item_input::{Offer, OutputQuery, Take},
 };
 
@@ -77,6 +79,171 @@ pub(crate) fn insert(
         (moved > 0).then_some(moved)
     });
     Some(accepted.unwrap_or(0))
+}
+
+// These ordinary hand offers are deliberately separate from the live one-item
+// automation callbacks. A single loaded, detached native Barrel is the only
+// supported physical receiving bank, and the payer/owner commit happens above.
+pub(crate) struct HatchDeposit {
+    pub(crate) controller: Pos,
+    pub(crate) expected: EntitySnapshot,
+    pub(crate) data: crate::bearing::BearingData,
+    pub(crate) next: Vec<u8>,
+}
+
+fn ordinary_hatch_owner(world: World<'_>, kinetics: &mut Kinetics, port: Pos) -> Option<Pos> {
+    if kinetics.train_runtime.pending_native_dock_at(world, port) {
+        return None;
+    }
+    let now = world.game_time()?;
+    let mut owner = None;
+    let actuators = kinetics.bes.iter_mut().flat_map(|(&pos, be)| {
+        actuator_bodies(be).map(move |body| (Controller::Actuator(pos), body))
+    });
+    let trains = kinetics.train_runtime.dock_bodies()
+        .map(|(id, body)| (Controller::Train(id), body));
+    for (controller, body) in actuators.chain(trains) {
+        for dock in body.docks.values() {
+            if dock.native_target(world, now).is_some_and(|(target, _)| target == port)
+                && owner.replace(controller).is_some()
+            {
+                return None;
+            }
+        }
+    }
+    let Controller::Actuator(controller) = owner? else {
+        return None;
+    };
+    (kinetics.portable_interfaces.controller(port) == Some(Controller::Actuator(controller)))
+        .then_some(controller)
+}
+
+pub(crate) fn prepare_hatch_deposit(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    port: Pos,
+    port_state: u32,
+    item: &Value,
+) -> Option<Option<HatchDeposit>> {
+    if !crate::portable_interface::connected_standard_storage(port_state)
+        || !kinetics.portable_interfaces.storage_at(port)
+        || count(item) != 1
+    {
+        return None;
+    }
+    let controller = ordinary_hatch_owner(world, kinetics, port)?;
+    let crate::bearing::HatchBody { expected, mut data, mut saved } =
+        crate::bearing::prepare_hatch_body(
+            world, kinetics, controller, port, crate::bearing::HatchDock::Storage,
+        )?;
+    let body = data.mounted_blocks()?;
+    if body.block_list.len() != 2 {
+        return None;
+    }
+    let (index, _) = body.block_list.iter().enumerate().find(|(_, block)| {
+        body.palette.get(block.palette_index()).is_some_and(|entry|
+            entry.name == "minecraft:barrel")
+    })?;
+    let other = body.block_list.get(1 - index)?;
+    if body.palette.get(other.palette_index())?.name != crate::portable_interface::STORAGE {
+        return None;
+    }
+    let tag = body.block_list.get_mut(index)?.nbt.as_mut()?;
+    if !insert_hatch_barrel(tag, item, native_hatch_stack_limit)? {
+        return Some(None);
+    }
+    for dock in body.docks.values_mut() {
+        dock.keep_native_alive(port);
+    }
+    let next = crate::bearing::complete_hatch_image(&data, &mut saved)?;
+    Some(Some(HatchDeposit { controller, expected, data, next }))
+}
+
+fn native_hatch_stack_limit(item: &Value) -> Option<i32> {
+    let Value::Compound(expected) = item else {
+        return None;
+    };
+    let Value::Int(count) = expected.get("count")? else {
+        return None;
+    };
+    if !expected.keys().all(|key| matches!(key.as_str(), "id" | "count" | "components"))
+        || !matches!(expected.get("id"), Some(Value::String(id)) if !id.is_empty())
+        || *count <= 0
+    {
+        return None;
+    }
+    let raw = fastnbt::to_bytes(item).ok()?;
+    let stacks = STACKS.get()?;
+    let info = stacks.info(&raw)?;
+    if info.count != u32::try_from(*count).ok()? || info.count > info.max_count {
+        return None;
+    }
+    let converted = stacks.damage(&raw, 0)?;
+    let mut actual: HashMap<String, Value> = fastnbt::from_bytes(&converted).ok()?;
+    let mut expected = expected.clone();
+    moddedmc_block_components::stack_images::omit_empty_patch(&mut expected);
+    moddedmc_block_components::stack_images::omit_empty_patch(&mut actual);
+    (actual == expected).then_some(i32::try_from(info.max_count).ok()?)
+}
+
+/// One exact physically paid singleton. The release scans physical slots in
+/// order, merging before filling the first empty. Preserve the actual raw
+/// list order and unrelated Barrel data; malformed rows refuse before writing.
+fn insert_hatch_barrel(
+    tag: &mut HashMap<String, Value>,
+    item: &Value,
+    limit: impl Fn(&Value) -> Option<i32>,
+) -> Option<bool> {
+    if tag.get("id") != Some(&Value::String("minecraft:barrel".into()))
+        || ["LootTable", "LootTableSeed", "Lock", "lock", "x", "y", "z"]
+            .iter().any(|key| tag.contains_key(*key))
+        || count(item) != 1
+    {
+        return None;
+    }
+    let Value::Compound(offered) = item else {
+        return None;
+    };
+    let maximum = limit(item)?;
+    if maximum < 1 {
+        return None;
+    }
+    let Value::List(items) = tag.get_mut("Items")? else {
+        return None;
+    };
+    let mut slots = [None; CHEST_SLOTS];
+    for (index, row) in items.iter().enumerate() {
+        let Value::Compound(mut stack) = row.clone() else {
+            return None;
+        };
+        let Value::Byte(slot) = stack.remove("Slot")? else {
+            return None;
+        };
+        let target = slots.get_mut(usize::try_from(slot).ok()?)?;
+        let stack = Value::Compound(stack);
+        let cap = limit(&stack)?;
+        if count(&stack) <= 0 || count(&stack) > cap || target.replace(index).is_some() {
+            return None;
+        }
+    }
+    let merge = slots.iter().flatten().copied().find(|&index|
+        same_item(&items[index], item, true) && count(&items[index]) < maximum);
+    if let Some(index) = merge {
+        let amount = count(&items[index]) + 1;
+        let Value::Compound(row) = &mut items[index] else {
+            return None;
+        };
+        row.insert("count".into(), Value::Int(amount));
+        return Some(true);
+    }
+    let Some(slot) = slots.iter().position(Option::is_none) else {
+        return Some(false);
+    };
+    let mut row = offered.clone();
+    moddedmc_block_components::stack_images::ensure_native_patch(&mut row)?;
+    row.insert("Slot".into(), Value::Byte(i8::try_from(slot).ok()?));
+    items.push(Value::Compound(row));
+    Some(true)
 }
 
 fn slot_count(block: &PaletteEntry) -> usize {
@@ -369,5 +536,63 @@ pub(crate) fn visit_slots(body: &Blocks, mut emit: impl FnMut(u32, &Value, bool)
             _ => {}
         }
         base += slot_count(entry) as u32;
+    }
+}
+
+#[cfg(test)]
+mod hatch_tests {
+    use super::*;
+
+    fn input(marker: i32, amount: i32) -> Value {
+        fastnbt::nbt!({"id":"minecraft:iron_ingot", "count":amount,
+            "components":{"minecraft:custom_data":{"Hatch":marker}}})
+    }
+
+    fn row(slot: i8, marker: i32, count: i32) -> Value {
+        let Value::Compound(mut row) = input(marker, count) else {
+            panic!("test stack is a compound")
+        };
+        row.insert("Slot".into(), Value::Byte(slot));
+        Value::Compound(row)
+    }
+
+    fn bank(rows: Vec<Value>) -> HashMap<String, Value> {
+        HashMap::from([
+            ("id".into(), Value::String("minecraft:barrel".into())),
+            ("Items".into(), Value::List(rows)),
+            ("Unrelated".into(), Value::Long(47)),
+        ])
+    }
+
+    #[test]
+    fn ordinary_hatch_merges_first_physical_slot_then_first_free() {
+        let mut tag = bank(vec![row(8, 1, 9), row(2, 1, 63)]);
+        assert_eq!(insert_hatch_barrel(&mut tag, &input(1, 1), |_| Some(64)), Some(true));
+        assert_eq!(tag, bank(vec![row(8, 1, 9), row(2, 1, 64)]));
+        assert_eq!(insert_hatch_barrel(&mut tag, &input(2, 1), |_| Some(64)), Some(true));
+        assert_eq!(tag, bank(vec![row(8, 1, 9), row(2, 1, 64), row(0, 2, 1)]));
+    }
+
+    #[test]
+    fn ordinary_hatch_refuses_full_or_invalid_barrel_without_writing() {
+        let mut full = bank((0..27).map(|slot| row(slot, 1, 64)).collect());
+        let old = full.clone();
+        assert_eq!(insert_hatch_barrel(&mut full, &input(2, 1), |_| Some(64)), Some(false));
+        assert_eq!(full, old);
+        let mut duplicate = bank(vec![row(0, 1, 2), row(0, 2, 3)]);
+        let old = duplicate.clone();
+        assert_eq!(insert_hatch_barrel(&mut duplicate, &input(1, 1), |_| Some(64)), None);
+        assert_eq!(duplicate, old);
+        let mut bad_count = bank(vec![row(0, 1, 65)]);
+        let old = bad_count.clone();
+        assert_eq!(insert_hatch_barrel(&mut bad_count, &input(2, 1), |_| Some(64)), None);
+        assert_eq!(bad_count, old);
+        let mut locked = bank(Vec::new());
+        locked.insert("lock".into(), Value::String("test".into()));
+        let old = locked.clone();
+        assert_eq!(insert_hatch_barrel(&mut locked, &input(1, 1), |_| Some(64)), None);
+        assert_eq!(locked, old);
+        assert_eq!(insert_hatch_barrel(&mut full, &input(1, 2), |_| Some(64)), None);
+        assert_eq!(full, bank((0..27).map(|slot| row(slot, 1, 64)).collect()));
     }
 }

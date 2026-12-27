@@ -1,9 +1,12 @@
 //! Create 6.0.10's MechanicalBearingBlockEntity and BearingContraption.
 
+use std::collections::HashMap;
+
+use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::DayTime,
-    content::{Block, Content, State, World},
+    content::{Block, Content, EntitySnapshot, State, World},
     interaction::{BlockUseResult, UseBlock},
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,79 @@ const MINIMUM_SAIL_COUNT: i32 = 8;
 const MAXED_SAIL_COUNT: i32 = 128;
 const WINDMILL_SAILS_PER_RPM: i32 = 8;
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
+
+#[derive(Clone, Copy)]
+pub(crate) enum HatchDock {
+    Fluid,
+    Storage,
+}
+
+/// The detached full saved and live images of a real, powered, dock-stalled
+/// ordinary Bearing. Only a selected ordinary hand settlement may publish it.
+pub(crate) struct HatchBody {
+    pub(crate) expected: EntitySnapshot,
+    pub(crate) data: BearingData,
+    pub(crate) saved: HashMap<String, Value>,
+}
+
+pub(crate) fn prepare_hatch_body(
+    world: World<'_>,
+    kinetics: &Kinetics,
+    controller: Pos,
+    target: Pos,
+    dock: HatchDock,
+) -> Option<HatchBody> {
+    let be = kinetics.get(controller)?;
+    let Kind::Bearing(facing) = be.kind else {
+        return None;
+    };
+    if be.dirty {
+        return None;
+    }
+    let expected = world.entity_snapshot(controller)?;
+    if crate::states()?.kind(expected.state) != Some(be.kind) {
+        return None;
+    }
+    let mut current = crate::save(controller, be);
+    current.bracket = kinetics.brackets.saved(controller);
+    let Value::Compound(current) = fastnbt::to_value(&current).ok()? else {
+        return None;
+    };
+    let saved: HashMap<String, Value> = fastnbt::from_bytes(&expected.nbt).ok()?;
+    if !complete_hatch_preimage(&saved, &current, controller) {
+        return None;
+    }
+    let data = be.bearing.as_ref()?
+        .ordinary_stalled_hatch_body(world, facing, be.get_speed(), target, dock)?;
+    Some(HatchBody { expected, data, saved })
+}
+
+pub(crate) fn complete_hatch_preimage(
+    saved: &HashMap<String, Value>,
+    current: &HashMap<String, Value>,
+    pos: Pos,
+) -> bool {
+    let mut compared = saved.clone();
+    if compared.remove("id") != Some(Value::String(ID.into()))
+        || compared.remove("x") != Some(Value::Int(pos.x))
+        || compared.remove("y") != Some(Value::Int(pos.y))
+        || compared.remove("z") != Some(Value::Int(pos.z))
+    {
+        return false;
+    }
+    &compared == current
+}
+
+pub(crate) fn complete_hatch_image(
+    data: &BearingData,
+    saved: &mut HashMap<String, Value>,
+) -> Option<Vec<u8>> {
+    if fastnbt::to_bytes(data).ok()?.len() > MAX_ASSEMBLY_DATA_BYTES {
+        return None;
+    }
+    saved.insert("Bearing".into(), fastnbt::to_value(data).ok()?);
+    fastnbt::to_bytes(saved).ok()
+}
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let properties = DIRECTIONS.map(|face| format!("facing={face}"));
@@ -272,6 +348,45 @@ impl MechanicalBearing {
 
     pub(crate) fn controlled_angle(&self) -> Option<f32> {
         self.data.valid_external_body().then_some(self.data.angle)
+    }
+
+    /// A standard native dock can hold an ordinary powered bearing at one
+    /// real transform. A zero RPM bearing ordinarily disassembles instead.
+    fn ordinary_stalled_hatch_body(
+        &self,
+        world: World<'_>,
+        facing: u8,
+        speed: f32,
+        target: Pos,
+        dock: HatchDock,
+    ) -> Option<BearingData> {
+        if !self.data.valid_external_body()
+            || self.assemble_next_tick
+            || !speed.is_finite()
+            || speed == 0.0
+            || self.previous_speed != speed
+            || self.data.sequenced_angle_limit.is_some()
+        {
+            return None;
+        }
+        let contraption = self.data.contraption.as_ref()?;
+        let anchor = contraption.anchor()?;
+        let angle = self.data.angle;
+        let next = (angle + speed * 360.0 / 60.0 / 20.0) % 360.0;
+        if next == angle {
+            return None;
+        }
+        let before = collider::Frame::rotating(anchor, face_axis(facing), angle);
+        let after = collider::Frame::rotating(anchor, face_axis(facing), next);
+        let held = match dock {
+            HatchDock::Fluid => crate::addon_mounted_energy::held_standard_fluid_dock(
+                &contraption.blocks, world, target, before, after,
+            ),
+            HatchDock::Storage => crate::addon_mounted_energy::held_standard_storage_dock(
+                &contraption.blocks, world, target, before, after,
+            ),
+        };
+        held.then(|| self.data.clone())
     }
 
     pub(crate) fn controlled_remove(

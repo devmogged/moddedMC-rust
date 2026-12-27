@@ -1,0 +1,436 @@
+# packages: create.mmc
+# Same actual paid ordinary dock-stalled Bearing item Hatch with physical fill and cold controls.
+seed 20261229
+area 0 148 0 15 160 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 150 5 if loaded 8 152 5 unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockArena
+expect \bItemHatchDockArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd fill 4 153 2 7 153 2 minecraft:smooth_stone
+cmd setblock 11 151 5 minecraft:smooth_stone
+cmd setblock 5 150 5 create:creative_motor[facing=up]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 5
+expect ^create:creative_motor.*at 5 150 5 Speed=16 Stress=
+cmd kinetics 5 150 5 0
+expect ^create:creative_motor.*at 5 150 5 Speed=0 Stress=
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 5 151 5 create:mechanical_bearing[facing=up]
+cmd setblock 5 152 5 minecraft:barrel[facing=up,open=false]
+cmd setblock 6 152 5 create:portable_storage_interface[facing=east]
+cmd setblock 8 152 5 create:portable_storage_interface[facing=west]
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=0 Stress=
+cmd item replace block 5 152 5 container.0 with minecraft:iron_ingot[minecraft:custom_data={ItemHatchDock:1200}] 63
+cmd item replace block 5 152 5 container.1 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.2 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.3 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.4 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.5 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.6 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.7 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.8 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.9 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.10 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.11 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.12 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.13 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.14 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.15 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.16 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.17 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.18 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.19 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.20 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.21 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.22 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.23 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.24 with minecraft:cobblestone 64
+cmd item replace block 5 152 5 container.25 with minecraft:cobblestone 64
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 152 5 minecraft:barrel[facing=up,open=false] if block 6 152 5 create:portable_storage_interface[facing=east] unless block 6 152 5 create:portable_storage_interface[facing=east,connected=true] if block 8 152 5 create:portable_storage_interface[facing=west] unless block 8 152 5 create:portable_storage_interface[facing=west,connected=true] if block 9 152 5 minecraft:air if data block 5 152 5 Items[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 152 5 Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 152 5 Items[25] unless data block 5 152 5 Items[{Slot:26b}] unless data block 5 152 5 Items[26] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockStationaryControl
+expect \bItemHatchDockStationaryControl$
+cmd data get block 5 152 5
+expect following block data: \{.*\}$
+cmd item replace entity TestClient hotbar.4 with create:super_glue[minecraft:custom_data={ItemHatchDock:1205}] 1
+expect Replaced a slot on TestClient with \[Super Glue\]$
+cmd item replace entity TestClient hotbar.5 with create:item_hatch[minecraft:custom_data={ItemHatchDock:1206}] 1
+expect Replaced a slot on TestClient with \[Item Hatch\]$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={ItemHatchDock:1200}] 1
+expect Replaced a slot on TestClient with \[Iron Ingot\]$
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={ItemHatchDock:1201}] 1
+expect Replaced a slot on TestClient with \[Iron Ingot\]$
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={ItemHatchDock:1202}] 1
+expect Replaced a slot on TestClient with \[Iron Ingot\]$
+cmd item replace entity TestClient hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={ItemHatchDock:1203}] 1
+expect Replaced a slot on TestClient with \[Iron Ingot\]$
+cmd item replace entity TestClient hotbar.6 with minecraft:copper_ingot[minecraft:custom_data={ItemHatchDock:1207}] 1
+expect Replaced a slot on TestClient with \[Copper Ingot\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205}}}] if data entity TestClient Inventory[{Slot:5b,id:"create:item_hatch",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1206}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockRealFunds
+expect \bItemHatchDockRealFunds$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 5.5 154 2.5 0 45
+client wait_position {"pos":[5.5,154,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if data entity TestClient {SelectedItemSlot:4}
+expect ^Test passed$
+client look_at {"pos":[5.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,152,5],"face":"up"}}
+client use {"phase":"tap"}
+client look_at {"pos":[6.5,152.999,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,152,5],"face":"up"}}
+client use {"phase":"tap"}
+cmd execute if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] if entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data entity TestClient Inventory[{Slot:5b,id:"create:item_hatch",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1206}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockRealGlue
+expect \bItemHatchDockRealGlue$
+cmd tp TestClient 11.5 152 5.5 90 25
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+client look_at {"pos":[8.999,152.5,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,152,5],"face":"east"}}
+client use {"phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 152 5 create:item_hatch[facing=west,open=false,waterlogged=false] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ItemHatchDock:1206}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] if block 8 152 5 create:portable_storage_interface[facing=west] unless block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockRealPlaced
+expect \bItemHatchDockRealPlaced$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient {SelectedItemSlot:3}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[9.3749,152.26,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 9 152 5 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockFilterConfigured
+expect \bItemHatchDockFilterConfigured$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 5 1
+expect ^create:creative_motor.*at 5 150 5 Speed=1 Stress=
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockStalled
+expect \bItemHatchDockStalled$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockStaysStalled
+expect \bItemHatchDockStaysStalled$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=false,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[6] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockWrongFilter
+expect \bItemHatchDockWrongFilter$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockMergePaid
+expect \bItemHatchDockMergePaid$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+cmd data get block 9 152 5 moddedmc:CloseAt
+expect following block data: [0-9]+L$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockMergeCold
+expect \bItemHatchDockMergeCold$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+cmd data get block 9 152 5 moddedmc:CloseAt
+expect following block data: [0-9]+L$
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 151 5
+expect ^create:mechanical_bearing.*at 5 151 5 Speed=1 Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b}] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockHydrated
+expect \bItemHatchDockHydrated$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+cmd tp TestClient 11.5 152 5.5 90 25
+client wait_position {"pos":[11.5,152,5.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[27] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockFreeSlotPaid
+expect \bItemHatchDockFreeSlotPaid$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+client look_at {"pos":[9.4999,152.45,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[9,152,5],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west,connected=true] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[27] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockFullRefused
+expect \bItemHatchDockFullRefused$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 151 5 if loaded 8 152 5 if loaded 9 152 5 if block 5 151 5 create:mechanical_bearing[facing=up] if data block 5 151 5 Bearing{Running:1b,Angle:0f} if data block 5 151 5 Bearing.Contraption{Anchor:[I;5,152,5]} if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[1] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[2] if data block 5 151 5 Bearing.Contraption.Blocks.Palette[{Name:"create:portable_storage_interface",Properties:{facing:"east"}}] if data block 5 151 5 Bearing.Contraption.Blocks.Superglue[0] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}] if block 5 152 5 minecraft:air if block 6 152 5 minecraft:air if block 7 152 5 minecraft:air if block 8 152 5 create:portable_storage_interface[facing=west] unless entity @e[type=minecraft:marker,x=6,y=152,z=5.5,distance=..0.25] if data block 9 152 5 Filter{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}} if data entity TestClient Inventory[{Slot:4b,id:"create:super_glue",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1205},"minecraft:damage":1}}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 9 152 5 create:item_hatch[facing=west,open=true,waterlogged=false] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{ItemHatchDock:1200}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:1b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:2b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:3b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:4b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:5b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:6b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:7b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:8b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:9b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:10b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:11b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:12b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:13b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:14b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:15b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:16b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:17b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:18b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:19b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:20b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:21b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:22b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:23b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:24b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:25b,id:"minecraft:cobblestone",count:64}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[25] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[{Slot:26b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1201}}}] if data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[26] unless data block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items[27] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1202}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1203}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{ItemHatchDock:1207}}}] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say ItemHatchDockFinalCold
+expect \bItemHatchDockFinalCold$
+cmd data get block 5 151 5
+expect following block data: \{.*\}$
+cmd data get block 8 152 5
+expect following block data: \{.*\}$
+cmd data get block 9 152 5
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 151 5 Bearing.Angle
+expect following block data: 0(?:\.0)?f$
+cmd data get block 5 151 5 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:barrel"}}].Data.Items
+expect following block data: \[.*\]$
+cmd data get block 9 152 5 moddedmc:CloseAt
+expect following block data: [0-9]+L$
+cmd clear TestClient minecraft:iron_ingot 0
+expect ^Found 2 matching item
+cmd clear TestClient minecraft:copper_ingot 0
+expect ^Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

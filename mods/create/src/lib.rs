@@ -3687,7 +3687,7 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }
         if let Some(&hatch) = states.hatches.get(&context.state) {
             return with_world(context.world, |kinetics| {
-                item_hatch::use_block(context, hatch, &mut kinetics.hatches)
+                item_hatch::use_block(context, hatch, kinetics)
             });
         }
         if creative_crate::is_crate(states, context.state) {
