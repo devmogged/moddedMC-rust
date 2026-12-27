@@ -1199,6 +1199,8 @@ class TestStructures(unittest.TestCase):
         path = "demo/worldgen/processor_list/processors.json"
         rules = [
             dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:air",
+                 position_predicate=dict(predicate_type="minecraft:always_true")),
+            dict(input_predicate=dict(predicate_type="always_true"), output_state="minecraft:air",
                  position_predicate=dict(predicate_type="linear_pos")),
             dict(input_predicate=dict(predicate_type="minecraft:block_match", block="stone"),
                  output_state=dict(Name="minecraft:chest", Properties=dict(facing="north")),
@@ -1262,6 +1264,19 @@ class TestStructures(unittest.TestCase):
             (dict(good, output_state=dict(id="stone", properties=None)), "expected an object"),
             (dict(good, location_predicate=dict(predicate_type="blockstate_match")), "exactly one"),
             (dict(good, position_predicate=dict(predicate_type="demo:custom")), "unsupported position rule"),
+            (dict(good, position_predicate=dict(predicate_type="always_true", min_chance=0.5)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="minecraft:linear_pos",
+                                                min_distance=20, max_dist=40)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="linear_pos", axis="x")),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="axis_aligned_linear_pos",
+                                                axis="z", max_probability=0.5)),
+             "unsupported position rule fields"),
+            (dict(good, position_predicate=dict(predicate_type="minecraft:axis_aligned_linear_pos",
+                                                min_dist=2, max_dist=8, extra=None)),
+             "unsupported position rule fields"),
             (dict(good, position_predicate=[]), "expected an object"),
             (dict(good, position_predicate=dict(predicate_type="axis_aligned_linear_pos", axis="bad")),
              "invalid position rule axis"),
@@ -1519,6 +1534,51 @@ class TestStructures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             structures.stage(self.root / "two-heights.zip", release, report, files)
 
+    def test_same_kind_height_order_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        # Dimension-independent order. Below-top offsets run in the opposite
+        # direction from absolute, above-bottom and relative-to-sea-level.
+        valid = [
+            ("uniform", -10, dict(absolute=0)),
+            ("trapezoid", dict(below_top=5), dict(below_top=2)),
+            ("very_biased_to_bottom", dict(above_bottom=10), dict(above_bottom=20)),
+            ("uniform", dict(relative_to_sea_level=-2), dict(relative_to_sea_level=1)),
+            ("trapezoid", dict(below_top=2), dict(below_top=2)),
+            ("uniform", 4, dict(absolute=4)),
+            # Mixed anchors cannot be ordered without the dimension.
+            ("very_biased_to_bottom", dict(above_bottom=20), dict(below_top=40)),
+        ]
+        invalid = [
+            ("uniform", 12, 11),
+            ("trapezoid", dict(absolute=12), 11),
+            ("uniform", 12, dict(absolute=11)),
+            ("very_biased_to_bottom", dict(above_bottom=3), dict(above_bottom=2)),
+            ("uniform", dict(below_top=2), dict(below_top=3)),
+            ("trapezoid", dict(below_top=2), dict(below_top=3)),
+            ("very_biased_to_bottom", dict(relative_to_sea_level=3), dict(relative_to_sea_level=2)),
+        ]
+        for i, (kind, low, high) in enumerate(valid + invalid):
+            allowed = i < len(valid)
+            with self.subTest(kind=kind, low=low, high=high, allowed=allowed):
+                rows = data()
+                rows["worldgen/structure/town.json"]["start_height"] = dict(
+                    type="minecraft:" + kind, min_inclusive=low, max_inclusive=high)
+                release = self.jar("height-order.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                output = self.root / f"height-order-{i}.zip"
+                if allowed:
+                    self.assertNotIn("review", row)
+                    structures.stage(output, release, report, files)
+                    with zipfile.ZipFile(output) as archive:
+                        self.assertEqual(archive.read("data/" + path),
+                                         json.dumps(rows[path.removeprefix("demo/")]).encode())
+                else:
+                    self.assertIn("inverted structure height range", row["review"][path])
+                    with self.assertRaisesRegex(ValueError, "unresolved"):
+                        structures.stage(output, release, report, files)
+                    self.assertFalse(output.exists())
+
     def test_raw_placement_metadata_requires_native_field_types_before_staging(self):
         path = "demo/worldgen/structure_set/town.json"
         invalid = [
@@ -1604,6 +1664,43 @@ class TestStructures(unittest.TestCase):
                 self.assertIn(message, row["review"][path])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-jigsaw-meta.zip", release, report, files)
+
+    def test_explicit_jigsaw_placement_predicates_need_review(self):
+        path = "demo/worldgen/structure/town.json"
+        # Native Jigsaw has no consumer for these top-level fields. A source
+        # condition cannot be treated as honored just because its JSON parses.
+        for field, value in [
+            ("predicate", {"type": "demo:substrate", "block": "minecraft:stone"}),
+            ("predicates", [{"condition": "demo:block", "inverse": True}]),
+            ("predicate", {}),
+            ("predicates", []),
+        ]:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                rows["worldgen/structure/town.json"][field] = value
+                release = self.jar("unhandled-jigsaw-predicate.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("unsupported Jigsaw placement predicates", row["review"][path])
+                output = self.root / "unhandled-jigsaw-predicate.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+        # No predicate and explicit nulls remain as before; do not impose
+        # a new generic unknown-field policy or normalize the staged bytes.
+        rows = data()
+        rows["worldgen/structure/town.json"].update(
+            predicate=None, predicates=None, tags="demo:descriptive_tag")
+        release = self.jar("null-jigsaw-predicates.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "null-jigsaw-predicates.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows[path.removeprefix("demo/")]).encode())
 
     def test_structure_spawn_override_preserves_modern_legacy_and_empty_pools(self):
         rows = data()

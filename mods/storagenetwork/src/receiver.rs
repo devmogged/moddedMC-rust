@@ -22,6 +22,8 @@ use std::{
 };
 
 pub const ID: &str = crate::release_machine_owners::RECEIVER[0];
+// The native persisted receiver has one singleton upgrade, not a stackable bank.
+const _: () = assert!(crate::release_layouts::RECEIVER_UPGRADE_LIMIT == 1);
 type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -192,7 +194,10 @@ impl Panel {
 }
 
 pub fn accepts(raw: &[u8]) -> bool {
-    Stack::parse(raw).is_some_and(|s| s.count == 1 && s.id == Upgrade::Chunkload.id())
+    Stack::parse(raw).is_some_and(|s| {
+        s.count == u32::from(crate::release_layouts::RECEIVER_UPGRADE_LIMIT)
+            && s.id == Upgrade::Chunkload.id()
+    })
 }
 
 pub fn upgrade(nbt: &[u8]) -> Option<Option<Vec<u8>>> {
@@ -487,4 +492,16 @@ pub fn graph(
         local,
         remote,
     })
+}
+
+#[test]
+fn released_receiver_upgrade_limit_preserves_singleton_acceptance() -> Result<(), &'static str> {
+    let raw = crate::indicator(Upgrade::Chunkload.id()).ok_or("chunkload item")?;
+    let stack = Stack::parse(&raw).ok_or("chunkload stack")?;
+    let doubled = stack.with_count(2).ok_or("two chunkload items")?;
+    let wrong = crate::indicator("storagenetwork:stack_upgrade").ok_or("other upgrade")?;
+    assert!(accepts(&raw));
+    assert!(!accepts(&doubled));
+    assert!(!accepts(&wrong));
+    Ok(())
 }

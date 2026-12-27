@@ -1147,13 +1147,10 @@ fn loaded_heights(world: &pumpkin_core::world::World, pos: Pos) -> Option<abi::F
     }
     let above = pos.up();
     // Match get_fluid_height without fetching unloaded terrain.
-    let same_above = if world.is_in_height_limit(above.0.y) {
-        fluid.matches_type(Fluid::of_block_state(
+    let same_above = world.is_in_height_limit(above.0.y)
+        && fluid.matches_type(Fluid::of_block_state(
             world.get_block_state_id_if_loaded(&above)?,
-        ))
-    } else {
-        false
-    };
+        ));
     Some(abi::FluidHeights {
         own: state.height,
         height: if same_above { 1.0 } else { state.height },

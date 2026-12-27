@@ -1,12 +1,25 @@
 """Compile synthetic Java classes for the offline importer tests."""
 
+import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from functools import cache
 from pathlib import Path
+
+
+def executable_stub(script):
+    """Make a temporary Python transcript server or bot launchable on the test host."""
+    if os.name != "nt":
+        script.chmod(0o755)
+        return script
+    wrapper = script.with_name(script.name + ".cmd")
+    interpreter = sys.executable.replace("%", "%%")
+    wrapper.write_text(f'@echo off\n@"{interpreter}" -B "%~dpn0" %*\n', encoding="mbcs")
+    return wrapper
 
 
 @cache

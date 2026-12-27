@@ -30,13 +30,15 @@ public final class PhysicalInventorySearch {
 
     private final ChestMenu menu;
     private final Open open;
+    private final Runnable refreshSlots;
     private final ArrayList<Slot> originals = new ArrayList<>();
     private CatalogueSearch widget;
     private String prior;
     private int revision = -1;
     private Predicate<ItemStack> matches = item -> true;
 
-    public PhysicalInventorySearch(ChestMenu menu, Open open) {
+    public PhysicalInventorySearch(ChestMenu menu, Open open, Runnable refreshSlots) {
+        this.refreshSlots = refreshSlots;
         this.menu = menu;
         this.open = open;
         for (int index = 0; index < menu.getRowCount() * 9; ++index) {
@@ -85,9 +87,11 @@ public final class PhysicalInventorySearch {
         }
         if (query.trim().isEmpty()) {
             restore();
+            if (changed) refreshSlots.run();
             return;
         }
         int next = 0;
+        boolean replaced = false;
         for (var original : originals) {
             boolean visible = matches.test(original.getItem());
             Slot spot = visible ? originals.get(next++) : original;
@@ -96,7 +100,9 @@ public final class PhysicalInventorySearch {
                     && previous.visible == visible && previous.x == spot.x && previous.y == spot.y)
                 continue;
             menu.slots.set(original.index, new SearchSlot(original, spot.x, spot.y, visible));
+            replaced = true;
         }
+        if (replaced) refreshSlots.run();
     }
 
     private static Predicate<ItemStack> compile(String query) {
@@ -129,7 +135,7 @@ public final class PhysicalInventorySearch {
         final boolean visible;
 
         SearchSlot(Slot original, int x, int y, boolean visible) {
-            super(original.container, original.getContainerSlot(), x, y);
+            super(original.container, original.getContainerSlot(), x, y, original.getSection());
             this.original = original;
             this.visible = visible;
             index = original.index;

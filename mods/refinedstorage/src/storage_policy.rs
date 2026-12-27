@@ -554,6 +554,61 @@ impl Target {
         Some((fastnbt::to_bytes(&root).ok()?, result))
     }
 
+    /// The multi-resource Stack Disk Interface path is only for one ordinary
+    /// finite owned item block. In particular, accepted Void offers are not
+    /// retained credits and cannot fund this exact paired work plan.
+    pub(crate) fn stack_work_item_bank(&self) -> bool {
+        matches!(self.backend, Backend::Block(tier) if !tier.fluid() && !tier.unlimited())
+            && self.policy.access == Access::Both
+            && self.policy.redstone == Redstone::Ignore
+            && !self.policy.void_excess
+    }
+
+    /// One actual owned-bank preimage and its finite item contents. Later
+    /// pure changes must retain this cell's actual policy preimage.
+    pub(crate) fn stack_work_item_snapshot(
+        &self,
+        world: World<'_>,
+    ) -> Option<(EntitySnapshot, disk::Disk)> {
+        let Backend::Block(tier) = self.backend else {
+            return None;
+        };
+        if !self.stack_work_item_bank() {
+            return None;
+        }
+        let before = world.entity_snapshot(self.site)?;
+        if !self.matches(&before) {
+            return None;
+        }
+        let root = fastnbt::from_bytes(&before.nbt).ok()?;
+        Some((before, disk::decode_block(&root, tier)?))
+    }
+
+    /// The selected bank's insertion filter is an actual refusal, rather
+    /// than an unknown capacity. Extraction keeps its ordinary visible order.
+    pub(crate) fn stack_work_allows(&self, item: &Stack, insert: bool) -> bool {
+        !insert || self.policy.allows(item)
+    }
+
+    /// Plan one exact resource row into an already staged owned bank. The
+    /// caller journals the final image against the same original snapshot.
+    pub(crate) fn prepare_stack_work_move(
+        &self,
+        world: World<'_>,
+        before: &EntitySnapshot,
+        staged: &[u8],
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+    ) -> Option<(Vec<u8>, Moved)> {
+        if !self.stack_work_item_bank() {
+            return None;
+        }
+        self.prepare_image(world, before, staged, |cell| {
+            self.change_item(cell, item, amount, insert, None)
+        })
+    }
+
     /// A bucket item and its contents can come from two disks in one Drive.
     /// Complete the already-staged fluid edit rather than writing two images.
     pub fn extract_one_from_staged(
@@ -569,6 +624,44 @@ impl Target {
             (moved.accepted == 1).then_some(())
         })?;
         Some(replacement)
+    }
+
+    pub(crate) fn ordinary_item_pair(&self) -> bool {
+        matches!(self.backend, Backend::Block(tier) if !tier.fluid() && !tier.unlimited())
+            && self.policy.redstone == Redstone::Ignore
+            && !self.policy.void_excess
+    }
+
+    /// Distinguish a genuine empty/full exact quote from an unavailable or
+    /// replaced provider. A zero offer still contributes its unchanged image
+    /// to the combined gesture rather than skipping a busy or unreadable bank.
+    pub(crate) fn prepare_item_pair_move(
+        &self,
+        world: World<'_>,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+        actor: &str,
+    ) -> Option<(EntitySnapshot, Vec<u8>, Moved)> {
+        if !self.ordinary_item_pair() {
+            return None;
+        }
+        let (before, mut replacement, moved) = self.prepare(world, |cell| {
+            Some(self.policy.change_as(
+                cell,
+                item,
+                amount,
+                insert,
+                Some((actor, crate::autocrafting::now_millis())),
+            ))
+        })?;
+        if moved.accepted != moved.stored || moved.accepted > amount {
+            return None;
+        }
+        if moved.accepted == 0 {
+            replacement.clone_from(&before.nbt);
+        }
+        Some((before, replacement, moved))
     }
 
     pub fn prepare_move(

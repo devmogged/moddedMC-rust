@@ -21,7 +21,9 @@ import native_batch as nb
 import port_audit
 import port_capacity
 import port_checks
-from port_clients import harness_report, outcome
+import port_stock_inputs
+import port_screen_art
+from port_clients import check_client_actions, harness_report, outcome
 from port_server import client_batch_command, client_command
 from port_jar import safe_path
 
@@ -38,17 +40,22 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def read_json(path, expected=None):
+def read_pinned_json(path, expected=None):
     with path.open("rb") as f:
         raw = f.read((2 << 20) + 1)
     require(len(raw) <= 2 << 20, "oversized plan")
+    digest = hashlib.sha256(raw).hexdigest()
     if expected is not None:
-        require(hashlib.sha256(raw).hexdigest() == expected, "unreviewed or changed plan")
+        require(digest == expected, "unreviewed or changed plan")
     def unique(pairs):
         obj = dict(pairs)
         require(len(obj) == len(pairs), "duplicate JSON key")
         return obj
-    return json.loads(raw, object_pairs_hook=unique)
+    return json.loads(raw, object_pairs_hook=unique), digest
+
+
+def read_json(path, expected=None):
+    return read_pinned_json(path, expected)[0]
 
 
 def pin(rec):
@@ -140,13 +147,19 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
     status = dict(initial or {})
     active, ready = {}, set()
     used = [0, 0, 0]
+    dependents = {name: 0 for name in tasks}
+    for row in tasks.values():
+        for dep in row["after"]:
+            if dep in dependents:
+                dependents[dep] += 1
+    ordered_tasks = sorted(tasks.items(), key=lambda item: -dependents[item[0]])
     def record(n, state, **fields):
         status[n] = state
         update(n, {"status": state, "at": time.time(), **fields})
     with ThreadPoolExecutor(max_workers=min(len(tasks), width + stock_slots + 1)) as workers:
         while len(status) < len(tasks) or active:
             reserve_full = False
-            for n, row in tasks.items():
+            for n, row in ordered_tasks:
                 if n in status:
                     continue
                 deps = [status.get(d) for d in row["after"]]
@@ -206,15 +219,20 @@ def clean(root, revision):
     require(not nb.git(root, "status", "--porcelain", "--untracked-files=normal"), "checkout is dirty")
 
 
-def tracked(root, revision, name):
+def tracked(root, revision, name, *, selection_text=False):
     path = safe_path(root / name)
     line = nb.git(root, "ls-tree", "-z", revision, "--", ":(literal)" + name)
     require(line and line.count(b"\0") == 1, "missing tracked input: " + name)
     meta, leaf = line[:-1].split(b"\t", 1)
     mode, kind, oid = meta.split()
-    require(mode in (b"100644", b"100755") and kind == b"blob" and leaf.decode() == name and path.is_file()
-            and nb.git(root, "hash-object", "--no-filters", str(path)).strip() == oid,
+    require(mode in (b"100644", b"100755") and kind == b"blob" and leaf.decode() == name and path.is_file(),
             "tracked input is not the approved regular file: " + name)
+    if nb.git(root, "hash-object", "--no-filters", str(path)).strip() != oid:
+        # Only the two human-readable indexes may have checkout line endings.
+        # Executed inputs and fixture bytes always require the exact blob.
+        require(selection_text and (name == "docs/MECHANICS.md" or name.endswith("/hook-checks.json"))
+                and path.read_bytes().replace(b"\r\n", b"\n") == nb.git(root, "cat-file", "blob", oid.decode()),
+                "tracked input is not the approved regular file: " + name)
     return path
 
 
@@ -282,13 +300,17 @@ def stock_path(pwsh):
     return path
 
 
-def stock_fixture_inputs(root, revision, scene, packages):
+def stock_fixture_sources(root, scene, packages=None, *, lines=None):
     # The harness remains the gameplay grammar authority. A reviewed optional
     # leading package declaration binds the exact supplied immutable kit, not
     # inferred namespaces, item strings or transitive dependency guesses.
     declared = None
+    inputs = []
     leading = True
-    for raw_line in scene.read_text(encoding="utf-8-sig").splitlines():
+    if lines is None:
+        lines = scene.read_text(encoding="utf-8-sig").splitlines()
+    check_client_actions(lines, scene.name)
+    for raw_line in lines:
         line = raw_line.strip()
         if re.match(r"^#\s*packages\s*:", line):
             require(leading and declared is None, "duplicate or late stock package declaration")
@@ -297,8 +319,9 @@ def stock_fixture_inputs(root, revision, scene, packages):
             declared = match[1].split(" ")
             require(all(nb.MOD.fullmatch(name) for name in declared) and len(set(declared)) == len(declared),
                     "invalid or duplicate declared stock package")
-            require(set(declared) == set(packages),
-                    f"stock fixture kit mismatch: declared {sorted(declared)}, selected {sorted(packages)}")
+            if packages is not None:
+                require(set(declared) == set(packages),
+                        f"stock fixture kit mismatch: declared {sorted(declared)}, selected {sorted(packages)}")
             continue
         if not line or line.startswith("#"):
             continue
@@ -311,8 +334,32 @@ def stock_fixture_inputs(root, revision, scene, packages):
         normal = Path(os.path.normpath(raw))
         require(normal.is_relative_to(root / "tests") and not any(p.is_symlink() for p in (raw, *raw.parents)),
                 "stock fixture escapes the approved tracked sources")
-        dep = tracked(root, revision, normal.relative_to(root).as_posix())
+        inputs.append(normal.relative_to(root).as_posix())
+    return declared, inputs
+
+
+def stock_fixture_inputs(root, revision, scene, packages, *, lines=None):
+    _, inputs = stock_fixture_sources(root, scene, packages, lines=lines)
+    for name in inputs:
+        dep = tracked(root, revision, name)
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
+
+
+def preflight_stock_scenes(names, root, revision, packages):
+    """Verify tracked stock fixtures, deterministic client rules and declared packages before hashing."""
+    require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
+            and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
+    scenes = []
+    screens = set()
+    lines_by_name = {}
+    for name in names:
+        path = tracked(root, revision, "tests/client/" + name + ".txt")
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        stock_fixture_inputs(root, revision, path, packages, lines=lines)
+        screens.update(port_screen_art.required_screens(lines))
+        scenes.append(path)
+        lines_by_name[name] = lines
+    return scenes, sorted(screens), lines_by_name
 
 
 LINUX_NATIVE_MIRROR_SHA256 = "755d781765e4b2ac5530494373f619fa64fef7c5e68e40f206dff2b1e8e9dc8e"
@@ -375,10 +422,15 @@ def stock_syntax(harness, scenes, root):
 COMPANION_JAR = "companion/build/libs/moddedmc-companion-0.1.0.jar"
 
 
-def stock_inputs(row, root, revision, names):
+def stock_inputs(row, root, revision, names, *, preflighted=None):
     require(sys.platform.startswith("linux"), "pinned stock cohort supports only the Linux owned supervisor")
     kit = row["kit"]
     nb.exact_keys(kit, "server bot mods_directory packages asset_jars")
+    require(isinstance(kit["packages"], dict), "invalid stock package set")
+    if preflighted is None:
+        scenes, screens, _ = preflight_stock_scenes(names, root, revision, kit["packages"])
+    else:
+        scenes, screens = preflighted
     server, bot, mods, jars = nb.inputs(kit)
     require(not jars, "stock v1 needs packaged-only art; use the ordinary launcher for other asset modes")
     harness = nb.verify_file(row["harness"], executable=True)
@@ -400,11 +452,7 @@ def stock_inputs(row, root, revision, names):
     require(java == (common.parent / "cache/jdk-25.0.5+8/bin" / leaf).resolve(strict=True),
             "pinned Java is not the offline launcher's actual selected JDK")
     pwsh = nb.verify_file(rig["pwsh"], executable=True)
-    scenes = []
-    for name in names:
-        path = tracked(root, revision, "tests/client/" + name + ".txt")
-        stock_fixture_inputs(root, revision, path, kit["packages"])
-        scenes.append(path)
+    port_screen_art.check_screens(screens, (mods / name for name in kit["packages"]))
     stock_syntax(harness, scenes, root)
     verified_path = stock_path(pwsh)
     if audio:
@@ -418,6 +466,7 @@ def stock_inputs(row, root, revision, names):
 def prepare_companion(root, revision, rig, inputs):
     """Only a new plan can acquire a new Companion digest."""
     _, _, _, _, _, home, pwsh, verified_path = inputs
+    port_stock_inputs.verify_worker(home)
     script = tracked(root, revision, "scripts/prepare-stock-companion.ps1")
     tracked(root, revision, "scripts/client-companion-artifact.ps1")
     tracked(root, revision, "companion/gradle/wrapper/gradle-wrapper.jar")
@@ -489,7 +538,7 @@ def stock_headless_audio_receipt(origin, mode, expected_pid=None):
 _STOCK_LIFECYCLE = re.compile(r"^(start|restart|stop)(?:\s+#(?:\s.*)?|\s*)$")
 
 
-def stock_warm_admission(scene):
+def stock_warm_admission(scene, *, lines=None):
     """Classify only explicit cold/absolute client requirements; the harness still parses actions."""
     lifecycle = []
     fresh = False
@@ -516,7 +565,9 @@ def stock_warm_admission(scene):
             raise ValueError("ambiguous client JSON keys")
         return result
 
-    for raw in safe_path(scene).read_text(encoding="utf-8-sig").splitlines():
+    if lines is None:
+        lines = safe_path(scene).read_text(encoding="utf-8-sig").splitlines()
+    for raw in lines:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -568,7 +619,7 @@ def stock_warm_admission(scene):
     return "fresh" if fresh else "reuse"
 
 
-def stock_warm_chunks(names, root, revision, batch_size):
+def stock_warm_chunks(names, root, revision, batch_size, *, lines_by_name=None):
     """Keep selected order and let cold/unknown cases use their own fresh task."""
     require(all(isinstance(name, str) and CLIENT.fullmatch(name) for name in names)
             and len(set(names)) == len(names), "invalid or duplicate stock fixture selection")
@@ -577,8 +628,11 @@ def stock_warm_chunks(names, root, revision, batch_size):
     chunks = []
     pending = []
     for name in names:
-        scene = tracked(root, revision, "tests/client/" + name + ".txt")
-        mode = stock_warm_admission(scene)
+        if lines_by_name is not None and name in lines_by_name:
+            mode = stock_warm_admission(None, lines=lines_by_name[name])
+        else:
+            scene = tracked(root, revision, "tests/client/" + name + ".txt")
+            mode = stock_warm_admission(scene)
         if pending and (mode != "reuse" or len(pending) == batch_size):
             chunks.append(pending)
             pending = []
@@ -729,7 +783,7 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
     seen_runs = set()
     for item, scene in zip(raw, scenes, strict=True):
         require(isinstance(item, dict), "invalid client report")
-        data = outcome(item, code)
+        data = outcome(item, code, trial)
         if data["status"] == "passed":
             run = safe_path(Path(item["directory"]), directory=True).resolve(strict=True)
             require(run not in seen_runs, "duplicate stock case run")
@@ -771,39 +825,10 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
 
 
 
-STOCK_BULKY_DIRS = ("world", "mods", "game", "x11")
-
-
 def prune_stock_trial(trial, *, keep=False):
-    """Remove bulky disposable world/mods/game/x11/jar payloads after receipt verification."""
-    if keep or not trial.is_dir() or trial.is_symlink():
-        return 0
-    reclaimed = 0
-    for current, dirs, files in os.walk(trial, topdown=False, followlinks=False):
-        cur = Path(current)
-        for name in dirs:
-            if name in STOCK_BULKY_DIRS:
-                target = cur / name
-                if target.is_dir() and not target.is_symlink():
-                    for sub_root, _, sub_files in os.walk(target, followlinks=False):
-                        for fn in sub_files:
-                            p = Path(sub_root) / fn
-                            try:
-                                if not p.is_symlink():
-                                    reclaimed += p.stat().st_size
-                            except OSError:
-                                pass
-                    shutil.rmtree(target, ignore_errors=True)
-        for name in files:
-            if name.lower().endswith(".jar"):
-                target = cur / name
-                if target.is_file() and not target.is_symlink():
-                    try:
-                        reclaimed += target.stat().st_size
-                        target.unlink()
-                    except OSError:
-                        pass
-    return reclaimed
+    """Remove disposable runtime payloads after receipt verification."""
+    from port_prune import prune_payloads
+    return 0 if keep else prune_payloads(trial)[0]
 
 
 def native_failures(folder, cases, *, running=False):
@@ -859,6 +884,10 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         checked = prep(row, root, revision)
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
+            # A reviewed plan can outlive its VM or use a prebuilt Companion.
+            port_stock_inputs.verify_worker(home)
+            fixture_digests = {name: nb.sha(path) for name, path in zip(
+                row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
             verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
             # client.ps1 admits only cache/ children. Harness owns Xvfb and its authenticated display.
             cache = safe_path(root / "cache", directory=True)
@@ -917,6 +946,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         clean(root, revision)
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
+            result["fixture_sha256"] = fixture_digests
             try:
                 raw = harness_report(log, err, code)
             except ValueError as error:
@@ -931,7 +961,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                     failures.sort(key=lambda f: f["step"] == "client launch")
                     record_failures(result, failures)
                 else:
-                    data = outcome(raw, code)
+                    data = outcome(raw, code, trial)
                     if data["status"] == "passed":
                         data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
                                                                      row["rig"].get("linux_natives"),
@@ -963,8 +993,18 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
 def status(plan, root):
     """Read only this plan's state. A missing terminal result never authorizes replay."""
     tasks, _ = precheck(plan, "auto")
-    out = safe_path(root / "run/importer-cohorts" / digest_obj(plan), directory=True)
-    require(out.is_dir(), "no claim for this exact plan")
+    digest = digest_obj(plan)
+    out = safe_path(root / "run/importer-cohorts" / digest, directory=True)
+    if not out.is_dir():
+        parent = out.parent
+        latest = None
+        if parent.is_dir():
+            claims = [d for d in parent.iterdir() if d.is_dir() and len(d.name) == 64]
+            if claims:
+                latest = max(claims, key=lambda d: d.stat().st_mtime).name
+        if latest:
+            require(False, f"no claim for this exact plan ({digest[:12]}); pass the original claimed plan (latest existing claim: {latest[:12]})")
+        require(False, f"no claim for this exact plan ({digest[:12]}); submit the reviewed plan before polling --status")
     now = time.time()
     rows = {}
     for name, task in tasks.items():
@@ -991,7 +1031,8 @@ def status(plan, root):
                     if claimed_native(safe_path(path.with_name("stdout.log")), receipt):
                         # Work on observed failures while other servers finish. No interim passes.
                         record_failures(row, list(native_failures(receipt.parent, manifest["cases"], running=True)))
-        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt"):
+        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt",
+                      "fixture_sha256"):
             if field in state:
                 row[field] = state[field]
         reports = state.get("reports", [state.get("report", {})])
@@ -1012,6 +1053,8 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
     if automatic:
         capacity = port_capacity.snapshot(root)
         width = port_capacity.width("native", capacity)
+        if limit := os.environ.get("MMC_QUEUE_NATIVE_WIDTH"):
+            width = max(1, min(width, int(limit)))
         print(f"Native capacity: {width} ({capacity})", flush=True)
     out = root / "run/importer-cohorts" / digest_obj(plan)
     require(not (root / "run").is_symlink() and not out.parent.is_symlink(), "redirected cohort root")
@@ -1103,12 +1146,29 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             signal.signal(sig, handler)
 
 
+def mechanic_selection(root, revision, choice, kind):
+    """Select only explicit, tracked links from a stable checklist entry."""
+    import port_context
+    mod, key = choice
+    require(key.startswith("@"), "use the quoted @key from mmc_port.py next or checks")
+    require(root == port_context.ROOT, "mechanic selection requires the current checkout")
+    tracked(root, revision, "docs/MECHANICS.md", selection_text=True)
+    heading, port, _ = port_context.port_info(mod)
+    if (port / "hook-checks.json").exists():
+        tracked(root, revision, (port / "hook-checks.json").relative_to(root).as_posix(), selection_text=True)
+    row, links = port_context.mechanic_links(heading, port, key)
+    names = [name for group, name in links if group == kind]
+    require(names, f"no linked {kind} for {key}. Inspect mmc_port.py checks and select explicit fixtures")
+    return names, dict(port=port.name, key=key, line=row["line"])
+
+
 def prepare_native(argv):
     """Draft one reviewable cohort from an explicit kit, using only tracked fixture bytes."""
     parser = argparse.ArgumentParser(description=prepare_native.__doc__)
     parser.add_argument("output", type=Path, help="new directory for native.json and cohort.json")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--scenario", action="append", default=[], help="trusted fixture name, repeat for a batch")
+    source.add_argument("--mechanic", nargs=2, metavar=("MOD", "@KEY"), help="all Native links for one checklist row")
     source.add_argument("--jar", help="verified release for selection via local hook bindings")
     parser.add_argument("--port-dir", help="reviewed Rust port for --jar")
     parser.add_argument("--against", help="previous JAR for an update")
@@ -1137,6 +1197,8 @@ def prepare_native(argv):
         revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
         clean(root, revision)
         selection = {}
+        if args.mechanic:
+            args.scenario, selection["mechanic"] = mechanic_selection(root, revision, args.mechanic, "scenarios")
         if args.jar:
             entry = dict(port=args.port_dir, jar=args.jar)
             if args.against:
@@ -1213,7 +1275,9 @@ def prepare_stock(argv):
     """Draft one reviewable stock-client cohort from explicit kit and rig pins."""
     parser = argparse.ArgumentParser(description=prepare_stock.__doc__)
     parser.add_argument("output", type=Path, help="new directory for cohort.json")
-    parser.add_argument("--scenario", action="append", required=True,
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--mechanic", nargs=2, metavar=("MOD", "@KEY"), help="all stock links for one checklist row")
+    source.add_argument("--scenario", action="append",
                         help="trusted client fixture name relative to tests/client without .txt, repeat for a batch")
     parser.add_argument("--port-number", type=int, default=None,
                         help="first reserved server/pack port pair (auto-selected if omitted)")
@@ -1249,6 +1313,9 @@ def prepare_stock(argv):
         root = nb.ROOT
         revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
         clean(root, revision)
+        selection = {}
+        if args.mechanic:
+            args.scenario, selection["mechanic"] = mechanic_selection(root, revision, args.mechanic, "client")
         out = safe_path(args.output.absolute(), directory=True)
         require(not out.exists(), "choose a new output directory")
         if out.is_relative_to(root):
@@ -1257,6 +1324,13 @@ def prepare_stock(argv):
         mods = args.mods_directory.resolve(strict=True)
         files = sorted(p for p in mods.iterdir() if p.suffix.lower() == ".mmc")
         require(files and all(nb.MOD.fullmatch(p.name) and p.is_file() for p in files), "invalid or empty kit")
+        require(args.batch_size >= 1, "batch-size must be >= 1")
+        # Preflight tracked fixtures, deterministic client rules, declared kits
+        # and packaged screen art before hashing binaries or building Companion.
+        scenes, screens, lines_by_name = preflight_stock_scenes(
+            args.scenario, root, revision, [p.name for p in files])
+        port_screen_art.check_screens(screens, files)
+        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size, lines_by_name=lines_by_name)
         assets = [file_pin(p) for p in args.asset_jar]
         paths = [pin["path"] for pin in assets]
         require(len(paths) == len(set(paths)) and all(os.pathsep not in p for p in paths), "invalid asset path list")
@@ -1281,8 +1355,6 @@ def prepare_stock(argv):
         if args.headless_audio is not None:
             rig["headless_audio"] = args.headless_audio
         harness = file_pin(args.harness, executable=True)
-        require(args.batch_size >= 1, "batch-size must be >= 1")
-        chunks = stock_warm_chunks(args.scenario, root, revision, args.batch_size)
         base_port = args.port_number if args.port_number is not None else pick_free_port_base(len(args.scenario))
         tasks = []
         used_ids = set()
@@ -1303,7 +1375,7 @@ def prepare_stock(argv):
         precheck(plan, 1)
         # Every draft task shares this exact kit and rig. Check all scenes in
         # one pass instead of hashing the whole kit once per cold client.
-        inputs = stock_inputs(tasks[0], root, revision, args.scenario)
+        inputs = stock_inputs(tasks[0], root, revision, args.scenario, preflighted=(scenes, screens))
         if args.run or args.build_companion:
             digest = prepare_companion(root, revision, rig, inputs)
             rig["companion"] = dict(path=str(companion), sha256=digest)
@@ -1317,7 +1389,7 @@ def prepare_stock(argv):
         plan_sha = nb.sha(plan_path)
         auto_slots = min(16, max(1, port_capacity.width("client", port_capacity.snapshot(root))))
         slots = min(auto_slots, len(tasks))
-        summary = dict(
+        summary = dict(**selection,
             plan=str(plan_path),
             sha256=plan_sha,
             revision=revision,

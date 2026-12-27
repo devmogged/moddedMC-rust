@@ -17,7 +17,7 @@ await-cmd 10 is 1(\.0)?$ && attribute wearer minecraft:attack_damage get
 await-cmd 10 is 0\.100000001[0-9]*$ && attribute wearer minecraft:movement_speed get
 cmd effect clear wearer minecraft:night_vision
 wait 0.5
-expect Removed effect Night Vision from wearer
+expect Removed 1 effect\(s\) from wearer
 bot quit
 stop
 start

@@ -615,3 +615,601 @@ class ReleasedItemActionWear(JavaFixture):
                 HARVEST=dict(harvest, registration=dict(kind="module_event", event="wrongEvent")))), digest)
         with self.assertRaises(ValueError):
             profile.released_cooldown_module(jar, policy, "0" * 64)
+
+
+
+class ReleasedLiteralStackOperands(JavaFixture):
+    def test_literal_stack_chain_rejects_computed_repeated_or_foreign_setters(self):
+        setter = ("INVOKEVIRTUAL", profile.PROPS, "stacksTo", f"(I)L{profile.PROPS};")
+        actual = [("INT", "16"), setter]
+        self.assertEqual(profile.literal_stack_operand(actual), 16)
+        for changed in ([], [("INT", "0"), setter], [("INT", "100"), setter],
+                        [("LOAD", "1"), setter], actual * 2,
+                        [("INT", "16"), ("INVOKEVIRTUAL", "trial/Properties", "stacksTo", setter[-1])],
+                        [("INT", "16"), setter, ("INVOKEVIRTUAL", profile.PROPS, "unknown", "()V")]):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.literal_stack_operand(changed)
+
+    def fixture(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {
+                    public Properties stacksTo(int size) { return this; }
+                    public Properties m_41487_(int size) { return this; }
+                    public Properties rarity(Rarity rarity) { return this; }
+                }
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/world/item/Rarity": "public enum Rarity { COMMON, UNCOMMON, RARE, EPIC }",
+            "net/minecraftforge/registries/IForgeRegistry": "public interface IForgeRegistry<T> {}",
+            "net/minecraftforge/registries/ForgeRegistries": """
+                import net.minecraft.world.item.Item;
+                public class ForgeRegistries { public static final IForgeRegistry<Item> ITEMS = null; }
+            """,
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject<T> {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(IForgeRegistry<T> registry, String ns) {
+                        return new DeferredRegister<>();
+                    }
+                    public <I extends T> RegistryObject<I> register(String id, Supplier<? extends I> factory) {
+                        return new RegistryObject<>();
+                    }
+                }
+            """,
+            "trial/StackRegistry": """
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.Rarity;
+                import net.minecraftforge.registries.*;
+                public class StackRegistry {
+                    private static final DeferredRegister<Item> ITEMS =
+                        DeferredRegister.create(ForgeRegistries.ITEMS, "trial");
+                    public static final RegistryObject<Item> BONE =
+                        ITEMS.register("bone", () -> new Item(new Item.Properties().m_41487_(16)));
+                    public static final RegistryObject<Item> TOY =
+                        ITEMS.register("toy", () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+                    public static final RegistryObject<Item> DEFAULT =
+                        ITEMS.register("default", () -> new Item(new Item.Properties()));
+                    public static final RegistryObject<Item> REPEATED =
+                        ITEMS.register("repeated", () -> new Item(new Item.Properties().stacksTo(1).stacksTo(1)));
+                    public static final RegistryObject<Item> COMPUTED =
+                        ITEMS.register("computed", () -> new Item(new Item.Properties().stacksTo(value())));
+                    private static int value() { return 16; }
+                }
+            """,
+        })
+        jar = self.root / "literal-stack.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            name = "trial/StackRegistry.class"
+            archive.write(self.root / name, name)
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def test_retained_native_stack_limits_keep_exact_ids_and_default_operands(self):
+        import io
+        import json
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+
+        import port_batch
+        import port_item_maps
+        import port_modules
+
+        jar, _ = self.fixture()
+        with zipfile.ZipFile(jar, "a") as archive:
+            archive.writestr("data/trial/tags/item/woods.json", '{"values":["trial:oak"]}')
+            archive.writestr("assets/trial/blockstates/oak.json", "{}")
+            archive.writestr("data/" + port_item_maps.FUEL, '{"values":{"#trial:woods":{"burn_time":200}}}')
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path):
+            return dict(dialect="forge_plain", owner="trial/StackRegistry", path=path, field=path.upper())
+
+        old_policy = dict(sha256=digest, namespace="trial", profiles=dict(BONE=row("bone"), TOY=row("toy")))
+        new_policy = dict(old_policy, native_bindings=["BONE", "TOY"])
+        old = profile.released_stack_limits_module(jar, old_policy, digest)
+        new = profile.released_stack_limits_module(jar, new_policy, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(old, old_policy, new_policy), new)
+        self.assertTrue(new.startswith(old))
+        self.assertIn(b'"trial:bone" => BONE_STACK_LIMIT,', new)
+        self.assertIn(b'"trial:toy" => TOY_STACK_LIMIT,', new)
+        self.assertIn(b"_ => return None,", new)
+        self.assertNotIn(b'"trial:default"', new)
+        for selection in ([], ["BONE", "BONE"], ["DEFAULT"], [1], "BONE"):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy,
+                                                                 dict(old_policy, native_bindings=selection))
+        for changed in (dict(new_policy, sha256="0" * 64),
+                        dict(new_policy, profiles=dict(BONE=row("bone"), TOY=row("default"))),
+                        dict(new_policy, namespace="other")):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(old, old_policy, changed)
+        for changed in (old.replace(b" = 16;", b" = 100;"), old + b"\n",
+                        old + b"pub(crate) const UNKNOWN_STACK_LIMIT: i32 = 1;\n"):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.render_locked_native_stack_limit_binding(changed, old_policy, new_policy)
+
+        # A Fabric profile has two actual registration IDs for one previously
+        # proved operand. The retained binding must use both exact policy paths.
+        def binding(path, creative, anonymous):
+            return dict(path=path, id_field=path.upper(), holder_field=path, setter="set_" + path,
+                        creative=creative, anonymous=anonymous)
+
+        pair = dict(dialect="fabric_boolean_pair", owner="trial/Abstract", entry="trial/Entry",
+                    callback="trial/Callback", direct="trial/Direct", holder="trial/Holder",
+                    identifier="trial/Identifiers", ids="trial/Ids", item_class="trial/Wireless",
+                    parent="trial/Parent", base="trial/Base",
+                    bindings=[binding("wireless", False, "trial/Entry$1"),
+                              binding("creative_wireless", True, "trial/Entry$2")])
+        pair_old = dict(sha256=digest, namespace="trial", profiles={"WIRELESS": pair})
+        pair_new = dict(pair_old, native_bindings=["WIRELESS"])
+        prior_pair_bytes = profile.render_stack_limit_module({"WIRELESS": 1}, {})
+        pair_bytes = profile.render_locked_native_stack_limit_binding(prior_pair_bytes, pair_old, pair_new)
+        self.assertTrue(pair_bytes.startswith(prior_pair_bytes))
+        for path in (b"wireless", b"creative_wireless"):
+            self.assertIn(b'"trial:' + path + b'" => WIRELESS_STACK_LIMIT,', pair_bytes)
+        wrong_pair = dict(pair, bindings=[pair["bindings"][0], binding("creative_other", True, "trial/Entry$2")])
+        wrong_old = dict(pair_old, profiles={"WIRELESS": wrong_pair})
+        with self.assertRaises(ValueError):
+            profile.render_locked_native_stack_limit_binding(prior_pair_bytes, wrong_old,
+                                                             dict(wrong_old, native_bindings=["WIRELESS"]))
+
+        # Exercise the existing real protected-prior guard and the ordinary
+        # release writer against the same bounded archive and raw sibling rule.
+        # Isolate inherited Git environment and verify the disposable caller sentinel.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            port = root / "mods" / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text('[package]\nname="trial"\n')
+            rule = port / profile.ITEM_STACK_LIMITS_RULES
+            rule.write_text(json.dumps(old_policy))
+            sibling_rule = port / "maps-rules.json"
+            sibling_rule.write_text(json.dumps({"namespace": "trial", "tags": ["trial:woods"]}))
+            entry = dict(port=str(port), jar=str(jar), sha256=digest)
+            output = port / profile.ITEM_STACK_LIMITS_MODULE
+            lock = port / port_modules.LOCK
+            manifest = root / "stack-manifest.json"
+            manifest.write_text(json.dumps([{"port": str(port)}]))
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+
+            with patch.object(port_modules, "ROOT", root):
+                port_modules.initial_modules(port, jar, ["item_stack_limits", "maps"], expected=digest, write=True)
+                port_modules.refresh([entry], ("item_stack_limits", "maps"), write=True, explicit=True)
+                self.assertEqual(output.read_bytes(), old)
+                prior_lock = json.loads(lock.read_bytes())
+                git("init", "-q")
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "prior")
+                prior = git("rev-parse", "HEAD")
+                git("update-ref", "refs/remotes/origin/main", prior)
+                rule.write_text(json.dumps(new_policy))
+                git("add", "mods")
+                git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "bind")
+                selection = [{"port": str(port)}]
+                for path, changed in ((sibling_rule, sibling_rule.read_bytes() + b"\n"),
+                                      (rule, rule.read_bytes() + b"\n"),
+                                      (output, old + b"\n")):
+                    original = path.read_bytes()
+                    path.write_bytes(changed)
+                    try:
+                        with self.subTest(path=path), self.assertRaises(ValueError):
+                            port_modules.render_locked_native_stack_limits(selection, prior, write=True)
+                        self.assertEqual(json.loads(lock.read_bytes()), prior_lock)
+                    finally:
+                        path.write_bytes(original)
+                args = ["--render-locked-native-stack-limits", str(manifest), "--prior-commit", prior, "--json"]
+
+                def invoke(args):
+                    with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()):
+                        status = port_batch.main(args)
+                    return status, json.loads(stdout.getvalue())
+
+                code, preview = invoke(args)
+                self.assertEqual(code, 1)
+                self.assertFalse(preview["fresh_archive_verified"])
+                self.assertEqual(preview["ports"][0]["changes"], [profile.ITEM_STACK_LIMITS_MODULE, port_modules.LOCK])
+                self.assertEqual(output.read_bytes(), old)
+                self.assertEqual(invoke([*args, "--write"]), (0, preview))
+                self.assertEqual(output.read_bytes(), new)
+                complete_lock = json.loads(lock.read_bytes())
+                self.assertEqual({k: v for k, v in complete_lock.items() if k != "modules"},
+                                 {k: v for k, v in prior_lock.items() if k != "modules"})
+                self.assertEqual(complete_lock["modules"]["maps"], prior_lock["modules"]["maps"])
+                code, repeat = invoke(args)
+                self.assertEqual(code, 0)
+                self.assertEqual(repeat["ports"][0]["changes"], [])
+                self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def test_real_named_neo_received_stack_operands(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {
+                    public Properties stacksTo(int size) { return this; }
+                    public Properties setId(net.minecraft.resources.ResourceKey id) { return this; }
+                }
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/resources/Identifier": "public class Identifier {}",
+            "net/minecraft/resources/ResourceKey": """public class ResourceKey {
+                public static ResourceKey create(ResourceKey key, Identifier id) { return new ResourceKey(); }
+            }""",
+            "net/minecraft/core/registries/Registries": """import net.minecraft.resources.ResourceKey;
+                public class Registries { public static final ResourceKey ITEM = null; }
+            """,
+            "net/neoforged/neoforge/registries/DeferredItem": "public class DeferredItem<T> {}",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Function;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.world.item.Item;
+                public class DeferredRegister<T> {
+                    public static Items createItems(String namespace) { return new Items(); }
+                    public static class Items extends DeferredRegister<Item> {
+                        public <I extends Item> DeferredItem<I> register(String path, Function<Identifier,I> factory) {
+                            return new DeferredItem<>();
+                        }
+                    }
+                }
+            """,
+            "library/ItemFlib": """import net.minecraft.world.item.Item;
+                public class ItemFlib extends Item { public ItemFlib(Properties properties) { super(properties); } }
+            """,
+            "trial/Registry": """
+                import net.minecraft.world.item.Item;
+                import net.minecraft.resources.Identifier;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.core.registries.Registries;
+                import net.neoforged.neoforge.registries.*;
+                import library.ItemFlib;
+                public class Registry {
+                    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("trial");
+                    public static final DeferredRegister.Items OTHER = DeferredRegister.createItems("other");
+                    public static class NamedItems {
+                        public static final DeferredItem<Remote> FIRST =
+                            ITEMS.register("first", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Item> SECOND =
+                            ITEMS.register("second", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> FOREIGN =
+                            OTHER.register("foreign", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Remote> WRONG_ID =
+                            ITEMS.register("wrong_id", id -> new Remote(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, new Identifier()))));
+                        public static final DeferredItem<Discarding> DISCARDED =
+                            ITEMS.register("discarded", id -> new Discarding(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                        public static final DeferredItem<Repeated> REPEATED =
+                            ITEMS.register("repeated", id -> new Repeated(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id))));
+                    }
+                }
+                class Remote extends ItemFlib { Remote(Item.Properties properties) { super(properties.stacksTo(1)); } }
+                class Discarding extends ItemFlib { Discarding(Item.Properties properties) { super(new Item.Properties().stacksTo(1)); } }
+                class Repeated extends ItemFlib { Repeated(Item.Properties properties) { super(properties.stacksTo(1).stacksTo(1)); } }
+            """,
+        })
+        jar = self.root / "neo-literal-stack.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="trial"\n')
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        def row(path, item="Remote", factory_return=None):
+            return dict(dialect="neo_received_operand", owner="trial/Registry$NamedItems",
+                        registry_owner="trial/Registry", registry_field="ITEMS", path=path, field=path.upper(),
+                        item_class="trial/" + item, parent="library/ItemFlib",
+                        factory_return=factory_return or "trial/" + item)
+
+        def policy(profiles, source=digest, namespace="trial"):
+            return dict(sha256=source, namespace=namespace, profiles=profiles)
+
+        selected = dict(FIRST=row("first"), SECOND=row("second", factory_return=profile.ITEM))
+        actual = profile.released_stack_limits_module(jar, policy(selected), digest)
+        for name in (b"FIRST", b"SECOND"):
+            self.assertIn(b"pub(crate) const " + name + b"_STACK_LIMIT: i32 = 1;", actual)
+        reviewed = dict(policy(selected), native_bindings=["FIRST", "SECOND"])
+        bound = profile.released_stack_limits_module(jar, reviewed, digest)
+        self.assertEqual(profile.render_locked_native_stack_limit_binding(actual, policy(selected), reviewed), bound)
+        self.assertTrue(bound.startswith(actual))
+        self.assertIn(b'"trial:first" => FIRST_STACK_LIMIT,', bound)
+        self.assertIn(b'"trial:second" => SECOND_STACK_LIMIT,', bound)
+        for bad in (row("foreign"), row("wrong_id"), row("discarded", "Discarding"), row("repeated", "Repeated"),
+                    dict(row("first"), field="SECOND"), dict(row("first"), registry_field="OTHER"),
+                    dict(row("first"), parent="library/Other"), dict(row("first"), factory_return=profile.ITEM)):
+            with self.subTest(rejected=bad), self.assertRaises(ValueError):
+                profile.released_stack_limits_module(jar, policy({bad["path"].upper(): bad}), digest)
+        with self.assertRaisesRegex(ValueError, "registry root"):
+            profile.released_stack_limits_module(jar, policy(selected, namespace="other"), digest)
+        shadow = self.root / "shadow-neo-stack.jar"
+        with zipfile.ZipFile(jar) as source, zipfile.ZipFile(shadow, "w") as output:
+            for info in source.infolist():
+                output.writestr(info, source.read(info))
+            name = "library/ItemFlib.class"
+            output.write(self.root / name, name)
+        changed = hashlib.sha256(shadow.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "shadows the reviewed item stack API"):
+            profile.released_stack_limits_module(shadow, policy(selected, changed), changed)
+
+    def test_real_named_forge_literal_stack_properties(self):
+        jar, digest = self.fixture()
+        def row(path):
+            return dict(dialect="forge_plain", owner="trial/StackRegistry", path=path, field=path.upper())
+        def generate(profiles, source=digest, expected=digest):
+            return profile.released_stack_limits_module(
+                jar, dict(sha256=source, namespace="trial", profiles=profiles), expected)
+        actual = generate(dict(BONE=row("bone"), TOY=row("toy")))
+        self.assertIn(b"pub(crate) const BONE_STACK_LIMIT: i32 = 16;", actual)
+        self.assertIn(b"pub(crate) const TOY_STACK_LIMIT: i32 = 1;", actual)
+        for path in ("default", "repeated", "computed"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                generate({path.upper(): row(path)})
+        with self.assertRaises(ValueError):
+            generate(dict(BONE=dict(row("bone"), field="TOY")))
+        with self.assertRaises(ValueError):
+            generate(dict(BONE=row("bone")), expected="0" * 64)
+
+        # The exact primary and local rule are the entire new family's input
+        # closure. Exercise the ordinary parent-only initial writer on two
+        # independent real compiled source paths, with no lock publication.
+        import json
+        from unittest.mock import patch
+        import port_modules
+
+        entries, ports = [], []
+        for name in ("stack_one", "stack_two"):
+            port = self.root / "mods" / name
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text(f'[package]\nname="{name}"\n')
+            policy = dict(sha256=digest, namespace="trial", profiles=dict(BONE=row("bone")))
+            (port / profile.ITEM_STACK_LIMITS_RULES).write_text(json.dumps(policy))
+            clone = self.root / f"{name}.jar"
+            clone.write_bytes(jar.read_bytes())
+            entries.append(dict(port=str(port), jar=str(clone), sha256=digest))
+            ports.append(port)
+        with patch.object(port_modules, "ROOT", self.root):
+            serial = port_modules.initial_batch(entries, ["item_stack_limits"], jobs=1)
+            parallel = port_modules.initial_batch(entries, ["item_stack_limits"], jobs=2)
+            self.assertEqual(serial, parallel)
+            for port in ports:
+                self.assertFalse((port / profile.ITEM_STACK_LIMITS_MODULE).exists())
+                self.assertFalse((port / port_modules.LOCK).exists())
+            self.assertEqual(port_modules.initial_batch(entries, ["item_stack_limits"], write=True), serial)
+        expected_output = generate(dict(BONE=row("bone")))
+        for port, report in zip(ports, serial, strict=True):
+            self.assertEqual((port / profile.ITEM_STACK_LIMITS_MODULE).read_bytes(), expected_output)
+            self.assertEqual(report["generated_sha256"], {
+                profile.ITEM_STACK_LIMITS_MODULE: hashlib.sha256(expected_output).hexdigest()})
+            self.assertFalse(report["receipt_written"])
+            self.assertFalse((port / port_modules.LOCK).exists())
+
+        with zipfile.ZipFile(jar, "a") as archive:
+            name = "net/minecraft/world/item/Item.class"
+            archive.write(self.root / name, name)
+        shadow = hashlib.sha256(jar.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "shadows"):
+            generate(dict(BONE=row("bone")), source=shadow, expected=shadow)
+
+
+
+    def test_real_named_registrate_stack_transformer(self):
+        self.compile_fixture({
+            "net/minecraft/world/item/Item": """public class Item {
+                public static class Properties {
+                    public Properties stacksTo(int size) { return this; }
+                }
+                public Item(Properties props) {}
+            }""",
+            "net/minecraft/client/resources/model/BakedModel": "public interface BakedModel {}",
+            "com/tterrag/registrate/util/nullness/NonNullFunction": """
+                public interface NonNullFunction<T, R> { R apply(T value); }
+            """,
+            "com/tterrag/registrate/util/nullness/NonNullUnaryOperator": """
+                public interface NonNullUnaryOperator<T> { T apply(T value); }
+            """,
+            "com/tterrag/registrate/util/nullness/NonNullConsumer": """
+                public interface NonNullConsumer<T> { void accept(T value); }
+            """,
+            "com/tterrag/registrate/util/entry/ItemEntry": "public class ItemEntry<T> {}",
+            "com/tterrag/registrate/builders/Builder": """
+                import com.tterrag.registrate.util.nullness.NonNullConsumer;
+                public class Builder<T, B extends Builder<T, B>> {
+                    @SuppressWarnings("unchecked")
+                    public B onRegister(NonNullConsumer<? super T> consumer) { return (B)this; }
+                }
+            """,
+            "com/tterrag/registrate/builders/ItemBuilder": """
+                import com.tterrag.registrate.util.nullness.*;
+                import com.tterrag.registrate.util.entry.ItemEntry;
+                import net.minecraft.world.item.Item;
+                public class ItemBuilder<T extends Item> extends Builder<T, ItemBuilder<T>> {
+                    public ItemBuilder<T> properties(NonNullUnaryOperator<Item.Properties> props) { return this; }
+                    public ItemBuilder<T> lang(String text) { return this; }
+                    public ItemEntry<T> register() { return new ItemEntry<>(); }
+                }
+            """,
+            "com/simibubi/create/foundation/data/CreateRegistrate": """
+                import java.util.function.Supplier;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.client.resources.model.BakedModel;
+                import com.tterrag.registrate.util.nullness.*;
+                import com.tterrag.registrate.builders.ItemBuilder;
+                public class CreateRegistrate {
+                    public static CreateRegistrate create(String id) { return new CreateRegistrate(); }
+                    public <T extends Item> ItemBuilder<T> item(String id,
+                            NonNullFunction<Item.Properties,T> ctor) { return new ItemBuilder<>(); }
+                    public static <T extends Item> NonNullConsumer<? super T> itemModel(
+                            Supplier<NonNullFunction<BakedModel,? extends BakedModel>> supplier) { return item -> {}; }
+                }
+            """,
+            "com/simibubi/create/Create": """
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                public class Create {
+                    private static final CreateRegistrate REGISTRATE = CreateRegistrate.create("create");
+                    public static CreateRegistrate registrate() { return REGISTRATE; }
+                }
+            """,
+            "trial/Goggles": """
+                import net.minecraft.world.item.Item;
+                public class Goggles extends Item { public Goggles(Properties props) { super(props); } }
+            """,
+            "trial/GoggleModel": """
+                import net.minecraft.client.resources.model.BakedModel;
+                public class GoggleModel implements BakedModel { public GoggleModel(BakedModel model) {} }
+            """,
+            "com/simibubi/create/AllItems": """
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                import com.tterrag.registrate.util.entry.ItemEntry;
+                import trial.Goggles;
+                import trial.GoggleModel;
+                public class AllItems {
+                    private static final CreateRegistrate REGISTRATE = Create.registrate();
+                    public static final ItemEntry<Goggles> GOGGLES = REGISTRATE.item("goggles", Goggles::new)
+                        .properties(p -> p.stacksTo(1))
+                        .onRegister(CreateRegistrate.itemModel(() -> GoggleModel::new))
+                        .lang("Engineer's Goggles").register();
+                    public static final ItemEntry<Goggles> DOUBLE = REGISTRATE.item("double", Goggles::new)
+                        .properties(p -> p.stacksTo(1)).properties(p -> p.stacksTo(16))
+                        .onRegister(CreateRegistrate.itemModel(() -> GoggleModel::new))
+                        .lang("Duplicate").register();
+                }
+            """,
+        })
+        jar = self.root / "registrate-stack.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for owner in ("com/simibubi/create/Create", "com/simibubi/create/AllItems",
+                          "trial/Goggles", "trial/GoggleModel"):
+                name = owner + ".class"
+                archive.write(self.root / name, name)
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        row = dict(dialect="registrate", owner="com/simibubi/create/AllItems",
+                   path="goggles", field="GOGGLES", item_class="trial/Goggles", model_class="trial/GoggleModel")
+        policy = dict(sha256=digest, namespace="create", profiles=dict(GOGGLES=row))
+        self.assertIn(b"pub(crate) const GOGGLES_STACK_LIMIT: i32 = 1;",
+                      profile.released_stack_limits_module(jar, policy, digest))
+        for changed in (dict(policy, profiles=dict(DOUBLE=dict(row, path="double", field="DOUBLE"))),
+                        dict(policy, profiles=dict(GOGGLES=dict(row, model_class="trial/Goggles"))),
+                        dict(policy, namespace="wrong")):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                profile.released_stack_limits_module(jar, changed, digest)
+
+
+
+    def test_direct_shared_item_constructor_only_accepts_the_exact_id_branch_and_parent_chain(self):
+        rule = dict(item_class="trial/Wireless", parent="trial/NetworkItem", base="trial/EnergyItem")
+        item, parent, base = (rule[k] for k in ("item_class", "parent", "base"))
+        props = profile.PROPS
+        identity = "net/minecraft/resources/Identifier"
+        key = "net/minecraft/resources/ResourceKey"
+        api = "com/refinedmods/refinedstorage/common/api/RefinedStorageApi"
+        energy = "com/refinedmods/refinedstorage/common/api/support/energy/EnergyItemHelper"
+        network = "com/refinedmods/refinedstorage/common/api/support/network/item/NetworkItemHelper"
+        ids = {False: ("GETSTATIC", "trial/Ids", "NORMAL", f"L{identity};"),
+               True: ("GETSTATIC", "trial/Ids", "CREATIVE", f"L{identity};")}
+        reference = ("GETSTATIC", api, "INSTANCE", f"L{api};")
+        pd = f"(L{props};L{energy};L{network};)V"
+        bd = f"(L{props};L{energy};)V"
+        body = [
+            ("INSTANCE",), profile.load(0), *constructor(props),
+            ("INT", "1"), ("INVOKEVIRTUAL", props, "stacksTo", f"(I)L{props};"),
+            ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM", f"L{key};"),
+            profile.load(1), ("IFEQ", "11"), ids[True], ("GOTO", "12"), ids[False],
+            ("INVOKESTATIC", key, "create", f"(L{key};L{identity};)L{key};"),
+            ("INVOKEVIRTUAL", props, "setId", f"(L{key};)L{props};"),
+            reference, ("INVOKEINTERFACE", api, "getEnergyItemHelper", f"()L{energy};"),
+            reference, ("INVOKEINTERFACE", api, "getNetworkItemHelper", f"()L{network};"),
+            ("INVOKESPECIAL", parent, "<init>", pd), profile.load(0), profile.load(1),
+            ("PUTFIELD", item, "creative", "Z"), ("RETURN",),
+        ]
+        parent_body = [("INSTANCE",), profile.load(0), profile.load(1), profile.load(2),
+                       ("INVOKESPECIAL", base, "<init>", bd), profile.load(0), profile.load(3),
+                       ("PUTFIELD", parent, "helper", f"L{network};"), ("RETURN",)]
+        base_body = [("INSTANCE",), profile.load(0), profile.load(1),
+                     ("INVOKESPECIAL", profile.ITEM, "<init>", f"(L{props};)V"),
+                     profile.load(0), profile.load(2), ("PUTFIELD", base, "helper", f"L{energy};"), ("RETURN",)]
+        frames = {(item, "<type>", parent): [], (parent, "<type>", base): [], (base, "<type>", profile.ITEM): [],
+                  (item, "<init>", "(Z)V"): body, (parent, "<init>", pd): parent_body, (base, "<init>", bd): base_body}
+        self.assertEqual(profile._fabric_stack_constructor(frames, rule, ids), 1)
+        for entry, index, value in (
+                ((item, "<init>", "(Z)V"), 9, ("IFEQ", "4")),
+                ((item, "<init>", "(Z)V"), 10, ids[False]),
+                ((item, "<init>", "(Z)V"), 11, ("GOTO", "10")),
+                ((item, "<init>", "(Z)V"), 8, profile.load(0)),
+                ((parent, "<init>", pd), 2, profile.load(2)),
+                ((base, "<init>", bd), 2, profile.load(0))):
+            changed = dict(frames)
+            changed[entry] = list(changed[entry])
+            changed[entry][index] = value
+            with self.subTest(entry=entry, index=index), self.assertRaises(ValueError):
+                profile._fabric_stack_constructor(changed, rule, ids)
+
+    def test_fabric_named_item_supplier_binds_same_receiver_id_and_bool(self):
+        rule = dict(owner="trial/AbstractInit", entry="trial/Init", callback="trial/Callback",
+                    direct="trial/Direct", holder="trial/Items", item_class="trial/Wireless")
+        entry, item, holder, callback = (rule[k] for k in ("entry", "item_class", "holder", "callback"))
+        anon = "trial/Init$5"
+        ident = ("GETSTATIC", "trial/Ids", "NORMAL", "Lnet/minecraft/resources/Identifier;")
+        supplier = "Ljava/util/function/Supplier;"
+        call_desc = "(Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;)Ljava/util/function/Supplier;"
+        handle = ("LAMBDA", "get", f"(L{entry};){supplier}", "VIRTUAL", entry, "lambda$items$1", f"()L{item};")
+        code = [("GETSTATIC", holder, "INSTANCE", f"L{holder};"), profile.load(1), ident, profile.load(0),
+                handle, ("INVOKEINTERFACE", callback, "register", call_desc),
+                ("INVOKEVIRTUAL", holder, "setNormal", f"({supplier})V")]
+        desc = f"(L{entry};Z)V"
+        body = [("INSTANCE",), ("NEW", anon), ("DUP",), profile.load(0), ("INT", "0"),
+                ("INVOKESPECIAL", anon, "<init>", desc), ("ARETURN",)]
+        ctor = [("INSTANCE",), profile.load(1), ("DUP",),
+                ("INVOKESTATIC", "java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                ("POP",), ("POP",), profile.load(0), profile.load(2),
+                ("INVOKESPECIAL", item, "<init>", "(Z)V"), ("RETURN",)]
+        frames = {handle[4:]: body, (anon, "<type>", item): [], (anon, "<init>", desc): ctor}
+        binding = dict(anonymous=anon, creative=False)
+        profile._fabric_stack_registered_factory(frames, rule, binding, ident, code, 6, call_desc)
+        for changed_code in (code[:2] + [("GETSTATIC", "trial/Ids", "OTHER", ident[-1])] + code[3:],
+                             code[:3] + [profile.load(1)] + code[4:]):
+            with self.assertRaises(ValueError):
+                profile._fabric_stack_registered_factory(frames, rule, binding, ident, changed_code, 6, call_desc)
+        with self.assertRaises(ValueError):
+            profile._fabric_stack_registered_factory(frames, rule, dict(binding, creative=True), ident, code, 6, call_desc)
+        for local in ("0", "1"):
+            prefix = [profile.load(2), ("STORE", local)]
+            with self.subTest(reassigned=local), self.assertRaises(ValueError):
+                profile._fabric_stack_registered_factory(frames, rule, binding, ident,
+                                                         prefix + code, 8, call_desc)
+        wrong = dict(frames)
+        for index, value in ((2, profile.load(0)), (3, ("INVOKESTATIC", "trial/Foreign", "check", "()V")),
+                             (5, ("DUP",)), (7, profile.load(1))):
+            wrong[anon, "<init>", desc] = [*ctor[:index], value, *ctor[index+1:]]
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                profile._fabric_stack_registered_factory(wrong, rule, binding, ident, code, 6, call_desc)
+
+    def test_fabric_main_item_callback_uses_one_direct_item_registry_local(self):
+        rule = dict(owner="trial/AbstractInit", entry="trial/Init", callback="trial/Callback",
+                    direct="trial/Direct")
+        desc = "(Ltrial/Callback;)V"
+        entry, direct = rule["entry"], rule["direct"]
+        body = [
+            ("NEW", direct), ("DUP",),
+            ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "ITEM",
+             "Lnet/minecraft/core/DefaultedRegistry;"),
+            ("INVOKESPECIAL", direct, "<init>", "(Lnet/minecraft/core/Registry;)V"),
+            ("STORE", "1"), profile.load(0), profile.load(1),
+            ("INVOKEVIRTUAL", entry, "registerItems", desc),
+            profile.load(0), profile.load(1), ("INVOKEVIRTUAL", entry, "registerCustomItems", desc),
+            ("RETURN",),
+        ]
+        profile._fabric_stack_callback_site(body, rule, desc)
+        with self.assertRaises(ValueError):
+            profile._fabric_stack_callback_site([profile.load(2), ("STORE", "0"), *body], rule, desc)
+        self.assertFalse(profile._reassigned_reference([profile.load(0), ("STORE", "2")], {"0", "1"}))
+        self.assertTrue(profile._reassigned_reference([("INC", "1", "1")], {"0", "1"}))
+        for index, value in ((2, ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "BLOCK",
+                                  "Lnet/minecraft/core/DefaultedRegistry;")),
+                             (4, ("STORE", "2")), (9, profile.load(2)),
+                             (7, ("INVOKEVIRTUAL", entry, "unknown", desc))):
+            changed = [*body[:index], value, *body[index+1:]]
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                profile._fabric_stack_callback_site(changed, rule, desc)

@@ -20,12 +20,7 @@ struct Output {
 
 impl Output {
     fn decode(result: &Value) -> Option<Self> {
-        let (id, count, chance) = crate::release_machine_recipes::result_fields(result)?;
-        // Create's ProcessingOutput codec uses intRange(1, 99) and POSITIVE_FLOAT.
-        if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
-            return None;
-        }
-        let stack = crate::release_machine_recipes::result_template(id, result.get("components"))?;
+        let (stack, count, chance) = crate::release_machine_recipes::decode_item_result(result)?;
         Some(Self {
             stack,
             count,
@@ -341,5 +336,51 @@ mod reservation_tests {
         };
         damaged.insert("Version".into(), Nbt::Byte(99));
         assert!(Recipe::from_reservation(&Nbt::Compound(damaged)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod generated_native_result_binding_tests {
+    use super::*;
+
+    fn previous(raw: &Value) -> Option<(HashMap<String, Nbt>, i32, u32)> {
+        let (id, count, chance) = crate::release_machine_recipes::result_fields(raw)?;
+        if !(1..=99).contains(&count) || !chance.is_finite() || chance <= 0. {
+            return None;
+        }
+        let stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
+        Some((stack, count, chance.to_bits()))
+    }
+
+    #[test]
+    fn generated_energising_result_preserves_float_admission_and_components() {
+        for (raw, accepted) in [
+            (serde_json::json!({"id":"demo:item"}), true),
+            (
+                serde_json::json!({"id":"demo:item","count":99,"chance":0.50000001,"components":{"minecraft:custom_data":{"Marker":7}}}),
+                true,
+            ),
+            (
+                serde_json::json!({"id":"demo:item","chance":1.5,"unknown":2}),
+                true,
+            ),
+            (serde_json::json!({"id":"demo:item","chance":0.0}), false),
+            (serde_json::json!({"id":"demo:item","chance":-0.1}), false),
+            (serde_json::json!({"id":"demo:item","chance":1e40}), false),
+            (serde_json::json!({"id":"demo:item","chance":1e-50}), false),
+            (serde_json::json!({"id":"demo:item","count":100}), false),
+            (serde_json::json!({"id":"demo:item","count":1.5}), false),
+            (
+                serde_json::json!({"id":"demo:item","components":null}),
+                false,
+            ),
+            (serde_json::json!({"id":"minecraft:air"}), false),
+        ] {
+            let expected = previous(&raw);
+            let actual = Output::decode(&raw)
+                .map(|output| (output.stack, output.count, output.chance.to_bits()));
+            assert_eq!(actual, expected, "{raw}");
+            assert_eq!(actual.is_some(), accepted, "{raw}");
+        }
     }
 }

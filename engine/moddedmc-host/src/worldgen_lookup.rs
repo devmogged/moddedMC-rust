@@ -91,12 +91,15 @@ fn catalog_snapshot<'a>(
         if !seen_dimensions.insert(dimension.clone()) {
             return None;
         }
-        let possible: BTreeSet<u16> = match generator {
-            WorldGenerator::Noise(generator) => generator.possible_biomes.iter().copied().collect(),
-            WorldGenerator::Flat(generator) => {
-                [u16::from(Biome::from_name(&generator.biome)?.id)].into()
-            }
-            WorldGenerator::Custom(_) => return None,
+        let possible: BTreeSet<u16> = if let WorldGenerator::Flat(flat) = generator {
+            [u16::from(Biome::from_name(&flat.biome)?.id)].into()
+        } else {
+            generator
+                .vanilla_biome_source()?
+                .possible_biomes
+                .iter()
+                .copied()
+                .collect()
         };
         for id in &possible {
             biomes
@@ -171,19 +174,19 @@ unsafe extern "C" fn biomes(raw: WorldRef, out: Sink) -> bool {
         return false;
     };
     let generator = world.level.world_gen();
-    match generator.as_ref() {
-        WorldGenerator::Noise(generator) => {
-            let mut ids: Vec<_> = generator.possible_biomes.iter().copied().collect();
-            ids.sort_unstable();
-            for id in ids {
-                let Some(biome) = u8::try_from(id).ok().and_then(Biome::from_id) else {
-                    return false;
-                };
-                emit(&out, u64::from(id), biome.registry_id);
-            }
+    if let WorldGenerator::Flat(flat) = generator.as_ref() {
+        emit(&out, 0, &flat.biome);
+    } else if let Some(generator) = generator.vanilla_biome_source() {
+        let mut ids: Vec<_> = generator.possible_biomes.iter().copied().collect();
+        ids.sort_unstable();
+        for id in ids {
+            let Some(biome) = u8::try_from(id).ok().and_then(Biome::from_id) else {
+                return false;
+            };
+            emit(&out, u64::from(id), biome.registry_id);
         }
-        WorldGenerator::Flat(generator) => emit(&out, 0, &generator.biome),
-        WorldGenerator::Custom(_) => return false,
+    } else {
+        return false;
     }
     true
 }
@@ -204,13 +207,14 @@ unsafe extern "C" fn height_bounds(raw: WorldRef, bottom: *mut i32, top: *mut i3
     *top > *bottom
 }
 
-fn enabled_set(generator: &VanillaGenerator, index: u32) -> Option<&'static StructureSet> {
+fn enabled_set(
+    generator: &WorldGenerator,
+    index: u32,
+) -> Option<(&VanillaGenerator, &'static StructureSet)> {
     let index = usize::try_from(index).ok()?;
-    generator
-        .enabled_structure_sets
-        .contains(&index)
-        .then_some(())?;
-    StructureSet::all().get(index).copied()
+    let (source, sets) = generator.structure_source()?;
+    sets.contains(&index).then_some(())?;
+    Some((source, *StructureSet::all().get(index)?))
 }
 
 unsafe extern "C" fn structures(raw: WorldRef, out: Sink) -> bool {
@@ -221,8 +225,8 @@ unsafe extern "C" fn structures(raw: WorldRef, out: Sink) -> bool {
     let generator = world.level.world_gen();
     match generator.as_ref() {
         WorldGenerator::Flat(_) => true,
-        WorldGenerator::Custom(_) => false,
-        WorldGenerator::Noise(_) => {
+        _ if generator.structure_source().is_none() => false,
+        _ => {
             for name in StructureKeys::all_names() {
                 let Some(key) = StructureKeys::from_name(name) else {
                     continue;
@@ -248,7 +252,7 @@ unsafe extern "C" fn placements(raw: WorldRef, target: Str, out: Sink) -> bool {
         return false;
     };
     let generator = world.level.world_gen();
-    if !matches!(generator.as_ref(), WorldGenerator::Noise(_)) {
+    if generator.structure_source().is_none() {
         return matches!(generator.as_ref(), WorldGenerator::Flat(_));
     }
     for (index, set) in StructureSet::all().iter().enumerate() {
@@ -289,11 +293,8 @@ unsafe extern "C" fn spread_candidate(
     }) else {
         return false;
     };
-    let generator = world.level.world_gen();
-    let WorldGenerator::Noise(generator) = generator.as_ref() else {
-        return false;
-    };
-    let Some(set) = enabled_set(generator, placement) else {
+    let world_gen = world.level.world_gen();
+    let Some((generator, set)) = enabled_set(&world_gen, placement) else {
         return false;
     };
     let StructurePlacementType::RandomSpread(p) = &set.placement.placement_type else {
@@ -325,11 +326,8 @@ unsafe extern "C" fn ring_chunks(raw: WorldRef, placement: u32, out: Sink) -> i3
     let Some(world) = (unsafe { crate::content::world(raw) }) else {
         return -1;
     };
-    let generator = world.level.world_gen();
-    let WorldGenerator::Noise(generator) = generator.as_ref() else {
-        return -1;
-    };
-    let Some(set) = enabled_set(generator, placement) else {
+    let world_gen = world.level.world_gen();
+    let Some((generator, set)) = enabled_set(&world_gen, placement) else {
         return -1;
     };
     let StructurePlacementType::ConcentricRings(rings) = &set.placement.placement_type else {
@@ -504,15 +502,12 @@ unsafe extern "C" fn structure_start(
     ) else {
         return -1;
     };
-    let generator = world.level.world_gen();
-    let WorldGenerator::Noise(generator) = generator.as_ref() else {
-        return -1;
-    };
-    let Some(set) = enabled_set(generator, placement) else {
+    let world_gen = world.level.world_gen();
+    let Some((generator, set)) = enabled_set(&world_gen, placement) else {
         return -1;
     };
     if !set.structures.iter().any(|entry| entry.structure == key)
-        || !generator.can_locate_structure(placement as usize, key)
+        || !world_gen.can_locate_structure(placement as usize, key)
     {
         return -1;
     }
@@ -530,8 +525,12 @@ unsafe extern "C" fn structure_start(
         SavedStart::Pending => return 2,
         SavedStart::ReadFailed => return -1,
         SavedStart::Found => {}
-        SavedStart::Unrecorded if structure_start_at(generator, set, x, z) == Some(key) => {}
-        SavedStart::Absent | SavedStart::Unrecorded => return 0,
+        SavedStart::Unrecorded => match structure_start_at(&world_gen, set, x, z) {
+            Ok(Some(found)) if found == key => {}
+            Ok(_) => return 0,
+            Err(_) => return -1,
+        },
+        SavedStart::Absent => return 0,
     }
     let pos = locate_pos(&set.placement, x, z);
     *out = Pos {
@@ -569,22 +568,20 @@ unsafe extern "C" fn noise_biomes(
     {
         return false;
     }
-    match generator.as_ref() {
-        WorldGenerator::Noise(generator) => {
-            let mut sampler = MultiNoiseSampler::generate(&generator.base_router.multi_noise);
-            for (index, pos) in positions.iter().enumerate() {
-                let biome = generator
-                    .biome_supplier
-                    .biome(pos.x, pos.y, pos.z, &mut sampler);
-                emit(&out, index as u64, biome.registry_id);
-            }
+    if let WorldGenerator::Flat(flat) = generator.as_ref() {
+        for index in 0..count {
+            emit(&out, index as u64, &flat.biome);
         }
-        WorldGenerator::Flat(generator) => {
-            for index in 0..count {
-                emit(&out, index as u64, &generator.biome);
-            }
+    } else if let Some(generator) = generator.vanilla_biome_source() {
+        let mut sampler = MultiNoiseSampler::generate(&generator.base_router.multi_noise);
+        for (index, pos) in positions.iter().enumerate() {
+            let biome = generator
+                .biome_supplier
+                .biome(pos.x, pos.y, pos.z, &mut sampler);
+            emit(&out, index as u64, biome.registry_id);
         }
-        WorldGenerator::Custom(_) => return false,
+    } else {
+        return false;
     }
     true
 }

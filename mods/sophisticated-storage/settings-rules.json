@@ -103,5 +103,28 @@
       ["capacity", "u32", 1, 2147483647],
       ["upgradeSlotCount", "u8", 0, 10]
     ]
-  }
+  },
+  "json_groups": [
+    {
+      "name": "GeneralConfig",
+      "mode": "value_strict",
+      "copy": true,
+      "deny_unknown": false,
+      "fields": [
+        {
+          "key": "controllerRange",
+          "source": "controllerRange"
+        },
+        {
+          "key": "limitedBarrelCountDyeingEnabled",
+          "source": "limitedBarrelCountDyeingEnabled",
+          "field": "count_dyeing"
+        },
+        {
+          "key": "tooManyItemEntityDrops",
+          "source": "tooManyItemEntityDrops"
+        }
+      ]
+    }
+  ]
 }

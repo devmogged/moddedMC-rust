@@ -1,4 +1,6 @@
 //! Gummy Bear potion -> sleeping digestion -> Licoroot scratch -> edible effect drops.
+pub(super) mod combat;
+
 use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock, PoisonError},
@@ -117,7 +119,8 @@ fn jellybean(potion: &str) -> Option<Vec<u8>> {
     .ok()
 }
 
-pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    combat::require(content)?;
     interaction::require()?.require_extension(InteractionExtension::MobUse)?;
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
@@ -133,6 +136,7 @@ pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    combat::register(registry)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     interaction::require().map_err(missing)?.on_use_mob(
         registry,

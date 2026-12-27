@@ -78,6 +78,29 @@ MODE
     Write-Host 'scenario bot replacement guard test passed'
 }
 
+function Test-FrozenConfig([string]$Folder) {
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'scenario.ps1'), [ref]$tokens, [ref]$errors)
+    $functions = @($ast.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Set-ScenarioConfig'
+    }, $true))
+    if ($errors.Count -or $functions.Count -ne 1) { throw 'Expected one config staging helper' }
+    . ([scriptblock]::Create($functions[0].Extent.Text))
+    $live = Join-Path $Folder 'live.conf'
+    foreach ($value in 'initial', 'changed', 'reloaded') {
+        $source = Join-Path $Folder "$value.conf"
+        [IO.File]::WriteAllText($source, $value)
+        (Get-Item -LiteralPath $source).IsReadOnly = $true
+        Set-ScenarioConfig $source $live -Initial:($value -eq 'initial')
+        if ([IO.File]::ReadAllText($live) -cne $value -or (Get-Item -LiteralPath $live).IsReadOnly -or
+            -not (Get-Item -LiteralPath $source).IsReadOnly -or [IO.File]::ReadAllText($source) -cne $value) {
+            throw "Frozen config staging failed for $value"
+        }
+    }
+}
+
 # The receipt consumes the actual raw-log reader, not a test reimplementation.
 function Test-PackagedAssetReceipt([string]$Folder) {
     $tokens = $null
@@ -280,6 +303,7 @@ try {
     $explicit = Join-Path $scratch 'explicit'
     $defaults = Join-Path $scratch 'defaults'
     New-Item -ItemType Directory -Path $explicit, $defaults -Force | Out-Null
+    Test-FrozenConfig $scratch
     [IO.File]::WriteAllText((Join-Path $explicit 'sample.mmc'), 'explicit archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'sample.mmc'), 'scenario archive')
     [IO.File]::WriteAllText((Join-Path $defaults 'extra.mmc'), 'extra archive')

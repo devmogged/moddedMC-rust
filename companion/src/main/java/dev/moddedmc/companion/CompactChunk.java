@@ -463,7 +463,7 @@ final class CompactChunk {
             }
         }
 
-        // Serialize sections into vanilla MC 26.3 format (nonEmptyCount, fluidCount, blocks, biomes)
+        // Serialize sections into vanilla format (nonEmptyCount, fluidCount, blocks, biomes)
         ByteBuf secBufRaw = Unpooled.buffer(numSections * 1024);
         FriendlyByteBuf secBuf = new FriendlyByteBuf(secBufRaw);
         ByteBuf chunkBufRaw = Unpooled.buffer(numSections * 1024 + 1024);
@@ -552,7 +552,7 @@ final class CompactChunk {
                 out.writeLong(acc);
             }
         } else {
-            int bits = Math.max(15, sec.bitsPerEntry);
+            int bits = Math.max(Mth.ceillog2(Block.BLOCK_STATE_REGISTRY.size()), sec.bitsPerEntry);
             out.writeByte(bits);
             int perLong = 64 / bits;
             int numLongs = (SECTION_VOLUME + perLong - 1) / perLong;
@@ -581,18 +581,13 @@ final class CompactChunk {
             out.writeByte(tag);
             if (tag == 0) {
                 out.writeVarInt(in.readVarInt());
-            } else if (tag <= 3) {
+            } else if (tag <= 8) {
                 int palLen = readBoundedVarInt(in, 1 << tag);
                 out.writeVarInt(palLen);
                 for (int i = 0; i < palLen; i++) {
                     out.writeVarInt(in.readVarInt());
                 }
-                int packedLen = readBoundedVarInt(in, 64);
-                for (int i = 0; i < packedLen; i++) {
-                    out.writeLong(in.readLong());
-                }
-            } else if (tag <= 16) {
-                int packedLen = readBoundedVarInt(in, 64);
+                int packedLen = readBoundedVarInt(in, SECTION_VOLUME / (64 / tag) + 1);
                 for (int i = 0; i < packedLen; i++) {
                     out.writeLong(in.readLong());
                 }
