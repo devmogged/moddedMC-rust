@@ -40,7 +40,7 @@ class FieldWriters(Registrations):
 def references(jar, digest, names):
     """A helper can use a subclass owner. Count all writes to each name and descriptor."""
     refs = FieldWriters(names)
-    if Release(jar, refs, normalize=False).sha256 != digest:
+    if Release.visit_members(jar, refs).sha256 != digest:
         raise ValueError("release changed during configuration writer analysis")
     index = next(method_groups([refs], "--config-writes"))
     return Counter(op[2:] for (_, method, _), body in index.items() if method == "<writes>" for op in body)

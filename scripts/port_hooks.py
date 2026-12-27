@@ -409,19 +409,39 @@ def record(row, path, result):
         row["review"].append(f"{owner}: no recognized mixin method")
 
 
+class _RowVisitor:
+    __slots__ = ("batch", "row")
+
+    def __init__(self, batch, row):
+        self.batch = batch
+        self.row = row
+
+    def wants_release_member(self, kind, name):
+        return kind in {"class", "mixin"}
+
+    def __call__(self, kind, name, raw):
+        self.batch.visit(self.row, kind, name, raw)
+
+
 class Batch:
     def __init__(self, trace=False, overrides=()):
         self.trace = trace
         self.overrides = overrides
         self.markers = MARKERS + EFFECT_MARKERS + tuple(sorted({target.partition(".")[0].encode() for target in overrides}))
+        self._mc_markers = tuple(m for m in self.markers if b"net/minecraft/" in m)
+        self._other_markers = tuple(m for m in self.markers if b"net/minecraft/" not in m)
         self.frames = bytearray()
         self.pending = []
 
     def visit(self, row, kind, name, raw):
         if kind == "mixin":
             config(row, name, raw)
-        if kind != "class" or (not self.trace and not any(src in raw for src in self.markers)):
+        if kind != "class":
             return
+        if not self.trace:
+            if not (any(src in raw for src in self._other_markers)
+                    or (b"net/minecraft/" in raw and any(src in raw for src in self._mc_markers))):
+                return
         if name.startswith("META-INF/"):
             row["review"].append(f"{name}: versioned or embedded class")
             return
@@ -465,12 +485,12 @@ def scan(entries, trace=(), *, draft_settings=False, include_members=False):
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
         row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
                    modules={}, config={}, links={}, edges=0)
-        visit = partial(batch.visit, row)
+        visit = _RowVisitor(batch, row)
         if draft_settings and not (Path(port) / "settings-rules.json").exists():
             import port_settings
             release, row["settings"] = port_settings.survey(entry["jar"], visit)
         else:
-            release = Release(entry["jar"], visit)
+            release = Release.visit_members(entry["jar"], visit)
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))

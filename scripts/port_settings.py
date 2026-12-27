@@ -755,13 +755,19 @@ def nested_profiles(jar, digest, sections):
         raise ValueError("too many nested settings types to verify")
     refs.markers = tuple(t.encode() for t in markers)
 
-    def visit(kind, name, raw):
-        if kind == "class":
-            if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
-                raise ValueError(f"{name}: review version-specific section")
-            refs(kind, name, raw)
+    class _NestedRefsVisitor:
+        __slots__ = ()
 
-    if Release(jar, visit, normalize=False).sha256 != digest:
+        def wants_release_member(self, kind, name):
+            return kind == "class"
+
+        def __call__(self, kind, name, raw):
+            if kind == "class":
+                if name.startswith("META-INF/") and any(marker in raw for marker in refs.markers):
+                    raise ValueError(f"{name}: review version-specific section")
+                refs(kind, name, raw)
+
+    if Release.visit_members(jar, _NestedRefsVisitor()).sha256 != digest:
         raise ValueError("release changed during section analysis")
     index = next(method_groups([refs], "--settings"))
     writes = Counter(op[2:] for (_, name, _), body in index.items() if name == "<writes>" for op in body)
@@ -835,7 +841,7 @@ class SettingsSources:
 
 def scan(jar, expected=None, *, source_facades=False):
     sources = SettingsSources(source_facades)
-    release = Release(jar, sources, normalize=False)
+    release = Release.visit_members(jar, sources)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during settings analysis")
     return analyze(release, sources)
@@ -1863,29 +1869,48 @@ def drafts(report, policy=None):
     return dict(fields=count, suggestions=suggestions, review=review)
 
 
+class _SurveyVisitor:
+    __slots__ = ("visit", "visit_selector", "sources", "refusal")
+
+    def __init__(self, visit, sources):
+        self.visit = visit
+        self.visit_selector = type(visit).__dict__.get("wants_release_member")
+        self.sources = sources
+        self.refusal = None
+
+    def wants_release_member(self, kind, name):
+        return (kind == "class"
+                or self.visit_selector is None
+                or self.visit_selector(self.visit, kind, name))
+
+    def __call__(self, kind, name, raw):
+        if self.visit_selector is None or self.visit_selector(self.visit, kind, name):
+            self.visit(kind, name, raw)
+        if kind == "class" and self.refusal is None:
+            try:
+                self.sources(kind, name, raw)
+            except ValueError as error:
+                self.refusal = str(error)
+
+
+def survey_from(release, sources, refusal=None):
+    """Finish settings draft discovery from an already-visited release."""
+    if refusal is None:
+        if not (sources.reg.classes or sources.annotated.classes):
+            return {}
+        try:
+            return drafts(analyze(release, sources))
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            refusal = str(error)
+    return dict(fields=0, suggestions={}, review={"<release>": refusal})
+
+
 def survey(jar, visit):
     """Collect draft inputs during the hook pass. A settings refusal must not discard unrelated hooks."""
     sources = SettingsSources()
-    refusal = None
-
-    def both(kind, name, raw):
-        nonlocal refusal
-        visit(kind, name, raw)
-        if kind == "class" and refusal is None:
-            try:
-                sources(kind, name, raw)
-            except ValueError as error:
-                refusal = str(error)
-
-    release = Release(jar, both)
-    if refusal is None:
-        if not (sources.reg.classes or sources.annotated.classes):
-            return release, {}
-        try:
-            return release, drafts(analyze(release, sources))
-        except (OSError, ValueError, zipfile.BadZipFile) as error:
-            refusal = str(error)
-    return release, dict(fields=0, suggestions={}, review={"<release>": refusal})
+    both = _SurveyVisitor(visit, sources)
+    release = Release.visit_members(jar, both)
+    return release, survey_from(release, sources, both.refusal)
 
 
 def toml_draft(report, draft):
