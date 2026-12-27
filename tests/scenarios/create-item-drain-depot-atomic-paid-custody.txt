@@ -30,7 +30,7 @@ await-cmd 30 ^create:shaft.*at 5 150 4 Speed= && kinetics 5 150 4
 await-cmd 30 ^create:shaft.*at 5 150 8 Speed= && kinetics 5 150 8
 cmd tp tester 6.5 150 6.5 0 0
 await 15 \[bot\] teleported to .*
-await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with create:belt_connector[minecraft:custom_data={DrainDepot:990}] 1
+await-cmd 30 Replaced a slot on tester with \[Mechanical Belt\]$ && item replace entity tester hotbar.0 with create:belt_connector[minecraft:custom_data={DrainDepot:990}] 1
 bot hotbar 0
 await 10 ^\[bot\] did: hotbar 0$
 await-cmd 30 \bDrainDepotConnectorOffer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{DrainDepot:990}}}] if data entity tester {SelectedItemSlot:0} if entity @a[name=tester,advancements={create:chained_drain=false}] run say DrainDepotConnectorOffer
@@ -57,7 +57,7 @@ await 45 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 6813005: [0-9]+ tick\(s\)$ && tick query completed 6813005
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=-?0(?:\.0)? Stress= && kinetics 5 150 4
-await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.2 with create:item_drain[minecraft:custom_data={DrainDepot:993}] 1
+await-cmd 30 Replaced a slot on tester with \[Item Drain\]$ && item replace entity tester hotbar.2 with create:item_drain[minecraft:custom_data={DrainDepot:993}] 1
 cmd tp tester 7.5 150 9.5 90 40
 await 15 \[bot\] teleported to .*
 bot hotbar 2
@@ -75,8 +75,8 @@ await-cmd 30 \bDrainDepotOwnedSourceReal$ && execute if entity @a[name=tester,ga
 await-cmd 30 following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get block 5 150 9 Owner
 cmd data merge block 5 150 9 {DrainDepotControl:994}
 await-cmd 30 \bDrainDepotEmptyPreimage$ && execute if entity @a[name=tester,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data block 5 150 4 Inventory.Items[0] if block 5 150 9 create:item_drain if block 5 150 10 create:depot if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid unless data block 5 150 10 OutputBuffer.Items[0] if data block 5 150 9 {DrainDepotControl:994} unless data block 5 150 9 HeldItem.Item unless data block 5 150 10 HeldItem.Item if entity @a[name=tester,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainDepotEmptyPreimage
-await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={DrainDepot:991}] 1
-await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={DrainDepot:992}] 1
+await-cmd 30 Replaced a slot on tester with \[Iron Ingot\]$ && item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={DrainDepot:991}] 1
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={DrainDepot:992}] 1
 cmd tp tester 5.5 151 8.5 0 35
 await 15 \[bot\] teleported to .*
 bot hotbar 1
