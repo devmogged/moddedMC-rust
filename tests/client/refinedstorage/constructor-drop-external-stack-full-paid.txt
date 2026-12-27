@@ -1,0 +1,551 @@
+# packages: refinedstorage.mmc
+# Full 64 marked ordinary Constructor Drop Items; fixed direct finite bank and native Barrel only.
+seed 12345
+area 1018 144 1018 1037 158 1037
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+# Normal lifecycle 1
+start
+completed-clock
+cmd forceload add 1020 1020 1035 1035
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_CSTACK_LOADED_1
+expect \bRF_CSTACK_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1020 149 1020 1035 149 1035 minecraft:stone
+cmd fill 1020 150 1020 1035 156 1035 minecraft:air
+cmd setworldspawn 1025 150 1029
+cmd setblock 1025 150 1027 minecraft:stone
+cmd setblock 1021 150 1027 minecraft:barrel
+cmd setblock 1027 150 1025 minecraft:barrel
+tick 20
+completed-clock
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client camera {"pos":[1025.5,150,1024.5],"yaw":0,"pitch":25}
+client wait_chunks
+cmd execute if block 1025 150 1026 minecraft:air if block 1025 150 1027 minecraft:stone unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_EMPTY_PAID_ARENA
+expect \bRF_CSTACK_EMPTY_PAID_ARENA$
+cmd item replace entity TestClient hotbar.5 with refinedstorage:constructor[minecraft:custom_data={ConstructorStackDevice:6404}] 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.6 with refinedstorage:stack_upgrade[minecraft:custom_data={ConstructorStackUpgrade:6402}] 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={ConstructorStackActor:6400}] 1
+expect Replaced a slot on TestClient
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={ConstructorStackCargo:6401}] 1
+expect Replaced a slot on TestClient
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"refinedstorage:constructor",count:1,components:{"minecraft:custom_data":{ConstructorStackDevice:6404}}}] if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_DEVICE_UPGRADE_SAMPLE_OFFERS
+expect \bRF_CSTACK_REAL_DEVICE_UPGRADE_SAMPLE_OFFERS$
+client hotbar_select {"slot":5}
+client look_at {"pos":[1025.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1026 refinedstorage:constructor[facing=south] unless data entity TestClient Inventory[{Slot:5b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_CONSTRUCTOR_PLACED
+expect \bRF_CSTACK_REAL_CONSTRUCTOR_PLACED$
+cmd setblock 1025 150 1027 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1024 150 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 150 1025 refinedstorage:external_storage[facing=east]
+client camera {"pos":[1023.5,150,1026.5],"yaw":270,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1025.05,150.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1025 150 1026 {refinedstorage_constructor:{upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_STACK_UPGRADE_PAID
+expect \bRF_CSTACK_REAL_STACK_UPGRADE_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.05,150.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lever"}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:redstone_torch"}
+client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:diamond"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if block 1025 151 1026 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_HIGH_DROP_GHOST
+expect \bRF_CSTACK_REAL_HIGH_DROP_GHOST$
+client camera {"pos":[1026.5,150,1023.5],"yaw":0,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:gold_nugget"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_SIGNED_PRIMARY_PRIORITY
+expect \bRF_CSTACK_REAL_SIGNED_PRIMARY_PRIORITY$
+client camera {"pos":[1021.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1021.5,150.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1021,150,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":1}
+client assert_result {"pointer":"/slots/58/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/58/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PHYSICAL_GHOST_SAMPLE_CUSTODY
+expect \bRF_CSTACK_PHYSICAL_GHOST_SAMPLE_CUSTODY$
+client camera {"pos":[1022.5,150,1025.5],"yaw":270,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={ConstructorStackCargo:6401}] 32
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":2}
+client look_at {"pos":[1024.05,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client camera {"pos":[1022.5,150,1025.5],"yaw":270,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={ConstructorStackDecoy:6403}] 3
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":2}
+client look_at {"pos":[1024.05,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client camera {"pos":[1029.5,150,1025.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={ConstructorStackCargo:6401}] 32
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.95,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":32}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":32}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+completed-clock
+client camera {"pos":[1029.5,150,1025.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={ConstructorStackDecoy:6403}] 2
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.95,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":2}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:32L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[2] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_SHORT_SPLIT_32_AND_32
+expect \bRF_CSTACK_REAL_SHORT_SPLIT_32_AND_32$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 151 1026 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:redstone_block if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:32L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[2] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_SHORT_SPLIT_NO_PAYMENT
+expect \bRF_CSTACK_SHORT_SPLIT_NO_PAYMENT$
+cmd setblock 1025 151 1026 minecraft:air
+client camera {"pos":[1022.5,150,1025.5],"yaw":270,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={ConstructorStackCargo:6401}] 32
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":2}
+client look_at {"pos":[1024.05,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[2] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_REAL_LOWER_FULL_HIGHER_SHORT
+expect \bRF_CSTACK_REAL_LOWER_FULL_HIGHER_SHORT$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 151 1026 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:redstone_block if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:32,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[2] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_HIGHER_SHORT_REFUSES_LOWER_FULL
+expect \bRF_CSTACK_HIGHER_SHORT_REFUSES_LOWER_FULL$
+cmd setblock 1025 151 1026 minecraft:air
+client camera {"pos":[1029.5,150,1025.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={ConstructorStackCargo:6401}] 32
+expect Replaced a slot on TestClient
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.95,150.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":32}
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] if data block 1027 150 1025 Items[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[2] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_BOTH_REAL_FULL_64
+expect \bRF_CSTACK_BOTH_REAL_FULL_64$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 151 1026 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:redstone_block if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PRIMARY_SINGLE_FULL64_PAID_PENDING
+expect \bRF_CSTACK_PRIMARY_SINGLE_FULL64_PAID_PENDING$
+cmd setblock 1025 151 1026 minecraft:air
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] run say RF_CSTACK_PRIMARY_SPAWNED_ONCE
+expect \bRF_CSTACK_PRIMARY_SPAWNED_ONCE$
+cmd execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},OnGround:1b,PickupDelay:0s},sort=nearest,limit=1] run say RF_CSTACK_PRIMARY_READY
+expect \bRF_CSTACK_PRIMARY_READY$
+cmd data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[{Slot:1b}] unless data block 1021 150 1027 Items[1] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PRIMARY_PHYSICAL_PICKUP
+expect \bRF_CSTACK_PRIMARY_PHYSICAL_PICKUP$
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 64 matching item(?:s)?$
+client camera {"pos":[1021.5,150,1030.5],"yaw":180,"pitch":25}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1021.5,150.5,1027.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1021,150,1027]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/62/index","equals":62}
+client read_screen
+client assert_result {"pointer":"/slots/54/count","equals":64}
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:diamond"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 12 close_screen
+completed-clock
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PRIMARY_REAL_RECEIPT_DEPOSIT
+expect \bRF_CSTACK_PRIMARY_REAL_RECEIPT_DEPOSIT$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+client assert_no_render_errors
+client disconnect
+# Normal lifecycle 2
+restart
+completed-clock
+cmd forceload add 1020 1020 1035 1035
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_CSTACK_LOADED_2
+expect \bRF_CSTACK_LOADED_2$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},amount:64L}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[2] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PRIMARY_AND_LOWER_FULL_COLD
+expect \bRF_CSTACK_PRIMARY_AND_LOWER_FULL_COLD$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd setblock 1025 151 1026 minecraft:redstone_block
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 refinedstorage:constructor[facing=south] if data block 1025 150 1026 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:1b,schedule:0b,filters:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}],upgrades:[{id:"refinedstorage:stack_upgrade",count:1,components:{"minecraft:custom_data":{ConstructorStackUpgrade:6402}}}]}} unless data block 1025 150 1026 refinedstorage_constructor.upgrades[1] if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:redstone_block unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_LOWER_SINGLE_FULL64_PAID_PENDING
+expect \bRF_CSTACK_LOWER_SINGLE_FULL64_PAID_PENDING$
+cmd setblock 1025 151 1026 minecraft:air
+# Command-driven removal of the already paid machine while frozen; no survival mining or upgrade-drop return assertion.
+cmd setblock 1025 150 1026 minecraft:air
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_PAID_ARCHIVE_AFTER_MACHINE_REMOVAL
+expect \bRF_CSTACK_PAID_ARCHIVE_AFTER_MACHINE_REMOVAL$
+client assert_no_render_errors
+client disconnect
+# Normal lifecycle 3
+restart
+completed-clock
+cmd forceload add 1020 1020 1035 1035
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_CSTACK_LOADED_3
+expect \bRF_CSTACK_LOADED_3$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] run say RF_CSTACK_LOWER_COLD_SPAWNED_ONCE
+expect \bRF_CSTACK_LOWER_COLD_SPAWNED_ONCE$
+cmd execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}},OnGround:1b,PickupDelay:0s},sort=nearest,limit=1] run say RF_CSTACK_LOWER_COLD_READY
+expect \bRF_CSTACK_LOWER_COLD_READY$
+cmd data get entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}},sort=nearest,limit=1]
+expect Teleported TestClient
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 2
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_LOWER_COLD_PHYSICAL_PICKUP
+expect \bRF_CSTACK_LOWER_COLD_PHYSICAL_PICKUP$
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 64 matching item(?:s)?$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_FINAL_REAL_TWO_FULL64_PLUS_SAMPLE
+expect \bRF_CSTACK_FINAL_REAL_TWO_FULL64_PLUS_SAMPLE$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_FINAL_NO_REPLAY
+expect \bRF_CSTACK_FINAL_NO_REPLAY$
+client assert_no_render_errors
+client disconnect
+# Normal lifecycle 4
+restart
+completed-clock
+cmd forceload add 1020 1020 1035 1035
+tick 40
+completed-clock
+cmd execute if loaded 1020 149 1020 if loaded 1035 149 1035 if loaded 1020 155 1035 if loaded 1035 155 1020 run say RF_CSTACK_LOADED_4
+expect \bRF_CSTACK_LOADED_4$
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_FINAL_REAL_PAID_CUSTODY_COLD
+expect \bRF_CSTACK_FINAL_REAL_PAID_CUSTODY_COLD$
+client camera {"pos":[1020.5,150,1020.5],"yaw":0,"pitch":0}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if block 1025 150 1025 refinedstorage:creative_controller if block 1024 150 1025 refinedstorage:1k_storage_block if block 1026 150 1025 refinedstorage:external_storage[facing=east] if block 1027 150 1025 minecraft:barrel if block 1021 150 1027 minecraft:barrel if block 1025 150 1027 minecraft:air if block 1025 150 1026 minecraft:air if data block 1026 150 1025 {refinedstorage_external:{priority:1,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b}} unless data block 1024 150 1025 refinedstorage_storage_policy if block 1025 151 1026 minecraft:air unless data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}}] if data block 1024 150 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}},amount:3L}] unless data block 1024 150 1025 refinedstorage_storage_block.items[1] unless data block 1027 150 1025 Items[{Slot:0b}] if data block 1027 150 1025 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{ConstructorStackDecoy:6403}}}] unless data block 1027 150 1025 Items[1] if data block 1021 150 1027 Items[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] if data block 1021 150 1027 Items[{Slot:1b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data block 1021 150 1027 Items[2] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:64,components:{"minecraft:custom_data":{ConstructorStackCargo:6401}}}] unless data entity TestClient Inventory[2] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{ConstructorStackActor:6400}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_CSTACK_FINAL_COLD_NO_REPLAY
+expect \bRF_CSTACK_FINAL_COLD_NO_REPLAY$
+client assert_no_render_errors
+client disconnect
+# External actual complete logs across all four boots must separately reject (?i)panicked|trapped|failed to register before stock qualification.
+stop

@@ -3,11 +3,11 @@
 use super::{Constructor, DispenseMotion, DropResult, Filter, ROCKET, placement_contacts};
 use crate::{
     Runtime,
-    item_exchange::{Change, ExternalSlots},
+    item_exchange::{Change, ExactDebit, ExternalSlots},
     network::{self, Network, Role},
     settings::{Compound, Settings},
     stack::Stack,
-    storage_policy::{Access, Target},
+    storage_policy::{Access, Redstone, Target},
     transfer::{self, Endpoint, External, Provider},
 };
 use fastnbt::Value;
@@ -28,6 +28,8 @@ use std::{
 };
 
 const MAX_PENDING: usize = 64;
+const STACK_QUOTA: u32 = 64;
+const BARREL_SLOTS: u32 = 27;
 const ARCHIVE: &str = "constructor_paid_drops";
 
 struct Host {
@@ -86,7 +88,7 @@ impl Pending {
             && self.dimension.len() <= 256
             && self.incarnation != 0
             && self.outlet().is_some()
-            && self.item.count == 1
+            && matches!(self.item.count, 1 | STACK_QUOTA)
             && self.item.id != ROCKET
             && self
                 .velocity
@@ -307,6 +309,26 @@ impl Payment {
         }
     }
 
+    // The fresh quote must still select the same paid resource and source.
+    fn same_source(&self, fresh: &Self) -> bool {
+        if !self.item().zip(fresh.item()).is_some_and(|(a, b)| {
+            a.count == b.count && a.same_item(&b)
+        }) {
+            return false;
+        }
+        match (self, fresh) {
+            (
+                Self::Native { endpoint: a, state: first, slot: i, expected: old, .. },
+                Self::Native { endpoint: b, state: second, slot: j, expected: new, .. },
+            ) => a == b && first == second && i == j && same_nbt(old, new),
+            (
+                Self::Digital { site: a, before: old, .. },
+                Self::Digital { site: b, before: new, .. },
+            ) => a == b && same_snapshot(old, new),
+            _ => false,
+        }
+    }
+
     fn commit(
         self,
         host: &Host,
@@ -365,21 +387,114 @@ impl Payment {
     }
 }
 
+fn same_nbt(a: &[u8], b: &[u8]) -> bool {
+    fastnbt::from_bytes::<Compound>(a)
+        .ok()
+        .zip(fastnbt::from_bytes::<Compound>(b).ok())
+        .is_some_and(|(a, b)| a == b)
+}
+
+fn same_snapshot(a: &EntitySnapshot, b: &EntitySnapshot) -> bool {
+    a.state == b.state && a.incarnation == b.incarnation && same_nbt(&a.nbt, &b.nbt)
+}
+
+/// A complete ordinary native page distinguishes a missing provider from
+/// empty slots, without generating deferred loot. Do not infer a known-empty
+/// higher provider from failed individual slot reads.
+fn full_barrel_page(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<Vec<(u32, Stack)>> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state)
+        || api.content.describe_state(state[0])?.split('[').next()? != "minecraft:barrel"
+        || !containers::require_catalogue_bucket().ok()?.can_inspect_native(world, endpoint.pos, state[0])
+    {
+        return None;
+    }
+    let handle = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    if handle.slots()? != BARREL_SLOTS {
+        return None;
+    }
+    let page = handle.page(0, BARREL_SLOTS)?;
+    if page.next != BARREL_SLOTS {
+        return None;
+    }
+    let mut occupied = page.stacks.into_iter().map(|(slot, raw)| {
+        (slot < BARREL_SLOTS).then_some((slot, Stack::parse(&raw)?))
+    }).collect::<Option<Vec<_>>>()?;
+    occupied.sort_unstable_by_key(|(slot, _)| *slot);
+    if occupied.windows(2).any(|rows| rows[0].0 == rows[1].0) {
+        return None;
+    }
+    Some(occupied)
+}
+
+/// One complete ordinary native source slot, not a sum across sources or slots.
+/// A matching nonempty short slot or unproved positive quote refuses fallback.
+fn full_debit<'w>(
+    slots: &ExternalSlots<'w>,
+    occupied: &[(u32, Stack)],
+    policy: &External,
+    filter: &Stack,
+) -> Option<Option<ExactDebit<'w>>> {
+    if !policy.permits_item(filter, false) {
+        return Some(None);
+    }
+    for (slot, sample) in occupied {
+        if !sample.same_item(filter) {
+            continue;
+        }
+        if sample.count < STACK_QUOTA {
+            return None;
+        }
+        let (item, moved, change) = slots.plan(*slot, policy, filter, STACK_QUOTA, false, false)?;
+        let Change::Slot { expected, .. } = &change else {
+            return None;
+        };
+        let current = Stack::parse(expected)?;
+        if current.count != sample.count || !current.same_item(sample)
+            || moved != STACK_QUOTA || item.count != STACK_QUOTA || !item.same_item(filter)
+        {
+            return None;
+        }
+        return Some(Some((item, change)));
+    }
+    Some(None)
+}
+
 fn quote(
     api: Runtime,
     world: World<'_>,
     targets: &[Target],
     external: &[(Endpoint, External)],
     filter: &Stack,
+    quota: u32,
 ) -> Option<Option<Payment>> {
     let [(endpoint, _)] = external else {
         return None;
     };
+    let complete = if quota == STACK_QUOTA {
+        // Require the explicit no-loot preflight before even the ordinary
+        // handler lookup, including on an older host missing that authority.
+        Some(full_barrel_page(api, world, *endpoint)?)
+    } else {
+        None
+    };
     let slots = ExternalSlots::open_readonly(api, world, *endpoint)?;
+    if quota == STACK_QUOTA && slots.size != BARREL_SLOTS {
+        return None;
+    }
     for provider in transfer::providers(external, targets, false) {
         match provider {
             Provider::Physical(_, policy) => {
-                let Some((_, change)) = slots.first_exact_debit(policy, filter)? else {
+                let debit = if quota == 1 {
+                    slots.first_exact_debit(policy, filter)?
+                } else {
+                    full_debit(&slots, complete.as_deref()?, policy, filter)?
+                };
+                let Some((_, change)) = debit else {
                     continue;
                 };
                 let Change::Slot {
@@ -413,9 +528,12 @@ fn quote(
                 else {
                     continue;
                 };
-                let item = Stack::parse(&row.sample.with_count(1)?)?;
-                let (before, replacement, moved) = target.prepare_move(world, &item, 1, false)?;
-                if moved.accepted != 1 || moved.stored != 1 {
+                if row.count < u64::from(quota) {
+                    return None;
+                }
+                let item = Stack::parse(&row.sample.with_count(quota)?)?;
+                let (before, replacement, moved) = target.prepare_move(world, &item, quota, false)?;
+                if moved.accepted != quota || moved.stored != quota {
                     return None;
                 }
                 return Some(Some(Payment::Digital {
@@ -430,6 +548,70 @@ fn quote(
     Some(None)
 }
 
+/// New full-stack admission is deliberately one direct finite owned bank
+/// and one ordinary Barrel contact. The default-one route stays unchanged.
+fn full_root(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    targets: &[Target],
+    filter: &Stack,
+) -> Option<EntitySnapshot> {
+    let [target] = targets else {
+        return None;
+    };
+    let [owned] = net.storage_blocks.as_slice() else {
+        return None;
+    };
+    let tier = crate::storage_block_tier(api, world, *owned)?;
+    if target.site != *owned
+        || tier.fluid()
+        || tier.unlimited()
+        || target.policy.redstone != Redstone::Ignore
+        || target.policy.access == Access::Insert
+        || !(0..6).any(|side| network::neighbor(net.controller, side) == Some(*owned))
+        || api.stacks.info(&filter.raw)?.max_count < STACK_QUOTA
+    {
+        return None;
+    }
+    // Records revalidates the exact state, incarnation and current policy even
+    // if the physical source is higher priority and supplies the whole stack.
+    target.records(world)?;
+    let root = world.entity_snapshot(net.controller)?;
+    (crate::blocks::node(api.content, root.state)?.role == Role::Controller).then_some(root)
+}
+
+fn ordinary_barrel(api: Runtime, world: World<'_>, endpoint: Endpoint) -> bool {
+    let mut state = [UNLOADED_STATE];
+    world.read(&[endpoint.pos], &mut state)
+        && api.content.describe_state(state[0]).is_some_and(|name| {
+            name.split('[').next() == Some("minecraft:barrel")
+        })
+}
+
+/// Re-read the same fixed route and signed-order quote immediately before
+/// the existing paid CAS. Concurrent native mutation or replacement between
+/// this read and the other owner's CAS is not an atomic cross-provider fence.
+fn full_requote(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    targets: &[Target],
+    filter: &Stack,
+    (root, contact): (&EntitySnapshot, &super::PlacementContact),
+    payment: &Payment,
+) -> Option<Payment> {
+    if !same_snapshot(root, &full_root(api, world, net, targets, filter)?)
+        || !same_snapshot(&contact.before, &world.entity_snapshot(contact.site)?)
+        || !ordinary_barrel(api, world, contact.endpoint)
+    {
+        return None;
+    }
+    let external = [(contact.endpoint, contact.policy.clone())];
+    let fresh = quote(api, world, targets, &external, filter, STACK_QUOTA)??;
+    payment.same_source(&fresh).then_some(fresh)
+}
+
 fn prepare(
     api: Runtime,
     world: World<'_>,
@@ -437,6 +619,7 @@ fn prepare(
     (site, face): (Pos, u8),
     motion: &mut DispenseMotion,
     filter: &Stack,
+    quota: u32,
 ) -> Option<bool> {
     let host = HOST.get()?;
     let dimension = world.dimension_id()?;
@@ -447,7 +630,8 @@ fn prepare(
         || node.face != face
         || network::neighbor(site, face ^ 1) != Some(net.controller)
         || !config.drop_items
-        || config.quota() != 1
+        || config.quota() != quota
+        || (quota == STACK_QUOTA && config.fuzzy)
         || !config.redstone.active(world.has_neighbor_signal(site))
         || !config
             .resources()
@@ -474,17 +658,19 @@ fn prepare(
     let [contact] = contacts.as_slice() else {
         return None;
     };
-    let mut state = [UNLOADED_STATE];
-    if !world.read(&[contact.endpoint.pos], &mut state)
-        || !api
-            .content
-            .describe_state(state[0])
-            .is_some_and(|name| name.split('[').next() == Some("minecraft:barrel"))
-    {
+    if !ordinary_barrel(api, world, contact.endpoint) {
         return None;
     }
+    let root = if quota == STACK_QUOTA {
+        if !contact.policy.can_extract {
+            return None;
+        }
+        Some(full_root(api, world, net, &targets, filter)?)
+    } else {
+        None
+    };
     let external = [(contact.endpoint, contact.policy.clone())];
-    let payment = quote(api, world, &targets, &external, filter)??;
+    let payment = quote(api, world, &targets, &external, filter, quota)??;
     let pending = Pending {
         dimension: dimension.to_owned(),
         machine: site,
@@ -503,6 +689,11 @@ fn prepare(
         expected: before.as_deref(),
         replacement: &replacement,
     };
+    let payment = if let Some(root) = root {
+        full_requote(api, world, net, &targets, filter, (&root, contact), &payment)?
+    } else {
+        payment
+    };
     if !payment.commit(host, world, site, &machine, contact, archive) {
         return Some(false);
     }
@@ -512,7 +703,12 @@ fn prepare(
 
 pub(super) fn supported(net: &Network, (site, face): (Pos, u8), quota: u32) -> bool {
     HOST.get().is_some()
-        && quota == 1
+        && (quota == 1
+            || (quota == STACK_QUOTA
+                && net.drives.is_empty()
+                && net.storage_blocks.len() == 1
+                && net.transmitters.is_empty()
+                && !net.nodes.values().any(|node| matches!(node.role, Role::Relay | Role::Interface))))
         && net.external.len() == 1
         && net.bridges.is_empty()
         && network::neighbor(site, face ^ 1) == Some(net.controller)
@@ -531,7 +727,7 @@ pub(super) fn dispense(
     if !supported(net, site, quota) || filter.id == ROCKET {
         return DropResult::Skipped;
     }
-    if prepare(api, world, net, site, motion, filter) == Some(true) {
+    if prepare(api, world, net, site, motion, filter, quota) == Some(true) {
         DropResult::Success
     } else {
         // Unavailable or unsupported mixed roots keep the old refusal. Do
@@ -578,5 +774,33 @@ mod tests {
         assert_eq!(first.velocity, [0.05, 0.2, -0.25]);
         assert_eq!(first.item.count, 1);
         assert_eq!(first.item.id, "minecraft:diamond");
+    }
+
+    #[test]
+    fn archive_roundtrips_one_paid_full_stack_without_splitting() -> Result<(), &'static str> {
+        let mut full = pending("minecraft:the_nether", 2);
+        let original = Stack::parse(&fastnbt::to_bytes(&Compound::from([
+            ("id".into(), Value::String("minecraft:diamond".into())),
+            ("count".into(), Value::Int(64)),
+            ("components".into(), Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(), Value::Compound(Compound::from([(
+                    "ConstructorStack".into(), Value::Int(6401),
+                )])),
+            )]))),
+        ])).map_err(|_| "marked stack")?).ok_or("stack")?;
+        full.item = original.clone();
+        let queue = Queue(vec![pending("minecraft:overworld", 1), full]);
+        let raw = queue.encode().ok_or("encode")?;
+        let decoded = Queue::decode(Some(&raw)).ok_or("decode")?;
+        assert_eq!(decoded.0.len(), 2);
+        assert_eq!(decoded.0[0].item.count, 1);
+        assert_eq!(decoded.0[1].item.count, STACK_QUOTA);
+        assert!(decoded.0[1].item.same_item(&original));
+        for short in [63, 65] {
+            let mut row = pending("minecraft:overworld", 1);
+            row.item = Stack::parse(&original.with_count(short).ok_or("count")?).ok_or("item")?;
+            assert!(Queue(vec![row]).encode().is_none());
+        }
+        Ok(())
     }
 }
