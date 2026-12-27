@@ -340,19 +340,24 @@ if modal is not None:
         .apt_install(
             "git", "curl", "jq", "unzip", "ca-certificates", "build-essential",
             "pkg-config", "libssl-dev", "clang", "lld", "mold", "sccache",
-            "openjdk-21-jdk-headless", "xvfb", "xauth", "openbox",
+            "xvfb", "xauth", "openbox",
             "pulseaudio", "pulseaudio-utils", "libgl1", "libx11-6",
         )
         .pip_install("Pillow==13.0.0", "gdown")
         .run_commands(
             f"curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain {RUST_TOOLCHAIN_CHANNEL} "
             "--profile minimal --component clippy,rustfmt",
+            "mkdir -p /opt/java25 && "
+            "curl -fsSL 'https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jdk/hotspot/normal/eclipse' "
+            "| tar -xz --strip-components=1 -C /opt/java25 && "
+            "ln -sf /opt/java25/bin/java /usr/local/bin/java && "
+            "ln -sf /opt/java25/bin/javac /usr/local/bin/javac && java -version",
             "mkdir -p /opt/pwsh && "
             "curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/"
             "powershell-7.4.6-linux-x64.tar.gz | tar -xz -C /opt/pwsh && "
             "chmod +x /opt/pwsh/pwsh && ln -sf /opt/pwsh/pwsh /usr/local/bin/pwsh",
         )
-        .env({"PATH": "/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin"})
+        .env({"PATH": "/root/.cargo/bin:/opt/java25/bin:/usr/local/bin:/usr/bin:/bin", "JAVA_HOME": "/opt/java25"})
         .add_local_file(str(_THIS_DIR / "port_delta.py"), "/app/scripts/port_delta.py")
         .add_local_file(str(_THIS_DIR / "port_queue.py"), "/app/scripts/port_queue.py")
         .add_local_file(str(_THIS_DIR / "port_stock_inputs.py"), "/app/scripts/port_stock_inputs.py")
