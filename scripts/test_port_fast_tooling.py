@@ -62,6 +62,115 @@ class PackModTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_mod.resolve_dependencies("demo", ["demo"], root)
 
+    def test_tracked_test_fixture_include_preflight(self):
+        import subprocess
+        from contextlib import redirect_stderr, redirect_stdout
+        from io import StringIO
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+            def write(path, text):
+                dst = root / path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(text.encode("utf-8"))
+                return dst
+
+            git("init")
+            git("config", "user.name", "Fixture Test")
+            git("config", "user.email", "fixture@example.invalid")
+            git("config", "core.autocrlf", "false")
+            for crate in ("alpha", "beta", "gamma"):
+                write(f"mods/{crate}/Cargo.toml", '[package]\nname="' + crate + '"\n')
+                write(f"mods/{crate}/src/lib.rs", (
+                    '/* outer /* nested */ include_bytes!("../../../tests/fixtures/not-real.json") */\n'
+                    '// include_str!("../../../tests/fixtures/not-real.json");\n'
+                    'let raw = r#"include_bytes!("../../../tests/fixtures/not-real.json")"#;\n'
+                    'let ordinary = "include_str!(\\"../../../tests/fixtures/not-real.json\\")";\n'
+                    'let quote = \'"\';\n'
+                    'include_bytes!(\n    "../../../tests/fixtures/real.json",\n);\n'
+                    'include_str!("../../../tests/fixtures/real.json");\n'
+                    'include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/other"));\n'
+                    'include_str!("../ordinary_resource.json");\n'))
+            member = write("tests/fixtures/real.json", "{}\n")
+            git("add", ".")
+            git("commit", "-m", "tracked direct include test")
+            original = git("rev-parse", "HEAD").decode("ascii").strip()
+            receipt = pack_mod.check_test_fixture_includes(root, ["gamma,alpha", "beta"])
+            self.assertEqual(receipt["crates"], ["alpha", "beta", "gamma"])
+            self.assertEqual(receipt["source_files"], 3)
+            self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
+            self.assertEqual(len(receipt["fixtures"][0]["sites"]), 6)
+            self.assertEqual(receipt["fixtures"][0]["bytes"], 3)
+            self.assertEqual(len(receipt["unsupported_macros"]), 3)
+
+            with mock.patch.object(pack_mod, "ROOT", root):
+                with redirect_stdout(StringIO()) as log:
+                    self.assertEqual(pack_mod.main(["-c", "alpha", "--check-test-fixture-includes"]), 0)
+                self.assertEqual(json.loads(log.getvalue())["source_files"], 1)
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+                    pack_mod.main(["-c", "alpha", "--check-test-fixture-includes", "--no-build"])
+                self.assertEqual(error.exception.code, 2)
+
+            member.unlink()
+            with self.assertRaisesRegex(ValueError, "missing fixture preflight path.*real.json"):
+                pack_mod.check_test_fixture_includes(root, ["alpha"])
+            member.write_bytes(b"[]\n")
+            with self.assertRaisesRegex(ValueError, "bytes differ from selected HEAD.*real.json"):
+                pack_mod.check_test_fixture_includes(root, ["alpha"])
+            member.write_bytes(b"{}\n")
+            if os.name != "nt":
+                directory = member.parent
+                moved = directory.with_name("moved-fixtures")
+                directory.rename(moved)
+                directory.symlink_to(moved, target_is_directory=True)
+                try:
+                    with self.assertRaisesRegex(ValueError, "linked or special.*directory"):
+                        pack_mod.check_test_fixture_includes(root, ["alpha"])
+                finally:
+                    directory.unlink()
+                    moved.rename(directory)
+            git("rm", "--cached", "tests/fixtures/real.json")
+            git("commit", "-m", "source graft omitted its test fixture")
+            self.assertTrue(member.is_file())  # Present but not a committed dependency.
+            with self.assertRaisesRegex(ValueError, "untracked or nonregular.*real.json"):
+                pack_mod.check_test_fixture_includes(root, ["alpha"])
+
+            # A Git replacement can disguise the selected commit tree. The
+            # preflight receipt must name the unreplaced exact HEAD object.
+            replacement = git("rev-parse", "HEAD").decode("ascii").strip()
+            member.unlink()
+            git("checkout", "--detach", original)
+            with mock.patch.dict(os.environ):
+                os.environ.pop("GIT_NO_REPLACE_OBJECTS", None)
+                git("replace", original, replacement)
+                self.assertEqual(git("ls-tree", original, "--", "tests/fixtures/real.json"), b"")
+                self.assertIn(b"tests/fixtures/real.json", git("--no-replace-objects", "ls-tree",
+                                                                 original, "--", "tests/fixtures/real.json"))
+                receipt = pack_mod.check_test_fixture_includes(root, ["alpha"])
+                self.assertEqual(receipt["revision"], original)
+                self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
+
+    def test_released_machine_recipe_fixture_include_sites(self):
+        # Three existing independent mod consumers of the direct literal pattern.
+        pairs = (
+            ("mods/create/src/processing_recipes.rs",
+             "tests/fixtures/machine-recipe-reload/data/create/recipe/mixing/andesite_alloy.json"),
+            ("mods/createaddition/src/charging.rs",
+             "tests/fixtures/machine-recipe-reload/data/createaddition/recipe/charging/electrify_gold_nugget.json"),
+            ("mods/create-new-age/src/energising_recipes.rs",
+             "tests/fixtures/machine-recipe-reload/data/create_new_age/recipe/energising/overcharged_diamond.json"),
+        )
+        for source, fixture in pairs:
+            with self.subTest(source=source):
+                sites, _ = pack_mod.literal_fixture_sites(
+                    (pack_mod.ROOT / source).read_text(encoding="utf-8"), source)
+                self.assertIn(fixture, {site["path"] for site in sites})
+                self.assertTrue((pack_mod.ROOT / fixture).is_file())
+
     @staticmethod
     def sdk_worktree(root: Path):
         (root / "api/src").mkdir(parents=True)
