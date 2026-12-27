@@ -44,8 +44,22 @@ bot look 0 90
 await 8 ^\[bot\] did: look
 await-cmd 25 ChutePickupWindowAim$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {Pos:[4.5d,153d,10.5d]} run say ChutePickupWindowAim
 await-cmd 8 following entity data: 90(?:\.0)?f$ && data get entity tester Rotation[1]
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 36 minecraft:copper_ingot 3
+await 14 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:copper_ingot 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 bot inventory-click 36 drop-stack
 await 8 ^\[bot\] did: inventory-click
+await-cmd 25 ChutePickupWindowThrowDebited$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] run say ChutePickupWindowThrowDebited
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=4.5,y=154.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}}]
+await-cmd 8 following entity data: \{.*ChutePickup: 976\b.*\}$ && data get entity @e[type=minecraft:item,x=4.5,y=154.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{ChutePickup:976}}}},limit=1]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tp tester 4.5 149 8.5 0 0
 await 8 \[bot\] teleported to .*
 cmd tick sprint 40t
@@ -78,8 +92,22 @@ bot look 0 90
 await 8 ^\[bot\] did: look
 await-cmd 25 ChutePickupSmartAim$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {Pos:[10.5d,153d,10.5d]} run say ChutePickupSmartAim
 await-cmd 8 following entity data: 90(?:\.0)?f$ && data get entity tester Rotation[1]
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 37 minecraft:iron_ingot 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 37 minecraft:iron_ingot 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 bot inventory-click 37 drop-stack
 await 8 ^\[bot\] did: inventory-click
+await-cmd 25 ChutePickupSmartThrowDebited$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:1b}] run say ChutePickupSmartThrowDebited
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=10.5,y=154.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}}]
+await-cmd 8 following entity data: \{.*ChutePickup: 977\b.*\}$ && data get entity @e[type=minecraft:item,x=10.5,y=154.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{ChutePickup:977}}}},limit=1]
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tp tester 10.5 149 8.5 0 0
 await 8 \[bot\] teleported to .*
 cmd tick sprint 40t

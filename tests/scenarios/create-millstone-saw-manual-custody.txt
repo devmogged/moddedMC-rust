@@ -58,8 +58,25 @@ bot look 0 90
 await 8 ^\[bot\] did: look
 await-cmd 12 MachineManualClayDropAim$ && execute if data entity tester {Pos:[4.5d,151d,10.5d]} run say MachineManualClayDropAim
 await-cmd 8 following entity data: 90(?:\.0)?f$ && data get entity tester Rotation[1]
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 36 minecraft:clay 2
+await 14 ^\[bot\] did: expect inventory-within 12 slot 36 minecraft:clay 2$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 bot inventory-click 36 drop-stack
 await 8 ^\[bot\] did: inventory-click
+await-cmd 25 MachineManualClayThrowDebited$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] run say MachineManualClayThrowDebited
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+cmd data get block 4 149 10
+await 8 ^(?:4, 149, 10 has the following block data: \{|The target block is not a block entity$|That position is not loaded$)
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}}]
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}},limit=1] run data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}},limit=1,sort=nearest]
+await-cmd 25 MachineManualClayBankedBeforeMove$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:0b}] if data block 4 149 10 InputInventory.Items[{Slot:0,id:"minecraft:clay",count:2,components:{"minecraft:custom_data":{MachineManual:971}}}] unless data block 4 149 10 OutputInventory.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualClayBankedBeforeMove
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tp tester 4.5 149 8.5 0 35
 await 8 \[bot\] teleported to .*
 # Read-only disaggregation of the actual failed physical paid-drop aggregate.
@@ -86,8 +103,25 @@ bot look 0 90
 await 8 ^\[bot\] did: look
 await-cmd 12 MachineManualSawDropAim$ && execute if data entity tester {Pos:[10.5d,151d,10.5d]} run say MachineManualSawDropAim
 await-cmd 8 following entity data: 90(?:\.0)?f$ && data get entity tester Rotation[1]
+bot menu-mark closed
+await 8 ^\[bot\] did: menu-mark closed$
+bot expect inventory-within 12 slot 37 create:andesite_alloy 1
+await 14 ^\[bot\] did: expect inventory-within 12 slot 37 create:andesite_alloy 1$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 bot inventory-click 37 drop-stack
 await 8 ^\[bot\] did: inventory-click
+await-cmd 25 MachineManualSawThrowDebited$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:1b}] run say MachineManualSawThrowDebited
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity tester Pos
+await-cmd 8 following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f, -?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?f\]$ && data get entity tester Rotation
+await-cmd 8 following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+cmd data get block 10 149 10
+await 8 ^(?:10, 149, 10 has the following block data: \{|The target block is not a block entity$|That position is not loaded$)
+await-cmd 8 ^Test (?:passed\. Count: [1-9]\d*|failed)$ && execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}}]
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}},limit=1] run data get entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14,nbt={Item:{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}},limit=1,sort=nearest]
+await-cmd 25 MachineManualSawBankedBeforeMove$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:1b}] if data block 10 149 10 SawProcessing.Items[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawBankedBeforeMove
+await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
 cmd tp tester 10.5 149 8.5 0 35
 await 8 \[bot\] teleported to .*
 await-cmd 25 MachineManualSawBanked$ && execute if entity @a[name=tester,gamemode=survival] unless data entity tester Inventory[{Slot:1b}] if data block 10 149 10 SawProcessing.Items[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{MachineManual:974}}}] if data block 10 149 10 SawProcessing.Filter.Filter{id:"create:shaft",count:1,components:{"minecraft:custom_data":{MachineManual:972}}} if data block 10 149 9 HeldItem.Item{id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{MachineManual:973}}} unless data block 10 149 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=8,dz=14] run say MachineManualSawBanked
