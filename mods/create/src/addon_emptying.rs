@@ -11,7 +11,7 @@ pub(super) struct EmptyingRecipe {
 
 impl EmptyingRecipe {
     pub(super) fn has_registered_output(&self) -> bool {
-        super::is_registered_output(&self.output)
+        super::is_registered_fluid_item_output(&self.output)
     }
 
     pub(super) fn parse(
@@ -71,6 +71,41 @@ impl RecipeBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emptying_item_admission_requires_the_complete_native_patch() {
+        use super::super::fluid_item_output_matches_host;
+        let load = || -> RawRecipe {
+            let mut raw: RawRecipe = serde_json::from_slice(include_bytes!(
+                "../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/emptying_exact.json"
+            ))
+            .unwrap();
+            raw.ingredients[0] = serde_json::json!({"item":"minecraft:paper"});
+            raw
+        };
+        let recipe = EmptyingRecipe::parse(load(), &mut |_| panic!("literal input")).unwrap();
+        let native = fastnbt::to_bytes(&recipe.output).unwrap();
+        let info = |_: &[u8]| Some((1, 64));
+        assert!(fluid_item_output_matches_host(&recipe.output, info, |_| {
+            Some(native)
+        }));
+        let mut transient = load();
+        transient
+            .results
+            .iter_mut()
+            .find(|result| result.amount.is_none())
+            .unwrap()
+            .components = Some(serde_json::json!({"minecraft:creative_slot_lock":{}}));
+        let recipe = EmptyingRecipe::parse(transient, &mut |_| panic!("literal input")).unwrap();
+        let normalized = fastnbt::nbt!({"id":"minecraft:emerald","count":1_i32,
+            "components":{}});
+        let normalized = fastnbt::to_bytes(&normalized).unwrap();
+        assert!(!fluid_item_output_matches_host(
+            &recipe.output,
+            info,
+            |_| Some(normalized)
+        ));
+    }
 
     #[test]
     fn fluid_item_result_and_ordinary_ingredient_keep_the_same_drain_contract() {

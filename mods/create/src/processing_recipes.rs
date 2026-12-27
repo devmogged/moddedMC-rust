@@ -1034,7 +1034,7 @@ impl RecipeBook {
         let Some(input) = crate::release_machine_recipes::recipe_input(item, tags) else {
             return;
         };
-        if !input.is_empty() && is_registered_output(&output) {
+        if !input.is_empty() && is_registered_fluid_item_output(&output) {
             self.filling.insert(input, FillingRecipe { fluid, output });
         }
     }
@@ -1328,6 +1328,43 @@ fn is_registered_output(output: &Value) -> bool {
         .is_some_and(|info| info.count > 0)
 }
 
+/// Keep the old plain fluid result admission, but require the current native
+/// codec to preserve every declared item component before accepting a patch.
+fn fluid_item_output_matches_host(
+    output: &Value,
+    info: impl FnOnce(&[u8]) -> Option<(u32, u32)>,
+    canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> bool {
+    let Ok(bytes) = fastnbt::to_bytes(output) else {
+        return false;
+    };
+    let Some((native_count, max_count)) = info(&bytes) else {
+        return false;
+    };
+    if native_count == 0 {
+        return false;
+    }
+    if !matches!(output, Value::Compound(fields) if fields.contains_key("components")) {
+        return true;
+    }
+    use crate::manual_machine_pickup::{same_saved_stack, stack_shape};
+    stack_shape(output)
+        && u32::try_from(count(output)).ok() == Some(native_count)
+        && native_count <= max_count
+        && canonical(&bytes).is_some_and(|native| same_saved_stack(output, &native))
+}
+
+fn is_registered_fluid_item_output(output: &Value) -> bool {
+    let Some(stacks) = STACKS.get() else {
+        return false;
+    };
+    fluid_item_output_matches_host(
+        output,
+        |bytes| stacks.info(bytes).map(|info| (info.count, info.max_count)),
+        |bytes| stacks.damage(bytes, 0),
+    )
+}
+
 fn read_fluid_ingredient(ingredient: &Json, tags: Tags) -> Option<SizedFluidInput> {
     SizedFluidInput::parse(ingredient, |tag| tags.values("fluid", tag))
 }
@@ -1616,6 +1653,68 @@ mod ingredient_tests {
             plain.clone().into_deterministic_fluid_item_nbt(),
             plain.into_nbt()
         );
+    }
+
+    #[test]
+    fn filling_item_admission_requires_the_complete_native_patch() {
+        let raw: RawRecipe = serde_json::from_slice(include_bytes!(
+            "../../../tests/fixtures/create-typed-fluid-products/data/typed_products/recipe/filling_marked.json"
+        ))
+        .unwrap();
+        let output = raw.results[0]
+            .clone()
+            .into_deterministic_fluid_item_nbt()
+            .unwrap();
+        let native = fastnbt::to_bytes(&output).unwrap();
+        let info = |_: &[u8]| Some((1, 64));
+        let same_native = |_: &[u8]| Some(native.clone());
+        let not_called = |_: &[u8]| -> Option<Vec<u8>> {
+            panic!("native roundtrip must not run");
+        };
+        assert!(fluid_item_output_matches_host(&output, info, same_native));
+        assert!(!fluid_item_output_matches_host(
+            &output,
+            |_| Some((2, 64)),
+            not_called
+        ));
+        let oversized = with_count(&output, 2);
+        assert!(!fluid_item_output_matches_host(
+            &oversized,
+            |_| Some((2, 1)),
+            not_called
+        ));
+        assert!(!fluid_item_output_matches_host(
+            &output,
+            |_| None,
+            not_called
+        ));
+        // A recognized transient native component is not written to a saved
+        // stack. Model that actual lossy roundtrip without needing a live Host.
+        let transient: ResultStack = serde_json::from_value(serde_json::json!({
+            "id": "minecraft:amethyst_shard",
+            "count": 1,
+            "components": {"minecraft:creative_slot_lock": {}}
+        }))
+        .unwrap();
+        let transient = transient.into_deterministic_fluid_item_nbt().unwrap();
+        let normalized = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
+            "components": {}});
+        let normalized = fastnbt::to_bytes(&normalized).unwrap();
+        assert!(!fluid_item_output_matches_host(&transient, info, |_| {
+            Some(normalized)
+        }));
+        let malformed = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
+            "components":"not a compound"});
+        assert!(!fluid_item_output_matches_host(
+            &malformed, info, not_called
+        ));
+        let plain = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32});
+        assert!(fluid_item_output_matches_host(&plain, info, not_called));
+        assert!(!fluid_item_output_matches_host(
+            &plain,
+            |_| Some((0, 64)),
+            not_called
+        ));
     }
 
     #[test]
