@@ -12276,6 +12276,26 @@ pub struct MobLifecycleV1WitchCarrier {
     pub suppress_witch_self_drink: unsafe extern "C" fn(Reg, Str) -> i32,
 }
 
+/// Apply a registered kind's released integer reduction to physical fall damage.
+#[repr(C)]
+pub struct MobLifecycleV1FallDamageReduction {
+    pub base: MobLifecycleV1WitchCarrier,
+    /// Register a positive reduction of 1..=64 on this mod's own staged kind.
+    pub set_fall_damage_reduction: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(MobLifecycleV1FallDamageReduction, base) == 0);
+    assert!(
+        std::mem::offset_of!(MobLifecycleV1FallDamageReduction, set_fall_damage_reduction)
+            == size_of::<MobLifecycleV1WitchCarrier>()
+    );
+    assert!(
+        size_of::<MobLifecycleV1FallDamageReduction>()
+            == size_of::<MobLifecycleV1WitchCarrier>() + size_of::<usize>()
+    );
+};
+
 const _: () = {
     assert!(std::mem::offset_of!(MobLifecycleV1WitchCarrier, base) == 0);
     assert!(

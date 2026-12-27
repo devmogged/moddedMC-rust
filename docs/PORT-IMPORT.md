@@ -2,16 +2,62 @@
 
 Use Python 3.11 or newer. Point the importer at a local release you have verified. It never loads Java classes, copies art or writes to the port by default. Check redistribution rights before committing any data. Keep the JAR and reports under ignored `cache/`.
 
+## Inspect one mechanic
+
+For an existing port, start from a question about the player's experience. For example, find the Galena Gauntlet return path and the checks already written for it.
+
+```sh
+python -B scripts/mmc_port.py next alexscaves gauntlet
+python -B scripts/mmc_port.py slice alexscaves 'Galena Gauntlet absent' --jar cache/alexscaves-2.0.2.jar
+python -B scripts/mmc_port.py checks alexscaves 'Galena Gauntlet absent'
+python -B scripts/mmc_port.py slice alexscaves --jar cache/alexscaves-2.0.2.jar --owner MagneticWeaponEntity --method m_8119_ --callers
+python -B scripts/mmc_port.py guide 'menu dimensions'
+```
+
+1. `next MOD [TOPIC]` lists unchecked entries in checklist order. Use a crate name, mod ID or exact heading. Use `--all` to include completed rows. A quoted `'@key'` from this output identifies the same heading and label after line moves. A rewritten or duplicate label requires a fresh selection. Record newly discovered mechanics even if the percentage falls.
+2. `slice MOD 'TOPIC'` works without a JAR and even without hook mappings. An exact row adds the end of its notes and its linked scenarios. Multiple hits stay separate. Repeat with a quoted key for one row. A checklist or hook link documents intent. A filename match only suggests where to look. Inspect both successes and gaps before adding tests. Each displayed Native fixture gets a read-only v3 syntax check. A parser refusal can indicate an unsupported runner. No server or game starts.
+3. Add `--jar PATH` for the release digest, comparison with the port lock, likely classes, actual descriptors, local call targets and SDK candidates. Verify a mismatch before treating existing work as applicable. Separate dependency JARs and mixed-release policies need independent inspection. Omit the topic with `--owner CLASS` to inspect a specific internal class name. A unique basename also works.
+4. Use `--method NAME` or quote an exact signature such as `'pay(I)I'` for overloads. The importer shows up to 24 normalized operations, starting at zero. Use `--offset` to continue. This is a static view. Strings are elided, unsupported instructions can appear as `?`, and some bodies with exception handlers are unavailable. The optional `--callers` pass scans the release for incoming references and writers to fields the method reads. It can miss virtual dispatch, reflection and calls from other releases. No incoming edge does not imply unused code.
+5. Check the candidate Rust and SDK file locations. The search uses names, simple receiver types and known Java mappings. It cannot establish Rust type resolution, behavior or parity. Use the existing [generation plan](#plan-a-new-port-or-update) before writing custom code. Keep generated paths under their existing ownership. Bind reviewed handlers and qualify the exact kit.
+
+Read `java.work.helpers_first` before translating a large method. Follow `caller` and `at` back to the selected method (ID 0). Read `needs` in dependency order and review cycles together. A lambda or reference can be stored without being invoked. Branches, writes and nearby operands are instruction locations. Confirm control flow, stack values and the actual target of virtual calls separately. Check `omitted`, `limits` and unresolved or opaque bodies before assuming the picture is complete.
+
+For a long method, pass a topic alongside `--owner` and `--method`. Inspect `java.method.topic_sites` for matching members, then pass an instruction index to `--offset` to focus the operation window and helper search there. Names and nearby writes can suggest a path to inspect. Check the actual branch and earlier returns.
+
+Before building, run `checks MOD '@key'` on the working tree. It uses all explicit checklist and hook links for the row. Add or supply your own exact `--native NAME` or `--stock DIR/NAME` arguments without the extension. Filename guesses never enroll cases. Check every page, `unlinked` lane, issue and omitted case. Missing links call for a coverage review. Add `--mods-directory KIT` for package and dependency checks. A stock case without a declared kit needs an explicit kit before grouping. `setup_leads` points to possible owners of resources used by setup commands. Verify the actual providers before selecting the kit.
+
+Add `--harness PATH` with a trusted local `moddedmc-harness` to parse all selected client fixtures. Check `unchecked_stock_syntax`. The same option on `slice` covers only displayed links and suggestions. Direct client verification runs the parser before building mods and separates refused cases. A `single` case needs its own run, `fresh` needs a new client, and `reuse` still requires warm qualification. Review rig and asset requirements separately.
+
+Use each group's `selection_args` in [cohort preparation](#dispatch-an-admitted-cohort). `--mechanic MOD '@key'` resolves the full linked lane on the clean revision even when the preview spans pages. Mixed groups need separate `--scenario NAME` lists. Compare package sets, authored seeds and boots. For `pwsh-v2` add `--pwsh PATH` to Native preparation and check the full PowerShell script. Only the capsule inputs were inspected. Datapacks and implicit kits need the ordinary `scenario.ps1` path or revised fixtures. The preview cannot prove gameplay.
+
+Use `--limit 1..12` to control the number of hits per section. For `next`, `checks` and `diagnose`, `--offset` skips results. For `guide` it skips lines within the best matching section of this guide. The commands use the checkout containing the script. Explicit file arguments resolve from your working directory.
+
+## Reclaim verification scratch space
+
+Use `python -B scripts/port_batch.py --prune --dry-run --json` first. Omit `--dry-run` to remove the listed kinds of disposable payloads. Bytes refer to file lengths. A shared filesystem can free a different amount of space.
+
+Direct server checks drop their per-case package copies after measuring the result. Successful client batches drop disposable runtime data. For older direct batches, pruning only inspects recognized `actions-*` and `client-*` trials with a terminal `results.json`. Keep any failed client world you still need outside the trial before pruning. The original kit, reports, screenshots, scenario logs and generated projects remain. In the separate cohort and scenario directories, `--full` can also remove old completed runs, including evidence beyond `--keep-recent`. Archive the receipts first if you need them.
+
 ## Audit importer work
 
-`port_batch.py` and `port_suite.py` automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
+`port_intake.py`, `port_batch.py`, `port_suite.py` and the `next`, `checks` and `slice` commands automatically append small events to the checkout's ignored `run/importer-audit/YYYY-MM-DD.jsonl` (UTC). No daemon or upload is required. Inspect one checkout or combine all participating checkouts from a single machine.
 
 ```sh
 python -B scripts/port_batch.py --audit --hours 2
 python -B scripts/port_batch.py --audit --hours 2 --root ../wt-create --root ../wt-encounters --root ../wt-host --root ../wt-importer --root ../wt-pack --root ../wt-stateful
 ```
 
-Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. Follow the latest plan and task to `run/importer-cohorts/PLAN/TASK/state.json` in that worker's checkout. Compare the observed reply with the fixture and change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+Start with `rejections` for setup problems and `group_run_s` for expensive first failures. `repeats` groups the same case, step, kind and failure category across attempts even when observations change. In that checkout, run `python -B scripts/mmc_port.py diagnose PLAN` with the 64-character claim ID or the path to the original cohort JSON. For a file add `--sha256 DIGEST` to verify the reviewed file bytes. To focus on one task add `--task TASK`. Compare the recorded step, previous action and observed replies with the fixture at the recorded revision. Change the input or add a discriminating observation before retrying. Groups and advice are heuristics. Only the original receipts and required qualification establish a pass.
+
+For a repeat, pass the plan IDs in `latest` and `compare_with` to `python -B scripts/mmc_port.py diagnose LATEST --compare-with PRIOR`. For separate checkouts add `--root CURRENT --compare-root OTHER` in the order identified by the audit. Use `--compare-task ID` to disambiguate a prior task. The comparison matches the exact failed case and runner family. It reports changed package, executable, seed, fixture and observation fields where recorded. A matching main script can still use different includes. Older stock receipts may lack a fixture digest. Matching step prefixes and missing replies cannot establish an identical failure cause.
+
+The ten highest-cost repeats appear first. `after_first_run_s` sums task durations after the first failure in each group. Concurrent tasks can overlap. The `root` numbers in `latest` and `compare_with` start at 1 in the supplied `--root` order. Compare those two claims with `diagnose PLAN --task TASK` in their respective checkouts. The audit prefers an earlier match on the recorded reason and replies. If it reports `same_reason_no_replies`, inspect the command output or case log before spending another boot. Matching observations do not establish identical inputs or causes. For older logs the audit can recover observations from matching local receipts. A missing or inconsistent receipt leaves the comparison unavailable.
+
+For a failed Native `await-cmd`, look at `conditions` and `marker`. The assistant recovers a long command from its recorded case or included steps only when the original manifest, revision, admitted blob and recorded prefix agree. `also_at` identifies a previous use of the condition. A silent command does not identify which condition failed. For stock assertions, inspect `console` for the command line, boot and number of output lines. `Earlier` observations came from a previous read. The same state may have changed since. Reports still marked failed, pending or unconfirmed require investigation.
+
+When a client disconnects, check `launcher_signal` first. The importer looks for known JVM errors in the last 256 KiB of that run's launcher log. A missing method calls for checking the compiled testkit and dependency versions. For an entity prerequisite failure, compare `requested`, `matches`, `chunk_loaded` and `nearest_cell`. The nearest entity of that type may be a different entity. Check player position, tracking and motion before changing the fixture. Keep the selector and original assertions intact.
+
+`nonzero` preserves every nonzero command result. `previews_with_changes` counts exit 1 only when the module generator explicitly recorded pending edits after computing its preview. `plans_with_drift_only` separates completed drift reports. `plans_needing_selection` counts plans with competing builds or baselines, including those with drift. Neither includes rejected inputs, failed groups or reduced peers. `other_nonzero` includes older unexplained previews, usage errors and execution failures. `counts` sums completed planning and preflight observations across calls, including repeat inspections. These counts cannot measure completed mechanics. The audit does not log queries, class names or output from the assistant.
 
 Commands and tasks are counted by completion in the selected window. `recorded_wall_s` counts overlapping completed commands once and clips them at the window start. Mode durations, task runtimes and queue times are sums and can overlap. Queue time starts after prerequisites clear. A nonzero module preview can mean pending changes. Check unconfirmed starts, unmatched ends and invalid rows before drawing conclusions. Inspection commands, standalone builds, editing and reasoning are outside these timings. Missing time says nothing about idleness or CPU use. Track qualified mechanics and discoveries separately.
 
@@ -164,6 +210,28 @@ forbidden neighbors; Simple Storage Network retains exact block names, independe
 of its separate facade wildcard patterns. Generated defaults replace only those
 initial literals. A port still owns configuration overrides, the live tag lookup,
 authority, and the refusal/payment order.
+
+## Queue a local mod pack
+
+```sh
+python -B scripts/port_intake.py --local cache/jars --out cache/queue --plan
+python -B scripts/mmc_port.py pack cache/queue --view review
+python -B scripts/mmc_port.py pack cache/queue --view dependencies
+python -B scripts/mmc_port.py pack cache/queue --view shared
+python -B scripts/mmc_port.py pack cache/queue --view drift
+python -B scripts/port_intake.py --local cache/new-jars --against cache/queue/intake.lock.json --out cache/update --plan
+python -B scripts/mmc_port.py pack cache/update --view updates
+```
+
+Repeat `--local` for individual JARs or flat directories. Use a fresh output path under `cache/`. Local intake works offline. It hashes each input and publishes an independent verified copy under `cache/port-jars/local` on a filesystem supporting hard links. Use `--locked cache/queue/intake.lock.json` to replay the pins. Avoid copying release inputs into each worker checkout.
+
+Read `work.json` before distributing the listed batches. Each batch covers new or changed releases within importer limits. Resolve rejected inputs, alternate builds and shared libraries explicitly. Loaders, missing dependencies, cycles, nested archives and client scope are review leads. The ordering uses declared IDs and aliases and does not resolve version constraints. Check version, redistribution rights and actual dependencies separately. A successful intake can include rejected archives.
+
+Use `--view review` to find rejected files, competing builds, shared libraries, removals, bundle warnings and blocked releases. Use `--view dependencies` to group unresolved references by loader, ID and reason, ordered by affected releases. Both read local `work.json` even without `--plan`. Up to three candidate providers are shown from the first level of declared Fabric or JarJar bundles. Check the full release records for omitted candidates and `bundle_issues`. Check the outer release pin, loader, side, nested descriptor and version before acting. A name match never clears the dependency or queues a nested port. Older reports with `bundled_index: false` need a fresh intake for these leads.
+
+Add `--plan` to any local, Modrinth or locked intake to run the full static planner on each group of new and changed releases. It verifies both sides of updates and writes `plan.json` plus the full reports in `plans/`. No port files change. Exit 1 can mean drift, rejected archives, unresolved alternatives or incomplete analysis. Check the intake and plan reports. Use `--view failures` and `--view splits` to find failed groups. Results with `reduced` used a smaller peer set after a failure. Fix the cause and recheck the original group before relying on peer-dependent results.
+
+Use `mmc_port.py pack OUT [QUERY]` to filter by port or digest. The `shared` view ranks repeated gaps and SDK candidates by distinct port, excluding reduced groups. The `updates` view gives counts of affected handlers and suggests linked Native and stock checks. Inspect the full plan for omitted cases, warnings, changed classes and skipped bindings. Use `--limit` and `--offset` to page through matches. These reports reflect the workspace and releases at planning time. They cannot establish parity.
 
 ## Prepare releases from Modrinth
 
@@ -375,6 +443,8 @@ Wire the generated table into the native fluid and item registries, then run the
 
 ## Generate release settings and verify saved slots
 
+For an unconfigured release, `port_batch.py JAR --plan --port-dir mods/demo --json` includes `settings.suggestions` and `settings.review` when the survey finds candidate settings. Existing policies exclude already selected fields from the plan. Run `python -B scripts/port_settings.py JAR --draft` for the independent survey. Add a quoted owner after `--draft` for one proposed policy. Add `--toml` only when its verified startup paths share a spec. Check the consumers, merge reviewed fields into `settings-rules.json` and exercise the generated module. Drafts alone never write a policy or qualify a mechanic.
+
 Inspect a Forge or NeoForge release on JDK 25+. The first command prints the digest, owners, constructor descriptors, assignments, config keys, bounds and refusals. The JDK reads class files without loading the mod.
 
 ```sh
@@ -473,6 +543,8 @@ For another declaring class, put its map of section classes and rules under
 For `groups`, a profile constructor must receive the builder, a literal label and two integers and forward them to matching range definitions. A conditional default, a computed limit, a mismatched key or an unsupported type needs review. The updater also stops for new, retired or relabeled profiles and reduced capacities. Check existing saves before choosing a migration. A matching module covers the selected defaults only.
 
 Use `values` for final scalar fields. [Curios](../mods/curios/settings-rules.json) opts into `initializers` for non-final fields. A direct literal assignment may include literal builder comments and translations. The reader counts writes throughout the release, including helper methods and setter handles. A second writer or an ambiguous field name and type stops generation. This proves the selected constructor default only. Runtime overrides, reflection and code in other releases remain outside this check.
+
+For Forge, preserve the literal key and section path in the draft. Spaces, aliases and a dot inside a quoted key can distinguish settings. For Cloth AutoConfig, the draft pins the `@Config` name and the declared primitive types of supported public mutable instance fields on a `ConfigData` class. These are direct constructor defaults. Check actual registration, side, consumers and runtime overrides before adopting them. A bundled library can include example settings that the mod never reads.
 
 For mutable Zeta `@Config` booleans and integers, select `literals` on a [reviewed class](../mods/quark/settings-rules.json). The reader requires a direct assignment in the static initializer or a single no-argument constructor. It also checks for conflicting writes and setter handles elsewhere in the JAR. The numeric limits here come from the Rust consumer, not an inferred Java UI range. This does not cover runtime overrides, reflection or separate dependencies.
 
@@ -2723,7 +2795,7 @@ Each `--sample PLACED_ID X Y Z` scans a 32-block cube from its minimum corner on
 
 ## Import underground ores
 
-`port_batch.py --plan` follows NeoForge underground ore additions through the placed feature and the configured feature. The JSON plan lists the original and native paths, output block IDs, absolute height range and local file status for supported entries. It reports unsupported selectors, placement steps and configurations for review.
+`port_batch.py --plan` traces NeoForge underground ore modifiers through placed/configured features. Reports give source/native paths, output IDs, local status, absolute `heights` or `height_anchor: "above_bottom"` with `height_offsets`. Unsupported selectors, placements or configs need review.
 
 For a native port with the output blocks already registered, inspect a selected group first.
 
@@ -2733,7 +2805,7 @@ python scripts/port_ores.py cache/release.jar --port mods/legendary-monsters --s
 
 Add `--write` to install the group or `--check` to fail on pending files or review entries. For an update, include `--against cache/previous.jar`. The importer checks all three files even if the modifier did not change. It writes configured features under `worldgen/feature`, the engine's name for the registry. A conflicting local edit, missing link, retired addition or changed output stops the selected group. No file is deleted.
 
-Supported placements use a count or rarity, in-square spread, a uniform absolute height range and a biome filter. Pass `--placement-filter create:config_filter` only when the matching native filter is registered. The importer preserves this filter in the data. Check native output IDs, replacement blocks or tags, other mods' overrides and any enabling config separately.
+Placements need count/rarity, in-square spread, absolute constant or uniform/trapezoid same-anchor heights (absolute or above-bottom offsets -32000..32000), and biome filter. Use `--placement-filter create:config_filter` only for the registered native filter; staged filter stays unchanged. Review native IDs, substrates/tags, mod overrides and enabling config.
 
 Test fresh chunks on a fixed seed. Check the target and a different dimension, then save and reload. The [End ore scenario](../tests/scenarios/legendary-monsters-end-ores.txt) compares each deposit's positions across restart. Existing generated chunks keep their terrain.
 

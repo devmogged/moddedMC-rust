@@ -45,7 +45,7 @@ import port_triggers
 from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None, settings_bindings=None, families=None):
+def generated(entry, goals, *, products=None, peers=None, settings_plan=None, families=None):
     """Survey all policies, or render exactly the families requested by a module receipt."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
@@ -423,8 +423,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                         products[f"{name}_resources"] = resources
                     if scopes:
                         products[f"{name}_resource_scopes"] = scopes
-                if name == "settings" and settings_bindings is not None and not changes:
-                    settings_bindings.update(chosen)
+                if name == "settings" and settings_plan is not None:
+                    settings_plan.update(evidence=evidence, policy=policy)
+                    if not changes:
+                        settings_plan["bindings"] = chosen
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
@@ -627,7 +629,7 @@ def build(data, native, entries):
 def _build(data, native, entries):
     registries, hashes = port_registry.registries()
     goals = port_goals.batch(entries, with_sounds=True)
-    hooks = port_hooks.report(entries, comparisons=data["releases"])
+    hooks = port_hooks.report(entries, comparisons=data["releases"], draft_settings=True)
     gaps = defaultdict(lambda: defaultdict(set))
     releases, drift = [], []
     peers = port_features.peers(data["releases"])
@@ -638,9 +640,12 @@ def _build(data, native, entries):
             if result["sha256"] != entry["sha256"] or previous != entry["previous_sha256"]:
                 raise ValueError(f"{entry['port']}: release changed between scans")
         port = events["port"]
-        settings = {}
+        inspected = {}
         with reuse_release_metadata(), reuse_class_tables():
-            outputs = list(generated(entry, ai, peers=peers, settings_bindings=settings))
+            outputs = list(generated(entry, ai, peers=peers, settings_plan=inspected))
+        drafts = (port_settings.drafts(inspected["evidence"], inspected["policy"])
+                  if inspected else events.get("settings", {}))
+        settings = inspected.get("bindings", {})
         factory_checks(outputs, events)
         if check := entry.get("patch_check"):
             outputs.append(check)
@@ -702,7 +707,7 @@ def _build(data, native, entries):
                              breeding=ai["breeding"],
                              existing=(Path(entry["port"]) / "Cargo.toml").is_file(),
                              items=declarations["items"], blocks=declarations["blocks"], crops=declarations["crops"],
-                             generated=outputs,
+                             generated=outputs, settings=drafts,
                              goals=goal_report(ai, port, gaps, outputs), entities=ai["entities"], hooks=event_counts,
                              nested=events["nested"], warnings=events["review"]))
     # Count each affected class only once per port, even with several target selectors.
@@ -782,6 +787,9 @@ def summary(report, limit):
                 print(f"      {generator}  {len(paths)} definitions")
         if draft := row["goals"]["suggestions"]:
             print(f"    {len(draft)} unselected species to review with --goals. Examples: {', '.join(list(draft)[:3])}")
+        if (settings := row.get("settings")) and (settings["fields"] or settings["review"]):
+            print(f"    {settings['fields']} unselected scalar settings in {len(settings['suggestions'])} drafts. "
+                  f"Review notes for {len(settings['review'])} owners. See port_settings.py --draft.")
         if sounds := row["sounds"]["suggestions"]:
             print(f"    {len(sounds)} species to review with --mob-sounds. Examples: {', '.join(list(sounds)[:3])}")
         if spawns := row["spawns"]["suggestions"]:

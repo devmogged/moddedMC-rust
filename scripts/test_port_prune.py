@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -15,6 +16,81 @@ import port_prune
 
 
 class PortPruneTests(unittest.TestCase):
+    def test_only_finished_direct_trials_lose_duplicate_payloads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ws = Path(folder)
+            root = ws / "cache/port-trials"
+
+            def put(path, data=b"keep"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                return path
+
+            action = root / "actions-0a1b2c3d"
+            case = dict(status="failed", directory="run-abcdefgh")
+            report = dict(status="failed", cases=[case], runtime={})
+            receipt = put(action / "results.json", json.dumps(report).encode())
+            duplicate = put(action / case["directory"] / "mods/demo.mmc", b"A" * 1234)
+            kept = [receipt, put(action / "mods/demo.mmc"), put(action / case["directory"] / "scenario.log"),
+                    put(action / case["directory"] / "assets.jar"), put(action / "run-abcd9999/mods/unknown.mmc")]
+            trial = root / "client-01234xyz"
+            stock = dict(kind="client", status="client checks passed", cases=[dict(status="passed")], inputs={})
+            kept += [put(trial / "results.json", json.dumps(stock).encode()), put(trial / "mods/demo.mmc"),
+                     put(trial / "runs/one/report.json"), put(trial / "runs/one/screenshots/proof.png")]
+            game = put(trial / "runs/one/client/game/mods/test.jar", b"B" * 256)
+            for name, value in (("actions-11111111", dict(report, status="pending")),
+                                ("actions-22222222", dict(report, cases=[dict(case, status="pending")])),
+                                ("actions-33333333", dict(report, cases=[case, dict(case, directory="../other")])),
+                                ("actions-44444444", {}), ("actions-55555555", report),
+                                ("suite-33333333", report), ("joint-11111111", report)):
+                kept += [put(root / name / "results.json", json.dumps(value).encode()),
+                         put(root / name / case["directory"] / "mods/demo.mmc")]
+            kept.append(put(root / "actions-55555555/process.json", b'{"pid":false}'))
+            kept.append(put(ws / "run/native-batches/unconfirmed/server/world/saved.pump"))
+            kept.append(put(ws / "run/scenario-active/.fast-scenario-owner"))
+            kept.append(put(ws / "run/scenario-active/world/saved.pump"))
+            kept.append(put(ws / "run/importer-cohorts/live/task/state.json"))
+            kept.append(put(ws / "cache/importer-cohorts/live/task/server/world/region.pump"))
+            for dry_run in (True, False):
+                result = port_prune.prune_workspace(ws, full=True, keep_recent=0, min_age_minutes=0, dry_run=dry_run)
+                self.assertEqual((result["reclaimed_bytes"], result["removed_items"]), (1490, 2))
+                for file in kept:
+                    self.assertTrue(file.is_file(), file)
+                self.assertEqual((duplicate.exists(), game.exists()), (dry_run, dry_run))
+            self.assertEqual(port_prune.prune_workspace(ws)["reclaimed_bytes"], 0)
+
+    def test_live_process_check_is_read_only(self):
+        # On Windows an os.kill(pid, 0) probe terminates its target.
+        with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE) as child:
+            try:
+                self.assertTrue(port_prune._pid_alive(child.pid))
+                self.assertIsNone(child.poll())
+            finally:
+                child.stdin.close()
+                child.wait(timeout=10)
+            self.assertFalse(port_prune._pid_alive(child.pid))
+
+    def test_failed_removals_are_not_credited_and_linked_caches_are_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            direct = ws / "cache/importer-cohorts/old"
+            world = direct / "server/world"
+            world.mkdir(parents=True)
+            (world / "a.pump").write_bytes(b"original")
+            (direct / "result.json").write_bytes(b"{}")
+            with patch.object(port_prune.shutil, "rmtree", side_effect=PermissionError):
+                self.assertEqual(port_prune.prune_workspace(ws)["reclaimed_bytes"], 0)
+            link = ws / "other/cache"
+            link.parent.mkdir()
+            try:
+                link.symlink_to(ws / "cache", target_is_directory=True)
+            except OSError:
+                if os.name != "nt":
+                    raise
+                return
+            self.assertEqual(port_prune.prune_workspace(link.parent, full=True, keep_recent=0)["removed_items"], 0)
+            self.assertEqual((world / "a.pump").read_bytes(), b"original")
+
     def test_prune_stock_trial_removes_bulky_payloads_and_keeps_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             trial = Path(tmp) / "trial"

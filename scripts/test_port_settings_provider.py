@@ -341,6 +341,8 @@ class LibrarySettingsTest(JavaFixture):
             port_settings.select(report, rules)
         proof = provider.capture(lib, row, rules["provider"])
         selected = port_settings.select(report, rules, proof=proof)
+        self.assertIn("manual", port_settings.drafts(report)["review"]["demo/Client"])
+        self.assertNotIn("manual", port_settings.drafts(report, rules)["review"].get("demo/Client", {}))
         self.assertEqual(selected["manual"]["defaults"], [1.5])
         self.assertEqual(selected["automatic"]["defaults"], [1.5, 6])
         self.assertEqual(selected["automatic"]["parameters"][0]["field"], "factor")

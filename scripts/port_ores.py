@@ -106,7 +106,7 @@ def absolute_height(anchor):
     return y
 
 
-def height_bounds(interval):
+def height_report(interval):
     if not isinstance(interval, dict):
         raise ValueError("review ore height distribution")
     kind = interval.get("type")
@@ -118,7 +118,7 @@ def height_bounds(interval):
         else:
             fields(interval, "type", "value")
             y = absolute_height(interval["value"])
-        return [y, y]
+        return {"heights": [y, y]}
     if kind not in ("minecraft:uniform", "minecraft:trapezoid"):
         raise ValueError("review ore height distribution")
     if kind == "minecraft:trapezoid" and "plateau" in interval:
@@ -130,12 +130,28 @@ def height_bounds(interval):
             raise ValueError("invalid ore trapezoid plateau")
     else:
         fields(interval, "type", "min_inclusive", "max_inclusive")
-    bounds = [absolute_height(interval[key]) for key in ("min_inclusive", "max_inclusive")]
+    anchors = [interval[key] for key in ("min_inclusive", "max_inclusive")]
+    relative = isinstance(anchors[0], dict) and "above_bottom" in anchors[0]
+    if relative:
+        bounds = []
+        for anchor in anchors:
+            fields(anchor, "above_bottom")
+            offset = anchor["above_bottom"]
+            # Native adds the signed generation minimum Y (i8) to this offset.
+            # Keep margin below i16 limits for the admitted ore size and the
+            # native ore feature's later narrowing of candidate Y to i16.
+            if type(offset) is not int or not -32000 <= offset <= 32000:
+                raise ValueError("invalid above-bottom height offset")
+            bounds.append(offset)
+    else:
+        bounds = [absolute_height(anchor) for anchor in anchors]
     if bounds[0] > bounds[1]:
         raise ValueError("inverted ore height range")
-    # Ordered absolute i16 endpoints bound the native signed width to 65535.
-    # Keep the actual authored provider and optional plateau in the staged JSON.
-    return bounds
+    # Same-kind endpoints are ordered independently of the dimension bottom.
+    # Preserve the original provider and optional plateau in staged JSON.
+    if relative:
+        return {"height_anchor": "above_bottom", "height_offsets": bounds}
+    return {"heights": bounds}
 
 
 def placement(value, filters):
@@ -171,11 +187,11 @@ def placement(value, filters):
     fields(height, "type", "height")
     if height["type"] != "minecraft:height_range":
         raise ValueError("review ore height distribution")
-    bounds = height_bounds(height["height"])
+    report = height_report(height["height"])
     fields(last, "type")
     if last["type"] != "minecraft:biome" and item(last["type"]) not in filters:
         raise ValueError(f"review placement filter {last['type']}")
-    return bounds
+    return report
 
 
 def roots(release):
@@ -204,11 +220,11 @@ def resolve(release, root, filters=()):
         raise ValueError("review biome selector or generation step")
     placed = path_for(namespace, "placed_feature", modifier["features"])
     placement_data = read(release, placed)
-    bounds = placement(placement_data, filters)
+    height = placement(placement_data, filters)
     key = placement_data["feature"]
     source, target = configured_path(release, namespace, key)
     blocks = list(dict.fromkeys(state_ids(read(release, source), namespace, release)))
-    return dict(root=root, biomes=modifier["biomes"], heights=bounds, blocks=blocks,
+    return dict(root=root, biomes=modifier["biomes"], **height, blocks=blocks,
                 paths={root: root, placed: placed, target: source})
 
 
@@ -218,6 +234,26 @@ def inspect(release, filters=()):
             yield resolve(release, root, filters)
         except ValueError as exc:
             yield dict(root=root, review=str(exc))
+
+
+def declared_dependencies(release, root):
+    """Protect direct local references even when the ore chain needs review."""
+    paths = set()
+    namespace = root.split("/")[0]
+    try:
+        modifier = read(release, root)
+        if not isinstance(modifier, dict):
+            return paths
+        placed = path_for(namespace, "placed_feature", modifier.get("features"))
+        paths.add(placed)
+        placement_data = read(release, placed)
+        if isinstance(placement_data, dict):
+            paths.add(path_for(namespace, "feature", placement_data.get("feature")))
+    except ValueError:
+        # Keep any already-proven edge. Do not infer references from damaged
+        # JSON, custom selectors, foreign namespaces or inline features.
+        pass
+    return paths
 
 
 def compare(after, before, port, patterns=(), filters=()):
@@ -238,6 +274,13 @@ def compare(after, before, port, patterns=(), filters=()):
     local = local_data(port)
     omitted = graphs.keys() - {row["root"] for row in selected}
     shared = {target for root in omitted for target in graphs[root].get("paths", {})}
+    # An omitted root can still own a staged dependency after its current
+    # chain fails admission or is retired. Changing a shared dependency
+    # would bypass that root's review. Check explicit edges in both releases.
+    for root in omitted:
+        shared.update(declared_dependencies(after, root))
+        if before:
+            shared.update(declared_dependencies(before, root))
     for row in selected:
         if "review" in row:
             continue

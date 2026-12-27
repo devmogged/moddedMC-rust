@@ -136,6 +136,51 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.run_import("--write", "--placement-filter", "demo:enabled")["pending"], 4)
 
+    def test_omitted_unadmitted_root_protects_explicit_shared_placement(self):
+        old = self.jar("before-unadmitted.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+
+        # This direct local reference is clear, but the new root cannot be
+        # auto-imported because its biome selector has not been reviewed.
+        other = ROOT.replace("metal", "second")
+        self.data[other] = dict(self.modifier, biomes="#demo:rare")
+        self.steps[0]["count"] = 4
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # An unrelated unadmitted root is not a reason to block this update.
+        self.data[other]["features"] = "demo:unrelated"
+        other_placed = PLACED.replace("metal", "unrelated")
+        self.data[other_placed] = dict(feature="demo:unrelated", placement=self.steps)
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / other_placed).exists())
+
+    def test_omitted_retired_root_protects_previously_shared_configured_feature(self):
+        other = ROOT.replace("metal", "second")
+        other_placed = PLACED.replace("metal", "second")
+        self.data[other] = dict(self.modifier, features="demo:second")
+        self.data[other_placed] = dict(feature="demo:vein", placement=self.steps)
+        old = self.jar("before-retired.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 5)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET, other, other_placed)]
+        previous = [path.read_bytes() for path in paths]
+
+        # Nothing deleted these native records. They still refer to the same
+        # configured feature, even though the new archive retired this root.
+        del self.data[other]
+        del self.data[other_placed]
+        self.config["size"] = 12
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
@@ -250,6 +295,70 @@ class OreImportTest(unittest.TestCase):
         report = self.run_import("--write", status=1)
         self.assertIn("filter", report["ores"][0]["review"])
         self.assertFalse(self.output.exists())
+
+    def test_same_bottom_relative_ore_range_keeps_offsets_separate_from_absolute_heights(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        old = self.jar("absolute-range.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        for kind, low, high, extra in [
+            # Existing native Saints Worldroot ore uses this relative shape.
+            ("minecraft:trapezoid", -80, 80, {}),
+            ("minecraft:uniform", -32000, 32000, {}),
+            ("minecraft:trapezoid", 4, 5, {"plateau": 1}),
+        ]:
+            with self.subTest(kind=kind, low=low, high=high):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[2]["height"] = dict(type=kind, min_inclusive=dict(above_bottom=low),
+                                               max_inclusive=dict(above_bottom=high), **extra)
+                report = self.run_import("--check", "--against", old, status=1)
+                ore = report["ores"][0]
+                self.assertEqual(ore["status"][PLACED], "update")
+                self.assertEqual(ore["height_anchor"], "above_bottom")
+                self.assertEqual(ore["height_offsets"], [low, high])
+                self.assertNotIn("heights", ore)
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                plan = port_batch.inspect(dict(port=str(self.port), jar=self.jar()), set())
+                self.assertEqual(plan["ores"][0]["height_anchor"], "above_bottom")
+                self.assertEqual(plan["ores"][0]["height_offsets"], [low, high])
+                self.assertNotIn("heights", plan["ores"][0])
+                old = self.jar("next-relative-height.jar")
+
+        self.steps[2]["height"] = dict(absolute=-12)
+        report = self.run_import("--write", "--against", old)
+        self.assertEqual(report["pending"], 1)
+        ore = report["ores"][0]
+        self.assertEqual(ore["heights"], [-12, -12])
+        self.assertNotIn("height_anchor", ore)
+        self.assertNotIn("height_offsets", ore)
+        assert_staged_placement()
+
+    def test_mixed_and_invalid_relative_ore_anchors_refuse_all_writes(self):
+        valid = dict(type="minecraft:trapezoid", min_inclusive=dict(above_bottom=-80),
+                     max_inclusive=dict(above_bottom=80))
+        for changed in [
+            dict(min_inclusive=dict(absolute=-80)),
+            dict(max_inclusive=dict(absolute=80)),
+            dict(min_inclusive=dict(above_bottom=-80, absolute=-80)),
+            dict(max_inclusive=dict(above_bottom=80, below_top=0)),
+            dict(min_inclusive=dict(below_top=-80), max_inclusive=dict(below_top=80)),
+            dict(min_inclusive=dict(relative_to_sea_level=-80), max_inclusive=dict(relative_to_sea_level=80)),
+            dict(min_inclusive=dict(above_bottom=True)), dict(max_inclusive=dict(above_bottom=1.5)),
+            dict(min_inclusive=dict(above_bottom=-32001)), dict(max_inclusive=dict(above_bottom=32001)),
+            dict(min_inclusive=dict(above_bottom=81)), dict(plateau=-1), dict(plateau=True),
+            dict(type="minecraft:uniform", plateau=1), dict(type="demo:uniform"),
+        ]:
+            with self.subTest(changed=changed):
+                self.steps[2]["height"] = dict(valid, **changed)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
 
     def test_literal_count_providers_stage_exact_shapes_and_update(self):
         def assert_staged_placement():
