@@ -1022,6 +1022,90 @@ pub(crate) fn automation_catalog() -> Option<Vec<moddedmc_api::crafting::Sourced
     CRAFTING.get()?.recipe_catalog_with_ordered_sources()
 }
 
+/// Preserve the old plain mechanical-product lookup, but never consume a grid
+/// for a component patch that the native saved-stack codec cannot retain.
+fn mechanical_output_matches_host(
+    output: &Value,
+    info: impl FnOnce(&[u8]) -> Option<(u32, u32)>,
+    canonical: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> bool {
+    if matches!(output, Value::Compound(fields) if fields.contains_key("components")) {
+        processing_recipes::item_output_matches_host(output, info, canonical)
+    } else {
+        fastnbt::to_bytes(output)
+            .ok()
+            .and_then(|bytes| info(&bytes))
+            .is_some()
+    }
+}
+
+#[test]
+fn mechanical_output_admission_requires_the_complete_native_patch() {
+    use crate::release_machine_recipes::ResultStack;
+
+    let result = |bytes: &[u8]| {
+        let recipe: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        let result: ResultStack = serde_json::from_value(recipe["result"].clone()).unwrap();
+        result.into_nbt_with_components().unwrap()
+    };
+    let output = result(include_bytes!(
+        "../../../tests/fixtures/create-mechanical-crafter-components/data/typed_crafter/recipe/exact_selected.json"
+    ));
+    let native = fastnbt::to_bytes(&output).unwrap();
+    let info = |_: &[u8]| Some((1, 64));
+    let not_called = |_: &[u8]| -> Option<Vec<u8>> {
+        panic!("native roundtrip must not run");
+    };
+    assert!(mechanical_output_matches_host(&output, info, |_| {
+        Some(native.clone())
+    }));
+    let mut transient = output.clone();
+    let Value::Compound(fields) = &mut transient else {
+        panic!("fixture result must be a compound");
+    };
+    let Some(Value::Compound(patch)) = fields.get_mut("components") else {
+        panic!("fixture result must carry its saved components");
+    };
+    // This recognized native component is transient; the otherwise valid
+    // saved stack comes back without it.
+    patch.insert(
+        "minecraft:creative_slot_lock".into(),
+        Value::Compound(HashMap::new()),
+    );
+    assert!(!mechanical_output_matches_host(&transient, info, |_| {
+        Some(native.clone())
+    }));
+    assert!(!mechanical_output_matches_host(&output, info, |_| None));
+    assert!(!mechanical_output_matches_host(&output, |_| None, not_called));
+    assert!(!mechanical_output_matches_host(
+        &output,
+        |_| Some((2, 64)),
+        not_called
+    ));
+    let oversized = with_count(&output, 2);
+    assert!(!mechanical_output_matches_host(
+        &oversized,
+        |_| Some((2, 1)),
+        not_called
+    ));
+    let malformed = fastnbt::nbt!({"id":"minecraft:prismarine_shard", "count":1_i32,
+        "components":"not a compound"});
+    assert!(!mechanical_output_matches_host(
+        &malformed, info, not_called
+    ));
+    let plain = result(include_bytes!(
+        "../../../tests/fixtures/create-mechanical-crafter-components/data/typed_crafter/recipe/plain_control.json"
+    ));
+    assert!(mechanical_output_matches_host(&plain, info, not_called));
+    // The legacy plain route tested only Some(info), not count or max.
+    assert!(mechanical_output_matches_host(
+        &plain,
+        |_| Some((0, 0)),
+        not_called
+    ));
+    assert!(!mechanical_output_matches_host(&plain, |_| None, not_called));
+}
+
 fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
     let [mut left, mut bottom] = items.first()?.position;
     let (mut right, mut top) = (left, bottom);
@@ -1090,7 +1174,14 @@ fn result(world: World<'_>, items: &[GridItem]) -> Option<Vec<Value>> {
         let product = processing_recipes::current()?
             .mechanical_craft(&stacks)?
             .clone();
-        STACKS.get()?.info(&fastnbt::to_bytes(&product).ok()?)?;
+        let stacks = STACKS.get()?;
+        if !mechanical_output_matches_host(
+            &product,
+            |bytes| stacks.info(bytes).map(|info| (info.count, info.max_count)),
+            |bytes| stacks.damage(bytes, 0),
+        ) {
+            return None;
+        }
         product
     };
     let remainders = input
