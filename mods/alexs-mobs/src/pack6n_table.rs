@@ -2,6 +2,7 @@
 use moddedmc_api::{
     RegistrationError, Registry, block_light,
     content::{self, Block, BlockMaterial, Placement, ShapeBox, State},
+    items,
 };
 
 pub(super) const ID: &str = "alexsmobs:transmutation_table";
@@ -34,6 +35,18 @@ pub(super) fn place(p: Placement<'_>) -> Option<u32> {
     content::require()
         .ok()?
         .state(&format!("{ID}[facing={}]", facing(p.yaw)))
+}
+
+fn item_defaults() -> Result<Vec<u8>, RegistrationError> {
+    fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "minecraft:paper",
+        "count": 1i32,
+        "components": {
+            "minecraft:rarity": "epic",
+            "minecraft:damage_resistant": {"types": "#minecraft:is_fire"},
+        },
+    }))
+    .map_err(|_| RegistrationError::InvalidDefinition)
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -79,5 +92,40 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     for f in FACING {
         light.set_emission(reg, &format!("{ID}[facing={f}]"), 2)?;
     }
-    Ok(())
+    items::require_block_defaults()
+        .map_err(missing)?
+        .set(reg, ID, &item_defaults()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::item_defaults;
+    use fastnbt::Value;
+
+    #[test]
+    fn transmutation_table_item_retains_release_rarity_and_fire_resistance() {
+        let stack: crate::MobNbt = fastnbt::from_bytes(&item_defaults().unwrap()).unwrap();
+        assert_eq!(
+            stack.get("id"),
+            Some(&Value::String("minecraft:paper".into()))
+        );
+        assert_eq!(stack.get("count"), Some(&Value::Int(1)));
+        let Some(Value::Compound(components)) = stack.get("components") else {
+            panic!("expected explicit block item components");
+        };
+        assert_eq!(components.len(), 2);
+        assert_eq!(
+            components.get("minecraft:rarity"),
+            Some(&Value::String("epic".into()))
+        );
+        let Some(Value::Compound(resistance)) = components.get("minecraft:damage_resistant")
+        else {
+            panic!("expected fire resistance component");
+        };
+        assert_eq!(resistance.len(), 1);
+        assert_eq!(
+            resistance.get("types"),
+            Some(&Value::String("#minecraft:is_fire".into()))
+        );
+    }
 }
