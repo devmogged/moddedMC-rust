@@ -1180,6 +1180,18 @@ impl Kinetics {
                 continue;
             };
             let speed = be.get_speed();
+            // The released controller ticks its lazily created inventory even
+            // when empty. Keep our idle fast path, but remember its first
+            // running direction before an item is ever inserted.
+            if be.inventory.is_none()
+                && be.belt_length >= 2
+                && be.belt_index == 0
+                && speed.is_finite()
+                && speed != 0.0
+                && crate::belt_movement::can_transport_objects(belt)
+            {
+                be.inventory = Some(BeltInventory::default());
+            }
             let Some(inv) = be.inventory.as_mut() else {
                 continue;
             };
@@ -2704,4 +2716,108 @@ fn large_to_small(from: Kind, to: Kind, diff: [i32; 3]) -> bool {
     (0..3u8)
         .filter(|&axis| axis != axis_from)
         .all(|axis| diff[usize::from(axis)].abs() == 1)
+}
+
+#[cfg(test)]
+mod empty_belt_order_tests {
+    use super::*;
+
+    fn controller(pos: Pos, slope: Slope, speed: f32) -> Be {
+        let mut be = Be::new(Kind::Belt(Belt {
+            facing: 3,
+            slope,
+            part: Part::Start,
+        }));
+        be.controller = Some(pos);
+        be.belt_length = 4;
+        be.speed = speed;
+        be.dirty = false;
+        be
+    }
+
+    fn stopped_order(kinetics: &Kinetics, pos: Pos) -> (Option<bool>, bool) {
+        let be = kinetics.get(pos).unwrap();
+        (
+            be.inventory.as_ref().map(|inventory| inventory.positive_order),
+            be.dirty,
+        )
+    }
+
+    #[test]
+    fn fresh_running_empty_controller_records_direction_without_active_tick() {
+        let pos = Pos { x: 5, y: 150, z: 4 };
+        let mut kinetics = Kinetics::default();
+        kinetics.insert(pos, controller(pos, Slope::Horizontal, 0.0));
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        assert_eq!(stopped_order(&kinetics, pos), (None, false));
+
+        kinetics.get_mut(pos).unwrap().speed = 120.0;
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        assert_eq!(stopped_order(&kinetics, pos), (Some(true), true));
+        kinetics.finish_save(pos, true);
+        kinetics.get_mut(pos).unwrap().speed = 0.0;
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        assert_eq!(stopped_order(&kinetics, pos), (Some(true), false));
+
+        kinetics.get_mut(pos).unwrap().speed = -120.0;
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        assert_eq!(stopped_order(&kinetics, pos), (Some(false), true));
+        kinetics.finish_save(pos, true);
+        kinetics.get_mut(pos).unwrap().speed = 0.0;
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        assert_eq!(stopped_order(&kinetics, pos), (Some(false), false));
+    }
+
+    #[test]
+    fn stopped_nontransporting_and_noncontroller_remain_lazy() {
+        let mut kinetics = Kinetics::default();
+        let stopped = Pos { x: 0, y: 0, z: 0 };
+        let vertical = Pos { x: 1, ..stopped };
+        let sideways = Pos { x: 2, ..stopped };
+        let noncontroller = Pos { x: 3, ..stopped };
+        let negative = Pos { x: 4, ..stopped };
+        let short = Pos { x: 5, ..stopped };
+        let indexed = Pos { x: 6, ..stopped };
+        let invalid_speed = Pos { x: 7, ..stopped };
+        kinetics.insert(stopped, controller(stopped, Slope::Horizontal, 0.0));
+        kinetics.insert(vertical, controller(vertical, Slope::Vertical, 120.0));
+        kinetics.insert(sideways, controller(sideways, Slope::Sideways, 120.0));
+        kinetics.insert(noncontroller, controller(stopped, Slope::Horizontal, 120.0));
+        kinetics.insert(negative, controller(negative, Slope::Horizontal, -120.0));
+        let mut short_link = controller(short, Slope::Horizontal, 120.0);
+        short_link.belt_length = 1;
+        kinetics.insert(short, short_link);
+        let mut indexed_link = controller(indexed, Slope::Horizontal, 120.0);
+        indexed_link.belt_index = 1;
+        kinetics.insert(indexed, indexed_link);
+        kinetics.insert(invalid_speed, controller(invalid_speed, Slope::Horizontal, f32::NAN));
+        assert!(kinetics.take_belt_inventory_controllers().is_empty());
+        for pos in [stopped, vertical, sideways, noncontroller, short, indexed, invalid_speed] {
+            assert_eq!(stopped_order(&kinetics, pos), (None, false));
+        }
+        assert_eq!(stopped_order(&kinetics, negative), (Some(false), false));
+    }
+
+    #[test]
+    fn populated_controller_is_left_for_the_existing_full_tick() {
+        let pos = Pos { x: 5, y: 150, z: 4 };
+        let mut be = controller(pos, Slope::Horizontal, -120.0);
+        let inventory: BeltInventory = fastnbt::from_value(&fastnbt::nbt!({
+            "Items": [{
+                "Item": {"id": "minecraft:copper_ingot", "count": 1i32},
+                "Pos": 0.4375f32,
+                "PrevPos": 0.4375f32,
+            }],
+            "PositiveOrder": 1i8,
+        }))
+        .unwrap();
+        be.inventory = Some(inventory);
+        let mut kinetics = Kinetics::default();
+        kinetics.insert(pos, be);
+        assert_eq!(kinetics.take_belt_inventory_controllers(), vec![pos]);
+        assert_eq!(stopped_order(&kinetics, pos), (Some(true), false));
+        let inventory = kinetics.get(pos).unwrap().inventory.as_ref().unwrap();
+        assert_eq!(inventory.items.len(), 1);
+        assert_eq!(inventory.items[0].pos.to_bits(), 0.4375f32.to_bits());
+    }
 }
