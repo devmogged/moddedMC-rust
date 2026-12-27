@@ -101,7 +101,112 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.len(),
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
+        Some(task),
     )
+}
+
+// Read only the already selected TaskPlan allocation. Initial storage is not
+// evidence that any installed external producer independently paid a resource.
+fn selected_total(pattern: &TaskPattern<Resource>, key: &Resource) -> Option<u64> {
+    pattern.ingredients.values().try_fold(0u64, |total, inputs| {
+        total.checked_add(inputs.get(key))
+    })
+}
+
+fn planned_external_output(
+    task: &Task<Resource>,
+    provider: usize,
+    key: &Resource,
+) -> Option<(crate::task::MappingId, u64)> {
+    let pattern = task.patterns.get(provider)?;
+    let crate::task::Progress::External(progress) = &pattern.progress else {
+        return None;
+    };
+    if !pattern.layout.external
+        || progress.original_iterations == 0
+        || progress.iterations_to_send != progress.original_iterations
+        || progress.iterations_received != 0
+    {
+        return None;
+    }
+    let amount = progress.expected_outputs.get(key);
+    (amount != 0).then_some((pattern.mapping?, amount))
+}
+
+fn independent_fluid_supplier(
+    task: &Task<Resource>,
+    root: usize,
+    provider: usize,
+    key: &Resource,
+) -> bool {
+    if !matches!(key, Resource::Fluid(_)) || task.initial_requirements.get(key) != 0 {
+        return false;
+    }
+    task.patterns
+        .get(root)
+        .and_then(|pattern| selected_total(pattern, key))
+        .zip(planned_external_output(task, provider, key))
+        .is_some_and(|(needed, (_, produced))| needed > 0 && produced >= needed)
+}
+
+/// A shared exact item can be pooled only from already selected mapped
+/// external suppliers, each independently required for a distinct exact fluid
+/// input of this same external root. Require the entire planned shared amount,
+/// not alternative-provider selection, initial stock, or an inferred surplus.
+fn exact_shared_root_pool(
+    task: &Task<Resource>,
+    root: usize,
+    consumer: usize,
+    key: &Resource,
+    providers: &[usize],
+) -> bool {
+    if consumer != root
+        || !matches!(key, Resource::Item(_))
+        || task.state != TaskState::Ready
+        || !task.internal.is_empty()
+        || task.initial_requirements.get(key) != 0
+    {
+        return false;
+    }
+    let Some(pattern) = task.patterns.get(root).filter(|pattern| pattern.layout.external) else {
+        return false;
+    };
+    let Some(mapping) = pattern.mapping else {
+        return false;
+    };
+    let Some(needed) = selected_total(pattern, key).filter(|&amount| amount > 0) else {
+        return false;
+    };
+    let mut mappings = std::collections::HashSet::from([mapping]);
+    providers.iter().try_fold(0u64, |total, &provider| {
+        let (mapping, produced) = planned_external_output(task, provider, key)?;
+        if !mappings.insert(mapping) {
+            return None;
+        }
+        total.checked_add(produced)
+    }) == Some(needed)
+}
+
+fn exact_suppliers<'a>(
+    root: usize,
+    consumer: usize,
+    wanted: &Resource,
+    candidates: impl Iterator<Item = (usize, &'a Resource)>,
+) -> Option<Vec<usize>> {
+    let mut suppliers = Vec::new();
+    for (provider, produced) in candidates {
+        if produced != wanted {
+            continue;
+        }
+        // Self-dependencies and root producers cannot authorize a debit.
+        if provider == consumer || provider == root {
+            return None;
+        }
+        if !suppliers.contains(&provider) {
+            suppliers.push(provider);
+        }
+    }
+    Some(suppliers)
 }
 
 fn connected_intermediates<'a>(
@@ -109,6 +214,7 @@ fn connected_intermediates<'a>(
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
+    task: Option<&Task<Resource>>,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -131,6 +237,8 @@ fn connected_intermediates<'a>(
     let mut upstream = vec![Vec::new(); count];
     let mut consumers = vec![0usize; count];
     let mut edges = std::collections::HashSet::new();
+    let mut anchored = std::collections::HashSet::new();
+    let mut shared = Vec::new();
     for (consumer, layout) in layouts.enumerate() {
         for (index, ingredient) in layout.ingredients.iter().enumerate() {
             // AbstractTaskPattern keeps an order-preserving allocation per
@@ -138,7 +246,8 @@ fn connected_intermediates<'a>(
             // require a stored variant in one iteration and an exact child
             // output in the next. Only the actual calculator allocation is
             // authority here, never all the members of the allowed tag.
-            let wanted: Vec<_> = match selected(consumer, index) {
+            let chosen = selected(consumer, index);
+            let wanted: Vec<_> = match chosen {
                 Some(chosen) => {
                     if chosen.is_empty()
                         || chosen
@@ -153,34 +262,62 @@ fn connected_intermediates<'a>(
                 None => return false,
             };
             for wanted in wanted {
-                let mut supplier = None;
-                for &(provider, produced) in outputs.get(&identity(wanted)).into_iter().flatten() {
-                    if produced != wanted {
-                        continue;
+                let Some(suppliers) = exact_suppliers(
+                    root,
+                    consumer,
+                    wanted,
+                    outputs.get(&identity(wanted)).into_iter().flatten().copied(),
+                ) else {
+                    return false;
+                };
+                match suppliers.as_slice() {
+                    [] => {}
+                    [provider] => {
+                        if edges.insert((*provider, consumer)) {
+                            upstream[consumer].push(*provider);
+                            consumers[*provider] += 1;
+                        }
+                        if consumer == root
+                            && chosen.is_some()
+                            && task.is_some_and(|task| {
+                                independent_fluid_supplier(task, root, *provider, wanted)
+                            })
+                        {
+                            anchored.insert(*provider);
+                        }
                     }
-                    // Distinct exact alternatives can legitimately have
-                    // different providers. Still refuse competing producers
-                    // of the very same exact resource, and actual cycles.
-                    if provider == consumer
-                        || provider == root
-                        || supplier.is_some_and(|known| known != provider)
-                    {
-                        return false;
+                    _ => {
+                        if chosen.is_none()
+                            || task.is_none_or(|task| {
+                                !exact_shared_root_pool(task, root, consumer, wanted, &suppliers)
+                            })
+                        {
+                            return false;
+                        }
+                        shared.push(suppliers);
                     }
-                    supplier = Some(provider);
-                }
-                if let Some(provider) = supplier
-                    && edges.insert((provider, consumer))
-                {
-                    upstream[consumer].push(provider);
-                    consumers[provider] += 1;
                 }
             }
         }
     }
-    // Peel from the single requested product, releasing a shared supplier
-    // only when all its consumers were visited. This rejects detached stages
-    // and cycles, including cycles with an outgoing path to the root.
+    // Every new shared exact-item producer must already have a unique
+    // selected fluid edge directly to this root. The same edge is already
+    // in the DAG; do not add a second edge or manufacture a dependency.
+    if shared.iter().flatten().any(|provider| !anchored.contains(provider)) {
+        return false;
+    }
+    all_connected(root, count, &upstream, consumers)
+}
+
+/// Peel from the single requested product, releasing a shared supplier only
+/// when all its consumers were visited. Reject detached stages and cycles,
+/// including cycles with an outgoing path to the root.
+fn all_connected(
+    root: usize,
+    count: usize,
+    upstream: &[Vec<usize>],
+    mut consumers: Vec<usize>,
+) -> bool {
     let mut pending = vec![root];
     let mut visited = 0;
     while let Some(consumer) = pending.pop() {
@@ -1234,7 +1371,7 @@ mod chain_admission {
         count: usize,
         layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     ) -> bool {
-        super::connected_intermediates(root, count, layouts, |_, _| None)
+        super::connected_intermediates(root, count, layouts, |_, _| None, None)
     }
 
     fn fluid(id: &str) -> Resource {
@@ -1355,7 +1492,8 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            None,
         ));
         // A permitted but unallocated output is not an edge.
         let unchosen = [(coal.clone(), 2)];
@@ -1363,7 +1501,8 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice()),
+            None,
         ));
         let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
         let wrong = [(coal, 1), (absent, 1)];
@@ -1371,13 +1510,15 @@ mod chain_admission {
             0,
             2,
             layouts.into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice()),
+            None,
         ));
         assert!(!super::connected_intermediates(
             0,
             3,
             [&root, &child, &child].into_iter(),
-            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice())
+            |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            None,
         ));
     }
 
@@ -1401,6 +1542,101 @@ mod chain_admission {
             3,
             [&first, &root, &second].into_iter()
         ));
+    }
+
+    #[test]
+    fn exact_shared_item_plan_requires_both_paid_independent_fluid_suppliers() -> Result<(), &'static str> {
+        use crate::task::{self, List, MappingId, Repository};
+        use fastnbt::Value;
+        struct Repo(Vec<Layout<Resource>>);
+        impl Repository<Resource> for Repo {
+            fn by_output(&self, resource: &Resource) -> Vec<usize> {
+                self.0
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, layout)| {
+                        layout.outputs.iter().any(|(key, _)| key == resource).then_some(index)
+                    })
+                    .collect()
+            }
+            fn layout(&self, pattern: usize) -> &Layout<Resource> {
+                &self.0[pattern]
+            }
+            fn mapping(&self, pattern: usize) -> Option<MappingId> {
+                Some([0, 0, 0, i32::try_from(pattern).ok()?.checked_add(1)?])
+            }
+        }
+        let marked = |id: &str, mark| -> Option<Resource> {
+            let mut fields = Stack::of(id)?.fields_with_count(1)?;
+            fields.insert(
+                "components".into(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(std::collections::HashMap::from([(
+                        "SharedProducer".into(),
+                        Value::Int(mark),
+                    )])),
+                )])),
+            );
+            Stack::parse(&fastnbt::to_bytes(&fields).ok()?).map(Resource::Item)
+        };
+        let iron = marked("minecraft:iron_nugget", 9101).ok_or("iron")?;
+        let gold = marked("minecraft:gold_nugget", 9102).ok_or("gold")?;
+        let seal = marked("minecraft:emerald", 9191).ok_or("seal")?;
+        let result = marked("minecraft:amethyst_shard", 9192).ok_or("result")?;
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let mut first = stage(iron.clone(), water.clone());
+        first.outputs[0].1 = fluid_storage::BUCKET;
+        first.outputs.push((seal.clone(), 1));
+        let mut second = stage(gold.clone(), lava.clone());
+        second.outputs[0].1 = fluid_storage::BUCKET;
+        second.outputs.push((seal.clone(), 1));
+        let mut root = stage(water.clone(), result.clone());
+        root.ingredients[0].amount = fluid_storage::BUCKET;
+        root.ingredients.push(Ingredient {
+            amount: fluid_storage::BUCKET,
+            inputs: vec![lava.clone()],
+        });
+        root.ingredients.push(Ingredient {
+            amount: 2,
+            inputs: vec![seal.clone()],
+        });
+        let repository = Repo(vec![root, first, second]);
+        let stored: List<_> = [(iron.clone(), 1), (gold.clone(), 1)].into_iter().collect();
+        let plan = task::calculate_plan(&repository, &stored, &result, 1).ok_or("paid plan")?;
+        assert_eq!(plan.patterns.len(), 3);
+        assert_eq!(plan.initial_requirements.get(&iron), 1);
+        assert_eq!(plan.initial_requirements.get(&gold), 1);
+        assert_eq!(plan.initial_requirements.get(&water), 0);
+        assert_eq!(plan.initial_requirements.get(&lava), 0);
+        assert_eq!(plan.initial_requirements.get(&seal), 0);
+        let task = Task::new(&repository, plan);
+        assert!(supports(&task));
+
+        let root_index = task.patterns.iter().position(|pattern| pattern.root).ok_or("root")?;
+        let providers: Vec<_> = task.patterns.iter().enumerate()
+            .filter_map(|(index, pattern)| (!pattern.root).then_some(index)).collect();
+        assert_eq!(providers.len(), 2);
+
+        // An initial source, an unallocated independent fluid, a repeated
+        // mapping, or a shared surplus must remain refused before payment.
+        let mut initial = task.clone();
+        initial.initial_requirements.add(&seal, 1);
+        assert!(!supports(&initial));
+        let mut unanchored = task.clone();
+        unanchored.patterns[root_index].ingredients.remove(&1);
+        assert!(!supports(&unanchored));
+        let mut duplicate_mapping = task.clone();
+        duplicate_mapping.patterns[providers[1]].mapping = task.patterns[providers[0]].mapping;
+        assert!(!supports(&duplicate_mapping));
+        let mut surplus = task;
+        let crate::task::Progress::External(progress) = &mut surplus.patterns[providers[0]].progress else {
+            return Err("external progress");
+        };
+        progress.expected_outputs.add(&seal, 1);
+        assert!(!supports(&surplus));
+        Ok(())
     }
 
     #[test]
