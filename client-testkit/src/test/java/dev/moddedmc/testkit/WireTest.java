@@ -76,7 +76,7 @@ class WireTest {
 
     @Test void controllerDisconnectCancelsOutstandingCommand() throws Exception {
         String token = "b".repeat(64);
-        try (var transport = new Transport(0, token, "26.3", "test", List.of("hello", "move"))) {
+        try (var transport = new Transport(0, token, "26.4.1", "test", List.of("hello", "move"))) {
             transport.start(directory, "TestClient");
             var ready = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(directory.resolve("ready.json"))).getAsJsonObject();
             Wire.Request request = null;

@@ -1113,14 +1113,36 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
     callback()
 }
 
-#[test]
-fn observed_damage_keeps_exact_nested_direct_and_causing_ids() {
+#[tokio::test]
+async fn observed_damage_keeps_exact_nested_direct_and_causing_ids() -> std::io::Result<()> {
+    use pumpkin_config::world::LevelConfig;
+    use pumpkin_core::world::World;
+    use pumpkin_data::dimension::Dimension;
+    use pumpkin_util::world_seed::Seed;
+    use pumpkin_world::{level::Level, world_info::LevelData};
+
+    let folder = tempfile::tempdir()?;
+    let dimension = Dimension::OVERWORLD;
+    let level = Level::from_root_folder(
+        &LevelConfig::default(),
+        folder.path().to_owned(),
+        0,
+        dimension.clone(),
+    )?;
+    let world = World::load(
+        level,
+        Arc::new(arc_swap::ArcSwap::from_pointee(LevelData::default(Seed(0)))),
+        dimension,
+        Arc::default(),
+        std::sync::Weak::new(),
+    );
     assert_eq!(DAMAGE_SOURCE.get(), None);
-    let direct_hit =
-        EntityDamageEvent::new(10, DamageType::PLAYER_ATTACK, 1.0).with_source(Some(11), Some(11));
-    let indirect_hit =
-        EntityDamageEvent::new(12, DamageType::ARROW, 1.0).with_source(Some(13), Some(14));
-    let source_free = EntityDamageEvent::new(15, DamageType::GENERIC, 1.0).with_source(None, None);
+    let direct_hit = EntityDamageEvent::new(Arc::clone(&world), 10, DamageType::PLAYER_ATTACK, 1.0)
+        .with_source(Some(11), Some(11));
+    let indirect_hit = EntityDamageEvent::new(Arc::clone(&world), 12, DamageType::ARROW, 1.0)
+        .with_source(Some(13), Some(14));
+    let source_free =
+        EntityDamageEvent::new(world, 15, DamageType::GENERIC, 1.0).with_source(None, None);
     with_damage_source(&direct_hit, || {
         assert_eq!(DAMAGE_SOURCE.get(), Some((11, 11)));
         with_damage_source(&indirect_hit, || {
@@ -1133,6 +1155,7 @@ fn observed_damage_keeps_exact_nested_direct_and_causing_ids() {
         assert_eq!(DAMAGE_SOURCE.get(), Some((11, 11)));
     });
     assert_eq!(DAMAGE_SOURCE.get(), None);
+    Ok(())
 }
 
 pub unsafe extern "C" fn incoming_hit_region(raw: EntityRef) -> i32 {
@@ -1915,17 +1938,18 @@ fn dispatch_incoming_damage(
         let entity = base.get_entity();
         Arc::ptr_eq(&entity.world.load_full(), &world).then_some(entity.entity_id)
     };
-    // Scope the actual native call's source IDs using the existing borrowed representation;
-    // this does not fire a synthetic damage event or apply any damage.
-    let source = EntityDamageEvent::new(victim.get_entity().entity_id, damage_type, amount)
-        .with_source(causing.and_then(source_id), direct.and_then(source_id));
+    // The callback and its source IDs must refer to the same world snapshot.
+    let causing = causing.and_then(source_id);
+    let direct = direct.and_then(source_id);
+    let source = EntityDamageEvent::new(world, victim.get_entity().entity_id, damage_type, amount)
+        .with_source(causing, direct);
     let name = damage_type_name(&server, &damage_type);
     with_damage_source(&source, || {
         for callback in callbacks.iter() {
             // SAFETY: the world, victim and damage registry key are borrowed for this call.
             unsafe {
                 callback(
-                    ptr::from_ref(world.as_ref()).cast(),
+                    ptr::from_ref(source.world.as_ref()).cast(),
                     ptr::from_ref(&victim).cast(),
                     Str::new(name.as_bytes()),
                     amount,

@@ -492,7 +492,7 @@ unsafe extern "C" fn foreign_player_clear(
                     let image = Image::from_nbt(id, &save.nbt)?;
                     prepared.matches_image(&image).then_some(image)
                 });
-            if !image.as_ref().is_some_and(&scan) {
+            if !image.as_ref().is_some_and(scan) {
                 return false;
             }
         }

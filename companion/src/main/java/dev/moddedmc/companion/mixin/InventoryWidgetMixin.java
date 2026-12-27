@@ -62,8 +62,7 @@ abstract class InventoryWidgetMixin {
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void moddedmc$positionInventoryWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                                   float delta, CallbackInfo ci) {
+    private void moddedmc$positionInventoryWidgets(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (moddedmc$inventoryWidgets != null) {
             moddedmc$inventoryWidgets.forEach(PlayerActions.InventoryWidget::updatePosition);
         }

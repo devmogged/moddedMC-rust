@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.social.EntityPortraitWidget;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.SimpleContainer;
@@ -41,6 +42,9 @@ final class WornCargoInventory {
             screen = new Screen(player);
         } finally {
             access.moddedmc$wornInventoryMenu(base);
+            // 26.4 also assigns containerMenu in the InventoryScreen constructor.
+            // Keep the offer provisional until the server acknowledges it.
+            if (player.containerMenu == menu) player.containerMenu = base;
         }
         if (screen.getMenu() != menu || player.containerMenu != base || client.gui.screen() != source)
             return null;
@@ -198,11 +202,11 @@ final class WornCargoInventory {
         }
 
         @Override
-        public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        public void extractBackground(GuiGraphicsExtractor graphics) {
             WornCargoPanel.draw(minecraft, graphics, leftPos, topPos);
-            extractEntityInInventoryFollowsMouse(graphics,
+            EntityPortraitWidget.extractEntityInInventoryFollowsMouse(graphics,
                     leftPos + 26, topPos + 8, leftPos + 75, topPos + 78,
-                    30, 0.0625f, mouseX, mouseY, minecraft.player);
+                    30.0f, 0.0625f, minecraft.player);
             panel.moveStaticCharmButtons(children(), height);
         }
     }
