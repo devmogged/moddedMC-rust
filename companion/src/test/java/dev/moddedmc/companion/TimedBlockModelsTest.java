@@ -24,6 +24,7 @@ class TimedBlockModelsTest {
         var value = spec(PROFILE);
         assertNotNull(value);
         assertEquals("fixture:timed", value.model().toString());
+        assertEquals("minecraft:timed", field("model", "\"timed\"").model().toString());
         assertEquals("37", value.incarnation());
         assertEquals(120, value.remaining());
         assertEquals(200, value.lifetime());
@@ -66,7 +67,7 @@ class TimedBlockModelsTest {
     }
 
     @Test void rejectsMalformedRequiredPrimitivesAndPreRoundBounds() {
-        for (String invalid : new String[]{"1", "true", "null", "[]", "{}", "\"\"", "\"fixture:INVALID\""}) {
+        for (String invalid : new String[]{"1", "true", "null", "[]", "{}", "\"\"", "\"fixture:\"", "\"fixture:INVALID\""}) {
             assertNull(field("model", invalid), invalid);
         }
         for (String invalid : new String[]{"1", "true", "null", "[]", "{}", "\"\"",
