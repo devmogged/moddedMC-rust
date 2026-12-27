@@ -9356,6 +9356,7 @@ const REGISTRY_IDS: &str = "moddedmc/registry.dat";
 
 fn open_registry(
     path: &Path,
+    save_assignments: bool,
     saved_ids: content::SavedIds,
     blocks: &mut [(usize, Registration)],
     items: &[ItemDefinition],
@@ -9365,7 +9366,7 @@ fn open_registry(
     let mut saved_carriers = read_saved_carriers(&carriers_path);
     let mut carriers_dirty = false;
     let definitions = block_definitions_tracked(blocks, &mut saved_carriers, &mut carriers_dirty)?;
-    if carriers_dirty {
+    if save_assignments && carriers_dirty {
         save_carriers(&carriers_path, &saved_carriers)?;
     }
     drop(saved_carriers);
@@ -9391,8 +9392,8 @@ fn open_registry(
     };
     let comparator_cursor = std::cell::Cell::new(0usize);
     let physics_cursor = std::cell::Cell::new(0usize);
-    let mut registry = content::Registry::open_with_saved_ids(
-        &path.join(REGISTRY_IDS),
+    let mut registry = content::Registry::from_saved_ids(
+        save_assignments.then_some(path.join(REGISTRY_IDS)).as_deref(),
         saved_ids,
         &definitions,
         items,
@@ -9520,10 +9521,11 @@ fn assign_block_display_carriers(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "install the registry, callbacks, and pack together"
-)]
+/// Validate the installed pack and resolve existing content ids before converting regions.
+pub fn open_world_for_conversion(path: &Path) -> io::Result<()> {
+    open_content(path, None)
+}
+
 pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result<()> {
     // Pumpkin's update check points at upstream Pumpkin releases, which cannot load moddedMC mods;
     // moddedMC servers update through the app or a new pack build instead.
@@ -9532,6 +9534,14 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     let _ = pumpkin_core::server::install_world_recovery_hook(
         crate::menu_checkpoint::transfer::recover_startup,
     );
+    open_content(path, Some(config))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "install the registry, callbacks, and pack together"
+)]
+fn open_content(path: &Path, config: Option<&mut AdvancedConfiguration>) -> io::Result<()> {
     let ids = path.join(REGISTRY_IDS);
     // Parsing the saved ids takes about 0.2 s with the full pack, so it overlaps mod loading.
     let saved_ids = std::thread::spawn(move || content::SavedIds::read(&ids));
@@ -9734,8 +9744,18 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             .collect();
         crate::pack_lock::check_saved_names(path, saved_ids.names(), &live)?;
     }
+    let registry = open_registry(
+        path,
+        config.is_some(),
+        saved_ids,
+        &mut blocks,
+        &item_definitions,
+        &fluids,
+    )?;
+    let Some(config) = config else {
+        return registry.install();
+    };
     crate::world_mods::record(path, loaded_mods)?;
-    let registry = open_registry(path, saved_ids, &mut blocks, &item_definitions, &fluids)?;
     for item in &item_assets {
         tracing::info!("moddedmc: registered content item {}", item.id);
     }
