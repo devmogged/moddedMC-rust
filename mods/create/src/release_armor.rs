@@ -313,7 +313,10 @@ mod native_armor_tests {
                 nbt!({"slot": armor.slot, "equip_sound": sound, "asset_id": asset}),
             ),
         ]);
-        Ok(components.into_iter().map(|(key, value)| (key.to_owned(), value)).collect())
+        Ok(components
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect())
     }
 
     #[test]
@@ -357,8 +360,12 @@ mod native_armor_tests {
                 if let Some((key, value)) = crate::release_item_maps::item_fuel_component(&id) {
                     previous.insert(key.into(), value);
                 }
-                let actual = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": actual})).unwrap();
-                let previous = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": previous})).unwrap();
+                let actual =
+                    fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": actual}))
+                        .unwrap();
+                let previous =
+                    fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": previous}))
+                        .unwrap();
                 assert_eq!(
                     fastnbt::from_bytes::<Value>(&actual).unwrap(),
                     fastnbt::from_bytes::<Value>(&previous).unwrap(),

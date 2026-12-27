@@ -231,8 +231,12 @@ mod native_armor_tests {
                 let Some((path, name)) = piece else { continue };
                 let actual = armor_components(&set, index, path, name, &asset).unwrap();
                 let previous = previous_components(&set, index, path, name, &asset).unwrap();
-                let actual = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": actual})).unwrap();
-                let previous = fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": previous})).unwrap();
+                let actual =
+                    fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": actual}))
+                        .unwrap();
+                let previous =
+                    fastnbt::to_bytes(&nbt!({"id": "minecraft:paper", "components": previous}))
+                        .unwrap();
                 assert_eq!(
                     fastnbt::from_bytes::<Value>(&actual).unwrap(),
                     fastnbt::from_bytes::<Value>(&previous).unwrap(),
