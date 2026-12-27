@@ -3,11 +3,13 @@ use crate::{
     Runtime,
     autocrafting::Resource as CraftResource,
     fluid_storage::{self, Resource},
-    graph, network_insert_debit, player_storage,
+    disk, graph,
+    network::{Network, Role},
+    network_insert_debit, player_storage,
     security_manager::{self, Permission},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::Redstone,
+    storage_policy::{self, Access, Redstone},
 };
 use fastnbt::Value;
 use moddedmc_api::{
@@ -680,10 +682,15 @@ pub fn extract(
         record_extraction(world, site);
         return Withdrawal::Moved(moved);
     }
-    // An unavailable or non-extractable resource is not a request to craft.
-    if crate::network_amount(api, world, &net, &filter, false) != Some(0)
-        || !may_request(api, world, site, player)
-    {
+    // The release requests a craft after an unsuccessful physical extraction.
+    // Preserve the empty path and also admit a completely observed ordinary
+    // local catalogue whose matching visible stock is explicitly insert-only.
+    let can_request = match crate::network_amount(api, world, &net, &filter, false) {
+        Some(0) => true,
+        Some(visible) => only_insert_only_visible(api, world, &net, &filter, visible),
+        None => false,
+    };
+    if !can_request || !may_request(api, world, site, player) {
         return Withdrawal::Unchanged;
     }
     if crate::craftable(api, world, &net)
@@ -694,6 +701,63 @@ pub fn extract(
     } else {
         Withdrawal::Unchanged
     }
+}
+
+fn only_insert_only_visible(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    filter: &Stack,
+    visible: u64,
+) -> bool {
+    if net.nodes.values().any(|node| {
+        matches!(
+            node.role,
+            Role::External
+                | Role::Interface
+                | Role::DiskInterface
+                | Role::NetworkTransmitter
+                | Role::NetworkReceiver
+                | Role::Relay
+        )
+    }) || !net.external.is_empty()
+        || !net.bridges.is_empty()
+    {
+        return false;
+    }
+    let Some(targets) = storage_policy::targets(api, world, net, false) else {
+        return false;
+    };
+    insert_only_amount(
+        filter,
+        targets.into_iter().map(|target| {
+            if target.is_interface() || target.policy.redstone != Redstone::Ignore {
+                return None;
+            }
+            Some((target.policy.access, target.records(world)?))
+        }),
+    ) == Some(visible)
+        && visible != 0
+}
+
+fn insert_only_amount(
+    filter: &Stack,
+    targets: impl IntoIterator<Item = Option<(Access, Vec<disk::Record>)>>,
+) -> Option<u64> {
+    let mut total = 0u64;
+    for target in targets {
+        let (access, records) = target?;
+        for record in records {
+            if record.count == 0 || !record.sample.same_item(filter) {
+                continue;
+            }
+            if access != Access::Insert {
+                return None;
+            }
+            total = total.checked_add(record.count)?;
+        }
+    }
+    Some(total)
 }
 
 fn may_request(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> bool {
@@ -707,7 +771,79 @@ fn may_request(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -
 
 #[cfg(test)]
 mod extract_delay_tests {
-    use super::{CRAFT_DELAY, Duration, ExtractTracker, Instant, MonitorKey, Pos};
+    use super::{
+        Access, CRAFT_DELAY, Duration, ExtractTracker, Instant, MonitorKey, Pos, Stack, disk,
+        insert_only_amount,
+    };
+    use fastnbt::Value;
+
+    fn record(sample: &Stack, count: u64) -> disk::Record {
+        disk::Record {
+            sample: sample.clone(),
+            count,
+        }
+    }
+
+    #[test]
+    fn only_complete_insert_only_exact_matches_are_eligible() -> Result<(), &'static str> {
+        let plain = Stack::of("minecraft:oak_planks").ok_or("plain")?;
+        let log = Stack::of("minecraft:oak_log").ok_or("log")?;
+        let mut fields = plain.fields_with_count(1).ok_or("fields")?;
+        fields.insert(
+            "components".into(),
+            Value::Compound(std::collections::HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(std::collections::HashMap::from([(
+                    "Mark".into(),
+                    Value::Int(4),
+                )])),
+            )])),
+        );
+        let bytes = fastnbt::to_bytes(&fields).map_err(|_| "marked bytes")?;
+        let marked = Stack::parse(&bytes).ok_or("marked")?;
+        assert!(!plain.same_item(&marked));
+        assert_eq!(
+            insert_only_amount(
+                &plain,
+                [
+                    Some((Access::Insert, vec![record(&plain, 7)])),
+                    Some((Access::Both, vec![record(&log, 2), record(&marked, 3)])),
+                ],
+            ),
+            Some(7)
+        );
+        for access in [Access::Both, Access::Extract] {
+            assert_eq!(
+                insert_only_amount(
+                    &plain,
+                    [
+                        Some((Access::Insert, vec![record(&plain, 7)])),
+                        Some((access, vec![record(&plain, 1)])),
+                    ],
+                ),
+                None
+            );
+        }
+        assert_eq!(
+            insert_only_amount(
+                &plain,
+                [Some((Access::Insert, vec![record(&plain, 7)])), None],
+            ),
+            None
+        );
+        assert_eq!(
+            insert_only_amount(
+                &plain,
+                [Some((
+                    Access::Insert,
+                    vec![record(&plain, u64::MAX), record(&plain, 1)],
+                ))],
+            ),
+            None
+        );
+        assert_eq!(insert_only_amount(&plain, []), Some(0));
+        Ok(())
+    }
 
     #[test]
     fn one_physical_monitor_suppresses_failed_attacks_through_250_ms_only() {
