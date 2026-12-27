@@ -642,6 +642,129 @@ def resolve_default_profile(explicit: str | None = None) -> str:
     return env_profile or "pack"
 
 
+_RUSTC_VER_CACHE: dict[str, str] = {}
+
+
+def _rustc_version_key() -> str:
+    rustc = os.environ.get("RUSTC", "rustc")
+    if rustc not in _RUSTC_VER_CACHE:
+        try:
+            _RUSTC_VER_CACHE[rustc] = subprocess.run(
+                [rustc, "-vV"], capture_output=True, text=True, check=True, timeout=15,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            _RUSTC_VER_CACHE[rustc] = "unknown"
+    return _RUSTC_VER_CACHE[rustc]
+
+
+def _hash_tree(root: Path, rel_dirs: tuple[str, ...], digest: "hashlib._Hash") -> None:
+    for rel in rel_dirs:
+        base = root / rel
+        if base.is_file():
+            digest.update(f"F:{rel}\0".encode("utf-8"))
+            with base.open("rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(chunk)
+            digest.update(b"\0")
+        elif base.is_dir():
+            files: list[Path] = []
+            for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+                dirnames[:] = sorted(d for d in dirnames if d != "target")
+                for fn in sorted(filenames):
+                    p = Path(dirpath) / fn
+                    if p.is_file() and not p.is_symlink():
+                        files.append(p)
+            for p in files:
+                rel_p = p.relative_to(root).as_posix()
+                digest.update(f"F:{rel_p}\0".encode("utf-8"))
+                with p.open("rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        digest.update(chunk)
+                digest.update(b"\0")
+
+
+def compute_mod_artifact_key(
+    *,
+    crate: str,
+    root: Path,
+    profile: str,
+    dependencies: list[str],
+    features: list[str] | None,
+    deflate: bool | None,
+) -> str:
+    """Content-addressed cache key for an unchanged workspace .mmc across worktrees."""
+    h = hashlib.sha256()
+    _, entry_lib, _ = host_lib_spec()
+    meta = {
+        "v": 1,
+        "crate": crate,
+        "profile": profile,
+        "dependencies": list(dependencies),
+        "features": sorted(features or ()),
+        "deflate": (profile == "release") if deflate is None else bool(deflate),
+        "host": entry_lib,
+        "rustc": _rustc_version_key(),
+        "rustflags": os.environ.get("RUSTFLAGS", ""),
+    }
+    h.update(json.dumps(meta, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    h.update(b"\0")
+    _hash_tree(
+        root,
+        ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "api", f"mods/{crate}"),
+        h,
+    )
+    return h.hexdigest()[:32]
+
+
+def _artifact_cache_dir(explicit: Path | None = None) -> Path | None:
+    # A per-crate prebuild key cannot prove Cargo's transitive path,
+    # feature-unification and effective build inputs. Preserve the ordinary
+    # build/SDK guard even for a previously configured cache. Until an actual
+    # postbuild content receipt is qualified, never restore or write .mmc cache.
+    return None
+
+
+def _try_restore_cached_mmc(cache_dir: Path, crate: str, key: str, dest_dir: Path) -> Path | None:
+    cached = cache_dir / f"{crate}-{key}.mmc"
+    if not cached.is_file() or cached.is_symlink():
+        return None
+    try:
+        with zipfile.ZipFile(cached, "r") as zf:
+            if "mod.json" not in zf.namelist():
+                return None
+    except (OSError, zipfile.BadZipFile):
+        return None
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    out_path = dest_dir / f"{crate}.mmc"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.tmp", dir=dest_dir)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        shutil.copyfile(cached, tmp_path)
+        os.replace(tmp_path, out_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    return out_path
+
+
+def _store_cached_mmc(cache_dir: Path, crate: str, key: str, built_path: Path) -> None:
+    try:
+        cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = cache_dir / f"{crate}-{key}.mmc"
+        if target.is_file():
+            return
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{crate}.", suffix=".mmc.cache", dir=cache_dir)
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            shutil.copyfile(built_path, tmp_path)
+            os.replace(tmp_path, target)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def pack_crates(
     *,
     crates: list[str],
@@ -653,6 +776,7 @@ def pack_crates(
     manifest_path: Path | None = None,
     no_build: bool = False,
     deflate: bool | None = None,
+    artifact_cache: Path | None = None,
 ) -> list[Path]:
     """Build all requested workspace crates in a single cargo invocation, then pack each .mmc."""
     unique: list[str] = []
@@ -678,6 +802,7 @@ def pack_crates(
                 manifest_path=manifest_path,
                 no_build=no_build,
                 deflate=deflate,
+                artifact_cache=artifact_cache,
             )
         ]
     if manifest_path is not None:
@@ -686,9 +811,29 @@ def pack_crates(
         crate_root = root / "mods" / crate
         if not (crate_root / "Cargo.toml").is_file():
             raise FileNotFoundError(f"Missing Cargo.toml at {crate_root}")
-    if not no_build:
+
+    cache_dir = _artifact_cache_dir(artifact_cache) if not no_build else None
+    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
+    cached_outputs: dict[str, Path] = {}
+    cache_keys: dict[str, str] = {}
+    to_build: list[str] = []
+    for crate in unique:
+        if cache_dir is not None:
+            deps = resolve_dependencies(crate, dependencies, root)
+            key = compute_mod_artifact_key(
+                crate=crate, root=root, profile=effective_profile,
+                dependencies=deps, features=features, deflate=deflate,
+            )
+            cache_keys[crate] = key
+            hit = _try_restore_cached_mmc(cache_dir, crate, key, dest_dir)
+            if hit is not None:
+                cached_outputs[crate] = hit
+                continue
+        to_build.append(crate)
+
+    if not no_build and to_build:
         cmd = ["cargo", "build", "--profile", effective_profile]
-        for crate in unique:
+        for crate in to_build:
             cmd.extend(["-p", crate])
         if features:
             cmd.extend(["--features", ",".join(features)])
@@ -697,8 +842,13 @@ def pack_crates(
         if receipt is not None:
             print(json.dumps(receipt, sort_keys=True), file=sys.stderr)
         subprocess.run(cmd, cwd=root, env=env, check=True)
-    return [
-        pack_crate(
+
+    outputs: list[Path] = []
+    for crate in unique:
+        if crate in cached_outputs:
+            outputs.append(cached_outputs[crate])
+            continue
+        built = pack_crate(
             crate=crate,
             root=root,
             out_dir=out_dir,
@@ -709,8 +859,10 @@ def pack_crates(
             no_build=True,
             deflate=deflate,
         )
-        for crate in unique
-    ]
+        if cache_dir is not None and crate in cache_keys:
+            _store_cached_mmc(cache_dir, crate, cache_keys[crate], built)
+        outputs.append(built)
+    return outputs
 
 
 def pack_crate(
@@ -724,6 +876,7 @@ def pack_crate(
     manifest_path: Path | None = None,
     no_build: bool = False,
     deflate: bool | None = None,
+    artifact_cache: Path | None = None,
 ) -> Path:
     if manifest_path is not None:
         manifest_path = manifest_path.resolve()
@@ -733,6 +886,19 @@ def pack_crate(
 
     if not (crate_root / "Cargo.toml").is_file():
         raise FileNotFoundError(f"Missing Cargo.toml at {crate_root}")
+
+    deps = resolve_dependencies(crate, dependencies, root)
+    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
+    cache_dir = _artifact_cache_dir(artifact_cache) if (not no_build and manifest_path is None) else None
+    cache_key: str | None = None
+    if cache_dir is not None:
+        cache_key = compute_mod_artifact_key(
+            crate=crate, root=root, profile=profile,
+            dependencies=deps, features=features, deflate=deflate,
+        )
+        hit = _try_restore_cached_mmc(cache_dir, crate, cache_key, dest_dir)
+        if hit is not None:
+            return hit
 
     if not no_build:
         cmd = ["cargo"]
@@ -761,14 +927,12 @@ def pack_crate(
 
     version = read_crate_version(crate_root, root)
     abi = read_abi_version(root)
-    deps = resolve_dependencies(crate, dependencies, root)
 
     metadata: dict[str, object] = {"id": crate, "version": version, "abi": abi}
     if deps:
         metadata["dependencies"] = deps
     metadata_bytes = json.dumps(metadata, separators=(",", ":")).encode("utf-8")
 
-    dest_dir = (out_dir if out_dir is not None else root / "target" / "mods").resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_path = dest_dir / f"{crate}.mmc"
 
@@ -791,6 +955,8 @@ def pack_crate(
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+    if cache_dir is not None and cache_key is not None:
+        _store_cached_mmc(cache_dir, crate, cache_key, out_path)
     return out_path
 
 

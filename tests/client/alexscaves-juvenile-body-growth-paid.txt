@@ -5,6 +5,9 @@ area 1024 148 1024 1055 162 1055
 gamerules deterministic
 properties save-player-data=true
 properties gamemode=survival
+# Flat terrain keeps distant world generation drops out of the global item checks.
+world-file ../fixtures/survival-raid-flat-world/pack.mcmeta datapacks/flat-world/pack.mcmeta
+world-file ../fixtures/survival-raid-flat-world/data/minecraft/dimension/overworld.json datapacks/flat-world/data/minecraft/dimension/overworld.json
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false

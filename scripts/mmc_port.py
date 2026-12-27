@@ -564,11 +564,31 @@ def stock_inputs(args):
     if args.stage_to:
         report = stock.stage(args.gradle_home, args.stage_to)
         report["staged_game_files"] = True
+    elif args.backup_to_modal:
+        report = stock.backup_to_modal_volume(
+            args.gradle_home,
+            volume=args.modal_volume or os.environ.get("MMC_STOCK_MODAL_VOLUME", "").strip() or stock.DEFAULT_MODAL_STOCK_VOLUME,
+            profile=args.modal_profile or (os.environ.get("MMC_STOCK_MODAL_PROFILE", "").strip() or None),
+            remote_path=args.modal_remote_path or os.environ.get("MMC_STOCK_MODAL_REMOTE_PATH", "").strip() or stock.DEFAULT_MODAL_STOCK_REMOTE_PATH,
+        )
+        return report
+    elif args.auto_recover:
+        report = stock.auto_recover(
+            args.gradle_home,
+            archive_path=args.archive or (os.environ.get("MMC_STOCK_ASSETS_ARCHIVE", "").strip() or None),
+            modal_volume=args.modal_volume or (os.environ.get("MMC_STOCK_MODAL_VOLUME", "").strip() or None),
+            modal_profile=args.modal_profile or (os.environ.get("MMC_STOCK_MODAL_PROFILE", "").strip() or None),
+            modal_remote_path=args.modal_remote_path or os.environ.get("MMC_STOCK_MODAL_REMOTE_PATH", "").strip() or stock.DEFAULT_MODAL_STOCK_REMOTE_PATH,
+            drive_id=args.drive_id or (os.environ.get("MMC_STOCK_ASSETS_DRIVE_ID", "").strip() or None),
+            url=args.archive_url or (os.environ.get("MMC_STOCK_ASSETS_URL", "").strip() or None),
+            expected_sha256=args.archive_sha256 or (os.environ.get("MMC_STOCK_ASSETS_SHA256", "").strip() or None),
+            parts_dir=os.environ.get("MMC_STOCK_ASSETS_PARTS_DIR", "").strip() or None,
+        )
     else:
         report = stock.inspect(args.gradle_home, restore=args.restore_assets)
         report["wrapper_present"] = stock.wrapper_present(args.gradle_home)
     if report["client_verified"] and report["required_parts"] and not report["changed"]:
-        report["next"] = "Supply the listed private parts and rerun with --restore-assets DIR."
+        report["next"] = "Supply the listed private parts and rerun with --restore-assets DIR or --auto-recover."
     elif report["missing"] or report["changed"]:
         report["next"] = "Restore the exact files from a verified private source."
     else:
@@ -733,6 +753,15 @@ def main(argv=None):
     if raw_argv[:1] == ["queue"]:
         import port_queue
         return port_queue.main(raw_argv[1:])
+    if raw_argv[:1] == ["preflight"]:
+        import port_preflight
+        return port_preflight.main(raw_argv[1:])
+    if raw_argv[:1] == ["sweep"]:
+        import port_sweep
+        return port_sweep.main(raw_argv[1:])
+    if raw_argv[:1] == ["modal"]:
+        import modal_proxy
+        return modal_proxy.main(raw_argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
     for name, function, summary in (
@@ -763,6 +792,17 @@ def main(argv=None):
             mode.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
             mode.add_argument("--export-assets", type=Path, help="write verified object parts into a new private directory")
             mode.add_argument("--restore-assets", type=Path, help="fill missing objects from local private parts")
+            mode.add_argument("--auto-recover", action="store_true",
+                              help="idempotently verify or auto-recover stock assets from pinned archive/Modal/Drive/env")
+            mode.add_argument("--backup-to-modal", action="store_true",
+                              help="verify local stock assets and upload pinned archive to a private Modal Volume")
+            sub.add_argument("--archive", type=Path, default=None, help="local verified stock-assets archive (.tar.gz/.zip)")
+            sub.add_argument("--archive-sha256", default=None, help="pinned SHA-256 checksum for stock-assets archive")
+            sub.add_argument("--modal-volume", default=None, help="private Modal Volume name for Drive-free stock backup/recovery")
+            sub.add_argument("--modal-profile", default=None, help="Modal profile name in ~/.modal.toml for stock volume")
+            sub.add_argument("--modal-remote-path", default=None, help="archive path inside the Modal Volume")
+            sub.add_argument("--drive-id", default=None, help="Google Drive file ID for pinned stock-assets archive")
+            sub.add_argument("--archive-url", default=None, help="HTTPS URL for pinned stock-assets archive")
         elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":

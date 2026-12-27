@@ -46,7 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class Companion implements ClientModInitializer {
-    private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
+    static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     // Keep most of configuration's 30-second timeout available to download and reload the ZIP.
     private static final long INCREMENTAL_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(8);
     private static volatile Session session;
@@ -538,7 +538,7 @@ public final class Companion implements ClientModInitializer {
         current.measurementTools = MeasurementTools.load(local);
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state) {
         var current = session;
         return current == null ? null : current.blockSounds.states().get(state);
     }
@@ -563,7 +563,7 @@ public final class Companion implements ClientModInitializer {
         return true;
     }
 
-    public static net.minecraft.world.level.block.SoundType blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
+    public static net.minecraft.world.level.block.sounds.BlockSoundSet blockSound(BlockState state, net.minecraft.core.BlockPos pos) {
         var current = session;
         return current == null ? null : current.blockSounds.at(state, pos);
     }

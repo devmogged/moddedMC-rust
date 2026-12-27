@@ -231,6 +231,16 @@ else:
     def test_qualification_is_atomic_pinned_and_blocks_stock_after_failure(self):
         import importer_cohort as cohort
 
+        self.enterContext(mock.patch("port_stock_inputs.has_auto_recovery_config", return_value=False))
+        recovery = self.enterContext(mock.patch(
+            "port_stock_inputs.auto_recover_from_env",
+            side_effect=AssertionError("isolated qualification must not recover stock assets"),
+        ))
+        worker = self.enterContext(mock.patch.object(
+            port_queue, "ensure_worker",
+            side_effect=AssertionError("isolated qualification must not start a worker"),
+        ))
+
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()
             root = base / "repo"
@@ -326,10 +336,22 @@ else:
             report["steps"] = 3
             (folder / "result.json").write_text(json.dumps(results))
             self.assertEqual(port_queue._gameplay_evidence(row)["cases"], [dict(kind="stock", name="case", steps=3)])
+            recovery.assert_not_called()
+            worker.assert_not_called()
 
     @_isolated_queue_git
     def test_qualification_rejects_semantic_pending_claims_without_partial_submit(self):
         import importer_cohort as cohort
+
+        self.enterContext(mock.patch("port_stock_inputs.has_auto_recovery_config", return_value=False))
+        recovery = self.enterContext(mock.patch(
+            "port_stock_inputs.auto_recover_from_env",
+            side_effect=AssertionError("isolated qualification must not recover stock assets"),
+        ))
+        worker = self.enterContext(mock.patch.object(
+            port_queue, "ensure_worker",
+            side_effect=AssertionError("isolated qualification must not start a worker"),
+        ))
 
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()
@@ -455,9 +477,8 @@ else:
                                   plan_path=args.stock[0], plan_sha256=args.stock[1],
                                   resources=("[]", 0, 0, 0))
             before = counts()
-            with mock.patch.object(port_queue, "ensure_worker") as worker:
-                tickets = port_queue.qualify(args)["tickets"]
-                worker.assert_not_called()
+            tickets = port_queue.qualify(args)["tickets"]
+            worker.assert_not_called()
             self.assertEqual(set(tickets), {"strict", "native", "stock"})
             self.assertEqual(counts(), (before[0] + 3, before[1] + 3))
             with closing(port_queue.connect(qdir)) as conn:
@@ -495,6 +516,8 @@ else:
             another = enqueue(pin("another", plan(stock_task("unrelated", 3600))))
             self.assertEqual(another["status"], "queued")
             self.assertEqual(counts(), (before[0] + 1, before[1] + 3))
+            recovery.assert_not_called()
+            worker.assert_not_called()
 
     @_isolated_queue_git
     def test_prior_diagnosis_requires_different_claim_on_same_runner_case_and_checkout(self):
@@ -1262,6 +1285,11 @@ else:
             self.assertEqual(env["CARGO_BUILD_JOBS"], "8")
             self.assertEqual(env["RAYON_NUM_THREADS"], "8")
             self.assertEqual(env["MMC_PORT_JOBS"], "8")
+            clean = port_queue.build_slot_env(qdir, 1, 2, 16, 8, captured_env={})
+            self.assertNotIn("MMC_MOD_CACHE_DIR", clean)
+            opted = {"MMC_MOD_CACHE_DIR": str(qdir / "retained-old-cache")}
+            explicit = port_queue.build_slot_env(qdir, 1, 2, 16, 8, captured_env=opted)
+            self.assertEqual(explicit["MMC_MOD_CACHE_DIR"], opted["MMC_MOD_CACHE_DIR"])
             if os.name != "nt":
                 self.assertIn("fuse-ld=lld", env["RUSTFLAGS"])
 

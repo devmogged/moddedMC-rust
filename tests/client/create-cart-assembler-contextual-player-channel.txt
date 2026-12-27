@@ -246,8 +246,9 @@ cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion{x:0.0d
 cmd data remove storage moddedmc:cart_context_stop_ns_item motion
 cmd execute unless data storage moddedmc:cart_context_stop_ns_item motion
 expect ^Test passed$
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
 cmd data get entity @e[type=minecraft:item,tag=cart_context_ns_item,limit=1] Motion
-expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, -?0(?:\.0)?d\]$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;.*\]$
 cmd data get entity TestClient Inventory
@@ -498,8 +499,9 @@ cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion{x:0.0d
 cmd data remove storage moddedmc:cart_context_stop_ew_item motion
 cmd execute unless data storage moddedmc:cart_context_stop_ew_item motion
 expect ^Test passed$
+# Collision can leave a signed zero on the impact axis. The item must be fully stopped.
 cmd data get entity @e[type=minecraft:item,tag=cart_context_ew_item,limit=1] Motion
-expect following entity data: \[0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
+expect following entity data: \[-?0(?:\.0)?d, 0(?:\.0)?d, 0(?:\.0)?d\]$
 cmd data get entity TestClient UUID
 expect following entity data: \[I;.*\]$
 cmd data get entity TestClient Inventory

@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Compact dirty-worktree delta packaging, remote apply, and safe receipt writeback.
+
+Packages uncommitted edits (base commit SHA + binary git diff + untracked non-ignored
+source/fixture files, strictly excluding target/, cache/, run/, and private assets) so
+remote Modal/SSH workers can run builds and cohorts on an exact snapshot without uploading
+large build artifacts or downloading binaries back.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tempfile
+from typing import Any
+
+import port_queue
+
+DEFAULT_MAX_DELTA_BYTES = 16 << 20   # 16 MiB uncompressed source delta cap
+DEFAULT_MAX_FILE_BYTES = 4 << 20     # 4 MiB per untracked file cap
+DEFAULT_MAX_PLAN_BYTES = 2 << 20     # 2 MiB per staged reviewed cohort/manifest JSON
+DEFAULT_MAX_RECEIPT_BYTES = 8 << 20  # 8 MiB total receipts returned
+DEFAULT_MAX_LOG_TAIL_BYTES = 256 << 10
+
+_EXCLUDED_DIR_PREFIXES = (
+    "target/", "engine/target/", "cache/", "run/", ".wt/", ".git/", "node_modules/",
+    "__pycache__/", ".venv/", "venv/",
+)
+_EXCLUDED_NAME_RE = re.compile(
+    r"(?:^|/)(?:\.env(?:\.[^/]*)?|.*(?:secret|token|credential|password|apikey|private_key).*|"
+    r".*\.(?:jar|mmc|part|pem|key|p12|pfx|jks|exe|dll|so|dylib|rlib|rmeta|o|a|class|zip|tar|gz|tgz|7z|rar|png|jpg|ogg|wav))$",
+    re.IGNORECASE,
+)
+_ALLOWED_RECEIPT_PREFIXES = ("run/importer-cohorts/", "run/native-batches/")
+_RECEIPT_JSON_NAMES = frozenset({
+    "result.json", "plan.json", "admitted.json", "state.json", "process.json",
+    "native.json", "report.json", "warm-origin.json", "companion-build.json",
+})
+
+
+def _is_excluded_untracked(rel_posix: str) -> bool:
+    norm = rel_posix.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm.startswith("/") or ".." in norm.split("/"):
+        return True
+    if any(norm.startswith(prefix) for prefix in _EXCLUDED_DIR_PREFIXES):
+        return True
+    if _EXCLUDED_NAME_RE.search(norm):
+        return True
+    return False
+
+
+def _validate_rel_path(rel_posix: str) -> Path:
+    norm = rel_posix.replace("\\", "/")
+    if not norm or norm.startswith("/") or ":" in norm:
+        raise ValueError(f"unsafe relative path: {rel_posix}")
+    parts = norm.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        raise ValueError(f"path traversal rejected: {rel_posix}")
+    return Path(*parts)
+
+
+def _git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: float = 60.0) -> subprocess.CompletedProcess[bytes]:
+    env = dict(os.environ, LC_ALL="C", LANG="C")
+    return subprocess.run(
+        ["git", "--no-optional-locks", *args],
+        cwd=str(root),
+        input=input_bytes,
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+
+
+def _is_safe_staged_plan(rel_posix: str) -> bool:
+    norm = rel_posix.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if not norm or norm.startswith("/") or ".." in norm.split("/"):
+        return False
+    if not norm.startswith("cache/") or not norm.lower().endswith(".json"):
+        return False
+    if _EXCLUDED_NAME_RE.search(norm):
+        return False
+    return True
+
+
+def pack_delta(
+    checkout_root: Path | str,
+    *,
+    max_bytes: int = DEFAULT_MAX_DELTA_BYTES,
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    plan_sha256: str | None = None,
+    extra_stage_paths: list[str] | tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Capture base commit, tracked git diff, untracked non-ignored files, dirty submodule diffs, and reviewed plans."""
+    root = Path(checkout_root).resolve(strict=True)
+    head, input_sig = port_queue._worktree_identity(root, plan_sha256=plan_sha256)
+    if head == "no-git" or head.startswith("unborn:"):
+        raise ValueError(f"delta sync requires a committed Git checkout (got {head})")
+
+    diff_res = _git(root, "diff", "--binary", "HEAD")
+    if diff_res.returncode != 0:
+        raise RuntimeError(f"git diff HEAD failed (exit {diff_res.returncode}): {diff_res.stderr.decode(errors='replace')[:300]}")
+    diff_bytes = diff_res.stdout
+    total_bytes = len(diff_bytes)
+    if total_bytes > max_bytes:
+        raise ValueError(f"tracked diff ({total_bytes} bytes) exceeds delta limit ({max_bytes} bytes)")
+
+    # Enumerate untracked non-ignored files only.
+    untracked_res = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    if untracked_res.returncode != 0:
+        raise RuntimeError(f"git ls-files --others failed (exit {untracked_res.returncode})")
+
+    untracked_entries: list[dict[str, Any]] = []
+    skipped_untracked: list[str] = []
+    for raw_name in sorted(n for n in untracked_res.stdout.split(b"\0") if n):
+        rel = os.fsdecode(raw_name).replace("\\", "/")
+        if _is_excluded_untracked(rel):
+            skipped_untracked.append(rel)
+            continue
+        target = root / _validate_rel_path(rel)
+        try:
+            st = target.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            skipped_untracked.append(rel)
+            continue
+        if st.st_size > max_file_bytes:
+            raise ValueError(f"untracked file {rel} ({st.st_size} bytes) exceeds per-file delta cap ({max_file_bytes})")
+        data = target.read_bytes()
+        total_bytes += len(data)
+        if total_bytes > max_bytes:
+            raise ValueError(f"worktree delta exceeds total cap ({max_bytes} bytes) at {rel}")
+        is_exec = bool(st.st_mode & 0o111) if os.name != "nt" else False
+        untracked_entries.append({
+            "path": rel,
+            "executable": is_exec,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "data_b64": base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii"),
+        })
+
+    # Stage explicitly requested reviewed cohort/manifest JSONs under cache/ (never jars/secrets/binaries).
+    staged_plans: list[dict[str, Any]] = []
+    seen_staged: set[str] = set()
+    for raw_rel in extra_stage_paths or ():
+        norm = str(raw_rel).replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if norm in seen_staged or not _is_safe_staged_plan(norm):
+            continue
+        target = root / _validate_rel_path(norm)
+        try:
+            st = target.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(st.st_mode) or st.st_size > DEFAULT_MAX_PLAN_BYTES:
+            continue
+        data = target.read_bytes()
+        total_bytes += len(data)
+        if total_bytes > max_bytes:
+            raise ValueError(f"worktree delta exceeds total cap ({max_bytes} bytes) at staged plan {norm}")
+        seen_staged.add(norm)
+        staged_plans.append({
+            "path": norm,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "data_b64": base64.b64encode(gzip.compress(data, compresslevel=6)).decode("ascii"),
+        })
+
+    # Record initialized submodule HEAD commits and any dirty tracked submodule diffs.
+    submodules: dict[str, str] = {}
+    submodule_diffs: dict[str, dict[str, Any]] = {}
+    stage_res = _git(root, "ls-files", "--stage", "-z")
+    if stage_res.returncode == 0:
+        for rec in stage_res.stdout.split(b"\0"):
+            if not rec:
+                continue
+            meta, name_b = rec.split(b"\t", 1)
+            parts = meta.split()
+            if parts and parts[0] == b"160000":
+                sub_rel = os.fsdecode(name_b).replace("\\", "/")
+                sub_dir = root / sub_rel
+                if (sub_dir / ".git").exists():
+                    sub_head = _git(sub_dir, "rev-parse", "--verify", "HEAD")
+                    if sub_head.returncode == 0:
+                        submodules[sub_rel] = sub_head.stdout.decode("ascii").strip()
+                    sub_diff = _git(sub_dir, "diff", "--binary", "HEAD")
+                    if sub_diff.returncode == 0 and sub_diff.stdout:
+                        s_bytes = sub_diff.stdout
+                        total_bytes += len(s_bytes)
+                        if total_bytes > max_bytes:
+                            raise ValueError(f"submodule diff {sub_rel} exceeds delta cap ({max_bytes} bytes)")
+                        submodule_diffs[sub_rel] = {
+                            "diff_sha256": hashlib.sha256(s_bytes).hexdigest(),
+                            "diff_bytes": len(s_bytes),
+                            "diff_gz_b64": base64.b64encode(gzip.compress(s_bytes, compresslevel=6)).decode("ascii"),
+                        }
+
+    diff_gz = gzip.compress(diff_bytes, compresslevel=6) if diff_bytes else b""
+    payload = {
+        "schema": 1,
+        "base_commit": head,
+        "input_sig": input_sig,
+        "diff_sha256": hashlib.sha256(diff_bytes).hexdigest(),
+        "diff_bytes": len(diff_bytes),
+        "diff_gz_b64": base64.b64encode(diff_gz).decode("ascii"),
+        "untracked": untracked_entries,
+        "staged_plans": staged_plans,
+        "skipped_untracked_count": len(skipped_untracked),
+        "submodules": submodules,
+        "submodule_diffs": submodule_diffs,
+        "uncompressed_bytes": total_bytes,
+    }
+    encoded_size = len(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    payload["wire_bytes"] = encoded_size
+    return payload
+
+
+def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, Any]:
+    """Apply a packed delta onto an ephemeral worktree checked out at `base_commit`."""
+    if not isinstance(delta, dict) or delta.get("schema") != 1:
+        raise ValueError("unsupported delta schema")
+    wt = Path(worktree_dir).resolve(strict=True)
+    head_res = _git(wt, "rev-parse", "--verify", "HEAD")
+    if head_res.returncode != 0:
+        raise RuntimeError("target worktree is not a valid Git checkout")
+    actual_head = head_res.stdout.decode("ascii").strip()
+    if actual_head != delta["base_commit"]:
+        raise ValueError(f"worktree HEAD {actual_head} does not match delta base_commit {delta['base_commit']}")
+
+    diff_gz_b64 = delta.get("diff_gz_b64") or ""
+    diff_bytes = gzip.decompress(base64.b64decode(diff_gz_b64)) if diff_gz_b64 else b""
+    if hashlib.sha256(diff_bytes).hexdigest() != delta.get("diff_sha256"):
+        raise ValueError("delta diff SHA-256 mismatch")
+
+    if diff_bytes:
+        apply_res = _git(wt, "apply", "--binary", "--whitespace=nowarn", input_bytes=diff_bytes)
+        if apply_res.returncode != 0:
+            raise RuntimeError(
+                f"git apply failed on remote worktree (exit {apply_res.returncode}): "
+                f"{apply_res.stderr.decode(errors='replace')[:500]}"
+            )
+
+    written = 0
+    for entry in delta.get("untracked", ()):
+        rel = entry["path"]
+        if _is_excluded_untracked(rel):
+            raise ValueError(f"refusing excluded untracked file in delta: {rel}")
+        dest = wt / _validate_rel_path(rel)
+        # Ensure no symlink along destination ancestry.
+        for parent in (dest, *dest.parents):
+            if parent == wt:
+                break
+            if parent.is_symlink():
+                raise ValueError(f"symlink in delta destination path: {rel}")
+        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError(f"untracked file SHA-256 mismatch: {rel}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        if entry.get("executable") and os.name != "nt":
+            dest.chmod(0o755)
+        written += 1
+
+    staged_written = 0
+    for entry in delta.get("staged_plans", ()):
+        rel = entry["path"]
+        if not _is_safe_staged_plan(rel):
+            raise ValueError(f"refusing unsafe staged plan path in delta: {rel}")
+        dest = wt / _validate_rel_path(rel)
+        for parent in (dest, *dest.parents):
+            if parent == wt:
+                break
+            if parent.is_symlink():
+                raise ValueError(f"symlink in staged plan path: {rel}")
+        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError(f"staged plan SHA-256 mismatch: {rel}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        staged_written += 1
+
+    sub_applied = 0
+    for sub_rel, sdiff in (delta.get("submodule_diffs") or {}).items():
+        sub_dir = wt / _validate_rel_path(sub_rel)
+        if not (sub_dir / ".git").exists():
+            continue
+        s_gz = sdiff.get("diff_gz_b64") or ""
+        s_bytes = gzip.decompress(base64.b64decode(s_gz)) if s_gz else b""
+        if hashlib.sha256(s_bytes).hexdigest() != sdiff.get("diff_sha256"):
+            raise ValueError(f"submodule diff SHA-256 mismatch: {sub_rel}")
+        if s_bytes:
+            res = _git(sub_dir, "apply", "--binary", "--whitespace=nowarn", input_bytes=s_bytes)
+            if res.returncode != 0:
+                raise RuntimeError(
+                    f"git apply failed on submodule {sub_rel}: {res.stderr.decode(errors='replace')[:400]}"
+                )
+            sub_applied += 1
+
+    return {
+        "base_commit": actual_head,
+        "applied_diff_bytes": len(diff_bytes),
+        "untracked_written": written,
+        "staged_plans_written": staged_written,
+        "submodule_diffs_applied": sub_applied,
+    }
+
+
+def snapshot_receipt_mtimes(worktree_dir: Path | str) -> dict[str, tuple[int, int]]:
+    """Record existing receipt file (size, mtime_ns) before running a remote command."""
+    wt = Path(worktree_dir).resolve()
+    snap: dict[str, tuple[int, int]] = {}
+    for prefix in _ALLOWED_RECEIPT_PREFIXES:
+        base = wt / prefix
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                rel = path.relative_to(wt).as_posix()
+                st = path.stat()
+                snap[rel] = (st.st_size, st.st_mtime_ns)
+    return snap
+
+
+def _is_collectible_receipt(rel_posix: str) -> bool:
+    if not any(rel_posix.startswith(p) for p in _ALLOWED_RECEIPT_PREFIXES):
+        return False
+    name = rel_posix.rsplit("/", 1)[-1]
+    if name in _RECEIPT_JSON_NAMES or name.endswith((".result.json", ".start.json")):
+        return True
+    if name.endswith(".log"):
+        return True
+    return False
+
+
+def collect_receipts_with_stats(
+    worktree_dir: Path | str,
+    before_snapshot: dict[str, tuple[int, int]] | None = None,
+    *,
+    max_total_bytes: int = DEFAULT_MAX_RECEIPT_BYTES,
+    max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
+) -> tuple[list[dict[str, Any]], int]:
+    """Collect new/updated receipt JSON and bounded log tails, returning (receipts, dropped_count)."""
+    wt = Path(worktree_dir).resolve()
+    before = before_snapshot or {}
+    receipts: list[dict[str, Any]] = []
+    dropped = 0
+    total = 0
+
+    for prefix in _ALLOWED_RECEIPT_PREFIXES:
+        base = wt / prefix
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.is_symlink():
+                continue
+            rel = path.relative_to(wt).as_posix()
+            if not _is_collectible_receipt(rel):
+                continue
+            st = path.stat()
+            if before.get(rel) == (st.st_size, st.st_mtime_ns):
+                continue
+            raw = path.read_bytes()
+            truncated = False
+            if rel.endswith(".log") and len(raw) > max_log_tail_bytes:
+                raw = raw[-max_log_tail_bytes:]
+                truncated = True
+            if total + len(raw) > max_total_bytes:
+                dropped += 1
+                continue
+            total += len(raw)
+            receipts.append({
+                "path": rel,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "truncated": truncated,
+                "data_b64": base64.b64encode(gzip.compress(raw, compresslevel=6)).decode("ascii"),
+            })
+    return receipts, dropped
+
+
+def collect_receipts(
+    worktree_dir: Path | str,
+    before_snapshot: dict[str, tuple[int, int]] | None = None,
+    *,
+    max_total_bytes: int = DEFAULT_MAX_RECEIPT_BYTES,
+    max_log_tail_bytes: int = DEFAULT_MAX_LOG_TAIL_BYTES,
+) -> list[dict[str, Any]]:
+    """Collect new/updated receipt JSON and bounded log tails produced during remote execution."""
+    receipts, _ = collect_receipts_with_stats(
+        worktree_dir, before_snapshot,
+        max_total_bytes=max_total_bytes, max_log_tail_bytes=max_log_tail_bytes,
+    )
+    return receipts
+
+
+def writeback_receipts(local_checkout_root: Path | str, receipts: list[dict[str, Any]]) -> list[str]:
+    """Atomically write validated remote receipt files into the caller's local `run/` tree."""
+    root = Path(local_checkout_root).resolve(strict=True)
+    written: list[str] = []
+    for entry in receipts or ():
+        rel = str(entry.get("path", "")).replace("\\", "/")
+        if not _is_collectible_receipt(rel):
+            raise ValueError(f"refusing remote writeback outside allowed receipt paths: {rel}")
+        dest = root / _validate_rel_path(rel)
+        for parent in (dest, *dest.parents):
+            if parent == root:
+                break
+            if parent.is_symlink():
+                raise ValueError(f"symlink in local receipt writeback path: {rel}")
+        data = gzip.decompress(base64.b64decode(entry["data_b64"]))
+        if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+            raise ValueError(f"receipt SHA-256 mismatch on writeback: {rel}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".rcpt-", dir=dest.parent)
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp_path, dest)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+        written.append(rel)
+    return written

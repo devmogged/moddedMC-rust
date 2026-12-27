@@ -1014,6 +1014,171 @@ class ReleasedScalarComponentsProof(JavaFixture):
                     self.assertIn(f"Value::{width}(value)".encode(), raw)
                 self.assertIn(f"fn write_{name}".encode(), raw)
 
+    def test_native_scalar_stack_paths_real_compiled_inputs_and_retained_pair(self):
+        from test_port_fast_tooling import PackModTests
+
+        self.fixture()
+        PackModTests()._with_isolated_git_fixture(self._exercise_native_scalar_stack_paths)
+
+    def _exercise_native_scalar_stack_paths(self, root):
+        def raw(value):
+            return json.dumps(value).encode()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+        def commit(message):
+            git("add", "mods")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
+            return git("rev-parse", "HEAD")
+
+        def primary(name, version):
+            jar, _ = self.source_jar(name, version=version)
+            with zipfile.ZipFile(jar, "a") as archive:
+                archive.writestr("assets/trial/blockstates/oak.json", raw({
+                    "variants": {"": {"model": "minecraft:block/stone"}}}))
+            return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+        git("init", "-q")
+        main, pin = primary("stack-primary", "1")
+        separate, separate_pin = self.source_jar("stack-separate", version="2")
+        originals, entries = [], []
+        with patch.object(port_modules, "ROOT", root):
+            for dialect, name, profile in (
+                ("wrapped", "air", {"write": "existing_only"}),
+                ("direct", "energy", {"read": "optional_compounds", "write": "ensure_preserve"}),
+                ("deferred", "color", {"write": "ensure_revive"}),
+            ):
+                before = self.policy(dialect, pin)
+                if dialect == "deferred":
+                    before.pop("sha256")
+                    before["archive"] = {"file": separate.name, "sha256": separate_pin}
+                after = dict(before, native_stack_bindings={name: profile})
+                baseline, selected = port_factory_components.released_scalar_components_module(main, before, pin)
+                current, same = port_factory_components.released_scalar_components_module(main, after, pin)
+                self.assertEqual(selected, same)
+                self.assertTrue(current.startswith(baseline))
+                self.assertEqual(current, port_factory_components.render_locked_native_scalar_stack_bindings(
+                    baseline, before, after))
+                suffix = current[len(baseline):]
+                self.assertIn(f"fn write_stack_{name}(".encode(), suffix)
+                self.assertIn(f"let data = stack_custom_data_mut_{name}(stack)?;".encode(), suffix)
+                self.assertIn(f"write_{name}(data, value);".encode(), suffix)
+                self.assertEqual(b'.entry("components".into())' in suffix, dialect != "wrapped")
+                self.assertEqual(b'components.remove("!minecraft:custom_data");' in suffix, dialect == "deferred")
+                self.assertEqual(b"return Some(None)" in suffix, dialect == "direct")
+                if dialect == "deferred":
+                    self.assertLess(suffix.index(b'components.remove("!minecraft:custom_data");'),
+                                    suffix.index(b'.entry("minecraft:custom_data".into())'))
+                if dialect == "wrapped":
+                    self.assertIn(b'stack.get_mut("components")? else', suffix)
+                for invalid in (
+                    dict(after, native_stack_bindings={}),
+                    dict(after, native_stack_bindings={"not_registered": profile}),
+                    dict(after, native_stack_bindings={name: {"write": "unknown"}}),
+                    dict(after, native_stack_bindings={name: {"write": "ensure_revive",
+                                                             "read": "optional_compounds"}}),
+                ):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        port_factory_components.released_scalar_components_module(main, invalid, pin)
+                    with self.assertRaises(ValueError):
+                        port_factory_components.render_locked_native_scalar_stack_bindings(baseline, before, invalid)
+                # Two distinct actual released registrations are fine until an
+                # opted wrapper would duplicate the other's old accessor name.
+                other_dialect = "wrapped" if dialect == "deferred" else "deferred"
+                other = next(iter(self.policy(other_dialect, pin)["bindings"].values()))
+                two = dict(before, bindings={**before["bindings"], f"stack_{name}": other})
+                unopted, _ = port_factory_components.released_scalar_components_module(main, two, pin)
+                self.assertIn(f"fn write_stack_{name}(".encode(), unopted)
+                collision = dict(two, native_stack_bindings={name: profile})
+                with self.assertRaisesRegex(ValueError, "accessor name collides"):
+                    port_factory_components.released_scalar_components_module(main, collision, pin)
+                with self.assertRaisesRegex(ValueError, "accessor name collides"):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(unopted, two, collision)
+                changed = dict(after, bindings={name: dict(before["bindings"][name], field="OTHER")})
+                with self.assertRaises(ValueError):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(baseline, before, changed)
+                with self.assertRaises(ValueError):
+                    port_factory_components.render_locked_native_scalar_stack_bindings(baseline + b"\n", before, after)
+                port = root / "mods" / dialect
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="{dialect}"\n', encoding="utf-8")
+                rule = port / "scalar_components-rules.json"
+                rule.write_bytes(raw(before))
+                (port / "models-rules.json").write_bytes(raw({"trial:oak": [""]}))
+                entry = {"port": str(port), "jar": str(main)}
+                if dialect == "deferred":
+                    # First retain the primary receipt, then explicitly adopt the exact
+                    # separate gameplay archive, never a substituted primary.
+                    port_modules.initial_modules(port, main, ["models"], expected=pin, write=True)
+                    port_modules.refresh([entry], adopt=("models",), write=True, explicit=True)
+                    port_modules.initial_modules(port, separate, ["scalar_components"],
+                                                 expected=separate_pin, write=True)
+                    port_modules.refresh([dict(port=str(port), jar=str(separate))],
+                                         adopt=("scalar_components",), write=True, explicit=True)
+                else:
+                    port_modules.initial_modules(port, main, ["scalar_components", "models"], expected=pin, write=True)
+                    port_modules.refresh([entry], adopt=("scalar_components", "models"), write=True, explicit=True)
+                output, lock = port / port_factory_components.SCALAR_COMPONENT_MODULE, port / port_modules.LOCK
+                old_lock = lock.read_bytes()
+                self.assertEqual(output.read_bytes(), baseline)
+                sibling = port / json.loads(old_lock)["modules"]["models"]["path"]
+                originals.append(dict(port=port, rule=rule, after=after, output=output, lock=lock,
+                                      old_lock=old_lock, old=baseline, new=current, sibling=sibling,
+                                      sibling_raw=sibling.read_bytes(), entry=entry))
+                entries.append({"port": str(port)})
+
+            revision = commit("protected prior scalar components")
+            git("update-ref", "refs/remotes/origin/main", revision)
+            for row in originals:
+                row["rule"].write_bytes(raw(row["after"]))
+            commit("reviewed native scalar stack paths")
+            render = port_modules.render_locked_native_scalar_stack_bindings
+            last = originals[-1]
+            for path in (last["sibling"], last["rule"], last["output"], last["lock"]):
+                old = path.read_bytes()
+                path.write_bytes(old + b"\n")
+                with self.assertRaises(ValueError):
+                    render(entries, revision, write=True)
+                path.write_bytes(old)
+            last["output"].write_bytes(last["new"])
+            with self.assertRaisesRegex(ValueError, "exact old or complete rendered pair"):
+                render(entries, revision, write=True)
+            last["output"].write_bytes(last["old"])
+            for row in originals:
+                self.assertEqual(row["output"].read_bytes(), row["old"])
+                self.assertEqual(row["lock"].read_bytes(), row["old_lock"])
+            manifest = root / "scalar-ports.json"
+            manifest.write_bytes(raw(entries))
+            argv = ["--render-locked-native-scalar-stack-bindings", str(manifest), "--prior-commit",
+                    revision, "--json", "--receipt-patch"]
+            receipts = []
+            for args, status in ((argv, 1), ([*argv, "--write"], 0), (argv, 0)):
+                with redirect_stdout(io.StringIO()) as report:
+                    self.assertEqual(port_batch.main(args), status)
+                receipts.append(json.loads(report.getvalue()))
+            self.assertEqual(receipts[0], receipts[1])
+            self.assertFalse(receipts[1]["fresh_archive_verified"])
+            self.assertTrue(all(row["changes"] == row["patch_receipt"] == [] for row in receipts[2]["ports"]))
+            for row, result in zip(originals, receipts[1]["ports"], strict=True):
+                self.assertEqual(result["changes"], [port_factory_components.SCALAR_COMPONENT_MODULE, port_modules.LOCK])
+                self.assertEqual(len(result["patch_receipt"]), 2)
+                self.assertEqual(result["primary_sha256"], pin)
+                self.assertEqual(result.get("retained_scalar_archive"), row["after"].get("archive"))
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+                self.assertEqual(row["sibling"].read_bytes(), row["sibling_raw"])
+                old = json.loads(row["old_lock"])
+                new = json.loads(row["lock"].read_bytes())
+                self.assertEqual(new, {**old, "modules": {**old["modules"], "scalar_components": {
+                    **old["modules"]["scalar_components"], "sha256": hashlib.sha256(row["new"]).hexdigest(),
+                    "rules": {"scalar_components-rules.json": hashlib.sha256(row["rule"].read_bytes()).hexdigest()},
+                }}})
+                self.assertEqual(port_modules.refresh([row["entry"]])[0]["changes"], [])
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(port_factories.main([str(main), "--port", str(row["port"]),
+                                                         "--scalar-components", "--write"]), 2)
+                self.assertEqual(row["output"].read_bytes(), row["new"])
+
     def test_actual_wrong_registry_codec_manifest_and_api_shadow_refuse(self):
         self.fixture()
         jar, digest = self.source_jar("scalar-bad")
@@ -6750,6 +6915,15 @@ class ReleasedFullOutlineMaterial(unittest.TestCase):
         self.assertIn("IRON_BLOCK", blocks)
         self.assertIn("RAW_GOLD_BLOCK", blocks)
         self.assertNotIn("OAK_SLAB", blocks)
+        self.assertNotIn("SPAWNER", blocks)
+
+    def test_native_donors_resolve_block_defaults_and_state_overrides(self):
+        blocks, sounds = port_blocks.templates(materials_only=True)
+        self.assertTrue(blocks["IRON_BLOCK"]["tool"])
+        self.assertFalse(blocks["OAK_PLANKS"]["tool"])
+        self.assertEqual(sounds["WOOD"], "minecraft:oak_planks")
+        self.assertNotIn("minecraft:water", sounds.values())
+        self.assertNotIn("DECORATED_POT", blocks)
 
     def test_module_lock_cannot_name_another_ports_outline_resource(self):
         with tempfile.TemporaryDirectory() as directory:

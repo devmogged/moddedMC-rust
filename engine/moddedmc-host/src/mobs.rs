@@ -4195,7 +4195,11 @@ unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     if world.spawn_entity(mob) { id } else { -1 }
 }
 
-fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
+/// `biome` is where the mob spawns, for `ChunkGeneration`.
+fn fresh_spawn_reason(
+    code: u32,
+    biome: &'static pumpkin_data::chunk::Biome,
+) -> Option<EntitySpawnReason> {
     use EntitySpawnReason::{
         Breeding, Bucket, ChunkGeneration, Command, Conversion, Dispenser, Event, Jockey,
         MobSummoned, Natural, Patrol, Reinforcement, SpawnItemUse, Spawner, Structure,
@@ -4203,7 +4207,7 @@ fn fresh_spawn_reason(code: u32) -> Option<EntitySpawnReason> {
     };
     [
         Natural,
-        ChunkGeneration,
+        ChunkGeneration(biome),
         Spawner,
         Structure,
         Breeding,
@@ -4237,9 +4241,6 @@ unsafe extern "C" fn spawn_with_reason(
     }) else {
         return -1;
     };
-    let Some(reason) = fresh_spawn_reason(reason) else {
-        return -1;
-    };
     if !position
         .0
         .into_iter()
@@ -4248,6 +4249,10 @@ unsafe extern "C" fn spawn_with_reason(
         return -1;
     }
     let [x, y, z] = position.0;
+    let biome = world.get_biome(&BlockPos::floored(x, y, z));
+    let Some(reason) = fresh_spawn_reason(reason, biome) else {
+        return -1;
+    };
     let Some(mob) = create(kind, &world, Vector3::new(x, y, z)) else {
         return -1;
     };
@@ -4774,7 +4779,7 @@ fn successful_spawn(
     };
     let reason = match reason {
         EntitySpawnReason::Natural => abi::natural_spawn_reason::NATURAL,
-        EntitySpawnReason::ChunkGeneration => abi::natural_spawn_reason::CHUNK_GENERATION,
+        EntitySpawnReason::ChunkGeneration(_) => abi::natural_spawn_reason::CHUNK_GENERATION,
         _ => return false,
     };
     // SAFETY: the world and entity reference live throughout the synchronous callback.
@@ -5263,7 +5268,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && row.r#type.strip_prefix("minecraft:").unwrap_or(row.r#type)
                     == id.strip_prefix("minecraft:").unwrap_or(id)
         }) && is_spawn_position_ok(&world, &position, ty)
-            && check_spawn_rules(ty, &world, &position, world.is_thundering(), reason)
+            && check_spawn_rules(ty, world.as_ref(), &position, world.is_thundering(), reason)
             && spawn_bounds_clear(
                 &world,
                 center,
@@ -5283,7 +5288,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && (!entry.carrier_rules
                     || check_spawn_rules(
                         entry.carrier,
-                        &world,
+                        world.as_ref(),
                         &position,
                         world.is_thundering(),
                         reason,
@@ -5351,7 +5356,7 @@ fn spawn_check(
     };
     // The engine validates natural spawns in their current position's pool.
     // Chunk generation only draws from biome pools.
-    if reason == EntitySpawnReason::ChunkGeneration
+    if matches!(reason, EntitySpawnReason::ChunkGeneration(_))
         && (structure
             || !spawn_entries(biome, spawn.category)
                 .iter()
@@ -5370,7 +5375,7 @@ fn spawn_check(
         },
         biome: Str::new(name.as_bytes()),
         vanilla_weight,
-        chunk_generation: matches!(reason, EntitySpawnReason::ChunkGeneration),
+        chunk_generation: matches!(reason, EntitySpawnReason::ChunkGeneration(_)),
     };
     // SAFETY: the world and the check outlive this synchronous callback.
     (unsafe { check(ptr::from_ref::<World>(world).cast(), &raw const check_data) })

@@ -177,9 +177,14 @@ public final class LogicalBlockShapes {
         return id != null && Companion.terrainOverrides().get(id) == carrier;
     }
 
+    private static boolean coversSupport(BlockState carrier) {
+        return carrier.is(Blocks.DAYLIGHT_DETECTOR) || carrier.is(Blocks.SCULK_SENSOR)
+                || carrier.is(Blocks.CALIBRATED_SCULK_SENSOR) || carrier.is(Blocks.FARMLAND);
+    }
+
     /** A partial logical block leaves part of the supporting face visible. */
     public static boolean exposesSupport(BlockAndTintGetter world, BlockPos pos, BlockState neighbor) {
-        if (!neighbor.is(Blocks.DAYLIGHT_DETECTOR)) return false;
+        if (!coversSupport(neighbor)) return false;
         var id = stateId(world, pos);
         return id != null && Companion.terrainOverrides().get(id) == neighbor;
     }
@@ -304,6 +309,7 @@ public final class LogicalBlockShapes {
                         restitution(definition.get("player_restitution")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
+            var woolMining = miningIds(catalog, "wool_mining", entries.size());
             var woodMining = miningWires(catalog, "dual_tool_wood_mining", entries.size());
             var dispenserMining = miningWires(catalog, "dispenser_mining", entries.size());
             var brewingMining = miningWires(catalog, "brewing_stand_mining", entries.size());
@@ -321,11 +327,12 @@ public final class LogicalBlockShapes {
                     throw new IOException("Invalid logical shape identity");
                 }
                 var shape = pairs[shapeIndex];
-                var reservation = MiningReservation.select(carrierId, mining.remove(id), chestCarrier(carrier),
-                        carrier.is(Blocks.DISPENSER), carrier.is(Blocks.TRIPWIRE),
+                var reservation = MiningReservation.select(carrierId, mining.remove(id), woolMining.remove(id),
+                        chestCarrier(carrier), carrier.is(Blocks.DISPENSER), carrier.is(Blocks.TRIPWIRE),
                         woodMining.remove(id), dispenserMining.remove(id), brewingMining.remove(id));
                 Block material = switch (reservation) {
                     case CHEST -> Blocks.CHEST;
+                    case WOOL -> Blocks.WOOL.white();
                     case WOOD -> Blocks.STRIPPED_SPRUCE_WOOD;
                     case DISPENSER -> Blocks.DISPENSER;
                     case BREWING_STAND -> Blocks.BREWING_STAND;
@@ -335,7 +342,8 @@ public final class LogicalBlockShapes {
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
                         material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woodMining.isEmpty() || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
+            if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty()
+                    || !dispenserMining.isEmpty() || !brewingMining.isEmpty())
                 throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
@@ -351,9 +359,9 @@ public final class LogicalBlockShapes {
                 }
             }
             // Include support visibility in the same section invalidation as hidden walls.
-            // A genuine daylight detector has no logical ID and keeps its vanilla culling.
+            // Vanilla neighbors have no logical ID and keep their original culling.
             result.forEach((id, shape) -> {
-                if (shape.carrier.is(Blocks.DAYLIGHT_DETECTOR)
+                if (coversSupport(shape.carrier)
                         && !Block.isFaceFull(shape.outline, Direction.DOWN)) {
                     hidden.put(id, shape.carrier);
                 }

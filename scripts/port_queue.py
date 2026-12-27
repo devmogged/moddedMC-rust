@@ -446,9 +446,12 @@ def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, ca
     env["CARGO_BUILD_JOBS"] = nested
     env["RAYON_NUM_THREADS"] = nested
     env["MMC_PORT_JOBS"] = nested
+    qd = queue_dir(qdir)
     if build_slots > 1 and slot_id is not None:
-        base_target = Path(env.get("CARGO_TARGET_DIR") or (queue_dir(qdir) / "cargo-slots"))
+        base_target = Path(env.get("CARGO_TARGET_DIR") or (qd / "cargo-slots"))
         env["CARGO_TARGET_DIR"] = str(base_target / f"pq-slot-{slot_id}")
+    # The packer currently disables prebuild .mmc reuse; do not opt jobs into it.
+    env.setdefault("MMC_WARM_POOL_DIR", str(qd / "warm-pool"))
     if linker and os.name != "nt":
         existing = env.get("RUSTFLAGS", "")
         if "-fuse-ld=" not in existing:
@@ -607,13 +610,58 @@ def _review_kit(kit, pins, stage):
     pins[stage].update(packages)
 
 
-def cohort_submission(root, path, expected=None, *, stage=None, revision=None, pins=None):
-    """Pin the reviewed bytes before enqueue, including the resources nested runners will use."""
+def _record_telemetry(qdir, event, **fields):
+    """Append lightweight JSONL queue telemetry without altering SQLite schema."""
+    try:
+        path = queue_dir(qdir) / "telemetry.jsonl"
+        row = json.dumps(dict(at=round(time.time(), 3), event=event, **fields), separators=(",", ":")) + "\n"
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(row)
+    except OSError:
+        pass
+
+
+def _read_telemetry(qdir, since):
+    path = queue_dir(qdir) / "telemetry.jsonl"
+    if not path.is_file():
+        return []
+    rows = []
+    try:
+        for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not raw.strip():
+                continue
+            try:
+                item = json.loads(raw)
+                if item.get("at", 0) >= since:
+                    rows.append(item)
+            except ValueError:
+                continue
+    except OSError:
+        return []
+    return rows
+
+
+def cohort_submission(root, path, expected=None, *, stage=None, revision=None, pins=None, preflight=True, qdir=None):
+    """Pin the reviewed bytes before enqueue, including fast <2s preflight and resource accounting."""
     import importer_cohort as cohort
+    import port_preflight
 
     path = safe_path(Path(root) / path)
     plan, digest = cohort.read_pinned_json(path, expected)
     tasks, ports = cohort.precheck(plan, "auto")
+    if preflight:
+        pf = port_preflight.preflight_cohort(Path(root), plan, require_files=False)
+        if not pf["ok"]:
+            first = pf["issues"][0]
+            if qdir is not None:
+                _record_telemetry(
+                    qdir, "preflight_rejected", plan=str(path), elapsed_s=pf["elapsed_s"],
+                    issues=len(pf["issues"]), first_error=str(first.get("error", ""))[:200],
+                )
+            raise ValueError(
+                f"fast preflight rejected cohort ({len(pf['issues'])} issue(s) in {pf['elapsed_s']}s): "
+                f"{first.get('case', first.get('task', 'cohort'))}: {first.get('error')}"
+            )
     claim_id = cohort.digest_obj(plan)
     claims = {("cohort", claim_id)}
     if stage:
@@ -904,13 +952,15 @@ def qualify(args):
     revision = _git_head(root)
     pins = dict(native=set(), stock=set(), homes=set())
     for stage, (path, pin) in (("native", args.native), ("stock", args.stock)):
-        stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins)))
+        stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins, qdir=args.queue_dir)))
     if not pins["native"].intersection(pins["stock"]):
         raise ValueError("Native and stock must exercise a common package. Submit independent plans separately.")
 
     claims = {stage: job.pop("_cohort_claims", set()) for stage, job in stages}
     cohort.privacy_gate()
     for home in pins["homes"]:
+        if port_stock_inputs.has_auto_recovery_config():
+            port_stock_inputs.auto_recover_from_env(home)
         port_stock_inputs.verify_worker(home)
     cohort.clean(root, revision)
     # Hash Git inputs before taking the write lock. Each runner independently
@@ -1105,7 +1155,134 @@ def queue_window(conn, now, seconds=7200):
                 unobserved_s=round(observed - start, 2), failed_execution_s=round(failed_seconds, 2))
 
 
+def _in_flight_by_lane(conn):
+    rows = conn.execute(
+        "SELECT s.lane, e.status, COUNT(*) AS cnt "
+        "FROM submissions s JOIN executions e ON s.exec_id = e.exec_id "
+        "WHERE s.sub_status IS NULL AND e.status IN ('queued', 'running') "
+        "GROUP BY s.lane, e.status"
+    ).fetchall()
+    by_lane = {}
+    for row in rows:
+        entry = by_lane.setdefault(row["lane"], {"queued": 0, "running": 0, "total": 0})
+        entry[row["status"]] += row["cnt"]
+        entry["total"] += row["cnt"]
+    return by_lane
+
+
+def pipeline_status(*, qdir=None, lane, target_depth=3, ack=False, limit=25):
+    """Non-blocking pipeline snapshot so a worker keeps 2-3 independent mechanics in flight."""
+    if target_depth < 1:
+        raise ValueError("target_depth must be >= 1")
+    completed_res = poll_results(qdir=qdir, lane=lane, unacked=True, ack=ack, limit=limit)
+    conn = connect(qdir)
+    try:
+        in_flight_rows = conn.execute(
+            "SELECT s.sub_id, s.exec_id, s.lane, s.checkout_root, s.sub_status, s.acked, "
+            "s.created_at AS sub_created_at, e.cwd, e.git_head, e.kind, e.priority, "
+            "e.status AS exec_status, e.crates_json, e.slot_id, e.created_at AS exec_created_at, "
+            "e.started_at, e.finished_at, e.exit_code, e.result_json "
+            "FROM submissions s JOIN executions e ON s.exec_id = e.exec_id "
+            "WHERE s.lane = ? AND s.sub_status IS NULL AND e.status IN ('queued', 'running') "
+            "ORDER BY s.created_at ASC",
+            (lane,),
+        ).fetchall()
+        in_flight = [_format_submission(r) for r in in_flight_rows]
+    finally:
+        conn.close()
+    completed = completed_res["jobs"]
+    slots_to_fill = max(0, int(target_depth) - len(in_flight))
+    if completed and slots_to_fill > 0:
+        next_action = "drain_and_submit"
+    elif completed:
+        next_action = "drain_completed"
+    elif slots_to_fill > 0:
+        next_action = "submit_next_mechanic"
+    else:
+        next_action = "steady_state"
+    return dict(
+        lane=lane,
+        target_depth=int(target_depth),
+        in_flight_count=len(in_flight),
+        slots_to_fill=slots_to_fill,
+        completed_unacked_count=len(completed),
+        next_action=next_action,
+        in_flight=in_flight,
+        completed=completed,
+        counts=completed_res["counts"],
+        daemon_pid=completed_res["daemon_pid"],
+        recovery_required=completed_res["recovery_required"],
+    )
+
+
+def queue_utilization(conn, qdir, now, window_report, seconds=7200):
+    """Compute actionable throughput metrics: active %, failure burn %, warm hit rate, and pipeline depth."""
+    import port_lanes
+    import port_warm_pool
+
+    start = now - seconds
+    wall = window_report["wall_s"]
+    active_s = round(wall["single"] + wall["parallel"], 2)
+    empty_s = round(wall["empty"], 2)
+    waiting_s = round(wall["waiting_only"], 2)
+    observed_s = round(max(0.0, sum(wall.values())), 2)
+    active_pct = round(100.0 * active_s / observed_s, 1) if observed_s > 0 else 0.0
+    empty_pct = round(100.0 * empty_s / observed_s, 1) if observed_s > 0 else 0.0
+
+    outcomes = dict(conn.execute(
+        "SELECT status, COUNT(*) FROM executions WHERE finished_at BETWEEN ? AND ? GROUP BY status",
+        (start, now),
+    ).fetchall())
+    passed = outcomes.get("passed", 0)
+    failed = outcomes.get("failed", 0)
+    terminal = passed + failed
+    failure_rate_pct = round(100.0 * failed / terminal, 1) if terminal else 0.0
+    failure_burn_s = round(window_report.get("failed_execution_s", 0.0), 2)
+    failure_burn_pct = round(100.0 * failure_burn_s / active_s, 1) if active_s > 0 else 0.0
+
+    telemetry = _read_telemetry(qdir, start)
+    preflight_rejections = sum(1 for row in telemetry if row.get("event") == "preflight_rejected")
+
+    in_flight = _in_flight_by_lane(conn)
+    recent_lanes = dict(conn.execute(
+        "SELECT lane, COUNT(*) FROM submissions WHERE created_at BETWEEN ? AND ? GROUP BY lane",
+        (start, now),
+    ).fetchall())
+    known_lanes = sorted(set(in_flight) | set(recent_lanes))
+    under_pipelined = [lane for lane in known_lanes if in_flight.get(lane, {}).get("total", 0) < 2]
+
+    warm_summary = dict(warm_hits=0, warm_boots=0, cold_runs=0, total_runs=0, warm_hit_rate_pct=0.0)
+    pool_db = queue_dir(qdir) / "warm-pool" / "pool.db"
+    if pool_db.is_file():
+        try:
+            warm_summary = port_warm_pool.pool_status(queue_dir(qdir) / "warm-pool", window_s=seconds)["last_two_hours"]
+        except (OSError, sqlite3.Error, ValueError):
+            pass
+
+    lane_policy = port_lanes.evaluate_lane_policy(in_flight, recent_lanes)
+    return dict(
+        observed_s=observed_s,
+        active_s=active_s,
+        empty_s=empty_s,
+        waiting_only_s=waiting_s,
+        active_pct=active_pct,
+        empty_pct=empty_pct,
+        passed_count=passed,
+        failed_count=failed,
+        failure_rate_pct=failure_rate_pct,
+        failure_burn_s=failure_burn_s,
+        failure_burn_pct=failure_burn_pct,
+        preflight_rejections=preflight_rejections,
+        warm_pool=warm_summary,
+        in_flight_by_lane=in_flight,
+        under_pipelined_lanes=under_pipelined,
+        lane_policy=lane_policy,
+    )
+
+
 def queue_status(qdir=None):
+    import port_backends
+
     cap = _machine_snapshot(qdir)
     conn = connect(qdir)
     try:
@@ -1128,13 +1305,16 @@ def queue_status(qdir=None):
             digest = _tool_version(row["checkout_root"])
             checkouts.append(dict(row, digest=digest, status="unknown" if not digest or not local else
                                   "current" if digest == local else "different"))
+        window = queue_window(conn, now)
+        utilization = queue_utilization(conn, qdir, now, window)
+        backends = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qdir).summary()
         return dict(
             worker_version=_worker_version(conn, pid), recent_checkouts=checkouts,
             recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
             queue_dir=str(queue_dir(qdir)), daemon_pid=pid, hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
             fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
-            last_two_hours=queue_window(conn, now),
+            last_two_hours=window, utilization=utilization, backends=backends,
         )
     finally:
         conn.close()
@@ -1462,7 +1642,7 @@ def _gameplay_evidence(row):
                 scope="Cohort evidence for review. Check coverage and required gates before marking a mechanic.")
 
 
-def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
+def _execute_local_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
@@ -1576,6 +1756,20 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     return rc, res
 
 
+def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
+    """Execute a claimed job through the selected BackendExecutor (defaults to LocalExecutor)."""
+    executor = demand.get("_executor") if isinstance(demand, dict) else None
+    if executor is not None:
+        return executor.execute(
+            exec_row, slot_id=slot_id, build_slots=build_slots, cap=cap, qdir=qdir,
+            linker=linker, active_procs=active_procs, procs_lock=procs_lock,
+            demand=demand, stop_event=stop_event,
+        )
+    return _execute_local_job(
+        exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event,
+    )
+
+
 def _pick_slot(free_slots, slot_affinity, checkout_root, crates):
     if not free_slots:
         return None
@@ -1670,11 +1864,15 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
         signal.signal(signal.SIGTERM, _terminate_children)
         signal.signal(signal.SIGINT, _terminate_children)
 
+    import port_backends
+
     conn = connect(qd)
     conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
                  (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
-    pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4)))
+    router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
+    remote_cap = len(router.modal.pool.profiles) * int(router.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
+    pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
     slot_affinity = {}
     last_busy = time.monotonic()
@@ -1742,20 +1940,19 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     break
                 kind = row["kind"]
                 demand = _reservation(row, cap, build_slots, cap["cpus"] - used_cpu, stock_slots - used_stock)
-                if demand["ports"] & used_ports or (demand["build_slot"] and row["checkout_root"] in busy_builds):
-                    continue
+                crates = json.loads(row["crates_json"] or "[]")
                 is_heavy = kind != "light"
                 wait_s = max(0.0, now_w - row["created_at"])
 
+                local_conflict = bool(demand["ports"] & used_ports) or bool(demand["build_slot"] and row["checkout_root"] in busy_builds)
+                local_pressure = False
                 if is_heavy and cap["low_disk"]:
-                    continue
+                    local_pressure = True
                 if hol_reserved and is_heavy:
-                    continue
+                    local_pressure = True
                 if is_heavy and active:
                     if cap["load1"] > cap["cpus"] * 1.25 or (cap["ram_mib"] is not None and cap["ram_mib"] < demand["ram_mib"] + 1024):
-                        if wait_s >= HOL_RESERVE_AGE_S:
-                            hol_reserved = True
-                        continue
+                        local_pressure = True
 
                 fits_cpu = (used_cpu + demand["cpu"] <= cap["cpus"]) or (not active)
                 fits_ram = cap["ram_mib"] is None or used_ram + demand["ram_mib"] <= cap["ram_mib"] or not active
@@ -1763,34 +1960,67 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 fits_slot = True
                 if demand["build_slot"]:
                     free_slots = [s for s in range(build_slots) if s not in used_slots]
-                    crates = json.loads(row["crates_json"] or "[]")
                     slot_id = _pick_slot(free_slots, slot_affinity, row["checkout_root"], crates)
                     fits_slot = slot_id is not None
-                else:
-                    crates = json.loads(row["crates_json"] or "[]")
                 fits_stock = not demand["stock_slot"] or used_stock + demand["stock_slot"] <= stock_slots
+                local_fits = (not local_conflict) and (not local_pressure) and fits_cpu and fits_ram and fits_slot and fits_stock
 
-                if not (fits_cpu and fits_ram and fits_slot and fits_stock):
+                try:
+                    executor = router.choose(kind, local_slots_free=local_fits)
+                except port_backends.BackendUnavailableError:
+                    # Remote accounts currently saturated or laptop heavy compute disabled.
                     if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
                         hol_reserved = True
                     continue
 
-                claimed = _claim_execution(conn, row, slot_id, my_pid, now_w)
+                if executor.name == "local":
+                    if not local_fits:
+                        if is_heavy and wait_s >= HOL_RESERVE_AGE_S and not local_conflict and not cap["low_disk"]:
+                            hol_reserved = True
+                        continue
+                    exec_slot = slot_id
+                    exec_demand = dict(demand, _executor=executor)
+                    reserved_modal_lease = None
+                else:
+                    # Reserve remote account capacity BEFORE claiming the queue row so concurrent jobs never over-claim.
+                    reserved_modal_lease = None
+                    if executor.name == "modal":
+                        try:
+                            reserved_modal_lease = executor.pool.reserve_lease(kind=kind, crates=crates)
+                        except Exception:
+                            if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
+                                hol_reserved = True
+                            continue
+                    # Remote spillover does not consume local CPU, RAM, ports, or build slots.
+                    exec_slot = None
+                    exec_demand = dict(
+                        cpu=0, ram_mib=0, build_slot=0, stock_slot=0, ports=set(),
+                        _executor=executor, _modal_lease=reserved_modal_lease,
+                    )
+
+                claimed = _claim_execution(conn, row, exec_slot, my_pid, now_w)
                 if claimed is None:
+                    if reserved_modal_lease is not None:
+                        executor.pool.cancel_lease(reserved_modal_lease[1])
                     continue
 
-                fut = pool.submit(
-                    _execute_job, claimed, slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand,
-                    stop_event
-                )
-                active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates, claimed["attempt"])
-                used_cpu += demand["cpu"]
-                used_ram += demand["ram_mib"]
-                if slot_id is not None:
-                    used_slots.add(slot_id)
-                used_stock += demand["stock_slot"]
-                used_ports.update(demand["ports"])
-                if demand["build_slot"]:
+                try:
+                    fut = pool.submit(
+                        _execute_job, claimed, exec_slot, build_slots, cap, qd, linker, active_procs, procs_lock, exec_demand,
+                        stop_event,
+                    )
+                except Exception:
+                    if reserved_modal_lease is not None:
+                        executor.pool.cancel_lease(reserved_modal_lease[1])
+                    raise
+                active[row["exec_id"]] = (fut, kind, exec_demand, exec_slot, row["checkout_root"], crates, claimed["attempt"])
+                used_cpu += exec_demand["cpu"]
+                used_ram += exec_demand["ram_mib"]
+                if exec_slot is not None:
+                    used_slots.add(exec_slot)
+                used_stock += exec_demand["stock_slot"]
+                used_ports.update(exec_demand["ports"])
+                if exec_demand["build_slot"]:
                     busy_builds.add(row["checkout_root"])
                 last_busy = time.monotonic()
 
@@ -1919,8 +2149,22 @@ def main(argv=None):
     p_reconcile.add_argument("--confirm-stopped", required=True, action="store_true",
                              help="Confirm that the previous command and its descendants have independently been observed stopped")
     p_reconcile.add_argument("--evidence", required=True, help="Brief independent stopped evidence, not a PID alone")
-    p_st = sub.add_parser("status", help="Show shared queue status")
+    p_st = sub.add_parser("status", help="Show shared queue status and utilization metrics")
     _add_common(p_st)
+
+    p_pipe = sub.add_parser("pipeline", help="Non-blocking async pipeline check for a lane (target 2-3 mechanics in flight)")
+    _add_common(p_pipe)
+    p_pipe.add_argument("--lane", required=True)
+    p_pipe.add_argument("--target-depth", type=int, default=3)
+    p_pipe.add_argument("--ack", action="store_true", help="Acknowledge returned completed results")
+    p_pipe.add_argument("--limit", type=int, default=25)
+
+    p_lanes = sub.add_parser("lanes", help="Audit 1-importer / 5-porting lane policy compliance")
+    _add_common(p_lanes)
+
+    p_pool = sub.add_parser("pool", help="Manage the persistent warm Java + native server pool")
+    _add_common(p_pool)
+    p_pool.add_argument("pool_args", nargs=argparse.REMAINDER)
 
     p_wk = sub.add_parser("worker", help="Run the singleton background worker")
     _add_common(p_wk)
@@ -1943,7 +2187,7 @@ def main(argv=None):
             if args.cmd or args.verify or args.plan or args.kind or args.fast or args.strict:
                 parser.error("--cohort derives its own command, plan and resource kind")
             try:
-                job = cohort_submission(croot, args.cohort, args.sha256)
+                job = cohort_submission(croot, args.cohort, args.sha256, qdir=args.queue_dir)
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 parser.error(f"invalid cohort: {exc}")
         else:
@@ -1966,6 +2210,23 @@ def main(argv=None):
     if args.subcmd == "results":
         print(json.dumps(poll_results(qdir=args.queue_dir, lane=args.lane, job_ids=args.job_id or None, unacked=args.unacked, ack=args.ack, limit=args.limit), indent=2))
         return 0
+    if args.subcmd == "pipeline":
+        print(json.dumps(pipeline_status(qdir=args.queue_dir, lane=args.lane, target_depth=args.target_depth, ack=args.ack, limit=args.limit), indent=2))
+        return 0
+    if args.subcmd == "lanes":
+        st = queue_status(args.queue_dir)
+        print(json.dumps(st["utilization"]["lane_policy"], indent=2))
+        return 0 if st["utilization"]["lane_policy"]["compliant"] else 1
+    if args.subcmd == "pool":
+        import port_warm_pool
+        pargs = list(args.pool_args or [])
+        if pargs and pargs[0] == "--":
+            pargs = pargs[1:]
+        if not pargs:
+            pargs = ["status"]
+        if "--pool-dir" not in pargs and pargs[0] in ("status", "daemon", "start", "stop"):
+            pargs = [pargs[0], "--pool-dir", str(queue_dir(args.queue_dir) / "warm-pool"), *pargs[1:]]
+        return port_warm_pool.main(pargs)
     if args.subcmd == "wait":
         print(json.dumps(wait_for_jobs(qdir=args.queue_dir, job_ids=args.job_id or None, lane=args.lane, any_done=args.any_done, timeout=args.timeout), indent=2))
         return 0

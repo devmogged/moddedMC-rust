@@ -201,7 +201,7 @@ fn encode(
     let entity_type = if let Some(native) = native {
         native.entity.map(str::to_owned)
     } else if state.to_state().has_block_entity() {
-        let name = BLOCK_ENTITY_TYPES.get(state.to_state().block_entity_type as usize)?;
+        let name = BLOCK_ENTITY_TYPES.get(state.to_block().block_entity_type as usize)?;
         Some(format!("minecraft:{name}"))
     } else {
         None
