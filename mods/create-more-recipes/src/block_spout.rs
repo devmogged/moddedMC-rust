@@ -105,7 +105,11 @@ impl Recipe {
                 first_placement(
                     stacks.info(&stack)?.block,
                     &output.id,
-                    |id| moddedmc_api::container_loot::require().ok()?.item_block_state(id),
+                    |id| {
+                        moddedmc_api::container_loot::require()
+                            .ok()?
+                            .item_block_state(id)
+                    },
                     |state| content.describe_state(state),
                     |block| content.state(block),
                     |state| content.block_item(state),
@@ -530,7 +534,13 @@ mod tests {
         for _ in 0..2 {
             expected.next_float();
         }
-        let effect = spout.tick(&mut below, &mut fluid, &[next], |_, _, _| false, &mut random);
+        let effect = spout.tick(
+            &mut below,
+            &mut fluid,
+            &[next],
+            |_, _, _| false,
+            &mut random,
+        );
         let complete = effect.completed.unwrap();
         assert_eq!(complete.block.as_deref(), Some("fixture:mapped_block"));
         assert_eq!(complete.drops, vec![byproduct]);
