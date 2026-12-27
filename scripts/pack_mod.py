@@ -657,30 +657,164 @@ def _rustc_version_key() -> str:
     return _RUSTC_VER_CACHE[rustc]
 
 
-def _hash_tree(root: Path, rel_dirs: tuple[str, ...], digest: "hashlib._Hash") -> None:
-    for rel in rel_dirs:
-        base = root / rel
+_INCLUDE_PARENT_RE = re.compile(r'\binclude_(?:str|bytes)!\s*\(\s*"(\.\./[^"]+)"\s*\)')
+
+
+def _iter_dep_tables(manifest: dict) -> list[dict]:
+    tables: list[dict] = []
+    for key in ("dependencies", "build-dependencies"):
+        tbl = manifest.get(key)
+        if isinstance(tbl, dict):
+            tables.append(tbl)
+    target = manifest.get("target")
+    if isinstance(target, dict):
+        for cfg_tbl in target.values():
+            if isinstance(cfg_tbl, dict):
+                for key in ("dependencies", "build-dependencies"):
+                    tbl = cfg_tbl.get(key)
+                    if isinstance(tbl, dict):
+                        tables.append(tbl)
+    return tables
+
+
+def _collect_local_dep_dirs(root: Path, crate_root: Path) -> list[str] | None:
+    """Return sorted repo-relative paths for `crate_root` and all transitive local path deps.
+
+    Fails closed (returns None) if any manifest cannot be parsed or any path dependency
+    escapes `root` or points to a missing/symlinked directory.
+    """
+    root_resolved = root.resolve()
+    ws_manifest_path = root_resolved / "Cargo.toml"
+    ws_dep_paths: dict[str, Path] = {}
+    patch_paths: list[Path] = []
+    if ws_manifest_path.is_file():
+        try:
+            ws_data = tomllib.loads(ws_manifest_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return None
+        ws_deps = (ws_data.get("workspace") or {}).get("dependencies")
+        if isinstance(ws_deps, dict):
+            for name, spec in ws_deps.items():
+                if isinstance(spec, dict) and isinstance(spec.get("path"), str):
+                    ws_dep_paths[name] = (root_resolved / spec["path"]).resolve()
+        patches = ws_data.get("patch")
+        if isinstance(patches, dict):
+            for registry_tbl in patches.values():
+                if isinstance(registry_tbl, dict):
+                    for spec in registry_tbl.values():
+                        if isinstance(spec, dict) and isinstance(spec.get("path"), str):
+                            patch_paths.append((root_resolved / spec["path"]).resolve())
+
+    visited: set[Path] = set()
+    queue: list[Path] = [crate_root.resolve(), *patch_paths]
+    rel_dirs: list[str] = []
+
+    while queue:
+        pkg_dir = queue.pop(0)
+        if pkg_dir in visited:
+            continue
+        if not pkg_dir.is_dir() or pkg_dir.is_symlink():
+            return None
+        try:
+            rel = pkg_dir.relative_to(root_resolved).as_posix()
+        except ValueError:
+            # Local path dependency escapes workspace root -> fail closed.
+            return None
+        visited.add(pkg_dir)
+        rel_dirs.append(rel)
+
+        manifest_path = pkg_dir / "Cargo.toml"
+        if not manifest_path.is_file() or manifest_path.is_symlink():
+            return None
+        try:
+            manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return None
+
+        for tbl in _iter_dep_tables(manifest):
+            for dep_key, spec in tbl.items():
+                if not isinstance(spec, dict):
+                    continue
+                if isinstance(spec.get("path"), str):
+                    dep_dir = (pkg_dir / spec["path"]).resolve()
+                    if dep_dir not in visited:
+                        queue.append(dep_dir)
+                elif spec.get("workspace") is True:
+                    ws_name = spec.get("package") if isinstance(spec.get("package"), str) else dep_key
+                    if ws_name in ws_dep_paths:
+                        dep_dir = ws_dep_paths[ws_name]
+                        if dep_dir not in visited:
+                            queue.append(dep_dir)
+
+    return sorted(set(rel_dirs))
+
+
+def _hash_tree(root: Path, rel_paths: tuple[str, ...], digest: "hashlib._Hash") -> bool:
+    """Hash all regular files under `rel_paths`. Returns False (fail closed) on symlinks or outside includes."""
+    root_resolved = root.resolve()
+    hashed_files: set[str] = set()
+    extra_include_files: set[Path] = set()
+
+    def _hash_one_file(file_path: Path) -> bool:
+        if file_path.is_symlink() or not file_path.is_file():
+            return False
+        try:
+            rel_p = file_path.resolve().relative_to(root_resolved).as_posix()
+        except ValueError:
+            return False
+        if rel_p in hashed_files:
+            return True
+        hashed_files.add(rel_p)
+        digest.update(f"F:{rel_p}\0".encode("utf-8"))
+        data = file_path.read_bytes()
+        digest.update(data)
+        digest.update(b"\0")
+        if file_path.suffix == ".rs":
+            text = data.decode("utf-8", errors="ignore")
+            for match in _INCLUDE_PARENT_RE.finditer(text):
+                target = (file_path.parent / match.group(1)).resolve()
+                try:
+                    target.relative_to(root_resolved)
+                except ValueError:
+                    return False
+                if not target.is_file() or target.is_symlink():
+                    return False
+                extra_include_files.add(target)
+        return True
+
+    for rel in rel_paths:
+        base = root_resolved / rel
+        if base.is_symlink():
+            return False
         if base.is_file():
-            digest.update(f"F:{rel}\0".encode("utf-8"))
-            with base.open("rb") as f:
-                for chunk in iter(lambda: f.read(1 << 20), b""):
-                    digest.update(chunk)
-            digest.update(b"\0")
+            if not _hash_one_file(base):
+                return False
         elif base.is_dir():
             files: list[Path] = []
             for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
-                dirnames[:] = sorted(d for d in dirnames if d != "target")
+                dp = Path(dirpath)
+                kept_dirs: list[str] = []
+                for d in sorted(dirnames):
+                    if d == "target":
+                        continue
+                    if (dp / d).is_symlink():
+                        return False
+                    kept_dirs.append(d)
+                dirnames[:] = kept_dirs
                 for fn in sorted(filenames):
-                    p = Path(dirpath) / fn
-                    if p.is_file() and not p.is_symlink():
+                    p = dp / fn
+                    if p.is_symlink():
+                        return False
+                    if p.is_file():
                         files.append(p)
             for p in files:
-                rel_p = p.relative_to(root).as_posix()
-                digest.update(f"F:{rel_p}\0".encode("utf-8"))
-                with p.open("rb") as f:
-                    for chunk in iter(lambda: f.read(1 << 20), b""):
-                        digest.update(chunk)
-                digest.update(b"\0")
+                if not _hash_one_file(p):
+                    return False
+
+    for inc_file in sorted(extra_include_files):
+        if not _hash_one_file(inc_file):
+            return False
+    return True
 
 
 def compute_mod_artifact_key(
@@ -691,12 +825,22 @@ def compute_mod_artifact_key(
     dependencies: list[str],
     features: list[str] | None,
     deflate: bool | None,
-) -> str:
-    """Content-addressed cache key for an unchanged workspace .mmc across worktrees."""
+) -> str | None:
+    """Content-addressed cache key for an unchanged workspace .mmc across worktrees.
+
+    Hashes the crate, all transitive local path dependencies (including workspace/shared crates),
+    workspace/Cargo config, packer script, and toolchain/flag inputs. Returns None (fail closed)
+    if the dependency graph cannot be fully resolved inside `root`.
+    """
+    crate_root = root / "mods" / crate
+    dep_dirs = _collect_local_dep_dirs(root, crate_root)
+    if dep_dirs is None:
+        return None
+
     h = hashlib.sha256()
     _, entry_lib, _ = host_lib_spec()
     meta = {
-        "v": 1,
+        "v": 2,
         "crate": crate,
         "profile": profile,
         "dependencies": list(dependencies),
@@ -705,14 +849,23 @@ def compute_mod_artifact_key(
         "host": entry_lib,
         "rustc": _rustc_version_key(),
         "rustflags": os.environ.get("RUSTFLAGS", ""),
+        "encoded_rustflags": os.environ.get("CARGO_ENCODED_RUSTFLAGS", ""),
+        "dep_dirs": dep_dirs,
     }
     h.update(json.dumps(meta, sort_keys=True, separators=(",", ":")).encode("utf-8"))
     h.update(b"\0")
-    _hash_tree(
-        root,
-        ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "api", f"mods/{crate}"),
-        h,
+    static_inputs = (
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        ".cargo/config.toml",
+        ".cargo/config",
+        "scripts/pack_mod.py",
+        "api",
     )
+    all_inputs = tuple(dict.fromkeys((*static_inputs, *dep_dirs)))
+    if not _hash_tree(root, all_inputs, h):
+        return None
     return h.hexdigest()[:32]
 
 
@@ -823,11 +976,12 @@ def pack_crates(
                 crate=crate, root=root, profile=effective_profile,
                 dependencies=deps, features=features, deflate=deflate,
             )
-            cache_keys[crate] = key
-            hit = _try_restore_cached_mmc(cache_dir, crate, key, dest_dir)
-            if hit is not None:
-                cached_outputs[crate] = hit
-                continue
+            if key is not None:
+                cache_keys[crate] = key
+                hit = _try_restore_cached_mmc(cache_dir, crate, key, dest_dir)
+                if hit is not None:
+                    cached_outputs[crate] = hit
+                    continue
         to_build.append(crate)
 
     if not no_build and to_build:
@@ -895,9 +1049,10 @@ def pack_crate(
             crate=crate, root=root, profile=profile,
             dependencies=deps, features=features, deflate=deflate,
         )
-        hit = _try_restore_cached_mmc(cache_dir, crate, cache_key, dest_dir)
-        if hit is not None:
-            return hit
+        if cache_key is not None:
+            hit = _try_restore_cached_mmc(cache_dir, crate, cache_key, dest_dir)
+            if hit is not None:
+                return hit
 
     if not no_build:
         cmd = ["cargo"]

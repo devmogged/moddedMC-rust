@@ -177,6 +177,81 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 pack_mod.pack_crate(crate="demo", root=root, out_dir=out2, profile="pack", artifact_cache=cache_dir)
                 self.assertEqual(cargo_run.call_count, 2)
 
+    def test_pack_mod_artifact_cache_hashes_transitive_shared_deps_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ws"
+            root.mkdir()
+            (root / "api" / "src").mkdir(parents=True)
+            (root / "api" / "Cargo.toml").write_text('[package]\nname = "moddedmc-api"\nversion = "0.1.0"\n', encoding="utf-8")
+            (root / "api" / "src" / "lib.rs").write_text("pub const ABI_VERSION: u32 = 1;\n", encoding="utf-8")
+            (root / "shared" / "leaf" / "src").mkdir(parents=True)
+            (root / "shared" / "leaf" / "Cargo.toml").write_text(
+                '[package]\nname = "shared-leaf"\nversion = "0.1.0"\n', encoding="utf-8",
+            )
+            (root / "shared" / "leaf" / "src" / "lib.rs").write_text("pub const X: u32 = 1;\n", encoding="utf-8")
+            (root / "shared" / "mid" / "src").mkdir(parents=True)
+            (root / "shared" / "mid" / "Cargo.toml").write_text(
+                '[package]\nname = "shared-mid"\nversion = "0.1.0"\n'
+                '[dependencies]\nshared-leaf = { path = "../leaf" }\n',
+                encoding="utf-8",
+            )
+            (root / "shared" / "mid" / "src" / "lib.rs").write_text("pub use shared_leaf::X;\n", encoding="utf-8")
+            (root / "mods" / "demo" / "src").mkdir(parents=True)
+            (root / "mods" / "demo" / "Cargo.toml").write_text(
+                '[package]\nname = "demo"\nversion = "0.1.0"\n'
+                '[dependencies]\nmoddedmc-api.workspace = true\nshared-mid = { path = "../../shared/mid" }\n',
+                encoding="utf-8",
+            )
+            (root / "mods" / "demo" / "src" / "lib.rs").write_text("pub fn v1() -> u32 { shared_mid::X }\n", encoding="utf-8")
+            (root / "Cargo.toml").write_text(
+                '[workspace]\nmembers = ["api", "shared/leaf", "shared/mid", "mods/demo"]\n'
+                '[workspace.dependencies]\nmoddedmc-api = { path = "api" }\n',
+                encoding="utf-8",
+            )
+            (root / "Cargo.lock").write_text("# lock\n", encoding="utf-8")
+
+            with mock.patch.object(pack_mod, "_rustc_version_key", return_value="rustc 1.100.0"):
+                k1 = pack_mod.compute_mod_artifact_key(
+                    crate="demo", root=root, profile="pack", dependencies=[], features=None, deflate=None,
+                )
+                self.assertIsNotNone(k1)
+
+                # Direct shared dependency edit invalidates key.
+                (root / "shared" / "mid" / "src" / "lib.rs").write_text("pub const Y: u32 = 2;\n", encoding="utf-8")
+                k2 = pack_mod.compute_mod_artifact_key(
+                    crate="demo", root=root, profile="pack", dependencies=[], features=None, deflate=None,
+                )
+                self.assertNotEqual(k1, k2)
+
+                # Transitive shared dependency edit (demo -> shared/mid -> shared/leaf) invalidates key.
+                (root / "shared" / "leaf" / "src" / "lib.rs").write_text("pub const X: u32 = 99;\n", encoding="utf-8")
+                k3 = pack_mod.compute_mod_artifact_key(
+                    crate="demo", root=root, profile="pack", dependencies=[], features=None, deflate=None,
+                )
+                self.assertNotEqual(k2, k3)
+
+                # .cargo/config.toml change invalidates key.
+                (root / ".cargo").mkdir()
+                (root / ".cargo" / "config.toml").write_text('[build]\nrustflags = ["-C", "opt-level=2"]\n', encoding="utf-8")
+                k4 = pack_mod.compute_mod_artifact_key(
+                    crate="demo", root=root, profile="pack", dependencies=[], features=None, deflate=None,
+                )
+                self.assertNotEqual(k3, k4)
+
+                # Local path dependency escaping workspace root fails closed (returns None -> forces real cargo build).
+                outside = Path(tmp) / "outside-crate"
+                outside.mkdir()
+                (outside / "Cargo.toml").write_text('[package]\nname = "ext"\nversion = "0.1.0"\n', encoding="utf-8")
+                (root / "mods" / "demo" / "Cargo.toml").write_text(
+                    '[package]\nname = "demo"\nversion = "0.1.0"\n'
+                    '[dependencies]\next = { path = "../../../outside-crate" }\n',
+                    encoding="utf-8",
+                )
+                k_escape = pack_mod.compute_mod_artifact_key(
+                    crate="demo", root=root, profile="pack", dependencies=[], features=None, deflate=None,
+                )
+                self.assertIsNone(k_escape)
+
     def test_async_pipeline_status_and_queue_utilization_metrics(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
