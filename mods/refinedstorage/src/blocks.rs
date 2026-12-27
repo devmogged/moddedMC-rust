@@ -307,10 +307,9 @@ pub(crate) fn grid_display_state(
 /// Each state's properties, face and powered or active flag.
 fn variants(def: &Definition) -> Vec<(String, u8, bool)> {
     if def.role == Role::Interface {
-        let initial = crate::release_block_defaults::INTERFACE_ACTIVE;
-        return [initial, !initial]
+        return crate::release_block_defaults::INTERFACE_NATIVE_VARIANTS
             .into_iter()
-            .map(|active| (format!("active={active}"), 0, active))
+            .map(|([active], properties)| (properties.into(), 0, active))
             .collect();
     }
     let detector = def.role == Role::Detector;
