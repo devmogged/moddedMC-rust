@@ -140,16 +140,15 @@ pub fn register(
     for (tier, name) in IDS.into_iter().enumerate() {
         let id = format!("create_new_age:{name}");
         let item_model = format!("create_new_age:item/{name}");
-        let faces = [2, 3, 4, 5, 1, 0];
-        let properties = faces.map(|f| format!("facing={}", FACES[usize::from(f)]));
-        let shapes = faces.map(|face| [shape(Kind { tier, face })]);
-        let states: Vec<_> = faces
+        let rows = crate::release_models::MOTOR_NATIVE_POSE_ROWS;
+        let shapes = rows.map(|(face, _)| [shape(Kind { tier, face })]);
+        let states: Vec<_> = rows
             .into_iter()
-            .enumerate()
-            .map(|(i, face)| {
-                let (model, x, y) = crate::release_models::pose(&id, &properties[i])?;
+            .zip(&shapes)
+            .map(|((face, properties), shape)| {
+                let (model, x, y) = crate::release_models::pose(&id, properties)?;
                 Some(State {
-                    properties: &properties[i],
+                    properties,
                     physical: "minecraft:iron_block",
                     model,
                     rotating_model: if tier < 3 {
@@ -160,7 +159,7 @@ pub fn register(
                     x,
                     y,
                     orientation: shaft_orientation(face),
-                    shape: &shapes[i],
+                    shape,
                 })
             })
             .collect::<Option<_>>()
@@ -540,6 +539,25 @@ mod drive_tests {
     use super::*;
 
     const MOTOR: Kind = Kind { tier: 0, face: 5 };
+
+    #[test]
+    fn generated_motor_pose_rows_preserve_native_registration_order() -> Result<(), &'static str> {
+        let rows = crate::release_models::MOTOR_NATIVE_POSE_ROWS;
+        let old = [2, 3, 4, 5, 1, 0].map(|face: u8| {
+            (face, format!("facing={}", FACES[usize::from(face)]))
+        });
+        assert_eq!(rows.map(|(face, selector)| (face, selector.to_owned())), old);
+        for name in IDS {
+            let id = format!("create_new_age:{name}");
+            for ((face, properties), (old_face, old_selector)) in rows.into_iter().zip(&old) {
+                assert_eq!(face, *old_face);
+                let actual = crate::release_models::pose(&id, properties).ok_or("generated pose")?;
+                assert_eq!(Some(actual), crate::release_models::pose(&id, old_selector));
+            }
+        }
+        assert!(!IDS.contains(&"reinforced_motor_extension"));
+        Ok(())
+    }
 
     #[test]
     fn refused_host_drive_preserves_the_electrical_store() {
