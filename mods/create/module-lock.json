@@ -172,6 +172,13 @@
         "support-rules.json": "01b10ee1d64168b5c650e9645a08d322f10445a72f979ba3eef836bb10bf2ebb"
       },
       "sha256": "bbdca2a1ff09f30c9120a5ddb0cb1d0f4209879b3fedaa72d1a56956738faced"
+    },
+    "tool": {
+      "path": "src/release_tool_properties.rs",
+      "rules": {
+        "tool-rules.json": "b8babcb81a8af33c61039510c62d193b0412f2c607c7b6f544df66985eefe5a0"
+      },
+      "sha256": "5442be3be67d7fa0ee85e2abea63565f19a44baeb9bac81f3dfc563988736c1a"
     }
   },
   "package": "create",
