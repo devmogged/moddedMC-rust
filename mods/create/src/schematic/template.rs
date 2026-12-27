@@ -22,6 +22,7 @@ pub(super) struct Cell {
     pub at: [i32; 3],
     pub state: usize,
     pub assembler_mode: Option<i32>,
+    pub scroll_value: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -51,6 +52,47 @@ pub(super) struct Template {
     pub cells: Vec<Cell>,
 }
 
+/// Four released SAFE_NBT blocks with typed ScrollValueBehaviour settings.
+/// Admit only that scalar, not their broader saved block-entity payload.
+pub(super) fn scalar_default(id: &str) -> Option<i32> {
+    match id {
+        "create:pulse_repeater" | "create:pulse_extender" => Some(2),
+        "create:pulse_timer" => Some(20),
+        crate::speed_controller::ID => Some(crate::speed_controller::DEFAULT_SPEED),
+        _ => None,
+    }
+}
+
+pub(super) fn valid_scalar(id: &str, value: i32) -> bool {
+    match id {
+        "create:pulse_repeater" | "create:pulse_extender" | "create:pulse_timer" => {
+            (2..=72_000).contains(&value)
+        }
+        crate::speed_controller::ID => (-crate::MAX_SPEED..=crate::MAX_SPEED).contains(&value),
+        _ => false,
+    }
+}
+
+fn captured_scalar(
+    id: &str,
+    pos: Pos,
+    fields: &BTreeMap<String, Value>,
+) -> Option<Value> {
+    if fields.get("id") != Some(&Value::String(id.into()))
+        || [("x", pos.x), ("y", pos.y), ("z", pos.z)]
+            .into_iter()
+            .any(|(key, value)| fields.get(key) != Some(&Value::Int(value)))
+    {
+        return None;
+    }
+    let value = match fields.get("ScrollValue") {
+        None => scalar_default(id)?,
+        Some(Value::Int(value)) if valid_scalar(id, *value) => *value,
+        _ => return None,
+    };
+    Some(fastnbt::nbt!({"id": id, "ScrollValue": value}))
+}
+
 fn word(s: &str, extras: &[u8]) -> bool {
     !s.is_empty()
         && s.len() <= 128
@@ -59,6 +101,17 @@ fn word(s: &str, extras: &[u8]) -> bool {
 }
 
 impl PaletteBlock {
+    fn exact_state(&self, content: moddedmc_api::content::Content) -> Option<u32> {
+        if self.properties.is_empty() {
+            return content.state(&self.id);
+        }
+        let properties = self.properties.iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        content.state(&format!("{}[{properties}]", self.id))
+    }
+
     pub(super) fn is_bed(&self) -> bool {
         let Some(color) = self
             .id
@@ -150,10 +203,22 @@ impl Template {
         let mut additions = BTreeMap::new();
         for cell in &template.cells {
             let pos = crate::offset(min, cell.at);
+            let block = template.palette.get(cell.state)?;
+            if scalar_default(&block.id).is_some() {
+                let snapshot = world.entity_snapshot(pos)?;
+                let content = *crate::CONTENT.get()?;
+                if block.exact_state(content) != Some(snapshot.state)
+                    || world.block_state(pos) != Some(snapshot.state)
+                {
+                    return None;
+                }
+                let fields: BTreeMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+                additions.insert(cell.at, captured_scalar(&block.id, pos, &fields)?);
+                continue;
+            }
             let Some(native) = world.block_entity(pos) else {
                 continue;
             };
-            let block = template.palette.get(cell.state)?;
             if block.is_bed() && plain_bed_actor(&native, pos) {
                 continue;
             }
@@ -199,6 +264,13 @@ impl Template {
         Some((Self::read(&data)?, data))
     }
 
+    /// The existing client-file Table admission remains unchanged: only
+    /// authoritative server capture may issue these new typed settings.
+    pub(super) fn read_local(bytes: &[u8]) -> Option<Self> {
+        let template = Self::read(bytes)?;
+        template.cells.iter().all(|cell| cell.scroll_value.is_none()).then_some(template)
+    }
+
     /// Read a supported palette without erasing entities or inventory data.
     pub(super) fn read(bytes: &[u8]) -> Option<Self> {
         if bytes.is_empty() || bytes.len() > MAX_TEMPLATE_BYTES {
@@ -232,33 +304,38 @@ impl Template {
             {
                 return None;
             }
-            let assembler_mode = if let Some(nbt) = cell.nbt {
-                if src.palette[state].id != crate::cart_assembler_rail::ID {
-                    return None;
-                }
+            let mut assembler_mode = None;
+            let mut scroll_value = None;
+            if let Some(nbt) = cell.nbt {
+                let id = src.palette[state].id.as_str();
                 let Value::Compound(mut fields) = nbt else {
                     return None;
                 };
-                if !matches!(fields.remove("id"), Some(Value::String(id)) if id == crate::cart_assembler_rail::ID)
-                {
+                if !matches!(fields.remove("id"), Some(Value::String(actual)) if actual == id) {
                     return None;
                 }
-                let mode = match fields.remove("ScrollValue") {
-                    None => 0,
-                    Some(Value::Int(value @ 0..=2)) => value,
-                    _ => return None,
-                };
+                if id == crate::cart_assembler_rail::ID {
+                    assembler_mode = Some(match fields.remove("ScrollValue") {
+                        None => 0,
+                        Some(Value::Int(value @ 0..=2)) => value,
+                        _ => return None,
+                    });
+                } else {
+                    scroll_value = Some(match fields.remove("ScrollValue") {
+                        None => scalar_default(id)?,
+                        Some(Value::Int(value)) if valid_scalar(id, value) => value,
+                        _ => return None,
+                    });
+                }
                 if !fields.is_empty() {
                     return None;
                 }
-                Some(mode)
-            } else {
-                None
-            };
+            }
             cells.push(Cell {
                 at: cell.pos,
                 state,
                 assembler_mode,
+                scroll_value,
             });
         }
         cells.sort_unstable_by_key(|cell| [cell.at[1], cell.at[2], cell.at[0]]);
@@ -338,11 +415,13 @@ mod tests {
                     at: [0, 0, 0],
                     state: 0,
                     assembler_mode: None,
+                    scroll_value: None,
                 },
                 Cell {
                     at: [1, 1, 0],
                     state: 1,
                     assembler_mode: None,
+                    scroll_value: None,
                 },
             ],
         };
@@ -361,13 +440,58 @@ mod tests {
             {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
              "nbt": {"id": "create:cart_assembler", "ScrollValue": 2}}
         ]);
-        let template = Template::read(&pack(palette.clone(), blocks, nbt!([]))).unwrap();
+        let raw = pack(palette.clone(), blocks, nbt!([]));
+        let template = Template::read(&raw).unwrap();
         assert_eq!(template.cells[0].assembler_mode, Some(2));
+        assert_eq!(Template::read_local(&raw), Some(template));
         let foreign = nbt!([
             {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
              "nbt": {"id": "minecraft:chest", "ScrollValue": 2}}
         ]);
         assert!(Template::read(&pack(palette, foreign, nbt!([]))).is_none());
+    }
+
+    #[test]
+    fn captures_only_the_four_released_scalar_settings() {
+        let pos = Pos { x: 7, y: 100, z: -3 };
+        for (id, value) in [
+            ("create:pulse_repeater", 17),
+            ("create:pulse_extender", 120),
+            ("create:pulse_timer", 72_000),
+            ("create:rotation_speed_controller", -64),
+        ] {
+            let native = BTreeMap::from([
+                ("id".into(), Value::String(id.into())),
+                ("x".into(), Value::Int(pos.x)),
+                ("y".into(), Value::Int(pos.y)),
+                ("z".into(), Value::Int(pos.z)),
+                ("ScrollValue".into(), Value::Int(value)),
+                ("State".into(), Value::Int(1)),
+                ("Speed".into(), Value::Float(99.0)),
+            ]);
+            let setting = captured_scalar(id, pos, &native).unwrap();
+            assert_eq!(setting, nbt!({"id": id, "ScrollValue": value}));
+            let palette = nbt!([{"Name": id}]);
+            let cells = nbt!([{"pos": [0_i32, 0_i32, 0_i32], "state": 0, "nbt": setting}]);
+            let raw = pack(palette.clone(), cells, nbt!([]));
+            let template = Template::read(&raw).unwrap();
+            assert!(Template::read_local(&raw).is_none());
+            assert_eq!(template.cells[0].scroll_value, Some(value));
+            assert_eq!(template.cells[0].assembler_mode, None);
+            let extra = nbt!([{"pos":[0_i32,0_i32,0_i32],"state":0,
+                "nbt":{"id":id,"ScrollValue":value,"State":1}}]);
+            assert!(Template::read(&pack(palette.clone(), extra, nbt!([]))).is_none());
+            let plain = nbt!([{"pos":[0_i32,0_i32,0_i32],"state":0}]);
+            let plain = Template::read_local(&pack(palette, plain, nbt!([]))).unwrap();
+            assert_eq!(plain.cells[0].scroll_value, None);
+        }
+        assert!(!valid_scalar("create:pulse_timer", 1));
+        assert!(!valid_scalar("create:pulse_timer", 72_001));
+        assert!(!valid_scalar("create:rotation_speed_controller", 257));
+        assert!(!valid_scalar("create:creative_motor", 16));
+        assert_eq!(scalar_default("create:pulse_repeater"), Some(2));
+        assert_eq!(scalar_default("create:pulse_timer"), Some(20));
+        assert_eq!(scalar_default("create:rotation_speed_controller"), Some(16));
     }
 
     #[test]

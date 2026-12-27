@@ -1,0 +1,119 @@
+# -Seed 20261210
+# Genuine native paid server-issued Schematic safe setting projection; no local file or arbitrary entity payload claim.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 368 371 387 417
+await-cmd 30 ^Test passed$ && execute if loaded 371 100 376 if loaded 379 100 411
+cmd fill 368 99 371 387 99 417 minecraft:smooth_stone
+cmd fill 368 100 371 387 106 417 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 372 100 376 create:rotation_speed_controller[axis=x]{ScrollValue:-64}
+cmd setblock 373 100 376 create:pulse_repeater[facing=north,inverted=false,powered=false,powering=false]{ScrollValue:17}
+cmd setblock 374 100 376 create:pulse_extender[facing=north,inverted=true,powered=false,powering=false]{ScrollValue:120}
+cmd setblock 375 100 376 create:pulse_timer[facing=north,inverted=true,powered=false,powering=false]{ScrollValue:43}
+cmd setblock 376 100 376 minecraft:stone_bricks
+cmd setblock 374 100 411 minecraft:oak_planks
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder[minecraft:custom_data={SafeSettingPaid:20}] 4
+cmd item replace block 379 100 383 container.1 with create:rotation_speed_controller[minecraft:custom_data={SafeSettingPaid:21}] 2
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill[minecraft:custom_data={SafeSettingQuill:1}]
+await-cmd 12 OriginalFourSafeSettings$ && execute if block 372 100 376 create:rotation_speed_controller[axis=x] if data block 372 100 376 {ScrollValue:-64} if block 373 100 376 create:pulse_repeater[facing=north,inverted=false] if data block 373 100 376 {ScrollValue:17} if block 374 100 376 create:pulse_extender[facing=north,inverted=true] if data block 374 100 376 {ScrollValue:120} if block 375 100 376 create:pulse_timer[facing=north,inverted=true] if data block 375 100 376 {ScrollValue:43} if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{SafeSettingQuill:1}}}] run say OriginalFourSafeSettings
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 376.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*376\.5.*373\.5
+bot use 376 100 376 north
+await 8 Second position set\.
+bot use 376 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 OneAuthoritativeBlueprint$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Deployed:0b,Bounds:[6,1,1]}}}}] unless data entity tester Inventory[{id:"create:schematic_and_quill"}] run say OneAuthoritativeBlueprint
+# Erase the source after capture: the later paid print must use the stored projection.
+cmd fill 371 100 376 376 100 376 minecraft:air
+cmd tp tester 377.5 100 408.5 0 25
+await 8 \[bot\] teleported to .*377\.5.*408\.5
+bot look-at 377.5 99.99 411.5
+wait 0.3
+bot use 377 99 411 up
+await-cmd 8 StoredProjectionDeployed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,411]}}}}] run say StoredProjectionDeployed
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+await-cmd 8 CannonOwnsPaidPlan$ && execute unless data entity tester Inventory[{id:"create:schematic"}] if data block 378 100 383 Schematicannon.Schematic run say CannonOwnsPaidPlan
+cmd tick freeze
+bot click-label Play
+await-cmd 8 CannonStarted$ && execute if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say CannonStarted
+cmd time query gametime
+cmd tick sprint 8t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 8 FirstControllerActuallyAirborne$ && execute if block 375 100 411 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] unless data block 379 100 383 Items[{Slot:2b}] unless data block 379 100 383 Items[{Slot:3b}] unless data block 379 100 383 Items[{Slot:4b}] unless data block 379 100 383 Items[{Slot:5b}] run say FirstControllerActuallyAirborne
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:block_display,x=370,y=100,z=384,dx=12,dy=24,dz=27]
+bot quit
+stop
+
+start frozen
+cmd forceload add 368 371 387 417
+await-cmd 30 ^Test passed$ && execute if loaded 378 100 383 if loaded 375 100 411 if loaded 379 100 411
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 ColdAirbornePreimage$ && execute if block 375 100 411 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say ColdAirbornePreimage
+cmd time query gametime
+cmd tick sprint 45t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 12 PaidControllerSettingAfterAirborneCold$ && execute if block 375 100 411 create:rotation_speed_controller[axis=x] if data block 375 100 411 {ScrollValue:-64} if block 376 100 411 minecraft:air if block 377 100 411 minecraft:air if block 378 100 411 minecraft:air if block 379 100 411 minecraft:air if data block 379 100 383 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b} run say PaidControllerSettingAfterAirborneCold
+cmd item replace block 379 100 383 container.2 with create:pulse_repeater[minecraft:custom_data={SafeSettingPaid:22}] 2
+cmd item replace block 379 100 383 container.3 with create:pulse_extender[minecraft:custom_data={SafeSettingPaid:23}] 2
+cmd item replace block 379 100 383 container.4 with create:pulse_timer[minecraft:custom_data={SafeSettingPaid:24}] 2
+cmd item replace block 379 100 383 container.5 with minecraft:stone_bricks[minecraft:custom_data={SafeSettingPaid:25}] 2
+cmd tick sprint 160t
+await 60 \[bot\].*commands.tick.sprint.report
+await-cmd 15 AllFourPaidSettingsAndBrick$ && execute if block 375 100 411 create:rotation_speed_controller[axis=x] if data block 375 100 411 {ScrollValue:-64} if block 376 100 411 create:pulse_repeater[facing=north,inverted=false] if data block 376 100 411 {ScrollValue:17} if block 377 100 411 create:pulse_extender[facing=north,inverted=true] if data block 377 100 411 {ScrollValue:120} if block 378 100 411 create:pulse_timer[facing=north,inverted=true] if data block 378 100 411 {ScrollValue:43} if block 374 100 411 minecraft:oak_planks if block 379 100 411 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 379 100 383 Items[{Slot:2b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:22}}}] if data block 379 100 383 Items[{Slot:3b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:23}}}] if data block 379 100 383 Items[{Slot:4b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:24}}}] if data block 379 100 383 Items[{Slot:5b,id:"minecraft:stone_bricks",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:25}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 378 100 383 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} unless data block 378 100 383 Schematicannon.Schematic unless entity @e[type=minecraft:item,x=368,y=99,z=371,dx=19,dy=8,dz=46] run say AllFourPaidSettingsAndBrick
+# A real powered output uses the copied negative RPM; not another saved machine field.
+cmd setblock 375 101 411 create:large_cogwheel[axis=z,waterlogged=false]
+cmd setblock 374 100 411 create:shaft[axis=x,waterlogged=false]
+cmd setblock 375 101 412 create:creative_motor[facing=north]
+cmd tick sprint 6t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd kinetics 375 101 412 32
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 8 create:shaft\[axis=x,waterlogged=false\] at 374 100 411 Speed=-64 Stress= && kinetics 374 100 411
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Take Empty Schematic
+bot click-label Take Empty Schematic
+await-cmd 8 OneReturnedBlank$ && execute if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] if data block 378 100 383 Schematicannon{EmptySchematics:0} run say OneReturnedBlank
+bot quit
+stop
+
+start frozen
+cmd forceload add 368 371 387 417
+await-cmd 30 ^Test passed$ && execute if loaded 378 100 383 if loaded 374 100 411 if loaded 379 100 411
+botstart tester
+await 20 \[bot\] joined as tester
+cmd time query gametime
+cmd tick sprint 30t
+await 20 \[bot\].*commands.tick.sprint.report
+cmd time query gametime
+await-cmd 15 ColdFourExactPaidSettings$ && execute if block 375 100 411 create:rotation_speed_controller[axis=x] if data block 375 100 411 {ScrollValue:-64} if block 376 100 411 create:pulse_repeater[facing=north,inverted=false] if data block 376 100 411 {ScrollValue:17} if block 377 100 411 create:pulse_extender[facing=north,inverted=true] if data block 377 100 411 {ScrollValue:120} if block 378 100 411 create:pulse_timer[facing=north,inverted=true] if data block 378 100 411 {ScrollValue:43} if block 379 100 411 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 379 100 383 Items[{Slot:2b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:22}}}] if data block 379 100 383 Items[{Slot:3b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:23}}}] if data block 379 100 383 Items[{Slot:4b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:24}}}] if data block 379 100 383 Items[{Slot:5b,id:"minecraft:stone_bricks",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:25}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 378 100 383 Schematicannon{Finished:1b,Running:0b,EmptySchematics:0} if data entity tester Inventory[{id:"create:empty_schematic",count:1}] unless data entity tester Inventory[{id:"create:schematic"}] unless entity @e[type=minecraft:item,x=368,y=99,z=371,dx=19,dy=8,dz=46] if data block 374 100 411 {Speed:-64.0f} run say ColdFourExactPaidSettings
+await-cmd 8 create:shaft\[axis=x,waterlogged=false\] at 374 100 411 Speed=-64 Stress= && kinetics 374 100 411
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester create:empty_schematic 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

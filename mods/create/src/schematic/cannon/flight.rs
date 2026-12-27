@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::steam_engine::{compose, rotate_vector, spin};
 
-use super::plan::Shot;
+use super::{super::template::valid_scalar, plan::Shot};
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Flight {
@@ -25,6 +25,8 @@ pub(super) struct Flight {
     pub other: Option<FlightCell>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assembler_mode: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll_value: Option<i32>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -72,6 +74,16 @@ impl Flight {
             materials,
             other,
             assembler_mode: shot.assembler_mode,
+            scroll_value: shot.scroll_value,
+        })
+    }
+
+    /// Old flights carry no scalar field. A new one is valid only for the
+    /// exact registered setting block and never for a paired-cell placement.
+    pub(super) fn valid_scroll(&self) -> bool {
+        self.scroll_value.is_none_or(|value| {
+            let id = self.after.split_once('[').map_or(self.after.as_str(), |(id, _)| id);
+            self.assembler_mode.is_none() && self.other.is_none() && valid_scalar(id, value)
         })
     }
 
@@ -183,6 +195,48 @@ pub(super) fn draw(world: World<'_>, cannon: Pos, time: i64, shots: &[Flight]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_flights_keep_legacy_mode_and_bind_new_settings_to_their_cell() {
+        let mut flight = Flight {
+            target: [0, 64, 0],
+            before: "minecraft:air".into(),
+            after: "create:cart_assembler".into(),
+            launched: 1,
+            arrives: 11,
+            materials: Vec::new(),
+            other: None,
+            assembler_mode: Some(2),
+            scroll_value: None,
+        };
+        let old = fastnbt::to_bytes(&flight).unwrap();
+        let decoded: Flight = fastnbt::from_bytes(&old).unwrap();
+        assert_eq!(decoded.assembler_mode, Some(2));
+        assert_eq!(decoded.scroll_value, None);
+        assert!(decoded.valid_scroll());
+        flight.assembler_mode = None;
+        flight.after = "create:rotation_speed_controller[axis=x]".into();
+        flight.scroll_value = Some(-64);
+        let saved = fastnbt::to_bytes(&flight).unwrap();
+        let mut decoded: Flight = fastnbt::from_bytes(&saved).unwrap();
+        assert_eq!(decoded.scroll_value, Some(-64));
+        assert!(decoded.valid_scroll());
+        decoded.after = "create:creative_motor[facing=up]".into();
+        assert!(!decoded.valid_scroll());
+        decoded.after = "create:pulse_repeater[facing=north]".into();
+        assert!(!decoded.valid_scroll());
+        decoded.scroll_value = Some(17);
+        assert!(decoded.valid_scroll());
+        decoded.assembler_mode = Some(2);
+        assert!(!decoded.valid_scroll());
+        decoded.assembler_mode = None;
+        decoded.other = Some(FlightCell {
+            target: [1, 64, 0],
+            before: "minecraft:air".into(),
+            after: "minecraft:stone".into(),
+        });
+        assert!(!decoded.valid_scroll());
+    }
 
     #[test]
     fn uses_the_original_minimum_and_distance_curve() {

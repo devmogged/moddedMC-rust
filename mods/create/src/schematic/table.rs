@@ -444,7 +444,7 @@ fn install(
     if data.len() > CELL_TEMPLATE_BYTES {
         return Err("The structure is too large for this table.");
     }
-    let template = super::template::Template::read(&data)
+    let template = super::template::Template::read_local(&data)
         .ok_or("The schematic contains unsupported structure data.")?;
     let payload = ByteArray::new(data.into_iter().map(u8::cast_signed).collect());
     slots.blueprint = Some(fastnbt::nbt!({

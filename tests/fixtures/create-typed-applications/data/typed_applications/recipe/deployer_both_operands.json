@@ -1,0 +1,36 @@
+{
+  "type": "create:deploying",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:paper",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedDeployInput": 51
+        }
+      },
+      "strict": false
+    },
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:iron_nugget",
+      "components": {
+        "minecraft:custom_data": {
+          "TypedDeployTool": 52
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:prismarine_shard",
+      "count": 1,
+      "components": {
+        "minecraft:custom_data": {
+          "TypedDeployResult": 53
+        }
+      }
+    }
+  ]
+}

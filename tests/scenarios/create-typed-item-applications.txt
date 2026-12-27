@@ -1,0 +1,432 @@
+# -Seed 20261210
+# Paid default-block/manual and physical two-operand Deployer recipes with selected/strict component controls.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-typed-applications typed-applications
+start
+cmd datapack enable "file/typed-applications" last
+await 15 Loaded datapack 'typed-applications'
+stop
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 0 0 15 15
+cmd tp tester 8.5 151 2.5 0 35
+await 8 \[bot\] teleported to .*8\.5.*2\.5
+await-cmd 30 TypedApplicationArenaLoaded$ && execute if loaded 0 150 0 if loaded 15 156 0 if loaded 0 150 15 if loaded 15 156 15 run say TypedApplicationArenaLoaded
+cmd gamemode survival tester
+cmd tick freeze
+await 8 ^The game is frozen$
+cmd fill 0 150 0 15 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 15 156 15 minecraft:air
+cmd setblock 6 151 3 create:brass_casing
+cmd setblock 2 153 7 create:creative_motor[facing=east]
+cmd setblock 6 153 7 create:creative_motor[facing=east]
+cmd setblock 10 153 7 create:creative_motor[facing=east]
+cmd setblock 13 153 7 create:creative_motor[facing=east]
+cmd setblock 2 153 12 create:creative_motor[facing=east]
+cmd setblock 6 153 12 create:creative_motor[facing=east]
+cmd setblock 10 153 12 create:creative_motor[facing=east]
+cmd setblock 13 153 12 create:creative_motor[facing=east]
+cmd tick sprint 2t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 create:creative_motor.* at 2 153 7 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 2 153 7
+cmd kinetics 2 153 7 0
+await-cmd 15 create:creative_motor.* at 2 153 7 Speed=0 Stress= && kinetics 2 153 7
+await-cmd 15 create:creative_motor.* at 6 153 7 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 6 153 7
+cmd kinetics 6 153 7 0
+await-cmd 15 create:creative_motor.* at 6 153 7 Speed=0 Stress= && kinetics 6 153 7
+await-cmd 15 create:creative_motor.* at 10 153 7 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 10 153 7
+cmd kinetics 10 153 7 0
+await-cmd 15 create:creative_motor.* at 10 153 7 Speed=0 Stress= && kinetics 10 153 7
+await-cmd 15 create:creative_motor.* at 13 153 7 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 13 153 7
+cmd kinetics 13 153 7 0
+await-cmd 15 create:creative_motor.* at 13 153 7 Speed=0 Stress= && kinetics 13 153 7
+await-cmd 15 create:creative_motor.* at 2 153 12 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 2 153 12
+cmd kinetics 2 153 12 0
+await-cmd 15 create:creative_motor.* at 2 153 12 Speed=0 Stress= && kinetics 2 153 12
+await-cmd 15 create:creative_motor.* at 6 153 12 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 6 153 12
+cmd kinetics 6 153 12 0
+await-cmd 15 create:creative_motor.* at 6 153 12 Speed=0 Stress= && kinetics 6 153 12
+await-cmd 15 create:creative_motor.* at 10 153 12 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 10 153 12
+cmd kinetics 10 153 12 0
+await-cmd 15 create:creative_motor.* at 10 153 12 Speed=0 Stress= && kinetics 10 153 12
+await-cmd 15 create:creative_motor.* at 13 153 12 Speed=[+-]?[0-9]+(?:\.[0-9]+)? Stress= && kinetics 13 153 12
+cmd kinetics 13 153 12 0
+await-cmd 15 create:creative_motor.* at 13 153 12 Speed=0 Stress= && kinetics 13 153 12
+cmd setblock 3 153 7 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 3 151 7 minecraft:stone
+cmd setblock 3 154 7 minecraft:redstone_block
+cmd setblock 7 153 7 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 7 151 7 minecraft:stone
+cmd setblock 7 154 7 minecraft:redstone_block
+cmd setblock 11 153 7 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 11 151 7 minecraft:stone
+cmd setblock 11 154 7 minecraft:redstone_block
+cmd setblock 14 153 7 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 14 151 7 create:depot
+cmd setblock 14 154 7 minecraft:redstone_block
+cmd setblock 3 153 12 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 3 151 12 create:depot
+cmd setblock 3 154 12 minecraft:redstone_block
+cmd setblock 7 153 12 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 7 151 12 create:depot
+cmd setblock 7 154 12 minecraft:redstone_block
+cmd setblock 11 153 12 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 11 151 12 create:depot
+cmd setblock 11 154 12 minecraft:redstone_block
+cmd setblock 14 153 12 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 14 151 12 create:depot
+cmd setblock 14 154 12 minecraft:redstone_block
+cmd tick sprint 2t
+await 20 \[bot\].*commands.tick.sprint.report
+# The three direct world cells are placed by a real marked Survival stack; the release tests a default count-one block item afterwards.
+cmd item replace entity tester hotbar.7 with minecraft:stone[minecraft:custom_data={TypedWorldBlock:44}] 3
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+cmd tp tester 3.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*5\.5
+bot look-at 3.5 150.99 3.5
+wait 0.35
+bot use 3 150 3 up
+wait 0.35
+await-cmd 15 TypedPlacedWorld3$ && execute if block 3 151 3 minecraft:stone if data entity tester Inventory[{Slot:7b,id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{TypedWorldBlock:44}}}] run say TypedPlacedWorld3
+cmd tp tester 4.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*4\.5.*5\.5
+bot look-at 4.5 150.99 3.5
+wait 0.35
+bot use 4 150 3 up
+wait 0.35
+await-cmd 15 TypedPlacedWorld4$ && execute if block 4 151 3 minecraft:stone if data entity tester Inventory[{Slot:7b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{TypedWorldBlock:44}}}] run say TypedPlacedWorld4
+cmd tp tester 5.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*5\.5.*5\.5
+bot look-at 5.5 150.99 3.5
+wait 0.35
+bot use 5 150 3 up
+wait 0.35
+await-cmd 15 TypedPlacedWorld5$ && execute if block 5 151 3 minecraft:stone unless data entity tester Inventory[{Slot:7b}] run say TypedPlacedWorld5
+cmd item replace entity tester hotbar.4 with minecraft:amethyst_shard[minecraft:custom_data={TypedManual:31}] 2
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+cmd tp tester 3.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*5\.5
+bot look-at 3.5 151.6 3.99
+wait 0.35
+bot use 3 151 3 south
+wait 0.35
+await-cmd 15 TypedHandExact$ && execute if block 3 151 3 create:andesite_casing if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}}] run say TypedHandExact
+cmd item replace entity tester hotbar.5 with minecraft:amethyst_shard[minecraft:custom_data={TypedManual:31},minecraft:enchantment_glint_override=true] 2
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+cmd tp tester 4.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*4\.5.*5\.5
+bot look-at 4.5 151.6 3.99
+wait 0.35
+bot use 4 151 3 south
+wait 0.35
+await-cmd 15 TypedHandWrongStrict$ && execute if block 4 151 3 minecraft:stone if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}}] run say TypedHandWrongStrict
+cmd item replace entity tester hotbar.6 with minecraft:echo_shard[minecraft:custom_data={TypedHeldSelected:42},minecraft:enchantment_glint_override=true] 2
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+cmd tp tester 5.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*5\.5.*5\.5
+bot look-at 5.5 151.6 3.99
+wait 0.35
+bot use 5 151 3 south
+wait 0.35
+await-cmd 15 TypedHandDefaultRefusesItemMarker$ && execute if block 5 151 3 minecraft:stone if data entity tester Inventory[{Slot:6b,id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}}] run say TypedHandDefaultRefusesItemMarker
+cmd item replace entity tester hotbar.7 with create:sturdy_sheet[minecraft:custom_data={TypedPlainHand:63}] 1
+bot hotbar 7
+await 8 ^\[bot\] did: hotbar 7$
+cmd tp tester 6.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*6\.5.*5\.5
+bot look-at 6.5 151.6 3.99
+wait 0.35
+bot use 6 151 3 south
+wait 0.35
+await-cmd 15 TypedHandPlainControl$ && execute if block 6 151 3 create:railway_casing unless data entity tester Inventory[{Slot:7b}] run say TypedHandPlainControl
+# Each Deployer receives the complete marked tool by the original real underside interaction while motor-zero and redstone-locked.
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={TypedManual:31}] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 3.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*5\.5
+bot look-at 3.5 153.01 7.5
+wait 0.35
+bot use 3 153 7 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedWorldExactHeldPaid$ && execute if data block 3 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31}}} unless data entity tester Inventory[{Slot:0b}] run say TypedWorldExactHeldPaid
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={TypedManual:31},minecraft:enchantment_glint_override=true] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 7.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*7\.5.*5\.5
+bot look-at 7.5 153.01 7.5
+wait 0.35
+bot use 7 153 7 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedWorldWrongHeldHeldPaid$ && execute if data block 7 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:0b}] run say TypedWorldWrongHeldHeldPaid
+cmd item replace entity tester hotbar.0 with minecraft:echo_shard[minecraft:custom_data={TypedHeldSelected:42},minecraft:enchantment_glint_override=true] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 11.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*11\.5.*5\.5
+bot look-at 11.5 153.01 7.5
+wait 0.35
+bot use 11 153 7 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedWorldDefaultRefusesMarkedOperandHeldPaid$ && execute if data block 11 153 7 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:0b}] run say TypedWorldDefaultRefusesMarkedOperandHeldPaid
+cmd item replace entity tester hotbar.0 with minecraft:oak_planks[minecraft:custom_data={TypedPlainTool:61}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 14.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*14\.5.*5\.5
+bot look-at 14.5 153.01 7.5
+wait 0.35
+bot use 14 153 7 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedPlainTransportHeldPaid$ && execute if data block 14 153 7 Deployer.HeldItem{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{TypedPlainTool:61}}} unless data entity tester Inventory[{Slot:0b}] run say TypedPlainTransportHeldPaid
+cmd item replace entity tester hotbar.1 with create:shaft[minecraft:custom_data={TypedPlainInput:62}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 14.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*14\.5.*5\.5
+bot look-at 14.5 151.78 7.5
+wait 0.35
+bot use 14 151 7
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedPlainTransportInputPaid$ && execute if data block 14 151 7 HeldItem.Item{id:"create:shaft",count:1,components:{"minecraft:custom_data":{TypedPlainInput:62}}} unless data entity tester Inventory[{Slot:1b}] run say TypedPlainTransportInputPaid
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget[minecraft:custom_data={TypedDeployTool:52}] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 3.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*10\.5
+bot look-at 3.5 153.01 12.5
+wait 0.35
+bot use 3 153 12 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeploySelectedExactHeldPaid$ && execute if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} unless data entity tester Inventory[{Slot:0b}] run say TypedDeploySelectedExactHeldPaid
+cmd item replace entity tester hotbar.1 with minecraft:paper[minecraft:custom_data={TypedDeployInput:51},minecraft:enchantment_glint_override=true] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 3.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*10\.5
+bot look-at 3.5 151.78 12.5
+wait 0.35
+bot use 3 151 12
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeploySelectedExactInputPaid$ && execute if data block 3 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:1b}] run say TypedDeploySelectedExactInputPaid
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget[minecraft:custom_data={TypedDeployTool:52}] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 7.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*7\.5.*10\.5
+bot look-at 7.5 153.01 12.5
+wait 0.35
+bot use 7 153 12 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeployWrongInputHeldPaid$ && execute if data block 7 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} unless data entity tester Inventory[{Slot:0b}] run say TypedDeployWrongInputHeldPaid
+cmd item replace entity tester hotbar.1 with minecraft:paper[minecraft:custom_data={TypedDeployInput:54},minecraft:enchantment_glint_override=true] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 7.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*7\.5.*10\.5
+bot look-at 7.5 151.78 12.5
+wait 0.35
+bot use 7 151 12
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeployWrongInputInputPaid$ && execute if data block 7 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:54},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:1b}] run say TypedDeployWrongInputInputPaid
+cmd item replace entity tester hotbar.0 with minecraft:echo_shard[minecraft:custom_data={TypedHeldSelected:42},minecraft:enchantment_glint_override=true] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 11.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*11\.5.*10\.5
+bot look-at 11.5 153.01 12.5
+wait 0.35
+bot use 11 153 12 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedCarriedApplicationHeldPaid$ && execute if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:0b}] run say TypedCarriedApplicationHeldPaid
+cmd item replace entity tester hotbar.1 with minecraft:stone[minecraft:custom_data={TypedWorldBlock:44}] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 11.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*11\.5.*10\.5
+bot look-at 11.5 151.78 12.5
+wait 0.35
+bot use 11 151 12
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedCarriedApplicationInputPaid$ && execute if data block 11 151 12 HeldItem.Item{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{TypedWorldBlock:44}}} unless data entity tester Inventory[{Slot:1b}] run say TypedCarriedApplicationInputPaid
+cmd item replace entity tester hotbar.0 with minecraft:iron_nugget[minecraft:custom_data={TypedDeployTool:52},minecraft:enchantment_glint_override=true] 2
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 14.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*14\.5.*10\.5
+bot look-at 14.5 153.01 12.5
+wait 0.35
+bot use 14 153 12 down
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeployStrictWrongToolHeldPaid$ && execute if data block 14 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:0b}] run say TypedDeployStrictWrongToolHeldPaid
+cmd item replace entity tester hotbar.1 with minecraft:paper[minecraft:custom_data={TypedDeployInput:51},minecraft:enchantment_glint_override=true] 1
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 14.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*14\.5.*10\.5
+bot look-at 14.5 151.78 12.5
+wait 0.35
+bot use 14 151 12
+wait 0.35
+cmd tick sprint 1t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeployStrictWrongToolInputPaid$ && execute if data block 14 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} unless data entity tester Inventory[{Slot:1b}] run say TypedDeployStrictWrongToolInputPaid
+# Exact all-eight preimages: recognition cannot debit until real motion.
+await-cmd 15 TypedWorldExactBefore$ && execute if data block 3 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31}}} if block 3 151 7 minecraft:stone run say TypedWorldExactBefore
+await-cmd 15 TypedWorldWrongHeldBefore$ && execute if data block 7 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}} if block 7 151 7 minecraft:stone run say TypedWorldWrongHeldBefore
+await-cmd 15 TypedWorldDefaultRefusesMarkedOperandBefore$ && execute if data block 11 153 7 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} if block 11 151 7 minecraft:stone run say TypedWorldDefaultRefusesMarkedOperandBefore
+await-cmd 15 TypedPlainTransportBefore$ && execute if data block 14 153 7 Deployer.HeldItem{id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{TypedPlainTool:61}}} if data block 14 151 7 HeldItem.Item{id:"create:shaft",count:1,components:{"minecraft:custom_data":{TypedPlainInput:62}}} run say TypedPlainTransportBefore
+await-cmd 15 TypedDeploySelectedExactBefore$ && execute if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} if data block 3 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} run say TypedDeploySelectedExactBefore
+await-cmd 15 TypedDeployWrongInputBefore$ && execute if data block 7 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} if data block 7 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:54},"minecraft:enchantment_glint_override":1b}} run say TypedDeployWrongInputBefore
+await-cmd 15 TypedCarriedApplicationBefore$ && execute if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} if data block 11 151 12 HeldItem.Item{id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{TypedWorldBlock:44}}} run say TypedCarriedApplicationBefore
+await-cmd 15 TypedDeployStrictWrongToolBefore$ && execute if data block 14 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52},"minecraft:enchantment_glint_override":1b}} if data block 14 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} run say TypedDeployStrictWrongToolBefore
+cmd kinetics 2 153 7 128
+await-cmd 15 create:creative_motor.* at 2 153 7 Speed=128 Stress= && kinetics 2 153 7
+cmd kinetics 6 153 7 128
+await-cmd 15 create:creative_motor.* at 6 153 7 Speed=128 Stress= && kinetics 6 153 7
+cmd kinetics 10 153 7 128
+await-cmd 15 create:creative_motor.* at 10 153 7 Speed=128 Stress= && kinetics 10 153 7
+cmd kinetics 13 153 7 128
+await-cmd 15 create:creative_motor.* at 13 153 7 Speed=128 Stress= && kinetics 13 153 7
+cmd kinetics 2 153 12 128
+await-cmd 15 create:creative_motor.* at 2 153 12 Speed=128 Stress= && kinetics 2 153 12
+cmd kinetics 6 153 12 128
+await-cmd 15 create:creative_motor.* at 6 153 12 Speed=128 Stress= && kinetics 6 153 12
+cmd kinetics 10 153 12 128
+await-cmd 15 create:creative_motor.* at 10 153 12 Speed=128 Stress= && kinetics 10 153 12
+cmd kinetics 13 153 12 128
+await-cmd 15 create:creative_motor.* at 13 153 12 Speed=128 Stress= && kinetics 13 153 12
+cmd setblock 3 154 7 minecraft:air
+cmd setblock 7 154 7 minecraft:air
+cmd setblock 11 154 7 minecraft:air
+cmd setblock 14 154 7 minecraft:air
+cmd setblock 3 154 12 minecraft:air
+cmd setblock 7 154 12 minecraft:air
+cmd setblock 11 154 12 minecraft:air
+cmd setblock 14 154 12 minecraft:air
+cmd tick sprint 120t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedWorldExactWarm$ && execute if block 3 151 7 create:andesite_casing if data block 3 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}} run say TypedWorldExactWarm
+await-cmd 15 TypedWorldWrongHeldWarm$ && execute if block 7 151 7 minecraft:stone if data block 7 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}} run say TypedWorldWrongHeldWarm
+await-cmd 15 TypedWorldDefaultRefusesMarkedOperandWarm$ && execute if block 11 151 7 minecraft:stone if data block 11 153 7 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedWorldDefaultRefusesMarkedOperandWarm
+await-cmd 15 TypedPlainTransportWarm$ && execute if data block 14 151 7 HeldItem.Item{id:"create:cogwheel",count:1} unless data block 14 153 7 Deployer.HeldItem run say TypedPlainTransportWarm
+await-cmd 15 TypedDeploySelectedExactWarm$ && execute if data block 3 151 12 HeldItem.Item{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{TypedDeployResult:53}}} if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeploySelectedExactWarm
+await-cmd 15 TypedDeployWrongInputWarm$ && execute if data block 7 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:54},"minecraft:enchantment_glint_override":1b}} if data block 7 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeployWrongInputWarm
+await-cmd 15 TypedCarriedApplicationWarm$ && execute if data block 11 151 12 HeldItem.Item{id:"create:brass_casing",count:1} if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedCarriedApplicationWarm
+await-cmd 15 TypedDeployStrictWrongToolWarm$ && execute if data block 14 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} if data block 14 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52},"minecraft:enchantment_glint_override":1b}} run say TypedDeployStrictWrongToolWarm
+cmd setblock 3 154 7 minecraft:redstone_block
+cmd setblock 7 154 7 minecraft:redstone_block
+cmd setblock 11 154 7 minecraft:redstone_block
+cmd setblock 14 154 7 minecraft:redstone_block
+cmd setblock 3 154 12 minecraft:redstone_block
+cmd setblock 7 154 12 minecraft:redstone_block
+cmd setblock 11 154 12 minecraft:redstone_block
+cmd setblock 14 154 12 minecraft:redstone_block
+cmd tick sprint 20t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedHandWarmAccounting$ && execute if block 3 151 3 create:andesite_casing if block 4 151 3 minecraft:stone if block 5 151 3 minecraft:stone if block 6 151 3 create:railway_casing if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}}] unless data entity tester Inventory[{Slot:7b}] run say TypedHandWarmAccounting
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 0 0 15 15
+await-cmd 30 TypedApplicationColdLoaded$ && execute if loaded 0 150 0 if loaded 15 156 15 run say TypedApplicationColdLoaded
+await-cmd 15 TypedWorldExactCold$ && execute if block 3 151 7 create:andesite_casing if data block 3 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}} run say TypedWorldExactCold
+await-cmd 15 TypedWorldWrongHeldCold$ && execute if block 7 151 7 minecraft:stone if data block 7 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}} run say TypedWorldWrongHeldCold
+await-cmd 15 TypedWorldDefaultRefusesMarkedOperandCold$ && execute if block 11 151 7 minecraft:stone if data block 11 153 7 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedWorldDefaultRefusesMarkedOperandCold
+await-cmd 15 TypedPlainTransportCold$ && execute if data block 14 151 7 HeldItem.Item{id:"create:cogwheel",count:1} unless data block 14 153 7 Deployer.HeldItem run say TypedPlainTransportCold
+await-cmd 15 TypedDeploySelectedExactCold$ && execute if data block 3 151 12 HeldItem.Item{id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{TypedDeployResult:53}}} if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeploySelectedExactCold
+await-cmd 15 TypedDeployWrongInputCold$ && execute if data block 7 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:54},"minecraft:enchantment_glint_override":1b}} if data block 7 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeployWrongInputCold
+await-cmd 15 TypedCarriedApplicationCold$ && execute if data block 11 151 12 HeldItem.Item{id:"create:brass_casing",count:1} if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedCarriedApplicationCold
+await-cmd 15 TypedDeployStrictWrongToolCold$ && execute if data block 14 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} if data block 14 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52},"minecraft:enchantment_glint_override":1b}} run say TypedDeployStrictWrongToolCold
+await-cmd 15 TypedHandColdAccounting$ && execute if block 3 151 3 create:andesite_casing if block 4 151 3 minecraft:stone if block 5 151 3 minecraft:stone if block 6 151 3 create:railway_casing if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}}] run say TypedHandColdAccounting
+# Physically recover the three actual transported products from their own Depots.
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+cmd tp tester 14.5 151 5.5 0 30
+await 8 \[bot\] teleported to .*14\.5.*5\.5
+bot look-at 14.5 151.78 7.5
+wait 0.35
+bot use 14 151 7
+wait 0.35
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedPlainTransportReturned$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cogwheel",count:1}] unless data block 14 151 7 HeldItem.Item unless data block 14 153 7 Deployer.HeldItem run say TypedPlainTransportReturned
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+cmd tp tester 3.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*3\.5.*10\.5
+bot look-at 3.5 151.78 12.5
+wait 0.35
+bot use 3 151 12
+wait 0.35
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedDeploySelectedExactReturned$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{TypedDeployResult:53}}}] unless data block 3 151 12 HeldItem.Item if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeploySelectedExactReturned
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+cmd tp tester 11.5 151 10.5 0 30
+await 8 \[bot\] teleported to .*11\.5.*10\.5
+bot look-at 11.5 151.78 12.5
+wait 0.35
+bot use 11 151 12
+wait 0.35
+cmd tick sprint 4t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 15 TypedCarriedApplicationReturned$ && execute if data entity tester Inventory[{Slot:2b,id:"create:brass_casing",count:1}] unless data block 11 151 12 HeldItem.Item if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedCarriedApplicationReturned
+cmd tick sprint 10t
+await 20 \[bot\].*commands.tick.sprint.report
+bot quit
+stop
+start frozen
+botstart tester
+await 30 \[bot\] joined as tester
+cmd forceload add 0 0 15 15
+await-cmd 30 TypedApplicationFinalLoaded$ && execute if loaded 0 150 0 if loaded 15 156 15 run say TypedApplicationFinalLoaded
+await-cmd 15 TypedPlainTransportFinalOnce$ && execute if data entity tester Inventory[{Slot:0b,id:"create:cogwheel",count:1}] unless data block 14 151 7 HeldItem.Item unless data block 14 153 7 Deployer.HeldItem unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cogwheel"}}] run say TypedPlainTransportFinalOnce
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester create:cogwheel 0
+await-cmd 15 TypedDeploySelectedExactFinalOnce$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:prismarine_shard",count:1,components:{"minecraft:custom_data":{TypedDeployResult:53}}}] unless data block 3 151 12 HeldItem.Item if data block 3 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedDeployTool:52}}} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:prismarine_shard",components:{"minecraft:custom_data":{TypedDeployResult:53}}}}] run say TypedDeploySelectedExactFinalOnce
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:prismarine_shard 0
+await-cmd 15 TypedCarriedApplicationFinalOnce$ && execute if data entity tester Inventory[{Slot:2b,id:"create:brass_casing",count:1}] unless data block 11 151 12 HeldItem.Item if data block 11 153 12 Deployer.HeldItem{id:"minecraft:echo_shard",count:1,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} unless entity @e[type=minecraft:item,nbt={Item:{id:"create:brass_casing"}}] run say TypedCarriedApplicationFinalOnce
+await-cmd 8 ^Found 1 matching item\(s\) on player tester$ && clear tester create:brass_casing 0
+await-cmd 15 TypedWorldExactFinal$ && execute if block 3 151 7 create:andesite_casing if data block 3 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}} run say TypedWorldExactFinal
+await-cmd 15 TypedWorldWrongHeldFinal$ && execute if block 7 151 7 minecraft:stone if data block 7 153 7 Deployer.HeldItem{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}} run say TypedWorldWrongHeldFinal
+await-cmd 15 TypedWorldDefaultRefusesMarkedOperandFinal$ && execute if block 11 151 7 minecraft:stone if data block 11 153 7 Deployer.HeldItem{id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}} run say TypedWorldDefaultRefusesMarkedOperandFinal
+await-cmd 15 TypedDeployWrongInputFinal$ && execute if data block 7 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:54},"minecraft:enchantment_glint_override":1b}} if data block 7 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52}}} run say TypedDeployWrongInputFinal
+await-cmd 15 TypedDeployStrictWrongToolFinal$ && execute if data block 14 151 12 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedDeployInput:51},"minecraft:enchantment_glint_override":1b}} if data block 14 153 12 Deployer.HeldItem{id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{TypedDeployTool:52},"minecraft:enchantment_glint_override":1b}} run say TypedDeployStrictWrongToolFinal
+await-cmd 15 TypedFinalPaidHand$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{TypedManual:31}}}] if data entity tester Inventory[{Slot:5b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedManual:31},"minecraft:enchantment_glint_override":1b}}] if data entity tester Inventory[{Slot:6b,id:"minecraft:echo_shard",count:2,components:{"minecraft:custom_data":{TypedHeldSelected:42},"minecraft:enchantment_glint_override":1b}}] unless data entity tester Inventory[{Slot:7b}] run say TypedFinalPaidHand
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

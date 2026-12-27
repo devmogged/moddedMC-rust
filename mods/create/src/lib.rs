@@ -2296,6 +2296,30 @@ fn is_zero(value: &f32) -> bool {
     *value == 0.0
 }
 
+/// A newly published owned-cell placement may already contain a safe
+/// Rotation Speed Controller setting. Do not load its network, speed, owner
+/// or any operational state into the fresh kinetic actor.
+fn initial_speed_setting(world: World<'_>, pos: Pos, state: u32) -> Option<i32> {
+    let snapshot = world.entity_snapshot(pos)?;
+    if snapshot.state != state || world.block_state(pos) != Some(state) {
+        return None;
+    }
+    let fields: std::collections::BTreeMap<String, fastnbt::Value> =
+        fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    use fastnbt::Value;
+    if fields.get("id") != Some(&Value::String(speed_controller::ID.into()))
+        || [("x", pos.x), ("y", pos.y), ("z", pos.z)]
+            .into_iter()
+            .any(|(key, value)| fields.get(key) != Some(&Value::Int(value)))
+    {
+        return None;
+    }
+    match fields.get("ScrollValue") {
+        Some(Value::Int(value)) if (-MAX_SPEED..=MAX_SPEED).contains(value) => Some(*value),
+        _ => None,
+    }
+}
+
 fn load(world: World<'_>, pos: Pos, kind: Kind) -> Be {
     let mut be = Be::new(kind);
     let Some(data) = world.entity(pos).and_then(|bytes| {
@@ -2982,6 +3006,12 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                             } else {
                                 Be::new(kind)
                             };
+                            if event.reason == content::STATE_CHANGED
+                                && matches!(kind, Kind::SpeedController(_))
+                                && let Some(value) = initial_speed_setting(world, pos, event.state)
+                            {
+                                be.generated = value;
+                            }
                             if let Kind::Belt(belt) = kind {
                                 let cased = states
                                     .by_id

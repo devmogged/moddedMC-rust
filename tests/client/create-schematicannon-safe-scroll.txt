@@ -1,0 +1,157 @@
+# Genuine paired stock Java 26.3 authoritative safe settings; local file itself and arbitrary BE data are outside scope.
+seed 20261210
+area 0 149 0 24 175 45
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 24 150 45 minecraft:smooth_stone
+cmd fill 0 151 0 24 157 45 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 5 151 6 create:rotation_speed_controller[axis=x]{ScrollValue:-64}
+cmd setblock 6 151 6 create:pulse_repeater[facing=north,inverted=false,powered=false,powering=false]{ScrollValue:17}
+cmd setblock 7 151 6 create:pulse_extender[facing=north,inverted=true,powered=false,powering=false]{ScrollValue:120}
+cmd setblock 8 151 6 create:pulse_timer[facing=north,inverted=true,powered=false,powering=false]{ScrollValue:43}
+cmd setblock 9 151 6 minecraft:stone_bricks
+cmd setblock 10 151 41 minecraft:oak_planks
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder[minecraft:custom_data={SafeSettingPaid:20}] 4
+cmd item replace block 15 151 12 container.1 with create:rotation_speed_controller[minecraft:custom_data={SafeSettingPaid:21}] 2
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={SafeSettingQuill:1}]
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with create:pulse_repeater[minecraft:custom_data={SafeSettingPaid:22}] 2
+cmd item replace entity TestClient hotbar.2 with create:pulse_extender[minecraft:custom_data={SafeSettingPaid:23}] 2
+cmd item replace entity TestClient hotbar.3 with create:pulse_timer[minecraft:custom_data={SafeSettingPaid:24}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:stone_bricks[minecraft:custom_data={SafeSettingPaid:25}] 2
+cmd execute if block 5 151 6 create:rotation_speed_controller[axis=x] if data block 5 151 6 {ScrollValue:-64} if block 6 151 6 create:pulse_repeater[facing=north,inverted=false] if data block 6 151 6 {ScrollValue:17} if block 7 151 6 create:pulse_extender[facing=north,inverted=true] if data block 7 151 6 {ScrollValue:120} if block 8 151 6 create:pulse_timer[facing=north,inverted=true] if data block 8 151 6 {ScrollValue:43} if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{SafeSettingQuill:1}}}] run say OriginalFourSafeSettings
+expect ^.*OriginalFourSafeSettings$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[9.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[9.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Safe Settings Workshop"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Safe Settings Workshop",Deployed:0b,Bounds:[6,1,1]}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}] run say OneAuthoritativeBlueprint
+expect ^.*OneAuthoritativeBlueprint$
+# The server-issued blueprint must not re-read the original blocks or use the vanilla-carrier local file.
+cmd fill 4 151 6 9 151 6 minecraft:air
+client camera {"pos":[13.5,151,38.5],"yaw":0,"pitch":25}
+client look_at {"pos":[13.5,150.99,41.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,41]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[10,151,41]}}}}] run say StoredProjectionDeployed
+expect ^.*StoredProjectionDeployed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon.Schematic run say CannonOwnsPaidPlan
+expect ^.*CannonOwnsPaidPlan$
+client-step 4 screen_click {"label":"Play"}
+client close_screen {}
+cmd execute if data block 14 151 12 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say CannonStarted
+expect ^.*CannonStarted$
+cmd time query gametime
+tick 8
+cmd time query gametime
+cmd execute if block 11 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] unless data block 15 151 12 Items[{Slot:2b}] unless data block 15 151 12 Items[{Slot:3b}] unless data block 15 151 12 Items[{Slot:4b}] unless data block 15 151 12 Items[{Slot:5b}] run say FirstControllerActuallyAirborne
+expect ^.*FirstControllerActuallyAirborne$
+cmd execute if entity @e[type=minecraft:block_display,x=7,y=151,z=13,dx=12,dy=24,dz=28]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+cmd forceload add 0 0 24 45
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 14 151 12 if loaded 11 151 41 if loaded 15 151 41 run say ColdAirborneLoaded
+expect ^.*ColdAirborneLoaded$
+cmd execute if block 11 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 14 151 12 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0} run say ColdAirbornePreimage
+expect ^.*ColdAirbornePreimage$
+cmd time query gametime
+tick 45
+cmd time query gametime
+cmd execute if block 11 151 41 create:rotation_speed_controller[axis=x] if data block 11 151 41 {ScrollValue:-64} if block 12 151 41 minecraft:air if block 13 151 41 minecraft:air if block 14 151 41 minecraft:air if block 15 151 41 minecraft:air if data block 15 151 12 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 14 151 12 Schematicannon{Running:1b,Finished:0b} run say PaidControllerSettingAfterAirborneCold
+expect ^.*PaidControllerSettingAfterAirborneCold$
+# Real paid restock: four physical marked two-stacks move from the same player to four Barrel cells.
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:pulse_repeater",count:2,components:{"minecraft:custom_data":{SafeSettingPaid:22}}}] if data entity TestClient Inventory[{Slot:2b,id:"create:pulse_extender",count:2,components:{"minecraft:custom_data":{SafeSettingPaid:23}}}] if data entity TestClient Inventory[{Slot:3b,id:"create:pulse_timer",count:2,components:{"minecraft:custom_data":{SafeSettingPaid:24}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stone_bricks",count:2,components:{"minecraft:custom_data":{SafeSettingPaid:25}}}] run say FourPhysicalRestockPayers
+expect ^.*FourPhysicalRestockPayers$
+client hotbar_select {"slot":0}
+client camera {"pos":[15.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[15.5,151.50,12.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":55,"button":0}
+client-step 4 slot_click {"slot":2,"button":0}
+client-step 4 slot_click {"slot":56,"button":0}
+client-step 4 slot_click {"slot":3,"button":0}
+client-step 4 slot_click {"slot":57,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client-step 4 slot_click {"slot":58,"button":0}
+client-step 4 slot_click {"slot":5,"button":0}
+client close_screen {}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] run say PhysicalRestockLeftPlayer
+expect ^.*PhysicalRestockLeftPlayer$
+tick 160
+cmd execute if block 11 151 41 create:rotation_speed_controller[axis=x] if data block 11 151 41 {ScrollValue:-64} if block 12 151 41 create:pulse_repeater[facing=north,inverted=false] if data block 12 151 41 {ScrollValue:17} if block 13 151 41 create:pulse_extender[facing=north,inverted=true] if data block 13 151 41 {ScrollValue:120} if block 14 151 41 create:pulse_timer[facing=north,inverted=true] if data block 14 151 41 {ScrollValue:43} if block 10 151 41 minecraft:oak_planks if block 15 151 41 minecraft:stone_bricks if data block 15 151 12 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 15 151 12 Items[{Slot:2b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:22}}}] if data block 15 151 12 Items[{Slot:3b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:23}}}] if data block 15 151 12 Items[{Slot:4b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:24}}}] if data block 15 151 12 Items[{Slot:5b,id:"minecraft:stone_bricks",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:25}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 14 151 12 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} unless data block 14 151 12 Schematicannon.Schematic unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=24,dy=16,dz=45] run say AllFourPaidSettingsAndBrick
+expect ^.*AllFourPaidSettingsAndBrick$
+# Physical powered verification reads actual controlled shaft speed after the copied setting.
+cmd setblock 11 152 41 create:large_cogwheel[axis=z,waterlogged=false]
+cmd setblock 10 151 41 create:shaft[axis=x,waterlogged=false]
+cmd setblock 11 152 42 create:creative_motor[facing=north]
+tick 6
+cmd kinetics 11 152 42 32
+tick 20
+cmd kinetics 10 151 41
+expect create:shaft\[axis=x,waterlogged=false\] at 10 151 41 Speed=-64 Stress=
+client camera {"pos":[13.5,151,10.3],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client close_screen {}
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon{EmptySchematics:0} run say OneReturnedBlank
+expect ^.*OneReturnedBlank$
+client disconnect
+restart
+cmd forceload add 0 0 24 45
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 14 151 12 if loaded 10 151 41 if loaded 15 151 41 run say FinalColdLoaded
+expect ^.*FinalColdLoaded$
+cmd time query gametime
+tick 30
+cmd time query gametime
+cmd execute if block 11 151 41 create:rotation_speed_controller[axis=x] if data block 11 151 41 {ScrollValue:-64} if block 12 151 41 create:pulse_repeater[facing=north,inverted=false] if data block 12 151 41 {ScrollValue:17} if block 13 151 41 create:pulse_extender[facing=north,inverted=true] if data block 13 151 41 {ScrollValue:120} if block 14 151 41 create:pulse_timer[facing=north,inverted=true] if data block 14 151 41 {ScrollValue:43} if block 15 151 41 minecraft:stone_bricks if data block 15 151 12 Items[{Slot:1b,id:"create:rotation_speed_controller",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:21}}}] if data block 15 151 12 Items[{Slot:2b,id:"create:pulse_repeater",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:22}}}] if data block 15 151 12 Items[{Slot:3b,id:"create:pulse_extender",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:23}}}] if data block 15 151 12 Items[{Slot:4b,id:"create:pulse_timer",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:24}}}] if data block 15 151 12 Items[{Slot:5b,id:"minecraft:stone_bricks",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:25}}}] if data block 15 151 12 Items[{Slot:0b,id:"minecraft:gunpowder",count:1,components:{"minecraft:custom_data":{SafeSettingPaid:20}}}] if data block 14 151 12 Schematicannon{Finished:1b,Running:0b,EmptySchematics:0} if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=24,dy=16,dz=45] if data block 10 151 41 {Speed:-64.0f} run say ColdFourExactPaidSettings
+expect ^.*ColdFourExactPaidSettings$
+cmd kinetics 10 151 41
+expect create:shaft\[axis=x,waterlogged=false\] at 10 151 41 Speed=-64 Stress=
+cmd clear TestClient create:empty_schematic 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+stop

@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Typed item application and Deployer physical operand parity",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

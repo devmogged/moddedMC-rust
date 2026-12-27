@@ -1,5 +1,8 @@
 //! ManualApplicationRecipe for in-world block conversions.
 
+use std::collections::HashMap;
+
+use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, World},
@@ -20,7 +23,7 @@ pub fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
     let Some(recipes) = processing_recipes::current() else {
         return UseResult::Pass;
     };
-    let Some(recipe) = recipe_at(world, position, &recipes, context.item) else {
+    let Some(recipe) = recipe_at(world, position, &recipes, context.item, || context.stack.read()) else {
         return UseResult::Pass;
     };
     if !apply(world, position, recipe) {
@@ -43,17 +46,30 @@ pub fn recipe_at<'a>(
     position: Pos,
     recipes: &'a RecipeBook,
     ingredient: &str,
+    held_saved: impl FnOnce() -> Option<Vec<u8>>,
 ) -> Option<&'a ItemApplication> {
-    let recipes = recipes.applications(ingredient);
-    if recipes.is_empty() {
-        return None;
-    }
-    let mut state = [content::UNLOADED_STATE];
-    if !world.read(&[position], &mut state) {
-        return None;
-    }
-    let item = CONTENT.get()?.block_item(state[0])?;
-    recipes.iter().find(|recipe| recipe.matches(&item))
+    recipes.application(
+        ingredient,
+        held_saved,
+        || {
+            let mut state = [content::UNLOADED_STATE];
+            if !world.read(&[position], &mut state) {
+                return None;
+            }
+            CONTENT.get()?.block_item(state[0]).filter(|item| item != "minecraft:air")
+        },
+        default_block_item,
+    )
+}
+
+fn default_block_item(id: &str) -> Option<Vec<u8>> {
+    // The released testBlock constructs a count-one default item from the
+    // actual placed block type. It never copies a block entity or drop data.
+    fastnbt::to_bytes(&Value::Compound(HashMap::from([
+        ("id".to_owned(), Value::String(id.to_owned())),
+        ("count".to_owned(), Value::Int(1)),
+    ])))
+    .ok()
 }
 
 pub fn apply(world: World<'_>, position: Pos, recipe: &ItemApplication) -> bool {
@@ -110,4 +126,16 @@ fn copy_properties(source: &str, target: &str) -> Option<String> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(format!("{block}[{}]", fields.join(",")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placed_block_operand_is_one_default_item_and_not_block_entity_data() {
+        let saved = default_block_item("minecraft:stone")
+            .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok());
+        assert_eq!(saved, Some(fastnbt::nbt!({"id":"minecraft:stone", "count":1i32})));
+    }
 }

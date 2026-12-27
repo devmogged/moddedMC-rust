@@ -283,7 +283,8 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let at = shot.position();
     let before = world.block_state(at)?;
     let after = content.state(&shot.after)?;
-    let mut can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
+    let mut can_place = shot.valid_scroll()
+        && content.describe_state(before).as_deref() == Some(shot.before.as_str())
         && world.block_entity(at).is_none()
         && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
     let other = if let Some(other) = &shot.other {
@@ -302,8 +303,8 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
         let carrier = (pos, &machine.before);
         let cell = (at, before, after);
         let edit = saved.edit(&bytes);
-        if let Some(mode) = shot.assembler_mode {
-            let fields = fastnbt::to_bytes(&fastnbt::nbt!({"ScrollValue": mode})).ok()?;
+        if let Some(value) = shot.assembler_mode.or(shot.scroll_value) {
+            let fields = fastnbt::to_bytes(&fastnbt::nbt!({"ScrollValue": value})).ok()?;
             multi_entity_cas::compare_archived_owned_cell(world, carrier, cell, &fields, edit)
         } else if let Some(other) = other {
             multi_entity_cas::compare_archived_cells(world, carrier, &[cell, other], edit)
@@ -350,7 +351,9 @@ pub(super) fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::
     if before == shot.state || plan::within(pos, shot.at, 2) || !may_displace_cell(world, shot.at) {
         return Choice::Skip;
     }
-    if shot.assembler_mode.is_some() && !multi_entity_cas::supports_archived_owned_cell() {
+    if (shot.assembler_mode.is_some() || shot.scroll_value.is_some())
+        && !multi_entity_cas::supports_archived_owned_cell()
+    {
         return Choice::Wait;
     }
     let other_before = if let Some((other, _)) = shot.other {
