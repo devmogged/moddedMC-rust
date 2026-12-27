@@ -113,9 +113,11 @@ client-step 12 use {"ticks":1}
 completed-clock
 client read_screen
 client assert_result {"pointer":"/slots/89/index","equals":89}
-client read_screen
+client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/count","equals":1}
-client assert_result {"pointer":"/slots/0/item","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"1k Storage Disk"}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 client read_screen
@@ -575,9 +577,11 @@ client read_screen
 client assert_result {"pointer":"/slots/89/index","equals":89}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
-client read_screen
+client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/3/count","equals":1}
-client assert_result {"pointer":"/slots/3/item","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/3/properties/model","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/3/properties/name","equals":"1k Storage Disk"}
 client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
 completed-clock
 client read_screen
