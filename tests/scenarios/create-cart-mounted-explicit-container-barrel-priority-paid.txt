@@ -49,11 +49,33 @@ await 8 ^\[bot\] did: hotbar 0$
 await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
 bot look-at 0.5 151.05 1.5
 await 8 ^\[bot\] did: look-at
+# Diagnostic read-only pre-click observations; original physical click and world sprint unchanged.
+await-cmd 35 following entity data: \[-?[0-9.]+d,\s*-?[0-9.]+d,\s*-?[0-9.]+d\]$ && data get entity tester Pos
+await-cmd 35 following entity data: \[-?[0-9.]+f,\s*-?[0-9.]+f\]$ && data get entity tester Rotation
+await-cmd 35 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 35 ^Test (?:passed|failed)$ && execute if loaded 0 151 1
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 minecraft:rail[shape=east_west]
+await-cmd 45 ^Completed overworld game time 7711901: [0-9]+ tick\(s\)$ && tick query completed 7711901
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot use 0 151 1 up main 0.5 0.125 0.5
 await 8 ^\[bot\] did: use
 cmd tick sprint 8t
 await 60 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 7711003: [0-9]+ tick\(s\)$ && tick query completed 7711003
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+# Diagnostic read-only post-click observations at the unchanged actual T18; original strict aggregate follows.
+await-cmd 35 ^(?:Test passed\. Count: 1|Test failed)$ && execute if entity @a[name=tester,gamemode=survival]
+await-cmd 35 ^Test (?:passed|failed)$ && execute if loaded 0 151 1
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 create:cart_assembler
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true]
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=false]
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 minecraft:rail[shape=east_west]
+await-cmd 35 ^Test (?:passed|failed)$ && execute if block 0 151 1 minecraft:air
+await-cmd 35 ^Test (?:passed|failed)$ && execute if data entity tester Inventory[{Slot:0b}]
+await-cmd 35 following entity data: \[-?[0-9.]+d,\s*-?[0-9.]+d,\s*-?[0-9.]+d\]$ && data get entity tester Pos
+await-cmd 35 following entity data: \[-?[0-9.]+f,\s*-?[0-9.]+f\]$ && data get entity tester Rotation
+await-cmd 35 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7711902: [0-9]+ tick\(s\)$ && tick query completed 7711902
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 35 \bCartBarrelBucketAssemblerPaid$ && execute if entity @a[name=tester,gamemode=survival] if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true] unless data entity tester Inventory[{Slot:0b}] run say CartBarrelBucketAssemblerPaid
 cmd setblock 0 150 1 minecraft:redstone_block
