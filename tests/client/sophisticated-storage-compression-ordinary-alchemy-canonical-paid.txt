@@ -1,0 +1,929 @@
+# packages: sophisticated-storage.mmc
+# Ordinary placed two-wrapper Compression + Alchemy, both paid orders; real marked canonical potions, ghost sample, recipient/condition, exact ordinary bottle remainder, refusal and two cold saves. No linked, custom, projected potion or other combinations.
+seed 2104
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+cmd execute if loaded 4 150 4 if loaded 9 150 4 if block 4 149 4 minecraft:smooth_stone if block 9 149 4 minecraft:smooth_stone if block 4 150 4 minecraft:air if block 9 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_ARENA_LOADED
+expect \bCALK_ARENA_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: 20(?:\.0+)?f$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={AlchemyRung:6701}] 1
+expect Replaced a slot on TestClient with \[Compression Upgrade\]$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={AlchemyRung:6702}] 1
+expect Replaced a slot on TestClient with \[Compression Upgrade\]$
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={AlchemyRung:6703}] 1
+expect Replaced a slot on TestClient with \[Advanced Alchemy Upgrade\]$
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:advanced_alchemy_upgrade[minecraft:custom_data={AlchemyRung:6704}] 1
+expect Replaced a slot on TestClient with \[Advanced Alchemy Upgrade\]$
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:gold_barrel 1
+expect Replaced a slot on TestClient with \[Gold Barrel\]$
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_barrel 1
+expect Replaced a slot on TestClient with \[Iron Barrel\]$
+cmd item replace entity TestClient hotbar.6 with minecraft:melon 1
+expect Replaced a slot on TestClient with \[Melon\]$
+cmd item replace entity TestClient hotbar.7 with minecraft:iron_block 1
+expect Replaced a slot on TestClient with \[Block of Iron\]$
+cmd item replace entity TestClient inventory.0 with minecraft:potion[minecraft:custom_data={AlchemyRung:6705},minecraft:potion_contents={potion:"minecraft:long_swiftness"}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_MARKED_POTION_FUNDED
+expect \bCALK_A_MARKED_POTION_FUNDED$
+cmd item replace entity TestClient inventory.1 with minecraft:potion[minecraft:custom_data={AlchemyRung:6706},minecraft:potion_contents={potion:"minecraft:long_night_vision"}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_MARKED_POTION_FUNDED
+expect \bCALK_B_MARKED_POTION_FUNDED$
+cmd item replace entity TestClient inventory.2 with sophisticatedstorage:stack_upgrade_tier_1[minecraft:custom_data={AlchemyRung:6709}] 1
+expect Replaced a slot on TestClient with \[Stack Upgrade Tier 1\]$
+cmd item replace entity TestClient inventory.3 with minecraft:cow_spawn_egg[minecraft:custom_data={AlchemyRung:6707}] 1
+expect Replaced a slot on TestClient with \[Cow Spawn Egg\]$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703}}}] if data entity TestClient Inventory[{Slot:3b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704}}}] if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:gold_barrel",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:iron_barrel",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] if data entity TestClient Inventory[{Slot:12b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{AlchemyRung:6707}}}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[12] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless entity @e[type=minecraft:cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_REAL_FUNDING
+expect \bCALK_REAL_FUNDING$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":4}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:4b}] unless data block 4 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_BARREL_PAID
+expect \bCALK_A_BARREL_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Gold Barrel (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_PHYSICAL_MELON_PAID
+expect \bCALK_A_PHYSICAL_MELON_PAID$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] unless data block 4 150 4 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:0b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_COMPRESSION_FIRST
+expect \bCALK_A_COMPRESSION_FIRST$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":2}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703}}}] unless data block 4 150 4 UpgradeItems[2] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:2b}] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_ALCHEMY_SECOND
+expect \bCALK_A_ALCHEMY_SECOND$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:melon_slice"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 20 slot_click {"slot":56,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/56/count","equals":0}
+client-step 20 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client-step 20 slot_click {"slot":56,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/56/item","equals":"sophisticatedstorage:stack_upgrade_tier_1"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_THIRD_FACTOR_REFUSED
+expect \bCALK_A_THIRD_FACTOR_REFUSED$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/80/index","equals":80}
+client assert_result {"pointer":"/title","equals":"Advanced Alchemy Upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 20 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When sprinting"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:golden_helmet"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players and Entities"}
+client-step 20 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:cow_spawn_egg"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client-step 20 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:player_head"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When sprinting"}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"sprinting",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_GHOST_PLAYERS_SPRINTING_NOT_PAID
+expect \bCALK_A_GHOST_PLAYERS_SPRINTING_NOT_PAID$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"sprinting",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] unless data block 4 150 4 Items[2] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_REAL_POTION_PAID
+expect \bCALK_A_REAL_POTION_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"sprinting",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:glass_bottle"}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient active_effects[{id:"minecraft:speed"}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_SPRINTING_STILL_REFUSED
+expect \bCALK_A_SPRINTING_STILL_REFUSED$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/80/index","equals":80}
+client assert_result {"pointer":"/title","equals":"Advanced Alchemy Upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When sprinting"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:player_head"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players"}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Health below 75%"}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When a harmful effect is active"}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Never apply"}
+client-step 20 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Allow when effect is missing"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data entity TestClient Inventory[{Slot:9b}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_ALWAYS_SELECTED
+expect \bCALK_A_ALWAYS_SELECTED$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:potion"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient Inventory[{Slot:9b}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_PLAYER_ONE_DOSE_BOTTLE
+expect \bCALK_A_PLAYER_ONE_DOSE_BOTTLE$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient active_effects
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 9.5 150 1.5 0 25
+client wait_position {"pos":[9.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+client hotbar_select {"slot":5}
+client look_at {"pos":[9.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:5b}] unless data block 9 150 4 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_BARREL_PAID
+expect \bCALK_B_BARREL_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Iron Barrel (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless data entity TestClient Inventory[{Slot:7b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_PHYSICAL_IRON_PAID
+expect \bCALK_B_PHYSICAL_IRON_PAID$
+client hotbar_select {"slot":3}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704}}}] unless data block 9 150 4 UpgradeItems[1] unless data entity TestClient Inventory[{Slot:3b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_ALCHEMY_FIRST
+expect \bCALK_B_ALCHEMY_FIRST$
+client hotbar_select {"slot":1}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:3b}] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:potion"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_COMPRESSION_SECOND
+expect \bCALK_B_COMPRESSION_SECOND$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:book"}
+client assert_result {"pointer":"/slots/52/count","equals":1}
+client-step 20 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/80/index","equals":80}
+client assert_result {"pointer":"/title","equals":"Advanced Alchemy Upgrade"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 20 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/item","equals":"minecraft:clock"}
+client assert_result {"pointer":"/slots/8/count","equals":1}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"Allow when effect is missing"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:golden_helmet"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Players and Entities"}
+client-step 20 slot_click {"slot":43,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/43/item","equals":"minecraft:cow_spawn_egg"}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client assert_result {"pointer":"/slots/43/properties/name","equals":"Alchemy targets: Entities"}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] unless data block 9 150 4 Items[1] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_GHOST_ENTITIES_ALWAYS_NOT_PAID
+expect \bCALK_B_GHOST_ENTITIES_ALWAYS_NOT_PAID$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":55,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client-step 20 slot_click {"slot":6,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:potion"}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless data block 9 150 4 Items[2] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_REAL_POTION_PAID
+expect \bCALK_B_REAL_POTION_PAID$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:glass_bottle"}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_PLAYER_EXCLUDED_DOSE_HELD
+expect \bCALK_B_PLAYER_EXCLUDED_DOSE_HELD$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:cow_spawn_egg"}
+client assert_result {"pointer":"/slots/57/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":57,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cow_spawn_egg"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/57/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/57/count","equals":0}
+client-step 20 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:cow_spawn_egg"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{AlchemyRung:6707}}}] unless data entity TestClient Inventory[{Slot:12b}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless data block 9 150 4 Items[2] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_COW_EGG_IN_REAL_HAND
+expect \bCALK_B_COW_EGG_IN_REAL_HAND$
+client hotbar_select {"slot":4}
+client look_at {"pos":[11.5,149.99,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,149,3]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 1 use {"ticks":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:12b}] if entity @e[type=minecraft:cow,x=11.5,y=150,z=3.5,distance=..2,limit=1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_REAL_EGG_SPAWNED
+expect \bCALK_B_REAL_EGG_SPAWNED$
+cmd tag @e[type=minecraft:cow,x=11.5,y=150,z=3.5,distance=..2,limit=1] add alchemy_rung_cow
+cmd data merge entity @e[tag=alchemy_rung_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] {Health:10.0f} unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:12b}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}] unless data block 9 150 4 Items[2] unless data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_REAL_COW_PAID
+expect \bCALK_B_REAL_COW_PAID$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:potion"}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:potion"}] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:12b}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_COW_ONE_DOSE_BOTTLE
+expect \bCALK_B_COW_ONE_DOSE_BOTTLE$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] active_effects
+expect Cow has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient active_effects
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 2.5 150 12.5 0 25
+client wait_position {"pos":[2.5,150,12.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:potion"}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:potion"}] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_WARM_DISTINCT_RETURN_STATE
+expect \bCALK_WARM_DISTINCT_RETURN_STATE$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 2.5 150 12.5 0 25
+client wait_position {"pos":[2.5,150,12.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: 20(?:\.0+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] if data block 4 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 4 150 4 Items[2] unless data block 4 150 4 Items[{id:"minecraft:potion"}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:potion"}] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] unless data entity TestClient Inventory[{Slot:12b}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_COLD_BOTH_REAL_DOSES_WRAPPERS
+expect \bCALK_COLD_BOTH_REAL_DOSES_WRAPPERS$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+cmd tp TestClient 4.5 150 1.5 0 25
+client wait_position {"pos":[4.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:melon_slice"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:melon"}
+client assert_result {"pointer":"/slots/87/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/54/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 20 slot_click {"slot":54,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/54/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] unless data block 4 150 4 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:5b,id:"minecraft:glass_bottle",count:1}] unless data block 9 150 4 Items[2] unless data block 9 150 4 Items[{id:"minecraft:potion"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_A_REAL_COLD_MELON_BOTTLE_RETURN
+expect \bCALK_A_REAL_COLD_MELON_BOTTLE_RETURN$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd tp TestClient 9.5 150 1.5 0 25
+client wait_position {"pos":[9.5,150,1.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+client hotbar_select {"slot":8}
+client look_at {"pos":[9.5,150.5,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/2)"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:iron_ingot"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/88/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 20 slot_click {"slot":88,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/88/item","equals":"minecraft:iron_block"}
+client assert_result {"pointer":"/slots/88/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/55/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 20 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client-step 20 slot_click {"slot":55,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client close_screen
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_REAL_COLD_IRON_BOTTLE_RETURN
+expect \bCALK_B_REAL_COLD_IRON_BOTTLE_RETURN$
+cmd tp TestClient 2.5 150 12.5 0 25
+client wait_position {"pos":[2.5,150,12.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_WARM_FINAL_NO_COPY
+expect \bCALK_WARM_FINAL_NO_COPY$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 2.5 150 12.5 0 25
+client wait_position {"pos":[2.5,150,12.5],"tolerance":0.01}
+client wait_chunks
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4 if loaded 9 150 4
+expect ^Test passed$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Health
+expect TestClient has the following entity data: 20(?:\.0+)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 sophisticatedstorage:gold_barrel[facing=north] unless data block 4 150 4 "sophisticatedstorage:shared_bank" if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6701}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6703,"sophisticatedstorage:filter_settings":{entity_match:"players",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6705},"minecraft:potion_contents":{potion:"minecraft:long_swiftness"}}}}]}}}}] unless data block 4 150 4 UpgradeItems[2] if block 9 150 4 sophisticatedstorage:iron_barrel[facing=north] unless data block 9 150 4 "sophisticatedstorage:shared_bank" if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6704,"sophisticatedstorage:filter_settings":{entity_match:"entities",alchemy_rules:[{condition:"always",health_percent:75,potion:{id:"minecraft:potion",count:1,components:{"minecraft:custom_data":{AlchemyRung:6706},"minecraft:potion_contents":{potion:"minecraft:long_night_vision"}}}}]}}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{AlchemyRung:6702}}}] unless data block 9 150 4 UpgradeItems[2] unless data block 4 150 4 Items[0] unless data block 9 150 4 Items[0] if entity @e[type=minecraft:cow,tag=alchemy_rung_cow,limit=1] unless entity @e[type=minecraft:cow,tag=!alchemy_rung_cow,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity @e[tag=alchemy_rung_cow,limit=1] active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:speed"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:melon",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:iron_block",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient Inventory[{Slot:11b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{AlchemyRung:6709}}}] unless data entity TestClient Inventory[5] unless data entity TestClient Inventory[{id:"minecraft:potion"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_FINAL_COLD_NO_COPY
+expect \bCALK_FINAL_COLD_NO_COPY$
+cmd data get block 4 150 4
+expect \b4, 150, 4 has the following block data: \{.*\}$
+cmd data get block 9 150 4
+expect \b9, 150, 4 has the following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] UUID
+expect Cow has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Pos
+expect Cow has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] Health
+expect Cow has the following entity data: 10(?:\.0+)?f$
+cmd data get entity @e[tag=alchemy_rung_cow,limit=1] active_effects
+expect Cow has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity TestClient active_effects
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+client disconnect
+stop
