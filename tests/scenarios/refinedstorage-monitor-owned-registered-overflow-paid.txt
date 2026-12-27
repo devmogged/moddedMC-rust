@@ -1,0 +1,268 @@
+# Paid ordinary front Monitor: a wholly owned water/lava measure and a real higher-priority registered blank, full inventory, cold physical result.
+# Static cobblestone is inventory ballast only. Every bank unit and each useful item is physically paid by the Survival player.
+# -Seed 76
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -6 149 -6 if loaded 6 150 6
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 -1 refinedstorage:storage_monitor[facing=north]
+cmd data merge block 0 150 -1 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:water",amount:1000L},fluid_edit:1b}}
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd setblock 0 150 1 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_policy:{insert_priority:0,extract_priority:20,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd data merge block 0 150 1 {refinedstorage_storage_policy:{insert_priority:0,extract_priority:10,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setblock 0 151 0 refinedstorage:1k_storage_block
+cmd setblock 0 151 -1 refinedstorage:grid[facing=north]
+cmd setblock 2 150 0 sophisticatedstorage:barrel[facing=north]
+cmd setworldspawn 0 150 -4
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+await-cmd 20 \bRF_MONITOR_OWNED_EMPTY$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 0 151 0 refinedstorage_storage_block.items[0] unless data block 2 150 0 Items[0] if block 1 150 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_EMPTY
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+cmd item replace entity tester hotbar.1 with minecraft:bucket 2
+cmd item replace entity tester hotbar.2 with minecraft:bucket[minecraft:custom_data={OwnedMonitorBlankMark:8751}]
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket
+cmd item replace entity tester hotbar.4 with minecraft:water_bucket
+cmd item replace entity tester hotbar.5 with minecraft:lava_bucket
+cmd item replace entity tester weapon.offhand with minecraft:gold_ingot[minecraft:custom_data={OwnedMonitorActor:8750}]
+await-cmd 20 \bRF_MONITOR_OWNED_REAL_FUNDS$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:2}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[0] run say RF_MONITOR_OWNED_REAL_FUNDS
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+# Pay the lower-priority owned blank before the registered link exists.
+cmd tp tester 0.5 150 -3.5 0 4
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_MONITOR_OWNED_GRID_READY_1$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_MONITOR_OWNED_GRID_READY_1
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 0 151 -1 north
+await 12 ^\[bot\] did: use 0 151 -1 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 81 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:bucket 1$
+bot inventory-click 81 shift-left
+await 12 ^\[bot\] did: inventory-click 81 shift-left$
+bot expect inventory-within 10 slot 81 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 \bRF_MONITOR_OWNED_LOWER_PAID$ && execute if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" unless data entity tester Inventory[{Slot:0b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:2}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless data block 2 150 0 Items[0] run say RF_MONITOR_OWNED_LOWER_PAID
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:40,allow:0b,fuzzy:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+cmd tp tester 0.5 150 -3.5 0 4
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_MONITOR_OWNED_GRID_READY_2$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_MONITOR_OWNED_GRID_READY_2
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 0 151 -1 north
+await 12 ^\[bot\] did: use 0 151 -1 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 82 minecraft:bucket 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:bucket 2$
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:bucket 1$
+bot inventory-click 83 shift-left
+await 12 ^\[bot\] did: inventory-click 83 shift-left$
+bot expect inventory-within 10 slot 83 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 \bRF_MONITOR_OWNED_REGISTERED_PAID$ && execute if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:1b,extract:1b,signal:0b} unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] run say RF_MONITOR_OWNED_REGISTERED_PAID
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:40,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+# Physically pay the two water measures in separate adjacent owned cells and the unrelated lava.
+cmd tp tester -3.5 150 0.5 -90 25
+await 14 \[bot\] teleported to .*-3\.5.*150(?:\.0)?.*0\.5
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 20 \bRF_MONITOR_OWNED_WEST_OFFER$ && execute if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] run say RF_MONITOR_OWNED_WEST_OFFER
+bot use -1 150 0 west
+await 12 ^\[bot\] did: use -1 150 0 west$
+await-cmd 20 \bRF_MONITOR_OWNED_WEST_WATER_PAID$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" run say RF_MONITOR_OWNED_WEST_WATER_PAID
+cmd tp tester 0.5 150 3.5 180 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*3\.5
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+await-cmd 20 \bRF_MONITOR_OWNED_SOUTH_OFFER$ && execute if data entity tester {SelectedItemSlot:4} if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] run say RF_MONITOR_OWNED_SOUTH_OFFER
+bot use 0 150 1 south
+await 12 ^\[bot\] did: use 0 150 1 south$
+await-cmd 20 \bRF_MONITOR_OWNED_SOUTH_WATER_PAID$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" run say RF_MONITOR_OWNED_SOUTH_WATER_PAID
+cmd tp tester -3.5 150 0.5 -90 25
+await 14 \[bot\] teleported to .*-3\.5.*150(?:\.0)?.*0\.5
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 20 \bRF_MONITOR_OWNED_LAVA_OFFER$ && execute if data entity tester {SelectedItemSlot:5} if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] run say RF_MONITOR_OWNED_LAVA_OFFER
+bot use -1 150 0 west
+await 12 ^\[bot\] did: use -1 150 0 west$
+await-cmd 20 \bRF_MONITOR_OWNED_WEST_LAVA_PAID$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[2] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" run say RF_MONITOR_OWNED_WEST_LAVA_PAID
+# Return each real empty container to lower owned stock, with the registered link now extract-only.
+cmd tp tester 0.5 150 -3.5 0 4
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+await-cmd 15 \bRF_MONITOR_OWNED_GRID_READY_3$ && execute if data entity tester {SelectedItemSlot:8} unless data entity tester Inventory[{Slot:8b}] run say RF_MONITOR_OWNED_GRID_READY_3
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 0 151 -1 north
+await 12 ^\[bot\] did: use 0 151 -1 north$
+bot expect inventory-within 10 menu-after 90
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 84 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:bucket 1$
+bot inventory-click 84 shift-left
+await 12 ^\[bot\] did: inventory-click 84 shift-left$
+bot expect inventory-within 10 slot 84 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:air 0$
+bot expect inventory-within 10 slot 85 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:bucket 1$
+bot inventory-click 85 shift-left
+await 12 ^\[bot\] did: inventory-click 85 shift-left$
+bot expect inventory-within 10 slot 85 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 85 minecraft:air 0$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+bot inventory-click 86 shift-left
+await 12 ^\[bot\] did: inventory-click 86 shift-left$
+bot expect inventory-within 10 slot 86 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 20 \bRF_MONITOR_OWNED_ALL_PHYSICAL_FUNDED$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[2] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_ALL_PHYSICAL_FUNDED
+cmd give tester minecraft:cobblestone 2304
+await-cmd 12 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+# With lower stock insert-only, a cut link cannot pay any blank despite the whole measured water.
+cmd data merge block 0 151 0 {refinedstorage_storage_policy:{insert_priority:0,extract_priority:0,access:1b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+cmd setblock 1 150 0 minecraft:air
+wait 0.6
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_CUT_UNPAID$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[2] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if data block 0 151 0 refinedstorage_storage_policy{access:1b} if block 1 150 0 minecraft:air unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_CUT_UNPAID
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:40,allow:0b,fuzzy:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd data merge block 0 151 0 {refinedstorage_storage_policy:{insert_priority:0,extract_priority:0,access:0b,redstone:0b,allowlist:0b,fuzzy:0b,void_excess:0b,filters:[]}}
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_REPAIRED_FULL$ && execute if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[2] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:2}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if data block 0 151 0 refinedstorage_storage_policy{access:0b} if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_REPAIRED_FULL
+await-cmd 12 Found 2304 matching item && clear tester minecraft:cobblestone 0
+# The first genuine paid strike spends the west owned measure and one higher-priority registered plain blank; no player slot is free.
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_FIRST_PAID_DROP$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_FIRST_PAID_DROP
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},limit=1] UUID
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -6 149 -6 if loaded 6 150 6
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_FIRST_COLD_DROP$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} unless data entity tester Inventory[{id:"minecraft:bucket"}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_FIRST_COLD_DROP
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},limit=1] UUID
+await-cmd 12 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd item replace entity tester hotbar.8 with minecraft:air
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},sort=nearest,limit=1]
+wait 1
+await-cmd 12 Found 1 matching item && clear tester minecraft:water_bucket 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_FIRST_COLLECTED$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] if data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[1] if data block 2 150 0 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2 150 0 Items[{Slot:0b}].components."minecraft:custom_data" if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[2] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_FIRST_COLLECTED
+await-cmd 12 Found 2240 matching item && clear tester minecraft:cobblestone 0
+# The main inventory is still completely occupied. The second actual cold strike spends the other whole owned measure and the last plain registered blank.
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_SECOND_COLD_PAID_DROP$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_SECOND_COLD_PAID_DROP
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},limit=1] UUID
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -6 149 -6 if loaded 6 150 6
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_SECOND_COLD_DROP$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_SECOND_COLD_DROP
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},limit=1] UUID
+cmd item replace entity tester hotbar.7 with minecraft:air
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},sort=nearest,limit=1]
+wait 1
+await-cmd 12 Found 2 matching item && clear tester minecraft:water_bucket 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_BOTH_COLLECTED$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_BOTH_COLLECTED
+await-cmd 12 Found 2176 matching item && clear tester minecraft:cobblestone 0
+# No water remains: even the admitted lower blank must not pay an empty measure.
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_EMPTY_MEASURE_UNPAID$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[1] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:4L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_EMPTY_MEASURE_UNPAID
+# Only the marked competitor remains in the registered bank. The existing lower plain digital payer may now fund the unrelated real lava measure.
+cmd data merge block 0 150 -1 {refinedstorage_storage_monitor:{fluid:{id:"minecraft:lava",amount:1000L},fluid_edit:1b}}
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.6
+await-cmd 20 \bRF_MONITOR_OWNED_LOWER_LAVA_PAID_DROP$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:3L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] if entity @e[type=minecraft:item,x=0.5,y=150,z=-3.5,distance=..3,nbt={Item:{id:"minecraft:lava_bucket",count:1}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] run say RF_MONITOR_OWNED_LOWER_LAVA_PAID_DROP
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}},limit=1] UUID
+cmd item replace entity tester hotbar.6 with minecraft:air
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}},sort=nearest,limit=1]
+wait 1
+await-cmd 12 Found 1 matching item && clear tester minecraft:lava_bucket 0
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_FINAL_CUSTODY$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:3L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_FINAL_CUSTODY
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 Found 2112 matching item && clear tester minecraft:cobblestone 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded 0 150 0 if loaded -6 149 -6 if loaded 6 150 6
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 0.5 150 -3.5 0 25
+await 14 \[bot\] teleported to .*0\.5.*150(?:\.0)?.*-3\.5
+await-cmd 20 \bRF_MONITOR_OWNED_FINAL_COLD$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block -1 150 0 refinedstorage_storage_block.fluids[0] unless data block 0 150 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 2 150 0 Items[{Slot:0b}] if data block 2 150 0 Items[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{OwnedMonitorBlankMark:8751}}}] unless data block 2 150 0 Items[1] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:3L}] unless data block 0 151 0 refinedstorage_storage_block.items[1] unless data block 0 151 0 refinedstorage_storage_block.items[0].item.components."minecraft:custom_data" if block 1 150 0 refinedstorage:external_storage[facing=east] if data block 1 150 0 refinedstorage_external{priority:40,allow:0b,insert:0b,extract:1b,signal:0b} if data entity tester Inventory[{Slot:6b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:bucket"}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OwnedMonitorActor:8750}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}] run say RF_MONITOR_OWNED_FINAL_COLD
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 12 Found 2 matching item && clear tester minecraft:water_bucket 0
+await-cmd 12 Found 1 matching item && clear tester minecraft:lava_bucket 0
+await-cmd 12 Found 2112 matching item && clear tester minecraft:cobblestone 0
+bot quit
+stop

@@ -1607,7 +1607,27 @@ pub(super) fn monitor_withdraw(
                     && resource.components.is_empty()
                     && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
                     && containers::require_player_registered_bucket_provider().is_ok();
-                let payment = if mixed_network {
+                // A true full main inventory and a wholly owned measure use
+                // the independent registered blank suffix, not a fabricated
+                // physical fluid provider or a caller-selected ground item.
+                let owned_registered_scope = matches!(physical, PhysicalMeasure::None)
+                    && snap.slots.get(..36).is_some_and(|slots| slots.iter().all(|raw| !raw.is_empty()))
+                    && cells.len() == 1
+                    && resource.components.is_empty()
+                    && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+                    && containers::require_player_owned_registered_bucket().is_ok()
+                    && monitor_owned_fluid_cells(api, &net, site, &cells);
+                let owned_registered = if owned_registered_scope {
+                    let Some(present) = monitor_owned_registered_blank(api, world, &net, &targets, &plain) else {
+                        // An actual opted-in selected provider whose live quote
+                        // is unknown is not evidence of an empty source.
+                        return Some(MonitorPayout::Refused);
+                    };
+                    present
+                } else {
+                    false
+                };
+                let payment = if mixed_network || owned_registered {
                     PhysicalBucketProvider::MonitorRegistered
                 } else {
                     PhysicalBucketProvider::Monitor
@@ -1645,11 +1665,20 @@ pub(super) fn monitor_withdraw(
                             MonitorPayout::Refused
                         });
                     }
+                    Some(NetworkBucketPayment::Registered(payer)) if owned_registered => {
+                        return Some(if settle_monitor_owned_registered(
+                            api, world, (&net, site), entity, resource, &cells, payer,
+                        ).unwrap_or(false) {
+                            MonitorPayout::Paid
+                        } else {
+                            MonitorPayout::Refused
+                        });
+                    }
                     Some(NetworkBucketPayment::Registered(_)) => {
                         return Some(MonitorPayout::Refused);
                     }
                     None => {
-                        return Some(if mixed_network {
+                        return Some(if mixed_network || owned_registered {
                             MonitorPayout::Refused
                         } else {
                             MonitorPayout::Unavailable
@@ -1828,6 +1857,124 @@ pub(super) fn monitor_withdraw(
         })
         .flatten()
         .unwrap_or(MonitorPayout::Refused)
+}
+
+fn direct_monitor_neighbor(a: Pos, b: Pos) -> bool {
+    (0..6).any(|face| crate::network::neighbor(a, face) == Some(b))
+}
+
+fn monitor_owned_fluid_cells<'a>(
+    api: Runtime,
+    net: &Network,
+    site: Pos,
+    cells: impl IntoIterator<Item = &'a BucketCell>,
+) -> bool {
+    let mut count = 0;
+    let direct = direct_monitor_neighbor(site, net.controller)
+        && net.nodes.get(&site).is_some_and(|node| node.role == Role::StorageMonitor)
+        && cells.into_iter().all(|cell| {
+            count += 1;
+            direct_monitor_neighbor(net.controller, cell.site)
+                && net.nodes.get(&cell.site).is_some_and(|node| node.role == Role::Storage)
+                && blocks::kind(api.content, cell.before.state)
+                    .is_some_and(|(definition, _)| definition.id == "refinedstorage:64b_fluid_storage_block")
+                && crate::item_exchange::changed_image(&cell.before.nbt, &cell.replacement)
+        });
+    direct && count == 1
+}
+
+/// Only the direct ordinary registered contact with a real extractable blank
+/// selects the new route. A cut, an exact empty view or an unrelated provider
+/// keeps the prior Monitor's existing unavailable/preview behavior.
+fn monitor_owned_registered_blank(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    targets: &BucketTargets,
+    plain: &Stack,
+) -> Option<bool> {
+    let [(endpoint, policy)] = targets.external.as_slice() else {
+        return Some(false);
+    };
+    let station = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    if !direct_monitor_neighbor(net.controller, station)
+        || !policy.can_extract
+        || policy.redstone != storage_policy::Redstone::Ignore
+    {
+        return Some(false);
+    }
+    let Some(before) = world.entity_snapshot(endpoint.pos) else {
+        return Some(false);
+    };
+    if api.content.describe_state(before.state)?.split('[').next()? != "sophisticatedstorage:barrel"
+        || !api.containers.has_handler(world, endpoint.pos, endpoint.face)
+    {
+        return Some(false);
+    }
+    Some(matches!(
+        crate::fluid_processing::monitor_bucket_quote(world, *endpoint, before, plain)?,
+        crate::fluid_processing::LinkedBucketQuote::Slot { .. }
+    ))
+}
+
+fn settle_monitor_owned_registered(
+    api: Runtime,
+    world: World<'_>,
+    (net, monitor): (&Network, Pos),
+    player: Entity<'_>,
+    resource: &Resource,
+    cells: &[BucketCell],
+    payer: RegisteredBucketPayer,
+) -> Option<bool> {
+    let station = crate::network::neighbor(payer.endpoint.pos, payer.endpoint.face)?;
+    if payer.joint
+        || !direct_monitor_neighbor(net.controller, station)
+        || net.nodes.get(&station)?.role != Role::External
+        || api.content.describe_state(payer.before.state)?.split('[').next()? != "sophisticatedstorage:barrel"
+    {
+        return None;
+    }
+    let item_guard = cells.iter().find(|cell| cell.site == station)?;
+    let policy = External::decode(&fastnbt::from_bytes(&item_guard.before.nbt).ok()?)?;
+    if policy.redstone != storage_policy::Redstone::Ignore
+        || !policy.permits_item(&Stack::of("minecraft:bucket")?, false)
+        || item_guard.before.nbt != item_guard.replacement
+    {
+        return None;
+    }
+    let fluid = cells.iter().filter(|cell| cell.site != station).collect::<Vec<_>>();
+    if !monitor_owned_fluid_cells(api, net, monitor, fluid.iter().copied()) {
+        return None;
+    }
+    let monitor_before = world.entity_snapshot(monitor)?;
+    let root_before = world.entity_snapshot(net.controller)?;
+    if blocks::node(api.content, monitor_before.state)?.role != Role::StorageMonitor
+        || blocks::node(api.content, root_before.state)?.role != Role::Controller
+    {
+        return None;
+    }
+    let guards = [
+        Participant { position: monitor, expected: &monitor_before, replacement: &monitor_before.nbt },
+        Participant { position: net.controller, expected: &root_before, replacement: &root_before.nbt },
+        Participant { position: station, expected: &item_guard.before, replacement: &item_guard.before.nbt },
+    ];
+    let [cell] = fluid.as_slice() else {
+        return None;
+    };
+    let owned = Participant {
+        position: cell.site, expected: &cell.before, replacement: &cell.replacement,
+    };
+    Some(containers::require_player_owned_registered_bucket().ok()?.fill(
+        world, player, containers::PlayerOwnedRegisteredBucketPayment {
+            payer: containers::ItemSnapshotCell {
+                world, position: payer.endpoint.pos, face: payer.endpoint.face, before: &payer.before,
+            },
+            slot: payer.slot,
+            guards: &guards,
+            cell: &owned,
+            fluid: &resource.id,
+        },
+    ))
 }
 
 struct MonitorNativeBucket<'a> {

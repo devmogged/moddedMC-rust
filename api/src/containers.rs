@@ -1986,6 +1986,65 @@ impl PlayerJointBucketProvider {
     }
 }
 
+/// A real front strike draws an exact registered plain blank and one whole
+/// owned water/lava measure, with the same live player give/drop decision.
+#[derive(Clone, Copy)]
+pub struct PlayerOwnedRegisteredBucket(&'static abi::NativeInventoryTransferV25);
+
+pub fn require_player_owned_registered_bucket()
+-> Result<PlayerOwnedRegisteredBucket, InterfaceUnavailable> {
+    // SAFETY: v25 appends the complete owned-fluid registered-payer suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 25) }
+        .map(PlayerOwnedRegisteredBucket)
+}
+
+pub struct PlayerOwnedRegisteredBucketPayment<'a> {
+    pub payer: ItemSnapshotCell<'a>,
+    pub slot: u32,
+    /// Monitor, Controller and actual item External contact, all unchanged.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>; 3],
+    /// One adjacent owned fluid cell paying exactly one full measure.
+    pub cell: &'a crate::multi_entity_cas::Participant<'a>,
+    pub fluid: &'a str,
+}
+
+impl PlayerOwnedRegisteredBucket {
+    /// The Host re-plans the opted-in plain blank, checks the real player
+    /// has no carried bucket, and journals the owned measure and result.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerOwnedRegisteredBucketPayment<'_>,
+    ) -> bool {
+        if pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+            || !matches!(pay.fluid, "minecraft:water" | "minecraft:lava")
+        {
+            return false;
+        }
+        let (Some(guards), Some(mut cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(std::slice::from_ref(pay.cell)),
+        ) else {
+            return false;
+        };
+        let (Ok(guards), Some(cell)) = (guards.try_into(), cells.pop()) else {
+            return false;
+        };
+        let request = abi::PlayerOwnedRegisteredBucketEdit {
+            payer: pay.payer.capacity_witness(),
+            slot: pay.slot,
+            guards,
+            cell,
+            fluid: abi::Str::from(pay.fluid),
+        };
+        // SAFETY: the world, actor, payer preimage and bounded spans are lent through this call.
+        unsafe {
+            (self.0.fill_player_owned_registered_bucket)(world.raw(), actor.raw(), &raw const request)
+        }
+    }
+}
+
 /// One front interaction paid by an already selected native or owned network bucket.
 #[derive(Clone, Copy)]
 pub struct PlayerNetworkBucketProvider(&'static abi::NativeInventoryTransferV22);

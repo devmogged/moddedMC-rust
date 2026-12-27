@@ -8113,6 +8113,40 @@ const _: () = {
     );
 };
 
+/// A same-world foreground monitor receives a full owned fluid measure,
+/// paid by the exact registered item provider's real plain bucket slot.
+#[repr(C)]
+pub struct PlayerOwnedRegisteredBucketEdit {
+    pub payer: ItemCapacityWitness,
+    pub slot: u32,
+    pub guards: [ContentEntityEdit; 3],
+    pub cell: ContentEntityEdit,
+    pub fluid: Str,
+}
+
+/// Version 25 supplies a registered blank to an entirely owned fluid strike.
+#[repr(C)]
+pub struct NativeInventoryTransferV25 {
+    pub base: NativeInventoryTransferV24,
+    pub fill_player_owned_registered_bucket: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerOwnedRegisteredBucketEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV25, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV25, fill_player_owned_registered_bucket)
+            == size_of::<NativeInventoryTransferV24>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV25>()
+            == size_of::<NativeInventoryTransferV24>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

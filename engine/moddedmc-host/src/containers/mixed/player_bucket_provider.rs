@@ -177,6 +177,85 @@ pub(super) unsafe extern "C" fn fill_registered(
     })
 }
 
+/// An owned full fluid measure and a separate opted-in item payer.
+pub(super) unsafe extern "C" fn fill_owned_registered(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlayerOwnedRegisteredBucketEdit,
+) -> bool {
+    // SAFETY: the caller lends the world, actor and complete descriptor.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if !content::in_world_tick(raw)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !std::ptr::eq(raw, request.payer.world)
+        || !matches!(
+            player.gamemode.load(),
+            GameMode::Survival | GameMode::Adventure
+        )
+        || request.payer.face >= 6
+        || request.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        || request.fluid.ptr.is_null()
+        || !(1..=1024).contains(&request.fluid.len)
+        || crate::containers::CONTENT_AUTOMATION.with(std::cell::Cell::get)
+    {
+        return false;
+    }
+    // SAFETY: the fluid identifier is bounded and borrowed synchronously.
+    let fluid = unsafe { request.fluid.str() };
+    let filled = match fluid {
+        "minecraft:water" => &pumpkin_data::item::Item::WATER_BUCKET,
+        "minecraft:lava" => &pumpkin_data::item::Item::LAVA_BUCKET,
+        _ => return false,
+    };
+    let Some(mut owned) = participants(raw, &request.guards, std::slice::from_ref(&request.cell)) else {
+        return false;
+    };
+    let payer_at = content::block_pos(request.payer.position);
+    let (monitor, controller, external) = (
+        owned[0].position,
+        owned[1].position,
+        owned[2].position,
+    );
+    if super::linked::provider_contact(request.payer.position, request.payer.face) != Some(external)
+        || !super::machine_guard_facing(&owned[2], request.payer.face ^ 1)
+        || !super::machine_neighbors(monitor, controller)
+        || !super::machine_neighbors(controller, external)
+        || !player.can_interact_with_block_at(&monitor, 1.0)
+        || owned.iter().any(|cell| cell.position == payer_at)
+        || !super::machine_neighbors(controller, owned[3].position)
+    {
+        return false;
+    }
+    let Some(payer) = RegisteredPayer::prepare(&request.payer, request.slot) else {
+        return false;
+    };
+    if content::block_owner(owned[0].expected.state.to_block()) == Some(payer.owner) {
+        return false;
+    }
+    // The host, not the consumer, chooses the registered after-image of its
+    // exact plain blank. Cells compares this same preimage inside the saved
+    // player/world fence; the ordinary result planner owns give versus drop.
+    let Some(debit) = payer.plan() else {
+        return false;
+    };
+    owned.push(debit);
+    player_transactions::transfer_player_bucket(
+        world,
+        player,
+        &ItemStack::new(1, filled),
+        &PlayerEnd::PlayerBucket { carried: false },
+        MenuTarget::Cells(&owned),
+    )
+}
+
 /// One physical provider supplies the blank and fluid from a single saved image.
 pub(super) unsafe extern "C" fn fill_joint(
     raw: WorldRef,
