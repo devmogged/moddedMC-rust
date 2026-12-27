@@ -236,6 +236,26 @@ def inspect(release, filters=()):
             yield dict(root=root, review=str(exc))
 
 
+def declared_dependencies(release, root):
+    """Protect direct local references even when the ore chain needs review."""
+    paths = set()
+    namespace = root.split("/")[0]
+    try:
+        modifier = read(release, root)
+        if not isinstance(modifier, dict):
+            return paths
+        placed = path_for(namespace, "placed_feature", modifier.get("features"))
+        paths.add(placed)
+        placement_data = read(release, placed)
+        if isinstance(placement_data, dict):
+            paths.add(path_for(namespace, "feature", placement_data.get("feature")))
+    except ValueError:
+        # Keep any already-proven edge. Do not infer references from damaged
+        # JSON, custom selectors, foreign namespaces or inline features.
+        pass
+    return paths
+
+
 def compare(after, before, port, patterns=(), filters=()):
     # Compare the entire three-file chain even when only the leaf changed.
     # Retired members can still affect existing worlds and need a decision.
@@ -254,6 +274,13 @@ def compare(after, before, port, patterns=(), filters=()):
     local = local_data(port)
     omitted = graphs.keys() - {row["root"] for row in selected}
     shared = {target for root in omitted for target in graphs[root].get("paths", {})}
+    # An omitted root can still own a staged dependency after its current
+    # chain fails admission or is retired. Changing a shared dependency
+    # would bypass that root's review. Check explicit edges in both releases.
+    for root in omitted:
+        shared.update(declared_dependencies(after, root))
+        if before:
+            shared.update(declared_dependencies(before, root))
     for row in selected:
         if "review" in row:
             continue
