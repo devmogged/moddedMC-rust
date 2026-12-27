@@ -1,4 +1,6 @@
+import argparse
 import concurrent.futures
+import hashlib
 import os
 import json
 import io
@@ -129,7 +131,7 @@ else:
                 return json.loads(out)
 
             expected = dict(mode="wal", foreign_keys=1, busy_timeout=15000,
-                            tables=["cohort_resources", "execution_launches", "executions", "submissions"])
+                            tables=["cohort_resources", "execution_launches", "executions", "submissions", "worker_version"])
             try:
                 fd = hold_lock()
                 # This real, separate process must fail explicitly on the
@@ -224,6 +226,119 @@ else:
                     self.assertEqual(parsed["src"], f"worktree-{idx}")
 
                 wait_for_exit()
+
+    @_isolated_queue_git
+    def test_qualification_is_atomic_pinned_and_blocks_stock_after_failure(self):
+        import importer_cohort as cohort
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "repo"
+            scripts = root / "scripts"
+            scripts.mkdir(parents=True)
+            for path in Path(port_queue.__file__).parent.glob("*.py"):
+                if not path.name.startswith("test_"):
+                    shutil.copyfile(path, scripts / path.name)
+            _git(root, "init")
+            _git(root, "add", ".")
+            _git(root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init")
+            revision = port_queue._git_head(root)
+
+            def pin(name, data):
+                path = base / name
+                path.write_bytes(json.dumps(data).encode())
+                return str(path), hashlib.sha256(path.read_bytes()).hexdigest()
+
+            kit = dict(server=dict(sha256="a" * 64), bot=dict(sha256="b" * 64),
+                       packages={"demo.mmc": "c" * 64}, asset_jars=[], mods_directory=str(base))
+            manifest, sha = pin("manifest", dict(kit, version=3, profile="importer", python_sha256="d" * 64,
+                                                 revision=revision, cases=[dict(name="case", seed=4, port=3100)]))
+            native = dict(kind="native", id="n", after=[], jobs=1, python=sys.executable,
+                          manifest=dict(path=manifest, sha256=sha))
+            stock = dict(kind="stock", id="s", after=[], scenario="case", port=3200, kit=kit, harness={}, rigs=False, rig={})
+            plan = dict(version=1, revision=revision, tasks=[stock])
+            args = argparse.Namespace(root=root, queue_dir=base / "queue", lane="demo", crates="demo",
+                                      native=pin("native", dict(plan, tasks=[native])), stock=pin("stock", plan),
+                                      no_start=True, after=[])
+            def qualify(**changes):
+                return port_queue.qualify(argparse.Namespace(**{**vars(args), **changes}))
+
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                qualify(stock=(args.stock[0], "0" * 64))
+            with self.assertRaisesRegex(ValueError, "only stock"):
+                qualify(stock=args.native)
+            with self.assertRaisesRegex(ValueError, "same checkout revision"):
+                qualify(stock=pin("old", dict(plan, revision="0" * 40)))
+            changed = dict(stock, kit=dict(kit, packages={"demo.mmc": "e" * 64}))
+            with self.assertRaisesRegex(ValueError, "conflicting qualification pin for demo.mmc"):
+                qualify(stock=pin("other", dict(plan, tasks=[changed])))
+            (root / "dirty").touch()
+            with self.assertRaisesRegex(ValueError, "dirty"):
+                qualify()
+            (root / "dirty").unlink()
+            other = port_queue.submit_job(**port_queue.cohort_submission(root, *args.stock),
+                                          root=root, qdir=args.queue_dir, autostart=False)
+            with self.assertRaisesRegex(ValueError, "stock already submitted"):
+                qualify()
+            with closing(port_queue.connect(args.queue_dir)) as conn:
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0], 1)
+            port_queue.cancel_jobs(qdir=args.queue_dir, job_ids=[other["job_id"]])
+            tickets = qualify()["tickets"]
+            with closing(port_queue.connect(args.queue_dir)) as conn:
+                deps = {r[0]: json.loads(r[1]) for r in conn.execute("SELECT sub_id,after_sub_ids_json FROM submissions")}
+                self.assertEqual(deps[tickets["native"]], [tickets["strict"]])
+                self.assertEqual(deps[tickets["stock"]], [tickets["native"]])
+            status = port_queue.queue_status(args.queue_dir)
+            self.assertEqual(status["last_two_hours"]["with_prerequisites"], 2)
+            self.assertEqual(status["recent_checkouts"][0]["status"], "current")
+            port_queue.cancel_jobs(qdir=args.queue_dir, job_ids=[tickets["strict"]])
+            port_queue.run_worker(args.queue_dir, idle_exit=0, poll_interval=0.01, max_cycles=100)
+            jobs = {r["job_id"]: r["status"] for r in port_queue.poll_results(qdir=args.queue_dir)["jobs"]}
+            self.assertEqual([jobs[tickets[s]] for s in ("native", "stock")], ["blocked", "blocked"])
+            with closing(port_queue.connect(args.queue_dir)) as conn:
+                self.assertEqual(port_queue._worker_version(conn, os.getpid())["status"], "current")
+                self.assertEqual(port_queue._worker_version(conn, -1)["status"], "unknown")
+                conn.execute("UPDATE worker_version SET digest='old'")
+                self.assertEqual(port_queue._worker_version(conn, os.getpid())["status"], "different")
+
+            chain = qualify(crates=None)["tickets"]
+            with closing(port_queue.connect(args.queue_dir)) as conn:
+                ready, = port_queue._fail_blocked_and_list_ready(conn)
+                self.assertEqual(ready["kind"], "native")
+                conn.execute("UPDATE executions SET status='passed' WHERE exec_id=?", (ready["exec_id"],))
+                ready, = port_queue._fail_blocked_and_list_ready(conn)
+                self.assertEqual(ready["kind"], "stock")
+            port_queue.cancel_jobs(qdir=args.queue_dir, job_ids=[chain["stock"]])
+            row = dict(checkout_root=root, git_head=revision, plan_path=args.stock[0], plan_sha256=args.stock[1])
+            folder = root / "run/importer-cohorts" / cohort.digest_obj(plan)
+            folder.mkdir(parents=True)
+            (folder / "plan.json").write_text(json.dumps(plan))
+            report = dict(status="passed", steps=2, total_steps=3)
+            results = dict(status="passed", tasks=dict(s=dict(status="passed", report=report)))
+            (folder / "result.json").write_text(json.dumps(results))
+            with self.assertRaisesRegex(ValueError, "Incomplete stock"):
+                port_queue._gameplay_evidence(row)
+            report["steps"] = 3
+            (folder / "result.json").write_text(json.dumps(results))
+            self.assertEqual(port_queue._gameplay_evidence(row)["cases"], [dict(kind="stock", name="case", steps=3)])
+
+    @_isolated_queue_git
+    def test_prior_diagnosis_requires_different_claim_on_same_runner_case_and_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def diagnosis(key, kind="native", case="furnace"):
+                return dict(plan=key * 64, details=[dict(status="failed", case=case, kind=kind)])
+
+            root = str(Path(directory).resolve())
+            with closing(port_queue.connect(root)) as conn:
+                for i, diag in enumerate([diagnosis("a"), diagnosis("b", "stock"), diagnosis("c", case="mill"),
+                                          diagnosis("d"), diagnosis("e"), diagnosis("f")]):
+                    ticket = port_queue.submit_job([sys.executable, "-c", str(i)], root=root, qdir=root,
+                                                   plan_sha256=str(i) * 64, autostart=False)
+                    conn.execute("UPDATE executions SET status='failed',finished_at=?,result_json=?,checkout_root=? "
+                                 "WHERE exec_id=?", (i, json.dumps(dict(diagnosis=diag)),
+                                                       "elsewhere" if i == 4 else root, ticket["exec_id"]))
+            row = dict(checkout_root=root, started_at=4.5)
+            self.assertEqual(port_queue._prior_failure(root, row, diagnosis("d")), "a" * 64)
 
     @_isolated_queue_git
     def test_real_cohort_dispatch_diagnoses_failure_and_rejects_changed_plan(self):

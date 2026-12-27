@@ -94,6 +94,16 @@ Put `--preflight` last, followed by the arguments for `checks`. This runs the se
 
 Use the cohort command only for a reviewed draft on a clean revision with the final packages. It replaces the direct launch below. Supply `--after JOB_ID` for each actual dependency, including a pending strict gate. A cancelled or superseded prerequisite blocks that chain. The queue pins plan bytes at submission, reserves port pairs across checkouts and sizes Linux client concurrency from available capacity. Set `MMC_CLIENT_SLOTS` before worker startup to constrain displays. Direct launches outside the queue do their own accounting.
 
+When stock depends on Native, prepare both final plans on the same clean revision and review their exact kits, scenarios and printed SHA-256 values. Both stages must share a package and agree on the server, Bot and all common package hashes. Submit once from that checkout.
+
+    python -B scripts/mmc_port.py queue qualify --lane storage --crates storagenetwork --native cache/native/cohort.json NATIVE_SHA --stock cache/stock/cohort.json STOCK_SHA
+
+The queue commits all tickets together. It runs strict verification of the listed crates, then Native, then stock. A failed or cancelled prerequisite blocks the rest. Omit --crates when strict verification is already covered, or use --after JOB_ID for an existing gate. Submit independent cohorts separately so they can overlap. Keep the reviewed files and checkout fixed. Inspect existing claims before resubmitting. If worker startup fails after submission, use the returned ticket IDs to recover.
+
+Check worker_version and recent_checkouts in queue status against the invoking importer. They compare selected queue and gameplay scripts, including up to twelve checkout paths used in the last two hours as they exist now. Update mismatches at clean checkpoints and let older daemons drain and exit before starting a new one. The window includes submission and dependency counts. A previous worker can report unknown and lack automatic diagnostics.
+
+Queue results include a bounded review summary for passing gameplay claims. Match the revision, packages, receipts and cases to each checklist row before publishing. A missing summary calls for inspecting the original receipt. On failure the worker looks back through 64 failed plans from that checkout for the same runner and case and attempts an automatic comparison. Use diagnose with --compare-with for other claims. Stock marker conditions require a matching fixture digest, command line and marker. They identify checks to inspect, without assigning blame to a particular condition.
+
 Use `last_two_hours.wall_s` to distinguish no submissions in flight, jobs waiting without execution, one running job and overlapping jobs. This covers only this queue. Time before the first submission is reported separately as `unobserved_s`. Failed execution seconds can overlap. Inspect the returned diagnosis before retrying. A successful queue ticket alone never qualifies a mechanic.
 
 For handwritten behavior, find the affected tests before building. Use a verified JAR and the local Rust bindings. For an update, replace the selector with `--against cache/old.jar` to select handlers affected by the release diff.

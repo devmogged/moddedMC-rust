@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -46,6 +47,12 @@ _WAL_INIT_LOCK = "wal-init.lock"
 _WAL_INIT_TIMEOUT_S = 30.0
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS worker_version (
+    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+    pid INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    digest TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS executions (
     exec_id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -488,6 +495,31 @@ def _try_lock(fd):
             raise BlockingIOError from exc
 
 
+def _tool_version(root):
+    digest = hashlib.sha256()
+    for script in ("port_queue.py", "port_audit.py", "mmc_port.py", "importer_cohort.py",
+                   "port_failure.py", "native_batch.py", "port_clients.py"):
+        try:
+            with safe_path(Path(root) / "scripts" / script).open("rb") as stream:
+                data = stream.read((2 << 20) + 1)
+            if len(data) > 2 << 20:
+                return None
+        except (OSError, ValueError, RuntimeError):
+            return None
+        digest.update(hashlib.sha256(data.replace(b"\r\n", b"\n")).digest())
+    return digest.hexdigest()[:16]
+
+
+def _worker_version(conn, pid):
+    if not pid:
+        return {"status": "stopped"}
+    record = conn.execute("SELECT source, digest FROM worker_version WHERE pid=?", (pid,)).fetchone()
+    if not record:
+        return {"status": "unknown", "action": "Check the worker revision at the next idle checkpoint."}
+    return dict(status="current" if record["digest"] == _tool_version(context.ROOT) else "different",
+                source=record["source"], digest=record["digest"])
+
+
 def _worker_alive(qdir=None):
     lock_path = queue_dir(qdir) / "worker.lock"
     if not lock_path.exists():
@@ -557,23 +589,58 @@ def _format_submission(row):
     return item
 
 
-def cohort_submission(root, path, expected=None):
+def _review_kit(kit, pins, stage):
+    """Allow different fixture extras but never two builds of the same input."""
+    import native_batch as nb
+
+    packages = kit["packages"]
+    if not isinstance(packages, dict) or not packages:
+        raise ValueError("qualification requires a nonempty package set")
+    if not all(nb.MOD.fullmatch(name) for name in packages):
+        raise ValueError("invalid qualification package name")
+    for name, digest in [("server", kit["server"]["sha256"]), ("bot", kit["bot"]["sha256"]), *packages.items()]:
+        if not nb.STAMP.fullmatch(digest) or pins.setdefault(name, digest) != digest:
+            raise ValueError(f"invalid or conflicting qualification pin for {name}")
+    pins[stage].update(packages)
+
+
+def cohort_submission(root, path, expected=None, *, stage=None, revision=None, pins=None):
     """Pin the reviewed bytes before enqueue, including the resources nested runners will use."""
     import importer_cohort as cohort
 
     path = safe_path(Path(root) / path)
     plan, digest = cohort.read_pinned_json(path, expected)
     tasks, ports = cohort.precheck(plan, "auto")
+    if stage:
+        if plan["revision"] != revision:
+            raise ValueError("both reviewed plans must match the same checkout revision")
+        if any(row["kind"] != stage for row in tasks.values()):
+            raise ValueError(f"expected only {stage} tasks in the reviewed {stage} plan")
+        claim = Path(root) / "run/importer-cohorts" / cohort.digest_obj(plan)
+        if claim.exists():
+            raise ValueError(f"{stage} plan already claimed. Inspect {claim} before submitting more work.")
     native_jobs = stock_tasks = 0
     build = False
     for row in tasks.values():
         if row["kind"] == "native":
             manifest = row["manifest"]
             data = cohort.read_json(safe_path(Path(manifest["path"])), manifest["sha256"])
+            if stage:
+                import native_batch
+                native_batch.validate(data)
+                if data["revision"] != plan["revision"] or row["jobs"] > len(data["cases"]):
+                    raise ValueError("Native manifest revision or job count mismatch")
+                if (data["version"] == 3) != ("python" in row):
+                    raise ValueError("Native interpreter mismatch")
+                if (Path(root) / "run/native-batches" / cohort.digest_obj(data)).exists():
+                    raise ValueError("Native batch already claimed. Inspect existing results before submitting.")
+                _review_kit(data, pins, stage)
             for case in data["cases"]:
                 cohort.reserve(ports, case["port"])
             native_jobs += row["jobs"]
         elif row["kind"] == "stock":
+            if stage:
+                _review_kit(row["kit"], pins, stage)
             stock_tasks += 1
         else:
             build = True
@@ -592,6 +659,7 @@ def submit_job(
     cmd, *, root=None, cwd=None, qdir=None, lane="default", kind=None, priority=None, crates=None,
     plan_path=None, plan_sha256=None, after=None, supersede_key=None, resources=None,
     deduplicate=True, autostart=True, idle_exit=600, input_sig=None, env=None, max_attempts=2,
+    _transaction=None, _identity=None,
 ):
     """Non-blocking enqueue into the machine-wide queue with per-subscriber delivery & input-aware dedup."""
     checkout = Path(root).resolve() if root is not None else context.ROOT.resolve()
@@ -602,16 +670,17 @@ def submit_job(
     prio = KIND_PRIORITY[job_kind] if priority is None else int(priority)
     crate_list = list(dict.fromkeys(crates or []))
     after_subs = list(dict.fromkeys(after or []))
-    git_head, sig = _worktree_identity(checkout, plan_sha256=plan_sha256)
+    git_head, sig = _identity or _worktree_identity(checkout, plan_sha256=plan_sha256)
     if (_is_verify_command(cmd) or _is_checks_command(cmd)) and git_head == "no-git":
         raise GitIdentityError("fixed-checkout verification requires a Git worktree")
     captured_env = _capture_env(env)
     env_json = json.dumps(captured_env, sort_keys=True)
     now = time.time()
 
-    conn = connect(qdir)
+    conn = _transaction or connect(qdir)
     try:
-        conn.execute("BEGIN IMMEDIATE")
+        if _transaction is None:
+            conn.execute("BEGIN IMMEDIATE")
         dep_exec_ids = []
         if after_subs:
             rows = conn.execute(
@@ -694,12 +763,11 @@ def submit_job(
             (sub_id, exec_id, lane, str(checkout), supersede_key, json.dumps(after_subs), now),
         )
         fences = _recovery_fences(conn)
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
+        if _transaction is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _transaction is None:
+            conn.close()  # Also rolls back an incomplete submission.
 
     pid = ensure_worker(qdir, idle_exit=idle_exit) if autostart else _worker_alive(qdir)
     return dict(
@@ -708,6 +776,70 @@ def submit_job(
         input_sig=sig, deduplicated=deduplicated, superseded_ids=superseded_ids, daemon_pid=pid,
         recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
     )
+
+
+def qualify(args):
+    """Publish the entire reviewed chain in one transaction, never a partial launch."""
+    import importer_cohort as cohort
+
+    root = Path(args.root or os.getcwd()).resolve()
+    version = _tool_version(root)
+    if not version or version != _tool_version(context.ROOT):
+        raise ValueError("checkout importer differs from submitter. Use matching scripts at a clean checkpoint.")
+    stages = []
+    if args.crates is not None:
+        from mmc_port import _parse_crates
+        crates = _parse_crates([args.crates])
+        if not crates:
+            raise ValueError("supply crate names for strict verification")
+        stages.append(("strict", dict(crates=crates, kind="build", cmd=[
+            sys.executable, "-B", str(root / "scripts/mmc_port.py"), "verify",
+            "--crates", ",".join(crates), "--strict"])))
+    revision = _git_head(root)
+    pins = dict(native=set(), stock=set())
+    for stage, (path, pin) in (("native", args.native), ("stock", args.stock)):
+        stages.append((stage, cohort_submission(root, path, pin, stage=stage, revision=revision, pins=pins)))
+    if not pins["native"].intersection(pins["stock"]):
+        raise ValueError("Native and stock must exercise a common package. Submit independent plans separately.")
+
+    cohort.clean(root, revision)
+    # Hash Git inputs before taking the write lock. Each runner independently
+    # validates its pinned inputs on launch.
+    for _, job in stages:
+        job["_identity"] = _worktree_identity(root, job.get("plan_sha256"))
+        if job["_identity"][0] != revision:
+            raise ValueError("checkout changed during qualification submission")
+    conn = connect(args.queue_dir)
+    tickets = {}
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        after = args.after
+        for stage, job in stages:
+            if job.get("plan_sha256") and conn.execute(
+                "SELECT 1 FROM executions WHERE checkout_root=? AND plan_sha256=? "
+                "AND status IN ('queued','running','unconfirmed')", (str(root), job["plan_sha256"])
+            ).fetchone():
+                raise ValueError(f"{stage} already submitted. Inspect queue results for the original ticket.")
+            ticket = submit_job(**job, root=root, qdir=args.queue_dir, lane=args.lane, after=after,
+                                autostart=False, _transaction=conn)
+            tickets[stage] = ticket["job_id"]
+            after = [ticket["job_id"]]
+        conn.commit()
+    finally:
+        conn.close()
+    result = dict(lane=args.lane, tickets=tickets, job_id=tickets["stock"])
+    if not args.no_start:
+        try:
+            result["daemon_pid"] = ensure_worker(args.queue_dir)
+        except (OSError, RuntimeError) as exc:
+            result["worker_error"] = f"Tickets committed. Check queue status before retrying. {exc}"
+        if result.get("daemon_pid"):
+            try:
+                with closing(connect(args.queue_dir)) as conn:
+                    result["worker_version"] = _worker_version(conn, result["daemon_pid"])
+            except (OSError, sqlite3.Error):
+                result["worker_version"] = {"status": "unknown"}
+    return result
 
 
 def _recovery_fences(conn):
@@ -859,7 +991,11 @@ def queue_window(conn, now, seconds=7200):
         running += delta_run
         unconfirmed += delta_unknown
         previous = at
-    return dict(wall_s={k: round(v, 2) for k, v in totals.items()},
+    submitted, chained = conn.execute(
+        "SELECT COUNT(*), COUNT(CASE WHEN after_sub_ids_json!='[]' THEN 1 END) "
+        "FROM submissions WHERE created_at BETWEEN ? AND ?", (start, now)).fetchone()
+    return dict(submissions=submitted, with_prerequisites=chained,
+                wall_s={k: round(v, 2) for k, v in totals.items()},
                 unobserved_s=round(observed - start, 2), failed_execution_s=round(failed_seconds, 2))
 
 
@@ -875,12 +1011,24 @@ def queue_status(qdir=None):
             "SELECT exec_id, kind, priority, checkout_root, created_at FROM executions WHERE status = 'queued' ORDER BY priority ASC, created_at ASC LIMIT 20"
         ).fetchall()]
         fences = _recovery_fences(conn)
+        pid = _worker_alive(qdir)
+        now = time.time()
+        local = _tool_version(context.ROOT)
+        recent = conn.execute(
+            "SELECT checkout_root, COUNT(*) AS submissions FROM submissions WHERE created_at>=? "
+            "GROUP BY checkout_root ORDER BY MAX(created_at) DESC LIMIT 12", (now - 7200,)).fetchall()
+        checkouts = []
+        for row in recent:
+            digest = _tool_version(row["checkout_root"])
+            checkouts.append(dict(row, digest=digest, status="unknown" if not digest or not local else
+                                  "current" if digest == local else "different"))
         return dict(
+            worker_version=_worker_version(conn, pid), recent_checkouts=checkouts,
             recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
-            queue_dir=str(queue_dir(qdir)), daemon_pid=_worker_alive(qdir), hardware=cap,
+            queue_dir=str(queue_dir(qdir)), daemon_pid=pid, hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
             fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
-            last_two_hours=queue_window(conn, time.time()),
+            last_two_hours=queue_window(conn, now),
         )
     finally:
         conn.close()
@@ -899,7 +1047,7 @@ def _claim_execution(conn, row, slot_id, worker_pid, now):
         if cur.rowcount != 1:
             conn.commit()
             return None
-        claimed = dict(row, attempt=row["attempt"] + 1)
+        claimed = dict(row, attempt=row["attempt"] + 1, started_at=now)
         conn.execute("INSERT INTO execution_launches VALUES (?, ?, 'reserved')",
                      (claimed["exec_id"], claimed["attempt"]))
         conn.commit()
@@ -1122,12 +1270,14 @@ def _fail_blocked_and_list_ready(conn):
     return ready
 
 
-def _inline_diagnose(plan_path, checkout_root, digest=None):
+def _inline_diagnose(plan_path, checkout_root, digest=None, previous=None):
     if not plan_path:
         return None
     diag_cmd = [sys.executable, "-B", str(Path(checkout_root) / "scripts" / "mmc_port.py"), "diagnose", plan_path]
     if digest:
         diag_cmd.extend(["--sha256", digest])
+    if previous:
+        diag_cmd.extend(["--compare-with", previous])
     try:
         p = subprocess.run(diag_cmd, cwd=checkout_root, capture_output=True, text=True, timeout=30)
         if p.returncode == 0 and p.stdout.strip():
@@ -1135,6 +1285,75 @@ def _inline_diagnose(plan_path, checkout_root, digest=None):
     except Exception:
         return None
     return None
+
+
+def _prior_failure(qdir, row, diagnosis):
+    """Match a prior claim by runner and case, not by lane, task id or line number."""
+    cases = {(d["kind"], d["case"]) for d in diagnosis.get("details", [])
+             if d.get("status") == "failed" and d.get("case") and d.get("kind") in ("native", "stock")}
+    if not cases:
+        return None
+    conn = connect(qdir)
+    try:
+        rows = conn.execute(
+            "SELECT result_json FROM executions WHERE checkout_root=? AND status='failed' "
+            "AND plan_sha256 IS NOT NULL AND finished_at<=? ORDER BY finished_at DESC LIMIT 64",
+            (row["checkout_root"], row["started_at"]))
+        for old, in rows:
+            previous = json.loads(old or "{}").get("diagnosis") or {}
+            key = previous.get("plan", "")
+            if key == diagnosis["plan"] or len(key) != 64 or any(c not in "0123456789abcdef" for c in key):
+                continue
+            if any((d.get("kind"), d.get("case")) in cases and d.get("status") == "failed"
+                   for d in previous.get("details", [])):
+                return key
+    finally:
+        conn.close()
+
+
+def _gameplay_evidence(row):
+    """Collect links and counts for review from a completed, matching cohort claim."""
+    import importer_cohort as cohort
+
+    plan = cohort.read_json(safe_path(Path(row["plan_path"])), row["plan_sha256"])
+    key = cohort.digest_obj(plan)
+    folder = Path(row["checkout_root"]) / "run/importer-cohorts" / key
+    if cohort.digest_obj(cohort.read_json(safe_path(folder / "plan.json"))) != key:
+        raise ValueError("Mismatched saved cohort claim")
+    result = cohort.read_json(safe_path(folder / "result.json"))
+    if result["status"] != "passed" or plan["revision"] != row["git_head"]:
+        raise ValueError("No matched passing cohort for the submitted revision")
+    tasks, _ = cohort.precheck(plan, "auto")
+    if not any(spec["kind"] in ("native", "stock") for spec in tasks.values()):
+        return None
+    if set(tasks) != set(result["tasks"]):
+        raise ValueError("Incomplete task set")
+    cases = []
+    for name, spec in tasks.items():
+        state = result["tasks"][name]
+        if state.get("status") != "passed":
+            raise ValueError("Incomplete cohort task")
+        if spec["kind"] == "native":
+            manifest, frozen_sha = cohort.read_pinned_json(safe_path(folder / name / "native.json"))
+            pin = spec["manifest"]
+            if frozen_sha != pin["sha256"]:
+                # Admission normalizes JSON formatting when it freezes the manifest.
+                original = cohort.read_json(safe_path(Path(pin["path"])), pin["sha256"])
+                if cohort.digest_obj(original) != cohort.digest_obj(manifest):
+                    raise ValueError("Native manifest changed")
+            if manifest["revision"] != plan["revision"] or not manifest["cases"]:
+                raise ValueError("Missing Native cases or revision mismatch")
+            cases.extend(dict(kind="native", name=c["name"], seed=c["seed"]) for c in manifest["cases"])
+        if spec["kind"] == "stock":
+            names = spec.get("scenarios") or [spec["scenario"]]
+            reports = state.get("reports") or [state["report"]]
+            for case, report in zip(names, reports, strict=True):
+                if report["status"] != "passed" or not 0 < report["steps"] == report["total_steps"]:
+                    raise ValueError("Incomplete stock evidence")
+                cases.append(dict(kind="stock", name=case, steps=report["steps"]))
+    return dict(revision=plan["revision"], plan_sha256=row["plan_sha256"], claim=key,
+                receipt=str(folder / "result.json"), cases=cases[:32], omitted=max(0, len(cases) - 32),
+                scope="Cohort evidence for review. Check coverage and required gates before marking a mechanic.")
 
 
 def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
@@ -1231,6 +1450,23 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
         diag = _inline_diagnose(exec_row["plan_path"], exec_row["checkout_root"], exec_row["plan_sha256"])
         if diag is not None:
             res["diagnosis"] = diag
+            try:
+                previous = _prior_failure(qdir, exec_row, diag)
+                if previous:
+                    compared = _inline_diagnose(exec_row["plan_path"], exec_row["checkout_root"],
+                                                exec_row["plan_sha256"], previous)
+                    if compared and compared.get("plan") == diag.get("plan"):
+                        res["diagnosis"] = compared
+            except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error, RecursionError):
+                res["comparison_unavailable"] = True
+    elif rc == 0 and exec_row["plan_path"] and exec_row["plan_sha256"] and "--run-cohort" in cmd:
+        try:
+            if evidence := _gameplay_evidence(exec_row):
+                res["evidence"] = evidence
+        except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError) as exc:
+            # The cohort runner already validated its receipts. A missing review
+            # summary must not cause a duplicate gameplay run.
+            res["evidence_unavailable"] = f"Inspect the original claim before retrying. {str(exc)[:180]}"
     return rc, res
 
 
@@ -1329,6 +1565,8 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
         signal.signal(signal.SIGINT, _terminate_children)
 
     conn = connect(qd)
+    conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
+                 (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4)))
     active = {}
@@ -1537,6 +1775,16 @@ def main(argv=None):
     p_sub.add_argument("--no-start", action="store_true")
     p_sub.add_argument("cmd", nargs=argparse.REMAINDER)
 
+    p_qualify = sub.add_parser("qualify", help="chain reviewed Native and stock plans on one clean revision")
+    _add_common(p_qualify)
+    p_qualify.add_argument("--root")
+    p_qualify.add_argument("--lane", required=True)
+    p_qualify.add_argument("--after", action="append", default=[])
+    p_qualify.add_argument("--crates", help="run strict verification of these crates first")
+    for kind in ("native", "stock"):
+        p_qualify.add_argument("--" + kind, required=True, nargs=2, metavar=("PLAN", "SHA256"))
+    p_qualify.add_argument("--no-start", action="store_true")
+
     p_res = sub.add_parser("results", help="Fetch job results for a lane or submission ids")
     _add_common(p_res)
     p_res.add_argument("--lane", default=None)
@@ -1574,6 +1822,13 @@ def main(argv=None):
     p_wk.add_argument("--max-cycles", type=int, default=None)
 
     args = parser.parse_args(argv)
+    if args.subcmd == "qualify":
+        try:
+            chain = qualify(args)
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError, sqlite3.Error) as exc:
+            parser.error(str(exc))
+        print(json.dumps(chain, indent=2))
+        return int("worker_error" in chain)
     if args.subcmd == "submit":
         croot = str(Path(args.root or os.getcwd()).resolve())
         if args.preflight is not None and (not args.verify or not args.preflight):

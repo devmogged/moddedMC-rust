@@ -897,6 +897,8 @@ class ClientTrials(unittest.TestCase):
                          dict(launcher_signal="NoSuchMethodError"))
         (run / "report.json").write_text(json.dumps(dict(report, scenario="stale")))
         self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]), {})
+        step["detail"] = "client launcher exited before readiness: exit status: 1"
+        self.assertEqual(port_clients.outcome(report, 1, trial)["first"]["launcher_signal"], "NoSuchMethodError")
         step["detail"] = "ASSERTION: bounds did not match"
         self.assertNotIn("launcher_signal", port_clients.outcome(report, 1, trial)["first"])
         if os.name != "nt":

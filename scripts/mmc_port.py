@@ -523,6 +523,9 @@ def diagnose(args):
                         entry["advice"] = ("Read TestClient Pos and OnGround after teleport and check support "
                                            "at the destination before the action. Keep the exact position assertion.")
                     elif query.startswith("cmd execute "):
+                        import port_failure
+                        if task["kind"] == "stock":
+                            entry.update(port_failure.stock_conditions(root, case, task, first))
                         entry["advice"] = ("The command returned no marker. Probe the individual conditions "
                                            "at the same tick before changing the combined assertion.")
             if task.get("unresolved"):
