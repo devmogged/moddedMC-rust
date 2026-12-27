@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help and --run-cohort --help."""
+"""Rank port work and verify modules. See --audit, --capacity, --prepare-native --help, --prepare-stock --help, --run-cohort --help and --render-locked-json-settings --help."""
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -224,7 +224,7 @@ def parse_args(argv):
     extensions.add_argument("--extend-machine-owners", metavar="PRIOR_COMMIT",
                             help="append reviewed physical owner groups after exact prior tracked rule and lock proof")
     extensions.add_argument("--extend-settings", metavar="PRIOR_COMMIT",
-                            help="append reviewed primary startup scalars after exact prior rules and lock proof")
+                            help="append reviewed primary startup scalars or named JSON bindings after exact prior rules and lock proof")
     extensions.add_argument("--extend-block-strengths", metavar="PRIOR_COMMIT",
                             help="append literal block strength bindings after exact prior rules and lock proof")
     parser.add_argument("--write", action="store_true", help="apply reviewed module changes after preflight")
@@ -418,6 +418,35 @@ def parse_args(argv):
     return parser, args, verifying
 
 
+def locked_json_settings_main(argv):
+    parser = argparse.ArgumentParser(prog="port_batch.py --render-locked-json-settings",
+                                     description="Render native bindings of a trusted protected prior settings lock, without extracting a release.")
+    parser.add_argument("manifest", type=Path, help="JSON array of exact {port} entries; no archive paths")
+    parser.add_argument("--prior-commit", required=True, help="full verified protected prior Git commit")
+    parser.add_argument("--write", action="store_true", help="publish the pure binding output and updated lock")
+    parser.add_argument("--json", action="store_true", help="include retained evidence and exact output digests")
+    args = parser.parse_args(argv)
+    try:
+        import port_modules
+        from port_jar import safe_path
+
+        with safe_path(args.manifest.absolute()).open("rb") as file:
+            raw = file.read((1 << 20) + 1)
+        if len(raw) > 1 << 20:
+            raise ValueError("locked settings render manifest exceeds the input bound")
+        entries = decode(raw, args.manifest)[0]
+        rows = port_modules.render_locked_json_settings(entries, args.prior_commit, write=args.write)
+        if args.json:
+            print(json.dumps({"fresh_archive_verified": False, "ports": rows}, sort_keys=True, indent=2))
+        else:
+            for row in rows:
+                detail = ", ".join(row["changes"]) or "unchanged"
+                print(f"{row['port']}: {detail} (retained settings binding render; no fresh archive proof)")
+        return port_audit.module_exit(rows, args.write)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        parser.error(str(error))
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--audit"]:
@@ -437,6 +466,8 @@ def main(argv=None):
     if argv[:1] == ["--run-cohort"]:
         from importer_cohort import main as cohort
         return cohort(argv[1:])
+    if argv[:1] == ["--render-locked-json-settings"]:
+        return locked_json_settings_main(argv[1:])
     parser, args, verifying = parse_args(argv)
     try:
         if args.results:
