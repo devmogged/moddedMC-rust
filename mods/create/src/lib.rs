@@ -406,6 +406,8 @@ impl Mod for Create {
         let _ = ENTITIES.set(entities);
         let interaction = interaction::require()?;
         interaction.require_extension(InteractionExtension::BlockUse)?;
+        interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
+        interaction.require_extension(InteractionExtension::HandBlockStateTransaction)?;
         interaction.require_extension(InteractionExtension::ItemUse)?;
         interaction.require_extension(InteractionExtension::VanillaItemUse)?;
         interaction.require_extension(InteractionExtension::PreBlockUse)?;
