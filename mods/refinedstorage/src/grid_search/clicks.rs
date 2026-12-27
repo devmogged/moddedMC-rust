@@ -1,6 +1,6 @@
 //! AbstractGridScreen and the Fabric item insertion and extraction strategies.
 use crate::{
-    Network, OPERATIONS, RUNTIME, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
+    Network, OPERATIONS, Opened, RUNTIME, Role, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
     claim_outputs,
     item_exchange::{Change, Route},
     mixed_export::native_stack,
@@ -21,6 +21,116 @@ mod charged_cohort;
 mod ordinary_item_pair;
 mod relayed;
 
+/// Ordinary Auto-view left Shift on a positive row may use exactly one
+/// finite owned item Storage Block. Other views and modifier/remote routes
+/// keep their existing request behavior until independently qualified.
+fn ordinary_auto_shift_storage(net: &Network) -> Option<moddedmc_api::Pos> {
+    let [site] = net.storage_blocks.as_slice() else {
+        return None;
+    };
+    if net.nodes.get(site).is_none_or(|node| node.role != Role::Storage)
+        || !net.drives.is_empty()
+        || !net.external.is_empty()
+        || !net.transmitters.is_empty()
+        || !net.bridges.is_empty()
+        || !net.nodes.values().all(|node| {
+            matches!(
+                node.role,
+                Role::Controller
+                    | Role::Cable
+                    | Role::Storage
+                    | Role::Grid
+                    | Role::PatternGrid
+                    | Role::Autocrafter
+            )
+        })
+    {
+        return None;
+    }
+    Some(*site)
+}
+
+#[cfg(test)]
+mod ordinary_auto_shift_tests {
+    use super::*;
+    use crate::network::Node;
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn ordinary_auto_shift_needs_one_local_owned_bank() {
+        let controller = Pos { x: 0, y: 0, z: 0 };
+        let storage = Pos { x: 1, y: 0, z: 0 };
+        let other = Pos { x: 2, y: 0, z: 0 };
+        let node = |role| Node {
+            role,
+            face: 0,
+            relay_open: false,
+            channel: None,
+        };
+        let net = Network {
+            controller,
+            nodes: [
+                (controller, node(Role::Controller)),
+                (storage, node(Role::Storage)),
+                (other, node(Role::Grid)),
+            ]
+            .into_iter()
+            .collect(),
+            drives: Vec::new(),
+            storage_blocks: vec![storage],
+            external: Vec::new(),
+            transmitters: Vec::new(),
+            bridges: Vec::new(),
+        };
+        assert_eq!(ordinary_auto_shift_storage(&net), Some(storage));
+        let mut none = net.clone();
+        none.storage_blocks.clear();
+        assert_eq!(ordinary_auto_shift_storage(&none), None);
+        let mut two = net.clone();
+        two.storage_blocks.push(other);
+        assert_eq!(ordinary_auto_shift_storage(&two), None);
+        let mut changed = net.clone();
+        changed.nodes.insert(storage, node(Role::Grid));
+        assert_eq!(ordinary_auto_shift_storage(&changed), None);
+        for role in [
+            Role::Drive,
+            Role::Interface,
+            Role::External,
+            Role::NetworkReceiver,
+            Role::NetworkTransmitter,
+            Role::Relay,
+            Role::Wireless,
+        ] {
+            let mut excluded = net.clone();
+            excluded.nodes.insert(other, node(role));
+            assert_eq!(ordinary_auto_shift_storage(&excluded), None);
+        }
+    }
+}
+
+fn ordinary_auto_shift(
+    api: Runtime,
+    ctx: &GhostClick<'_>,
+    session: &Session,
+) -> Option<Network> {
+    let grid = session.grid.as_ref()?;
+    if ctx.kind != GhostClickKind::QuickMove
+        || ctx.button != 0
+        || session.role != Role::Grid
+        || session.block != Role::Grid
+        || session.opened != Opened::AtBlock
+        || session.wired_grid.is_some()
+        || !matches!(grid.scope, super::StockScope::Source)
+        || grid.serial
+    {
+        return None;
+    }
+    let net = crate::graph(api, ctx.world, session.site).ok()?;
+    let site = ordinary_auto_shift_storage(&net)?;
+    let tier = crate::storage_block_tier(api, ctx.world, site)?;
+    (!tier.fluid() && !tier.unlimited()).then_some(net)
+}
+
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
     let Some(slot) = ctx.slot else { return };
@@ -34,6 +144,7 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
         return;
     }
 
+    let mut auto_shift_network = None;
     let gesture = if let Some(physical) = ctx.player_slot {
         if ctx.kind != GhostClickKind::QuickMove || physical >= 36 {
             return;
@@ -56,7 +167,12 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
         let Some(record) = grid.get(slot - grid.start) else {
             return;
         };
-        if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
+        if record.total > 0 && grid.preferences.view == ViewType::Autocraftable {
+            auto_shift_network = ordinary_auto_shift(api, ctx, session);
+        }
+        if record.total == 0
+            || (grid.preferences.view == ViewType::Autocraftable && auto_shift_network.is_none())
+        {
             show_view_scoped(
                 &ctx.player,
                 ctx.world,
@@ -102,6 +218,21 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             direction: Direction::Withdraw { quick },
         }
     };
+    if let Some(net) = auto_shift_network {
+        // Use the same current graph that admitted this exact ordinary route,
+        // then the unchanged item/provider and player-custody journal.
+        gesture.run(
+            Backend {
+                api,
+                world: ctx.world,
+                net: &net,
+                remote: false,
+            },
+            ctx,
+            session,
+        );
+        return;
+    }
     if let Some(route) = grid.relay() {
         if let Some((net, confirmed)) =
             crate::bridge::relayed::resolve(api, ctx.world, session.site, Some(route))

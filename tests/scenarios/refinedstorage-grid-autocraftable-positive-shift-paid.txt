@@ -1,0 +1,296 @@
+# -Seed 12345
+# Ordinary local Item Grid Auto view: exact positive Shift withdrawal and zero-stock unpaid preview.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+await-cmd 35 \bRF_AUTOVIEW_LOADED_1$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_AUTOVIEW_LOADED_1
+cmd difficulty peaceful
+cmd fill 1022 149 1022 1039 149 1035 minecraft:stone
+cmd fill 1022 150 1022 1039 155 1035 minecraft:air
+cmd setblock 1028 150 1028 refinedstorage:creative_controller
+cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
+cmd setblock 1028 150 1029 refinedstorage:grid[facing=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1030 150 1027 refinedstorage:autocrafter[facing=north]
+cmd setblock 1030 150 1026 minecraft:barrel
+cmd fill 1029 150 1028 1030 150 1028 refinedstorage:cable
+cmd setworldspawn 1028 150 1032
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 16401: [0-9]+ tick\(s\)$ && tick query completed 16401
+cmd gamemode survival tester
+await-cmd 30 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_AUTOVIEW_EMPTY_OWNED_LOCAL$ && execute if block 1028 150 1028 refinedstorage:creative_controller if block 1027 150 1028 refinedstorage:1k_storage_block unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_EMPTY_OWNED_LOCAL
+cmd item replace entity tester hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={AutoView:9761}] 2
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={AutoViewActor:9770}] 1
+await 12 Replaced a slot on tester
+await-cmd 35 \bRF_AUTOVIEW_REAL_INPUT_OFFER$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:2,components:{"minecraft:custom_data":{AutoView:9761}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_REAL_INPUT_OFFER
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 82 minecraft:iron_nugget 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:iron_nugget 2$
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_AUTOVIEW_PHYSICAL_INPUT_PAID$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] unless data entity tester Inventory[{id:"minecraft:iron_nugget"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_PHYSICAL_INPUT_PAID
+cmd item replace entity tester hotbar.1 with minecraft:iron_nugget[minecraft:custom_data={AutoView:9761}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={AutoView:9762}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1025.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1027 north
+await 12 ^\[bot\] did: use 1027 150 1027 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 35 \bRF_AUTOVIEW_PROCESSING_EDITOR$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_AUTOVIEW_PROCESSING_EDITOR
+bot expect inventory-within 10 slot 82 minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:iron_nugget 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_nugget 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+await-cmd 35 \bRF_AUTOVIEW_EXACT_GHOST_INPUT$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{AutoView:9761}}}] run say RF_AUTOVIEW_EXACT_GHOST_INPUT
+bot expect inventory-within 10 cursor minecraft:iron_nugget 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:iron_nugget 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:amethyst_shard 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+await-cmd 35 \bRF_AUTOVIEW_EXACT_GHOST_OUTPUT$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{AutoView:9762}}}] run say RF_AUTOVIEW_EXACT_GHOST_OUTPUT
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:amethyst_shard 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_AUTOVIEW_EXACT_ONE_ITEM_PATTERN_EDITOR$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} if data block 1027 150 1027 refinedstorage_processing_editor.inputs[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{AutoView:9761}}}] if data block 1027 150 1027 refinedstorage_processing_editor.outputs[{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{AutoView:9762}}}] unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[1].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[1].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[1].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[1].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[2].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[2].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[2].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[2].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[3].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[3].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[3].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[3].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[4].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[4].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[4].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[4].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[5].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[5].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[5].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[5].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[6].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[6].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[6].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[6].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[7].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[7].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[7].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[7].resource unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[8].id unless data block 1027 150 1027 refinedstorage_processing_editor.inputs[8].resource unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[8].id unless data block 1027 150 1027 refinedstorage_processing_editor.outputs[8].resource if data entity tester Inventory[{Slot:1b,id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{AutoView:9761}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{AutoView:9762}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_EXACT_ONE_ITEM_PATTERN_EDITOR
+cmd item replace entity tester hotbar.1 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:air
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1025.5 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1027 150 1027 north
+await-all 14 ^\[bot\] did: use 1027 150 1027 north$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_AUTOVIEW_REAL_ENCODED_CARD$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_REAL_ENCODED_CARD
+cmd tp tester 1032.5 150 1027.5 90 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1030.95 150.5 1027.5
+await 12 ^\[bot\] did: look-at 1030\.95 150\.5 1027\.5$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1030 150 1027 east
+await-all 14 ^\[bot\] did: use 1030 150 1027 east$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_AUTOVIEW_REAL_PATTERN_CARD_PAID$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{Slot:0b}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_REAL_PATTERN_CARD_PAID
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_AUTOVIEW_ZERO_AUTO_SHIFT_PREVIEW_UNPAID$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_ZERO_AUTO_SHIFT_PREVIEW_UNPAID
+cmd item replace entity tester hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={AutoView:9762}] 2
+await 12 Replaced a slot on tester
+await-cmd 35 \bRF_AUTOVIEW_REAL_POSITIVE_OFFER$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{AutoView:9762}}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_REAL_POSITIVE_OFFER
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 81 minecraft:amethyst_shard 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 81 minecraft:amethyst_shard 2$
+bot inventory-click 81 shift-left
+await 12 ^\[bot\] did: inventory-click 81 shift-left$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 2$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_AUTOVIEW_REAL_POSITIVE_PAID_OWNED_BANK$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{AutoView:9762}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_REAL_POSITIVE_PAID_OWNED_BANK
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 16402: [0-9]+ tick\(s\)$ && tick query completed 16402
+await-cmd 35 \bRF_AUTOVIEW_LOADED_2$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_AUTOVIEW_LOADED_2
+await-cmd 30 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_AUTOVIEW_COLD_POSITIVE_BANK_CARD_UNPAID_ACTOR$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{AutoView:9762}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_COLD_POSITIVE_BANK_CARD_UNPAID_ACTOR
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 2
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 2$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 45 ^Completed overworld game time 16403: [0-9]+ tick\(s\)$ && tick query completed 16403
+await-cmd 35 \bRF_AUTOVIEW_AUTO_POSITIVE_EXACT_PAID_ROW$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard",components:{"minecraft:custom_data":{AutoView:9762}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[2] unless data entity tester Inventory[{id:"minecraft:amethyst_shard"}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_AUTO_POSITIVE_EXACT_PAID_ROW
+bot inventory-click 0 shift-left
+await-all 14 ^\[bot\] did: inventory-click 0 shift-left$ && Requested 2 minecraft:amethyst_shard
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 45 ^Completed overworld game time 16404: [0-9]+ tick\(s\)$ && tick query completed 16404
+await-cmd 35 \bRF_AUTOVIEW_AUTO_SHIFT_TWO_PHYSICAL_NO_COPY$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{AutoView:9762}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_AUTO_SHIFT_TWO_PHYSICAL_NO_COPY
+cmd tp tester 1028.5 150 1031.5 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:air 0$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 4 minecraft:amethyst_shard 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 4 minecraft:amethyst_shard 1$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_AUTOVIEW_AFTER_PAYMENT_ZERO_PREVIEW_NO_REPAY$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{AutoView:9762}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_AUTOVIEW_AFTER_PAYMENT_ZERO_PREVIEW_NO_REPAY
+bot quit
+stop
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 16405: [0-9]+ tick\(s\)$ && tick query completed 16405
+await-cmd 35 \bRF_AUTOVIEW_LOADED_3$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_AUTOVIEW_LOADED_3
+await-cmd 30 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_AUTOVIEW_FINAL_COLD_TWO_PHYSICAL_NO_COPY$ && execute if data block 1030 150 1027 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1}}] if data block 1030 150 1027 refinedstorage_autocrafting.patterns[0].card.components."minecraft:custom_data"."moddedmc:data" unless data block 1030 150 1027 refinedstorage_autocrafting.patterns[1] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_nugget",components:{"minecraft:custom_data":{AutoView:9761}}},amount:2L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:amethyst_shard"}}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data entity tester Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{AutoView:9762}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{AutoViewActor:9770}}}] unless data block 1030 150 1027 refinedstorage_autocrafting.tasks[0] if block 1030 150 1026 minecraft:barrel unless data block 1030 150 1026 Items[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data entity tester Inventory[2] run say RF_AUTOVIEW_FINAL_COLD_TWO_PHYSICAL_NO_COPY
+await-cmd 35 ^Found 2 matching item\(s\) on player tester$ && clear tester minecraft:amethyst_shard 0
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:gold_ingot 0
+await-cmd 35 ^No items were found on player tester$ && clear tester minecraft:iron_nugget 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
