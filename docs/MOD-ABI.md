@@ -341,7 +341,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22 | `fill_player_network_bucket_provider` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22, v23 | `transfer_linked_catalogue_item_pair` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival`, `register_coupling_removal`, `settle_coupling_removal` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4490,6 +4490,20 @@ carried bucket, incomplete or changed inputs and overlapping participants,
 and pays the real inventory or overflow drop once. Marked stored buckets,
 archives, foreign item faces and cross-world routes do not enter this suffix.
 Version 21 continues to cover the separate opted-in registered item face.
+
+### Ordinary catalogue payment across two owned banks
+
+Version 23 appends `containers::require_linked_catalogue_item_pair()` for
+one ordinary deferred catalogue gesture between two loaded worlds of the
+same save. Provide the exact live view, moved stack, `CatalogueEnd`, and two
+fixed arrays of three participants: two unchanged adjacent route witnesses
+followed by the owned bank on each side. At least one bank must pay; a bank
+that contributes zero must still be included as an unchanged exact guard.
+The caller authenticates the direct route and accounts for the selected
+item in both owned post-images. The host checks the physical player, live
+ordinary gesture, same-save worlds, exact stack and participant images in
+one existing decision. There is no device debit, foreign callback or item
+overflow on this operation. A stale or unsupported offer moves nothing.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
