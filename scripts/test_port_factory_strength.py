@@ -147,7 +147,13 @@ class FactoryStrength(JavaFixture):
                 import net.minecraft.resources.ResourceKey;
                 public class Registries { public static final ResourceKey BLOCK = new ResourceKey(); }
             """,
+            "outside/Parent": """
+                public class Parent extends net.minecraft.world.level.block.Block {
+                    public Parent(net.minecraft.world.level.block.state.BlockBehaviour.Properties p) { super(p); }
+                }
+            """,
             "demo/Strengths": """
+                import outside.Parent;
                 import net.minecraft.core.registries.Registries;
                 import net.minecraft.resources.Identifier;
                 import net.minecraft.resources.ResourceKey;
@@ -167,6 +173,51 @@ class FactoryStrength(JavaFixture):
                     }
                 }
                 class Link extends Cable { Link(Identifier id) { super(id); } }
+                class Delegated extends Parent {
+                    boolean visible = true;
+                    int priority = -7;
+                    Delegated(Identifier id) {
+                        this(Properties.of().strength(.5f).sound(SoundType.STONE)
+                            .setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                    Delegated(Properties p) { super(p); }
+                }
+                class Derived extends Delegated { Derived(Identifier id) { super(id); } }
+                class BadDerived extends Delegated { BadDerived(Identifier id) { super(new Identifier()); } }
+                class BadSelfExtra extends Parent {
+                    BadSelfExtra(Identifier id) {
+                        this(Properties.of().strength(.5f).setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                    BadSelfExtra(Properties p) { super(p); }
+                    BadSelfExtra() { super(Properties.of()); }
+                }
+                class BadSelfArgument extends Parent {
+                    BadSelfArgument(Identifier id) {
+                        this(Properties.of().strength(.5f).setId(ResourceKey.create(Registries.BLOCK, new Identifier())));
+                    }
+                    BadSelfArgument(Properties p) { super(p); }
+                }
+                class BadSelfForward extends Parent {
+                    BadSelfForward(Identifier id) {
+                        this(Properties.of().strength(.5f).setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                    BadSelfForward(Properties p) { super(p.strength(2f)); }
+                }
+                class BadSelfTail extends Parent {
+                    BadSelfTail(Identifier id) {
+                        this(Properties.of().strength(.5f).setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                    BadSelfTail(Properties p) { super(p); change(); }
+                    void change() {}
+                }
+                class BadSelfField extends Parent {
+                    boolean visible = true;
+                    BadSelfField(Identifier id) {
+                        this(Properties.of().strength(.5f).setId(ResourceKey.create(Registries.BLOCK, id)));
+                    }
+                    BadSelfField(Properties p) { super(p); }
+                    void change() { this.visible = false; }
+                }
                 class Helpers {
                     static boolean toggle;
                     static float value;
@@ -240,10 +291,17 @@ class FactoryStrength(JavaFixture):
                        for owner in sorted(owners)}
             return dict(namespace="demo", classes=classes, bindings=bindings)
 
+        def self_binding(owner, consumers=()):
+            return dict(binding(owner, "<init>", constructor, "outside/Parent", ["hardness"], consumers),
+                        self_properties=True)
+
         rules = policy({
             "painting": binding("demo/Paint", "<init>", "()V", port_blocks.BLOCK, ["hardness", "resistance"]),
             "cable": binding("demo/Cable", "<init>", constructor, port_blocks.BLOCK, ["hardness"],
                              [child("demo/Link", "demo/Cable", constructor, "forward")]),
+            "delegated": self_binding("demo/Delegated", [
+                child("demo/Derived", "demo/Delegated", constructor, "forward"),
+            ]),
             "stone": binding("demo/Helpers", "stone", helper, None, ["hardness"], [
                 child("demo/Relay", "demo/ColoredBlock", consumer, "parameter"),
                 child("demo/Portable", port_blocks.BLOCK, "(Ldemo/Kind;Ldemo/Provider;)V",
@@ -254,6 +312,8 @@ class FactoryStrength(JavaFixture):
         self.assertEqual(values["painting"]["bits"], {"hardness": "3f99999a", "resistance": "40900000"})
         self.assertEqual(values["cable"]["bits"], {"hardness": "3e4ccccd"})
         self.assertEqual(values["stone"]["bits"], {"hardness": "40000000"})
+        self.assertEqual(values["delegated"]["bits"], {"hardness": "3f000000"})
+        self.assertIn(b"DELEGATED_HARDNESS: f32 = f32::from_bits(0x3f00_0000);", generated)
         self.assertIn(b"PAINTING_HARDNESS: f32 = f32::from_bits(0x3f99_999a);", generated)
         self.assertNotIn(b"STONE_RESISTANCE", generated)
         self.assertNotIn(b"CABLE_RESISTANCE", generated)
@@ -353,6 +413,19 @@ class FactoryStrength(JavaFixture):
                                              (prior_proof, prior_bytes))
 
         failures = [
+            binding("demo/Delegated", "<init>", constructor, "outside/Parent", ["hardness"]),
+            self_binding("demo/BadSelfExtra"),
+            self_binding("demo/BadSelfArgument"),
+            self_binding("demo/BadSelfForward"),
+            self_binding("demo/BadSelfTail"),
+            self_binding("demo/BadSelfField"),
+            self_binding("demo/Delegated", [
+                child("demo/BadDerived", "demo/Delegated", constructor, "forward"),
+            ]),
+            dict(self_binding("demo/Delegated"), self_properties=False),
+            dict(binding("demo/Helpers", "stone", helper, None, ["hardness"],
+                         [child("demo/Relay", "demo/ColoredBlock", consumer, "parameter")]),
+                 self_properties=True),
             binding("demo/BadTwice", "<init>", "()V", port_blocks.BLOCK, ["hardness"]),
             binding("demo/BadId", "<init>", constructor, port_blocks.BLOCK, ["hardness"]),
             binding("demo/Cable", "<init>", constructor, port_blocks.BLOCK, ["hardness"],
@@ -382,6 +455,15 @@ class FactoryStrength(JavaFixture):
             output.write(self.root / name, name)
         with self.assertRaisesRegex(ValueError, "shadows reviewed vanilla"):
             strength.released_strength_module(shadow, rules, hashlib.sha256(shadow.read_bytes()).hexdigest())
+
+        shadow_parent = self.root / "shadow-external-strength-parent.jar"
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(shadow_parent, "w") as output:
+            for info in source.infolist():
+                output.writestr(info, source.read(info))
+            output.write(self.root / "outside/Parent.class", "outside/Parent.class")
+        with self.assertRaisesRegex(ValueError, "reviewed external parent"):
+            strength.released_strength_module(shadow_parent, rules,
+                                              hashlib.sha256(shadow_parent.read_bytes()).hexdigest())
 
     def test_invalid_constant_or_signature_is_not_an_override(self):
         p = strength.P

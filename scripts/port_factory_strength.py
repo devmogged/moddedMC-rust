@@ -142,15 +142,16 @@ KEY = "Lnet/minecraft/resources/ResourceKey;"
 PROPERTIES = f"L{P};"
 
 
-def _released_method(index, owner, name, descriptor, mode):
+def _released_method(index, owner, name, descriptor, mode, *, other_descriptors=()):
     from port_classfile import owner_method_items
 
     index.require({owner})
     methods = index.tables["--typed-tables"]
     declared = list(owner_method_items(methods, owner, name))
-    if len(declared) != 1 or declared[0][0][2] != descriptor:
+    expected = {descriptor, *other_descriptors}
+    if len(declared) != len(expected) or {key[2] for key, _ in declared} != expected:
         raise ValueError("missing or ambiguous released strength method")
-    body = declared[0][1]
+    body = methods[owner, name, descriptor]
     if not 2 <= len(body) <= 512 or body[0] != (mode,) or any("?" in op for op in body):
         raise ValueError("missing or opaque released strength method")
     return methods, body[1:]
@@ -193,6 +194,62 @@ def _constructor_argument(index, owner, descriptor, parent):
         raise ValueError("unproved literal strength superclass argument")
     # Decode this initial argument only, never infer final superclass behavior.
     return _literal_argument_body(body[1:supers[0]], 1 if descriptor != "()V" else None)
+
+
+def _self_constructor_argument(index, field_methods, owner, descriptor, parent):
+    """One explicit Identifier -> own Properties overload -> external parent.
+
+    Only a direct forwarding overload with optional unambiguous literal own
+    primitive field initializers is admitted. The parent implementation and
+    effective block material remain unproved.
+    """
+    from port_classfile import straight_line
+
+    if descriptor != f"({IDENTIFIER})V":
+        raise ValueError("unsupported self-delegated strength constructor")
+    methods, body = _released_method(index, owner, "<init>", descriptor, "INSTANCE",
+                                     other_descriptors=(CTOR,))
+    _released_parent(index, methods, owner, parent)
+    if ("class", parent + ".class") in index.hashes or parent in index.versioned:
+        raise ValueError("self-delegated strength requires the reviewed external parent")
+    self_call = ("INVOKESPECIAL", owner, "<init>", CTOR)
+    if (body[:1] != [("LOAD", "0")] or body[-2:] != [self_call, ("RETURN",)]
+            or body.count(self_call) != 1 or not straight_line(body)):
+        raise ValueError("unproved literal strength self-constructor argument")
+    values, overload = _literal_argument_body(body[1:-2], 1)
+
+    _, forwarded = _released_method(index, owner, "<init>", CTOR, "INSTANCE",
+                                    other_descriptors=(descriptor,))
+    super_call = ("INVOKESPECIAL", parent, "<init>", CTOR)
+    if (forwarded[:3] != [("LOAD", "0"), ("LOAD", "1"), super_call]
+            or forwarded[-1:] != [("RETURN",)] or forwarded.count(super_call) != 1
+            or not straight_line(forwarded)):
+        raise ValueError("self-delegated strength does not forward original properties")
+    tail = forwarded[3:-1]
+    if len(tail) % 3 or len(tail) > 24:
+        raise ValueError("unreviewed self-delegated strength constructor tail")
+    fields = field_methods.get((owner, "<fields>", "-"))
+    writes = field_methods.get((owner, "<writes>", "-"))
+    if fields is None or writes is None:
+        raise ValueError("missing self-delegated strength field authority")
+    ranges = {"Z": (0, 1), "B": (-128, 127), "S": (-32768, 32767),
+              "C": (0, 65535), "I": (-2**31, 2**31 - 1)}
+    seen = set()
+    for at in range(0, len(tail), 3):
+        receiver, literal, assignment = tail[at:at + 3]
+        if (receiver != ("LOAD", "0") or len(literal) != 2 or literal[0] != "INT"
+                or len(assignment) != 4 or assignment[:2] != ("PUTFIELD", owner)
+                or assignment[3] not in ranges or assignment[2] in seen
+                or not any((kind, *assignment[2:]) in fields for kind in ("INSTANCE", "MUTABLE"))
+                or writes.count(assignment) != 1 or sum(
+                    op[0] in {"PUTFIELD", "SETTER"} and op[1:3] == assignment[1:3]
+                    for op in writes) != 1):
+            raise ValueError("unreviewed self-delegated strength field initializer")
+        lo, hi = ranges[assignment[3]]
+        if not lo <= int(literal[1]) <= hi:
+            raise ValueError("invalid self-delegated strength field literal")
+        seen.add(assignment[2])
+    return values, overload
 
 
 def _helper_argument(index, owner, name, descriptor):
@@ -269,14 +326,18 @@ def _strength_policy(policy):
             or not 1 <= len(policy["bindings"]) <= 16 or not 1 <= len(policy["classes"]) <= 32):
         raise ValueError("invalid released strength policy")
     owners, producers = set(), set()
+    required = {"owner", "method", "descriptor", "parent", "emit", "consumers"}
     for key, rule in policy["bindings"].items():
         if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
-                or rule.keys() != {"owner", "method", "descriptor", "parent", "emit", "consumers"}
+                or rule.keys() not in (required, required | {"self_properties"})
                 or not isinstance(rule["owner"], str) or not OWNER.fullmatch(rule["owner"])
                 or not isinstance(rule["method"], str) or not isinstance(rule["descriptor"], str)
                 or rule["emit"] not in [["hardness"], ["resistance"], ["hardness", "resistance"]]
                 or not isinstance(rule["consumers"], list) or len(rule["consumers"]) > 16):
             raise ValueError("invalid released strength binding")
+        if "self_properties" in rule and (rule["self_properties"] is not True or rule["method"] != "<init>"
+                                          or rule["descriptor"] != f"({IDENTIFIER})V"):
+            raise ValueError("invalid self-delegated strength constructor selection")
         producer = rule["owner"], rule["method"], rule["descriptor"]
         if producer in producers:
             raise ValueError("repeated literal strength producer")
@@ -360,10 +421,22 @@ def released_strength_module(jar, policy, expected):
             raise ValueError("release shadows reviewed vanilla strength operands")
         # One bounded grouped reader call across all explicitly selected classes.
         index.require(policy["classes"])
+        self_owners = {row["owner"] for row in policy["bindings"].values() if row.get("self_properties")}
+        fields = {}
+        if self_owners:
+            # Only the newly selected forwarding owners need field authority.
+            field_index = ClassIndex(archive, release.hashes, {"--settings": "<fields>"},
+                                     max_classes=32, max_member=MAX_MEMBER)
+            field_index.require(self_owners)
+            fields = field_index.tables["--settings"]
         for key, rule in sorted(policy["bindings"].items()):
             owner = rule["owner"]
             if rule["method"] == "<init>":
-                values, overload = _constructor_argument(index, owner, rule["descriptor"], rule["parent"])
+                if rule.get("self_properties"):
+                    values, overload = _self_constructor_argument(
+                        index, fields, owner, rule["descriptor"], rule["parent"])
+                else:
+                    values, overload = _constructor_argument(index, owner, rule["descriptor"], rule["parent"])
                 for row in rule["consumers"]:
                     _forwarded_constructor(index, row, rule)
             else:

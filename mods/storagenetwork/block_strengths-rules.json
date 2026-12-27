@@ -9,7 +9,14 @@
     "com/lothrazar/storagenetwork/block/cable/linkfilter/BlockCableFilter": "0fe77008825b3446de7a93a82e38f42ca60f0dd131d0f99ccc0c8366d126e546",
     "com/lothrazar/storagenetwork/block/cable/processing/BlockCableProcess": "9e02531c12b2a1f92b8f2f4f45bce2bed9412f2773b9d8c73d6e5f16a964ccd0",
     "com/lothrazar/storagenetwork/block/cradle/BlockCradle": "4a14f37e0cc2fb02a00eadb5e182c1127669fd137e9c9a9e0f484261a1388c9b",
-    "com/lothrazar/storagenetwork/block/receiver/BlockNetworkReceiver": "5f7626200055ecb79948c2a43d2e4b3ad8c3e82ec75130261ac7c7e8a3037893"
+    "com/lothrazar/storagenetwork/block/receiver/BlockNetworkReceiver": "5f7626200055ecb79948c2a43d2e4b3ad8c3e82ec75130261ac7c7e8a3037893",
+    "com/lothrazar/storagenetwork/block/main/BlockMain": "37d4375eadcba42b0c8abc4ff64db7e2ab12e5d19c775284dd1d73134e742724",
+    "com/lothrazar/storagenetwork/block/request/BlockRequest": "cfb87b36e030d8bc68f7e682f8e1ae6ac4f0def53f0c067840ea140b48a735d0",
+    "com/lothrazar/storagenetwork/block/collection/BlockCollection": "bee13fe8e987b748c57acac5298a073a0d2c602f315d71d76d16a4e938352190",
+    "com/lothrazar/storagenetwork/block/exchange/BlockExchange": "9411734f9d08951bdab4daa4264780fbe6ced966736a6511ee5a41d2958d01bf",
+    "com/lothrazar/storagenetwork/block/EntityBlockConnectable": "b46ea6949146cfb3bcbcfcb41714562df2420544f009739e85444e9658cccf27",
+    "com/lothrazar/storagenetwork/block/inventory/BlockInventory": "4b4da6b84bf4c7b27eba6382657b718b08cc919cb217b15542cf095cbf8a14d7",
+    "com/lothrazar/storagenetwork/block/expand/BlockInventoryExpanded": "6b306417f8eefc874f6890c13340b8a76f7e09faa0da91f88a23112c88712c73"
   },
   "bindings": {
     "cable": {
@@ -78,6 +85,70 @@
         "hardness"
       ],
       "consumers": []
+    },
+    "root": {
+      "owner": "com/lothrazar/storagenetwork/block/main/BlockMain",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
+    },
+    "request": {
+      "owner": "com/lothrazar/storagenetwork/block/request/BlockRequest",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
+    },
+    "collection": {
+      "owner": "com/lothrazar/storagenetwork/block/collection/BlockCollection",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
+    },
+    "exchange": {
+      "owner": "com/lothrazar/storagenetwork/block/exchange/BlockExchange",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": []
+    },
+    "inventory": {
+      "owner": "com/lothrazar/storagenetwork/block/EntityBlockConnectable",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": [
+        {
+          "owner": "com/lothrazar/storagenetwork/block/inventory/BlockInventory",
+          "parent": "com/lothrazar/storagenetwork/block/EntityBlockConnectable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/expand/BlockInventoryExpanded",
+          "parent": "com/lothrazar/storagenetwork/block/EntityBlockConnectable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        }
+      ],
+      "self_properties": true
     }
   }
 }
