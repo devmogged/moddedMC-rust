@@ -1,15 +1,20 @@
 //! The original cornered exit uses a physical ink projectile, or the Mage's own escape.
 
-use moddedmc_api::{
-    InterfaceUnavailable,
-    content::World,
-    effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
-    entities::{self, EntitiesExtension, Entity},
-    mob_ai::MobAi,
-    mobs::{self, ProjectileImpact},
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex, PoisonError, Weak},
 };
 
-use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog};
+use moddedmc_api::{
+    InterfaceUnavailable, RegistrationError, Registry,
+    content::{self, World, WorldExtension},
+    effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
+    entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
+    mob_ai::{self, Goal, MobAi, StatefulGoal, goal_control},
+    mobs::{self, MobsExtension, ProjectileImpact},
+};
+
+use crate::{abyssal_water_bolt, deep_one_barter, deep_one_mage, deep_one_reputation, mob_catalog};
 
 const INK: &str = "alexscaves:deep_one_ink";
 const BLINDNESS: &str = "minecraft:blindness";
@@ -31,10 +36,251 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_opaque_data()?;
+    content::require()?.require_extension(WorldExtension::Dimension)?;
+    mobs::require()?.require_extension(MobsExtension::Taming)?;
     crate::ink_bombs::require()
 }
 
-pub(super) struct Cornered {
+const ESCAPE_KEY: u64 = 0x646f_2d65_7363_6170;
+
+type ActorKey = (&'static str, i32, [u8; 16]);
+type Cell = Mutex<Option<Visitor>>;
+static CORNERS: LazyLock<Mutex<HashMap<ActorKey, Weak<Cell>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Visitor {
+    id: i32,
+    uuid: [u8; 16],
+}
+
+impl Visitor {
+    fn current(player: Entity<'_>) -> Option<Self> {
+        player.as_player()?;
+        Some(Self {
+            id: player.id(),
+            uuid: mobs::require().ok()?.uuid(player)?,
+        })
+    }
+}
+
+fn actor_key(world: World<'_>, mob: Entity<'_>) -> Option<ActorKey> {
+    Some((
+        world.dimension_id()?,
+        mob.id(),
+        mobs::require().ok()?.uuid(mob)?,
+    ))
+}
+
+struct Binding {
+    actor: ActorKey,
+    cell: Option<Arc<Cell>>,
+}
+
+impl Drop for Binding {
+    fn drop(&mut self) {
+        let mut corners = CORNERS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(cell) = self.cell.take() else {
+            return;
+        };
+        let identity = Arc::downgrade(&cell);
+        // Release this binding's real strong owner while the same map lock
+        // still excludes another binding or concurrent retirement. Otherwise
+        // two Drop bodies could both observe two not-yet-dropped fields.
+        drop(cell);
+        if identity.strong_count() == 0
+            && corners
+                .get(&self.actor)
+                .is_some_and(|current| current.ptr_eq(&identity))
+        {
+            corners.remove(&self.actor);
+        }
+    }
+}
+
+/// A cornered visitor is actor-bound but deliberately not persistent across a
+/// new entity load. Both native selector instances retain the same live cell.
+#[derive(Default)]
+pub(super) struct Lease(Option<Binding>);
+
+impl Lease {
+    fn cell(&mut self, world: World<'_>, mob: Entity<'_>) -> Option<&Cell> {
+        let actor = actor_key(world, mob)?;
+        self.bind(actor);
+        self.0.as_ref()?.cell.as_deref()
+    }
+
+    fn bind(&mut self, actor: ActorKey) {
+        if self.0.as_ref().is_none_or(|binding| binding.actor != actor) {
+            self.0 = None;
+            let cell = {
+                let mut corners = CORNERS.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(cell) = corners.get(&actor).and_then(Weak::upgrade) {
+                    cell
+                } else {
+                    let cell = Arc::new(Mutex::new(None));
+                    corners.insert(actor, Arc::downgrade(&cell));
+                    cell
+                }
+            };
+            self.0 = Some(Binding {
+                actor,
+                cell: Some(cell),
+            });
+        }
+    }
+
+    fn retained(
+        &mut self,
+        world: World<'_>,
+        mob: Entity<'_>,
+    ) -> Option<(ActorKey, Option<Visitor>)> {
+        let actor = actor_key(world, mob)?;
+        self.bind(actor);
+        let binding = self.0.as_ref()?;
+        let visitor = *binding
+            .cell
+            .as_ref()?
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        Some((actor, visitor))
+    }
+
+    pub(super) fn pending(&mut self, world: World<'_>, mob: Entity<'_>) -> Option<bool> {
+        self.retained(world, mob)
+            .map(|(_, visitor)| visitor.is_some())
+    }
+
+    pub(super) fn remember(&mut self, world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
+        let Some(visitor) = Visitor::current(player) else {
+            return;
+        };
+        if let Some(cell) = self.cell(world, mob) {
+            // Do not replace an outstanding cornered visitor.
+            let _ = cell
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert(visitor);
+        }
+    }
+
+    fn clear(&self, actor: ActorKey, visitor: Visitor) {
+        // A stale stop must not rebind and erase a different world's visitor.
+        if let Some(cell) = self
+            .0
+            .as_ref()
+            .filter(|binding| binding.actor == actor)
+            .and_then(|binding| binding.cell.as_deref())
+        {
+            let mut current = cell.lock().unwrap_or_else(PoisonError::into_inner);
+            if *current == Some(visitor) {
+                *current = None;
+            }
+        }
+    }
+}
+
+pub(super) fn register(
+    goals: mob_ai::StatefulGoals,
+    reg: &mut Registry<'_>,
+    kind: &str,
+) -> Result<(), RegistrationError> {
+    goals.add::<Escape>(
+        reg,
+        &Goal {
+            kind,
+            key: ESCAPE_KEY,
+            priority: 3,
+            controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
+        },
+    )
+}
+
+fn eligible(world: World<'_>, mob: Entity<'_>, visitor: Visitor) -> bool {
+    if deep_one_barter::combat_locked(world, mob) {
+        return false;
+    }
+    let (Some(origin), Ok(api), Ok(mobs)) = (mob.view(), entities::require(), mobs::require())
+    else {
+        return false;
+    };
+    api.with_entity(world, visitor.id, |player| {
+        Visitor::current(player) == Some(visitor)
+            && player.flags() & ENTITY_ALIVE != 0
+            && mobs.game_mode(player).is_some_and(|mode| mode != 3)
+            && player.view().is_some_and(|at| {
+                deep_one_reputation::distance2(at.position, origin.position) < 100.
+            })
+    })
+    .unwrap_or(false)
+}
+
+#[derive(Default)]
+struct Escape {
+    lease: Lease,
+    active: Option<(ActorKey, Visitor)>,
+    state: Cornered,
+}
+
+impl StatefulGoal for Escape {
+    fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        self.active = self.lease.retained(world, mob).and_then(|(actor, visitor)| {
+            visitor
+                .filter(|visitor| eligible(world, mob, *visitor))
+                .map(|visitor| (actor, visitor))
+        });
+        self.active.is_some()
+    }
+
+    fn should_continue(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
+        self.active.is_some_and(|(actor, visitor)| {
+            actor_key(world, mob) == Some(actor)
+                && self.lease.retained(world, mob) == Some((actor, Some(visitor)))
+                && eligible(world, mob, visitor)
+        })
+    }
+
+    fn start(&mut self, world: World<'_>, mob: Entity<'_>) {
+        self.state = Cornered::default();
+        if self.active.is_none_or(|(actor, _)| actor_key(world, mob) != Some(actor)) {
+            return;
+        }
+        if let Ok(ai) = mob_ai::require() {
+            // Keep the existing native corner entry's ground-controller
+            // approximation, but only after the released priority-three
+            // goal is actually selected.
+            ai.stop(mob);
+            ai.set_navigator(mob, moddedmc_api::abi::MobNavigator::Ground);
+        }
+    }
+
+    fn stop(&mut self, _: World<'_>, _: Entity<'_>) {
+        if let Some((actor, visitor)) = self.active.take() {
+            self.lease.clear(actor, visitor);
+        }
+    }
+
+    fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let (Some((actor, visitor)), Ok(api), Ok(ai)) =
+            (self.active, entities::require(), mob_ai::require())
+        else {
+            return;
+        };
+        if actor_key(world, mob) != Some(actor)
+            || self.lease.retained(world, mob) != Some((actor, Some(visitor)))
+            || !eligible(world, mob, visitor)
+        {
+            return;
+        }
+        api.with_entity(world, visitor.id, |player| {
+            if Visitor::current(player) == Some(visitor) {
+                self.state.tick(world, mob, player, ai);
+            }
+        });
+    }
+}
+
+struct Cornered {
     bomb_delay: i16,
     blinded_ticks: i16,
     animation_started: Option<i64>,
@@ -51,7 +297,7 @@ impl Default for Cornered {
 }
 
 impl Cornered {
-    pub(super) fn tick(
+    fn tick(
         &mut self,
         world: World<'_>,
         mob: Entity<'_>,
@@ -221,5 +467,133 @@ fn apply_ink(target: Entity<'_>) {
     if !creative {
         target.remove_effect("minecraft:night_vision");
         target.remove_effect("minecraft:conduit_power");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_same_live_actor_entries_share_and_retain_the_corner() -> Result<(), &'static str> {
+        let actor = ("minecraft:overworld", i32::MAX, [91; 16]);
+        let visitor = Visitor { id: 12, uuid: [92; 16] };
+        let mut follow = Lease::default();
+        follow.bind(actor);
+        let mut escape = Lease::default();
+        escape.bind(actor);
+        {
+            let first = follow
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("follow binding")?;
+            let second = escape
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("escape binding")?;
+            assert!(Arc::ptr_eq(first, second));
+            *first.lock().unwrap_or_else(PoisonError::into_inner) = Some(visitor);
+        }
+
+        // A different UUID in the same dimension/runtime slot has no corner.
+        let mut another = Lease::default();
+        another.bind((actor.0, actor.1, [93; 16]));
+        assert_eq!(
+            *another
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("distinct actor binding")?
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            None
+        );
+
+        // Wrong actor or visitor must not clear a live pending lease.
+        escape.clear((actor.0, actor.1, [93; 16]), visitor);
+        escape.clear(actor, Visitor { id: visitor.id, uuid: [94; 16] });
+        assert_eq!(
+            *escape
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("escape binding")?
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            Some(visitor)
+        );
+
+        // Destroying one selector instance does not erase the other's cell.
+        drop(follow);
+        let mut replacement = Lease::default();
+        replacement.bind(actor);
+        {
+            let first = replacement
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("replacement binding")?;
+            let second = escape
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("escape binding")?;
+            assert!(Arc::ptr_eq(first, second));
+            assert_eq!(
+                *first.lock().unwrap_or_else(PoisonError::into_inner),
+                Some(visitor)
+            );
+        }
+        drop(escape);
+        drop(replacement);
+        assert!(
+            !CORNERS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(&actor)
+        );
+
+        // No saved actor state is recreated by a new pair after teardown.
+        let mut fresh = Lease::default();
+        fresh.bind(actor);
+        assert_eq!(
+            *fresh
+                .0
+                .as_ref()
+                .and_then(|binding| binding.cell.as_ref())
+                .ok_or("fresh binding")?
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn simultaneous_retirement_removes_the_last_weak_actor_key() {
+        let actor = ("minecraft:overworld", i32::MAX - 1, [95; 16]);
+        let mut first = Lease::default();
+        first.bind(actor);
+        let mut second = Lease::default();
+        second.bind(actor);
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let _first = scope.spawn(|| {
+                barrier.wait();
+                drop(first);
+            });
+            let _second = scope.spawn(|| {
+                barrier.wait();
+                drop(second);
+            });
+        });
+        assert!(
+            !CORNERS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains_key(&actor)
+        );
     }
 }

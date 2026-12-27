@@ -21,7 +21,6 @@ pub(super) struct Stalking {
     being_watched: bool,
     look_delay: i16,
     chase_ticks: u8,
-    execution: u16,
     move_target: Option<[f64; 3]>,
     swimming: Option<bool>,
 }
@@ -29,7 +28,6 @@ pub(super) struct Stalking {
 impl Stalking {
     pub(super) fn start(&mut self) {
         self.chase_ticks = 0;
-        self.execution = 0;
         self.swimming = None;
     }
 
@@ -55,13 +53,18 @@ impl Stalking {
     }
 
     /// Returns whether the released corner threshold was reached this tick.
-    pub(super) fn tick(&mut self, mob: Entity<'_>, player: Entity<'_>, ai: MobAi) -> bool {
+    pub(super) fn tick(
+        &mut self,
+        mob: Entity<'_>,
+        player: Entity<'_>,
+        ai: MobAi,
+        execution: u16,
+    ) -> bool {
         let (Some(at), Some(own), Some(eye), Some(body)) =
             (player.view(), mob.view(), mob.eye_height(), mob.body())
         else {
             return false;
         };
-        self.execution = self.execution.saturating_add(1);
         let distance_squared = distance2(at.position, own.position);
         if distance_squared <= 64. && self.being_watched {
             self.chase_ticks = self.chase_ticks.saturating_add(1);
@@ -89,7 +92,7 @@ impl Stalking {
             if self.being_watched != now {
                 ai.stop(mob);
                 self.move_target = None;
-                if self.execution > 20
+                if execution > 20
                     && distance_squared < 400.
                     && let Ok(api) = mobs::require()
                 {

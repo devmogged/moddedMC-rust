@@ -19,9 +19,9 @@ use crate::{
 };
 
 pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), RegistrationError> {
-    mob_ai::require_stateful_goals()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .add::<Follow>(
+    let goals =
+        mob_ai::require_stateful_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
+    goals.add::<Follow>(
             reg,
             &Goal {
                 kind,
@@ -29,7 +29,8 @@ pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), Registr
                 priority: 2,
                 controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
             },
-        )
+        )?;
+    corner::register(goals, reg, kind)
 }
 
 #[derive(Default)]
@@ -39,8 +40,9 @@ struct Follow {
     refresh: i32,
     look: i32,
     following: bool,
+    execution: u16,
     stalking: stalk::Stalking,
-    cornered: Option<corner::Cornered>,
+    corner: corner::Lease,
 }
 
 fn reaction(mob: Entity<'_>, player: Entity<'_>, points: i32) -> Reaction {
@@ -179,7 +181,8 @@ fn helpful_defense(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) {
 
 impl StatefulGoal for Follow {
     fn can_start(&mut self, world: World<'_>, mob: Entity<'_>) -> bool {
-        if !can_socialize(world, mob)
+        if self.corner.pending(world, mob) != Some(false)
+            || !can_socialize(world, mob)
             || (world.game_time().is_none_or(|tick| tick % 20 != 0)
                 && mob.combat_random_int(15) != Some(0))
         {
@@ -190,6 +193,7 @@ impl StatefulGoal for Follow {
 
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
         self.stalking.start();
+        self.execution = 0;
         self.refresh = 20 + mob.combat_random_int(40).unwrap_or(0);
     }
 
@@ -199,17 +203,8 @@ impl StatefulGoal for Follow {
         else {
             return false;
         };
-        if self.cornered.is_some() {
-            return !deep_one_barter::combat_locked(world, mob)
-                && api
-                    .with_entity(world, id, |player| {
-                        player.flags() & ENTITY_ALIVE != 0
-                            && player.is_pickable() == Some(true)
-                            && player
-                                .view()
-                                .is_some_and(|at| distance2(at.position, origin.position) < 100.)
-                    })
-                    .unwrap_or(false);
+        if self.corner.pending(world, mob) != Some(false) {
+            return false;
         }
         let (min, max) = reaction_bounds(reaction);
         can_socialize(world, mob)
@@ -225,6 +220,10 @@ impl StatefulGoal for Follow {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if self.corner.pending(world, mob) != Some(false) {
+            return;
+        }
+        self.execution = self.execution.saturating_add(1);
         let (Some(id), Ok(api), Ok(ai), Some(origin)) = (
             self.player,
             entities::require(),
@@ -234,10 +233,6 @@ impl StatefulGoal for Follow {
             return;
         };
         api.with_entity(world, id, |player| {
-            if let Some(cornered) = &mut self.cornered {
-                cornered.tick(world, mob, player, ai);
-                return;
-            }
             let Some(at) = player.view() else {
                 return;
             };
@@ -251,10 +246,10 @@ impl StatefulGoal for Follow {
             }
             self.refresh -= 1;
             if self.reaction == Some(Reaction::Stalking) {
-                if self.stalking.tick(mob, player, ai) {
-                    ai.stop(mob);
-                    ai.set_navigator(mob, moddedmc_api::abi::MobNavigator::Ground);
-                    self.cornered = Some(corner::Cornered::default());
+                if self.stalking.tick(mob, player, ai, self.execution) {
+                    // Retain the actual visitor for the independently selected
+                    // priority-three disappearance goal.
+                    self.corner.remember(world, mob, player);
                 }
                 return;
             }
@@ -311,7 +306,9 @@ impl StatefulGoal for Follow {
         self.player = None;
         self.reaction = None;
         self.stalking.stop();
-        self.cornered = None;
+        self.execution = 0;
+        // Do not clear the cornered visitor while the priority-two entry
+        // yields. The independently selected disappearance goal owns that stop.
     }
 }
 

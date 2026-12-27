@@ -1,0 +1,520 @@
+# packages: alexscaves.mmc
+# Released ordinary Deep One Cornering: actual visitor gaze, separate priority-two reaction and priority-three escape, actual range departure, re-admission and real existing ink or Mage escape. Stationary physical pen/control, no natural movement or original renderer claim.
+# Actual same player UUID, three distinct actor UUIDs and runtime goal rows, real marked eggs paid, exact completed clocks, original advancement/no barter, cold absence. No synthetic target or corner assignment.
+seed 12345
+area 1024 199 1024 1055 206 1055
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] unless entity @e[type=minecraft:item] run say CORNER_ARENA_LOADED
+expect \bCORNER_ARENA_LOADED$
+cmd fill 1024 199 1024 1055 199 1055 minecraft:smooth_stone
+cmd fill 1024 200 1024 1055 206 1055 minecraft:air
+cmd fill 1029 200 1040 1029 202 1043 minecraft:stone
+cmd fill 1033 200 1040 1033 202 1043 minecraft:stone
+cmd fill 1029 200 1043 1033 202 1043 minecraft:stone
+cmd fill 1029 203 1040 1033 203 1043 minecraft:stone
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={CornerPaid:8811}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_deep_one_knight[minecraft:custom_data={CornerPaid:8812}] 1
+cmd item replace entity TestClient hotbar.2 with alexscaves:spawn_egg_deep_one_mage[minecraft:custom_data={CornerPaid:8813}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{CornerPaid:8811}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_deep_one_knight",count:1,components:{"minecraft:custom_data":{CornerPaid:8812}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:spawn_egg_deep_one_mage",count:1,components:{"minecraft:custom_data":{CornerPaid:8813}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_MARKED_FUNDS
+expect \bCORNER_MARKED_FUNDS$
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+client look_at {"pos":[1031.5,199.99,1041.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,199,1041]}}
+client use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one,limit=1] add deep_corner_ordinary
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_REAL_EGG_PAID
+expect \bCORNER_ORDINARY_REAL_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1031.5 200 1027.5 180 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.62,1025.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+tick 70
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_AVERTED_NO_ADVANCEMENT
+expect \bCORNER_ORDINARY_AVERTED_NO_ADVANCEMENT$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_OCCLUDED_NO_ADVANCEMENT
+expect \bCORNER_ORDINARY_OCCLUDED_NO_ADVANCEMENT$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_CLEAR_REAL_ADVANCEMENT
+expect \bCORNER_ORDINARY_CLEAR_REAL_ADVANCEMENT$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_FAR_REACTION_ACTIVE
+expect \bCORNER_ORDINARY_FAR_REACTION_ACTIVE$
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd effect give TestClient minecraft:conduit_power 60 0 true
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 124
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_NEAR_SEPARATE_ESCAPE_ACTIVE
+expect \bCORNER_ORDINARY_NEAR_SEPARATE_ESCAPE_ACTIVE$
+cmd tp TestClient 1031.5 200 1027.5 180 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.62,1025.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 4
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[(?:(?:look_at|look_around|custom:7237053100020951393)(?:,(?:look_at|look_around|custom:7237053100020951393))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] if data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient active_effects[{id:"minecraft:conduit_power"}] run say CORNER_ORDINARY_RANGE_DEPARTURE_STOPS_ESCAPE
+expect \bCORNER_ORDINARY_RANGE_DEPARTURE_STOPS_ESCAPE$
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+tick 70
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_SAME_ACTOR_REACTION_REACQUIRED
+expect \bCORNER_ORDINARY_SAME_ACTOR_REACTION_REACQUIRED$
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 124
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one
+expect goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_SAME_ACTOR_SECOND_ESCAPE
+expect \bCORNER_ORDINARY_SAME_ACTOR_SECOND_ESCAPE$
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:entity.witch.throw"}
+cmd execute unless entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary] if data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:conduit_power"}] if data entity TestClient {Health:20f} if entity @e[type=minecraft:area_effect_cloud] unless entity @e[type=minecraft:trident] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_ORDINARY_REAL_INK_AND_DISAPPEAR
+expect \bCORNER_ORDINARY_REAL_INK_AND_DISAPPEAR$
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd effect clear TestClient minecraft:blindness
+cmd execute unless entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] if data entity TestClient {Health:20f} run say CORNER_ORDINARY_NO_CLOUD_OR_ACTOR_REMAINS
+expect \bCORNER_ORDINARY_NO_CLOUD_OR_ACTOR_REMAINS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+client look_at {"pos":[1031.5,199.99,1041.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,199,1041]}}
+client use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:deep_one_knight]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one_knight,limit=1] add deep_corner_knight
+cmd data merge entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_REAL_EGG_PAID
+expect \bCORNER_KNIGHT_REAL_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1031.5 200 1027.5 0 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+tick 70
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_knight
+expect goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_knight
+expect goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_FAR_REACTION_ACTIVE
+expect \bCORNER_KNIGHT_FAR_REACTION_ACTIVE$
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 124
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_knight
+expect goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_NEAR_SEPARATE_ESCAPE_ACTIVE
+expect \bCORNER_KNIGHT_NEAR_SEPARATE_ESCAPE_ACTIVE$
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:entity.witch.throw"}
+cmd execute unless entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight] if data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] if data entity TestClient {Health:20f} if entity @e[type=minecraft:area_effect_cloud] unless entity @e[type=minecraft:trident] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_KNIGHT_REAL_INK_AND_DISAPPEAR
+expect \bCORNER_KNIGHT_REAL_INK_AND_DISAPPEAR$
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd effect clear TestClient minecraft:blindness
+cmd execute unless entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] if data entity TestClient {Health:20f} run say CORNER_KNIGHT_NO_CLOUD_OR_ACTOR_REMAINS
+expect \bCORNER_KNIGHT_NO_CLOUD_OR_ACTOR_REMAINS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+client look_at {"pos":[1031.5,199.99,1041.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,199,1041]}}
+client use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:deep_one_mage]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:deep_one_mage,limit=1] add deep_corner_mage
+cmd data merge entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_REAL_EGG_PAID
+expect \bCORNER_MAGE_REAL_EGG_PAID$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1031.5 200 1027.5 0 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+tick 70
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_mage
+expect goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+tick 24
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_mage
+expect goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_FAR_REACTION_ACTIVE
+expect \bCORNER_MAGE_FAR_REACTION_ACTIVE$
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.3}
+client wait_chunks
+client look_at {"pos":[1031.5,201.9,1041.5]}
+cmd data get entity TestClient Rotation
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 124
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd moddedmc goals alexscaves:deep_one_mage
+expect goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+cmd execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity TestClient {Health:20f} if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_NEAR_SEPARATE_ESCAPE_ACTIVE
+expect \bCORNER_MAGE_NEAR_SEPARATE_ESCAPE_ACTIVE$
+tick 90
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_MAGE_REAL_INK_FREE_DISAPPEAR
+expect \bCORNER_MAGE_REAL_INK_FREE_DISAPPEAR$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_WARM_THREE_PAID_ACTORS_GONE
+expect \bCORNER_WARM_THREE_PAID_ACTORS_GONE$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1055 1055
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if data entity TestClient {Health:20f} if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_COLD_SAME_VISITOR_ADVANCEMENT_AND_CUSTODY
+expect \bCORNER_COLD_SAME_VISITOR_ADVANCEMENT_AND_CUSTODY$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

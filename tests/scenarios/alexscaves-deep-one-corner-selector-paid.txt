@@ -1,0 +1,460 @@
+# Released ordinary Deep One Cornering: actual visitor gaze, separate priority-two reaction and priority-three escape, actual range departure, re-admission and real existing ink or Mage escape. Stationary physical pen/control, no natural movement or original renderer claim.
+# Actual same player UUID, three distinct actor UUIDs and runtime goal rows, real marked eggs paid, exact completed clocks, original advancement/no barter, cold absence. No synthetic target or corner assignment.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1055
+botstart corner_visitor
+await 30 \[bot\] joined as corner_visitor
+bot physics manual
+cmd gamemode survival corner_visitor
+await-cmd 25 \bCORNER_ARENA_LOADED$ && execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 if entity @a[name=corner_visitor,gamemode=survival] unless data entity corner_visitor Inventory[0] unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] unless entity @e[type=minecraft:item] run say CORNER_ARENA_LOADED
+cmd fill 1024 199 1024 1055 199 1055 minecraft:smooth_stone
+cmd fill 1024 200 1024 1055 206 1055 minecraft:air
+cmd fill 1029 200 1040 1029 202 1043 minecraft:stone
+cmd fill 1033 200 1040 1033 202 1043 minecraft:stone
+cmd fill 1029 200 1043 1033 202 1043 minecraft:stone
+cmd fill 1029 203 1040 1033 203 1043 minecraft:stone
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+cmd item replace entity corner_visitor hotbar.0 with alexscaves:spawn_egg_deep_one[minecraft:custom_data={CornerPaid:8811}] 1
+cmd item replace entity corner_visitor hotbar.1 with alexscaves:spawn_egg_deep_one_knight[minecraft:custom_data={CornerPaid:8812}] 1
+cmd item replace entity corner_visitor hotbar.2 with alexscaves:spawn_egg_deep_one_mage[minecraft:custom_data={CornerPaid:8813}] 1
+await-cmd 25 \bCORNER_MARKED_FUNDS$ && execute if data entity corner_visitor Inventory[{Slot:0b,id:"alexscaves:spawn_egg_deep_one",count:1,components:{"minecraft:custom_data":{CornerPaid:8811}}}] if data entity corner_visitor Inventory[{Slot:1b,id:"alexscaves:spawn_egg_deep_one_knight",count:1,components:{"minecraft:custom_data":{CornerPaid:8812}}}] if data entity corner_visitor Inventory[{Slot:2b,id:"alexscaves:spawn_egg_deep_one_mage",count:1,components:{"minecraft:custom_data":{CornerPaid:8813}}}] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_MARKED_FUNDS
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+await-cmd 45 ^Completed overworld game time 881001: [0-9]+ tick\(s\)$ && tick query completed 881001
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881002: [0-9]+ tick\(s\)$ && tick query completed 881002
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot physics-tick 3
+await 8 ^\[bot\] did: physics-tick 3$
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 25 ^Test passed$ && execute if data entity corner_visitor {SelectedItemSlot:0}
+bot expect block-within 25 1031 199 1041 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1041 smooth_stone$
+bot look-at 1031.5 199.99 1041.5
+await 8 ^\[bot\] did: look-at
+bot use 1031 199 1041 up
+await 8 ^\[bot\] did: use 1031 199 1041 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one]
+cmd tag @e[type=alexscaves:deep_one,limit=1] add deep_corner_ordinary
+cmd data merge entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] minecraft:movement_speed base set 0
+await-cmd 25 \bCORNER_ORDINARY_REAL_EGG_PAID$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_REAL_EGG_PAID
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 45 ^Completed overworld game time 881003: [0-9]+ tick\(s\)$ && tick query completed 881003
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp corner_visitor 1031.5 200 1027.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1027\.5
+bot expect pos 1031.5 200 1027.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1027 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1027 smooth_stone$
+bot look-at 1031.5 201.62 1025.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+cmd tick sprint 70t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881004: [0-9]+ tick\(s\)$ && tick query completed 881004
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_AVERTED_NO_ADVANCEMENT$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_AVERTED_NO_ADVANCEMENT
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881005: [0-9]+ tick\(s\)$ && tick query completed 881005
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 \bCORNER_ORDINARY_OCCLUDED_NO_ADVANCEMENT$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_OCCLUDED_NO_ADVANCEMENT
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
+cmd tick sprint 30t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881006: [0-9]+ tick\(s\)$ && tick query completed 881006
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 \bCORNER_ORDINARY_CLEAR_REAL_ADVANCEMENT$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_CLEAR_REAL_ADVANCEMENT
+cmd tick sprint 24t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881007: [0-9]+ tick\(s\)$ && tick query completed 881007
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_FAR_REACTION_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_FAR_REACTION_ACTIVE
+cmd effect give corner_visitor minecraft:night_vision 60 0 true
+cmd effect give corner_visitor minecraft:conduit_power 60 0 true
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+await-cmd 45 ^Completed overworld game time 881008: [0-9]+ tick\(s\)$ && tick query completed 881008
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 124t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881009: [0-9]+ tick\(s\)$ && tick query completed 881009
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_NEAR_SEPARATE_ESCAPE_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_NEAR_SEPARATE_ESCAPE_ACTIVE
+cmd tp corner_visitor 1031.5 200 1027.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1027\.5
+bot expect pos 1031.5 200 1027.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1027 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1027 smooth_stone$
+bot look-at 1031.5 201.62 1025.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+await-cmd 45 ^Completed overworld game time 881010: [0-9]+ tick\(s\)$ && tick query completed 881010
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 4t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881011: [0-9]+ tick\(s\)$ && tick query completed 881011
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[(?:(?:look_at|look_around|custom:7237053100020951393)(?:,(?:look_at|look_around|custom:7237053100020951393))*)?\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_RANGE_DEPARTURE_STOPS_ESCAPE$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] if data entity corner_visitor active_effects[{id:"minecraft:night_vision"}] if data entity corner_visitor active_effects[{id:"minecraft:conduit_power"}] run say CORNER_ORDINARY_RANGE_DEPARTURE_STOPS_ESCAPE
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+cmd tick sprint 70t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881012: [0-9]+ tick\(s\)$ && tick query completed 881012
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+cmd tick sprint 24t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881013: [0-9]+ tick\(s\)$ && tick query completed 881013
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_SAME_ACTOR_REACTION_REACQUIRED$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_SAME_ACTOR_REACTION_REACQUIRED
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+await-cmd 45 ^Completed overworld game time 881014: [0-9]+ tick\(s\)$ && tick query completed 881014
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 124t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881015: [0-9]+ tick\(s\)$ && tick query completed 881015
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_ORDINARY_SAME_ACTOR_SECOND_ESCAPE$ && execute if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] if data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] {Health:30f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_ORDINARY_SAME_ACTOR_SECOND_ESCAPE
+cmd tick sprint 80t
+await-all 90 commands\.tick\.sprint\.report && \[bot\] sound: (?:minecraft:)?entity\.witch\.throw
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881016: [0-9]+ tick\(s\)$ && tick query completed 881016
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCORNER_ORDINARY_REAL_INK_AND_DISAPPEAR$ && execute unless entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary] if data entity corner_visitor active_effects[{id:"minecraft:blindness"}] unless data entity corner_visitor active_effects[{id:"minecraft:night_vision"}] unless data entity corner_visitor active_effects[{id:"minecraft:conduit_power"}] if data entity corner_visitor {Health:20f} if entity @e[type=minecraft:area_effect_cloud] unless entity @e[type=minecraft:trident] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_ORDINARY_REAL_INK_AND_DISAPPEAR
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881017: [0-9]+ tick\(s\)$ && tick query completed 881017
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd effect clear corner_visitor minecraft:blindness
+await-cmd 25 \bCORNER_ORDINARY_NO_CLOUD_OR_ACTOR_REMAINS$ && execute unless entity @e[type=alexscaves:deep_one,tag=deep_corner_ordinary] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] if data entity corner_visitor {Health:20f} run say CORNER_ORDINARY_NO_CLOUD_OR_ACTOR_REMAINS
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 45 ^Completed overworld game time 881018: [0-9]+ tick\(s\)$ && tick query completed 881018
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 25 ^Test passed$ && execute if data entity corner_visitor {SelectedItemSlot:1}
+bot expect block-within 25 1031 199 1041 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1041 smooth_stone$
+bot look-at 1031.5 199.99 1041.5
+await 8 ^\[bot\] did: look-at
+bot use 1031 199 1041 up
+await 8 ^\[bot\] did: use 1031 199 1041 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_knight]
+cmd tag @e[type=alexscaves:deep_one_knight,limit=1] add deep_corner_knight
+cmd data merge entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] minecraft:movement_speed base set 0
+await-cmd 25 \bCORNER_KNIGHT_REAL_EGG_PAID$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_REAL_EGG_PAID
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+await-cmd 45 ^Completed overworld game time 881019: [0-9]+ tick\(s\)$ && tick query completed 881019
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp corner_visitor 1031.5 200 1027.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1027\.5
+bot expect pos 1031.5 200 1027.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1027 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1027 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+cmd tick sprint 70t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881020: [0-9]+ tick\(s\)$ && tick query completed 881020
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_knight
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+cmd tick sprint 24t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881021: [0-9]+ tick\(s\)$ && tick query completed 881021
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_knight
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_KNIGHT_FAR_REACTION_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_FAR_REACTION_ACTIVE
+cmd effect give corner_visitor minecraft:night_vision 60 0 true
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+await-cmd 45 ^Completed overworld game time 881022: [0-9]+ tick\(s\)$ && tick query completed 881022
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 124t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881023: [0-9]+ tick\(s\)$ && tick query completed 881023
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_knight id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_knight
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_KNIGHT_NEAR_SEPARATE_ESCAPE_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] if data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] {Health:60f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_KNIGHT_NEAR_SEPARATE_ESCAPE_ACTIVE
+cmd tick sprint 80t
+await-all 90 commands\.tick\.sprint\.report && \[bot\] sound: (?:minecraft:)?entity\.witch\.throw
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881024: [0-9]+ tick\(s\)$ && tick query completed 881024
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCORNER_KNIGHT_REAL_INK_AND_DISAPPEAR$ && execute unless entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight] if data entity corner_visitor active_effects[{id:"minecraft:blindness"}] unless data entity corner_visitor active_effects[{id:"minecraft:night_vision"}] if data entity corner_visitor {Health:20f} if entity @e[type=minecraft:area_effect_cloud] unless entity @e[type=minecraft:trident] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_KNIGHT_REAL_INK_AND_DISAPPEAR
+cmd tick sprint 80t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881025: [0-9]+ tick\(s\)$ && tick query completed 881025
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd effect clear corner_visitor minecraft:blindness
+await-cmd 25 \bCORNER_KNIGHT_NO_CLOUD_OR_ACTOR_REMAINS$ && execute unless entity @e[type=alexscaves:deep_one_knight,tag=deep_corner_knight] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] if data entity corner_visitor {Health:20f} run say CORNER_KNIGHT_NO_CLOUD_OR_ACTOR_REMAINS
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 45 ^Completed overworld game time 881026: [0-9]+ tick\(s\)$ && tick query completed 881026
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 25 ^Test passed$ && execute if data entity corner_visitor {SelectedItemSlot:2}
+bot expect block-within 25 1031 199 1041 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1041 smooth_stone$
+bot look-at 1031.5 199.99 1041.5
+await 8 ^\[bot\] did: look-at
+bot use 1031 199 1041 up
+await 8 ^\[bot\] did: use 1031 199 1041 up$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
+cmd tag @e[type=alexscaves:deep_one_mage,limit=1] add deep_corner_mage
+cmd data merge entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] minecraft:movement_speed base set 0
+await-cmd 25 \bCORNER_MAGE_REAL_EGG_PAID$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,x=1031.5,y=200,z=1041.5,distance=..1.5,limit=1] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_REAL_EGG_PAID
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+await-cmd 45 ^Completed overworld game time 881027: [0-9]+ tick\(s\)$ && tick query completed 881027
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp corner_visitor 1031.5 200 1027.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1027\.5
+bot expect pos 1031.5 200 1027.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1027 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1027 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+cmd tick sprint 70t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881028: [0-9]+ tick\(s\)$ && tick query completed 881028
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_mage
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+cmd tick sprint 24t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881029: [0-9]+ tick\(s\)$ && tick query completed 881029
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053100020951393\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_mage
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_MAGE_FAR_REACTION_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_FAR_REACTION_ACTIVE
+cmd tp corner_visitor 1031.5 200 1038.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*200\.0.*1038\.5
+bot expect pos 1031.5 200 1038.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1031 199 1038 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1031 199 1038 smooth_stone$
+bot look-at 1031.5 201.9 1041.5
+await 8 ^\[bot\] did: look-at
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Rotation
+await-cmd 45 ^Completed overworld game time 881030: [0-9]+ tick\(s\)$ && tick query completed 881030
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 124t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881031: [0-9]+ tick\(s\)$ && tick query completed 881031
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 goals alexscaves:deep_one_mage id=[0-9]+ .*running=\[custom:7237053039958516080\] grounded=(?:true|false) navigating=(?:true|false) destination=.*$ && moddedmc goals alexscaves:deep_one_mage
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 25 \bCORNER_MAGE_NEAR_SEPARATE_ESCAPE_ACTIVE$ && execute if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] if data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] {Health:80f,PersistenceRequired:1b} unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] NoAI unless data entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,limit=1] last_hurt_by_mob if data entity corner_visitor {Health:20f} if entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage,x=1031.5,y=200,z=1038.5,distance=..8,limit=1] if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] run say CORNER_MAGE_NEAR_SEPARATE_ESCAPE_ACTIVE
+cmd tick sprint 90t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 881032: [0-9]+ tick\(s\)$ && tick query completed 881032
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCORNER_MAGE_REAL_INK_FREE_DISAPPEAR$ && execute unless entity @e[type=alexscaves:deep_one_mage,tag=deep_corner_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_MAGE_REAL_INK_FREE_DISAPPEAR
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 45 ^Completed overworld game time 881033: [0-9]+ tick\(s\)$ && tick query completed 881033
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 25 \bCORNER_WARM_THREE_PAID_ACTORS_GONE$ && execute unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_WARM_THREE_PAID_ACTORS_GONE
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Inventory
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 45 ^Completed overworld game time 881034: [0-9]+ tick\(s\)$ && tick query completed 881034
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+await 15 corner_visitor left the game
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1055
+botstart corner_visitor
+await 30 \[bot\] joined as corner_visitor
+await-cmd 25 \bCORNER_COLD_SAME_VISITOR_ADVANCEMENT_AND_CUSTODY$ && execute if loaded 1024 200 1024 if loaded 1024 200 1040 if loaded 1040 200 1024 if loaded 1040 200 1040 unless entity @e[type=alexscaves:deep_one] unless entity @e[type=alexscaves:deep_one_knight] unless entity @e[type=alexscaves:deep_one_mage] unless entity @e[type=minecraft:snowball] unless entity @e[type=minecraft:area_effect_cloud] unless data entity corner_visitor active_effects[{id:"minecraft:blindness"}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8811}}}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8812}}}] unless data entity corner_visitor Inventory[{components:{"minecraft:custom_data":{CornerPaid:8813}}}] unless entity @e[type=minecraft:item] if data entity corner_visitor {Health:20f} if entity @a[name=corner_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] run say CORNER_COLD_SAME_VISITOR_ADVANCEMENT_AND_CUSTODY
+await-cmd 25 following entity data: \[.*\]$ && data get entity corner_visitor Inventory
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity corner_visitor UUID
+await-cmd 25 following entity data: \[.*d,.*d,.*d\]$ && data get entity corner_visitor Pos
+await-cmd 25 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)f$ && data get entity corner_visitor Health
+await-cmd 45 ^Completed overworld game time 881035: [0-9]+ tick\(s\)$ && tick query completed 881035
+await-cmd 25 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|dependencies missing|could not save|\[bot\] error
+bot quit
+await 15 corner_visitor left the game
+stop
