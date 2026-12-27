@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Pluggable BackendExecutor interface and router for scripts/port_queue.py.
 
-Routes:
-  - Light / <2s preflight / checks / slice jobs -> ALWAYS LocalExecutor.
-  - Heavy jobs (build, native, stock):
-      * On Colab/Linux VM: fill free local slots first, then spill over to ModalExecutor.
-      * On developer laptop (allow_local_laptop=false by default): route to ModalExecutor
-        (or SshExecutor if enabled) so the laptop stays off heavy compute.
+Ordinary queue workers and status use only LocalExecutor, without reading
+remote configuration or selecting accounts. Remote routing is opt-in through
+the worker's explicit MMC_PORT_BACKEND mode (auto, modal, or ssh).
 """
 
 from __future__ import annotations
@@ -68,7 +65,8 @@ class LocalExecutor(BackendExecutor):
             return True
         # Keep laptop off heavy compute whenever remote backends are configured OR
         # backends.json explicitly opted into distributed routing (`allow_local_laptop: false`).
-        if remote_available or self._config.get("_config_present"):
+        if (remote_available or self._config.get("_config_present")
+                or self._config.get("require_explicit_local_laptop")):
             return False
         # Standalone developer / CI unit tests with no backends.json fall back locally.
         return True
@@ -94,6 +92,9 @@ class LocalExecutor(BackendExecutor):
         demand: dict[str, Any],
         stop_event: Any = None,
     ) -> tuple[int, dict[str, Any]]:
+        if (exec_row["kind"] != "light" and self._config.get("require_explicit_local_laptop")
+                and not self.is_allowed_for_heavy()):
+            return 1, {"backend": "local", "error": "laptop heavy compute is disabled in local-only mode"}
         rc, res = self._local_runner(
             exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event,
         )
@@ -289,10 +290,30 @@ class BackendRouter:
         config: dict[str, Any] | None = None,
         modal_pool: modal_proxy.ModalAccountPool | None = None,
     ) -> None:
+        requested_mode = os.environ.get("MMC_PORT_BACKEND", "").strip().lower()
+        # A job hint or a remote configuration file is not permission to dispatch.
+        # Decide this before any config/profile read or account-pool initialization.
+        self.mode = requested_mode if requested_mode in ("auto", "modal", "ssh") else "local"
+        if self.mode == "local":
+            self.config = {
+                "allow_local_laptop": False,
+                "require_explicit_local_laptop": True,
+                "prefer_local_on_colab": True,
+                "routing_policy": "local_only",
+            }
+            self.local = LocalExecutor(local_runner, config=self.config)
+            self.modal = None
+            self.ssh = None
+            return
         self.config = config if config is not None else modal_proxy.load_backends_config()
         self.local = LocalExecutor(local_runner, config=self.config)
         self.modal = ModalExecutor(pool=modal_pool, config=self.config, qdir=qdir)
         self.ssh = SshExecutor(config=self.config)
+
+    def remote_capacity(self) -> int:
+        if self.modal is None:
+            return 0
+        return len(self.modal.pool.profiles) * int(self.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
 
     def choose(
         self,
@@ -301,7 +322,11 @@ class BackendRouter:
         local_slots_free: bool = True,
         preferred_backend: str | None = None,
     ) -> BackendExecutor:
-        override = (preferred_backend or os.environ.get("MMC_PORT_BACKEND", "")).strip().lower()
+        if self.mode == "local":
+            if kind != "light" and not self.local.is_allowed_for_heavy():
+                raise BackendUnavailableError("laptop heavy compute is disabled in local-only mode")
+            return self.local
+        override = (preferred_backend or self.mode).strip().lower()
         if override == "local":
             return self.local
         if override == "modal":
@@ -348,6 +373,8 @@ class BackendRouter:
         )
 
     def has_remote_spillover(self, kind: str) -> bool:
+        if self.mode == "local":
+            return False
         laptop = modal_proxy.is_laptop_host()
         return kind != "light" and (self.modal.can_handle(kind, laptop_host=laptop) or self.ssh.can_handle(kind))
 
@@ -357,6 +384,9 @@ class BackendRouter:
             "allow_local_laptop": bool(self.config.get("allow_local_laptop", False)),
             "prefer_local_on_colab": bool(self.config.get("prefer_local_on_colab", True)),
             "routing_policy": self.config.get("routing_policy", "colab_first_then_modal"),
-            "modal": self.modal.pool.status(),
-            "ssh": {"enabled": self.ssh.enabled, "hosts": len(self.ssh.hosts)},
+            "mode": self.mode,
+            "modal": ({"enabled": False, "observed": False} if self.modal is None
+                      else self.modal.pool.status()),
+            "ssh": ({"enabled": False, "hosts": 0} if self.ssh is None
+                    else {"enabled": self.ssh.enabled, "hosts": len(self.ssh.hosts)}),
         }

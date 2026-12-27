@@ -213,6 +213,91 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertTrue(timed_out)
             self.assertLess(elapsed, 5.0)
 
+    def test_default_and_explicit_local_queue_never_initialize_remote_routing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = _make_git_repo(base)
+            qdir = base / "q"
+            fake_config = base / "backends.json"
+            fake_config.write_text(json.dumps({"modal": {"profiles": ["never"]}}), encoding="utf-8")
+            env = {"MMC_HOST_ROLE": "colab", "MMC_BACKENDS_CONFIG": str(fake_config),
+                   "MMC_MODAL_TOML": str(base / ".modal.toml")}
+            deny = AssertionError("local queue must not inspect or initialize a remote backend")
+            with (mock.patch.dict(os.environ, env),
+                  mock.patch.object(modal_proxy, "load_backends_config", side_effect=deny),
+                  mock.patch.object(modal_proxy, "default_backends_config", side_effect=deny),
+                  mock.patch.object(modal_proxy, "discover_modal_profiles", side_effect=deny),
+                  mock.patch.object(modal_proxy, "ModalAccountPool", side_effect=deny)):
+                os.environ.pop("MMC_PORT_BACKEND", None)
+                os.environ.pop("MMC_ALLOW_LOCAL_LAPTOP", None)
+                for mode in (None, "local", "invalid-mode"):
+                    if mode is not None:
+                        os.environ["MMC_PORT_BACKEND"] = mode
+                    router = port_backends.BackendRouter(
+                        local_runner=lambda *a, **k: (0, {}), qdir=qdir,
+                        config={"modal": {"profiles": ["never"]}, "ssh": {"enabled": True}},
+                    )
+                    self.assertEqual(router.mode, "local")
+                    self.assertEqual(router.remote_capacity(), 0)
+                    self.assertIsNone(router.modal)
+                    self.assertIsNone(router.ssh)
+                    for kind in ("light", "build", "native", "stock"):
+                        self.assertFalse(router.has_remote_spillover(kind))
+                        for hint in (None, "modal", "ssh"):
+                            self.assertIs(router.choose(kind, local_slots_free=False, preferred_backend=hint),
+                                          router.local)
+                    self.assertEqual(router.summary()["modal"], {"enabled": False, "observed": False})
+
+                # Actual queue admission and status use the same default constructor, not an
+                # injected mock executor. The harmless local job must pass without a remote pool.
+                os.environ.pop("MMC_PORT_BACKEND", None)
+                submitted = port_queue.submit_job(
+                    [sys.executable, "-c", "print('local-only')"],
+                    root=repo, qdir=qdir, lane="create", kind="build", crates=["create"], autostart=False,
+                )
+                port_queue.run_worker(qdir, idle_exit=0, max_cycles=80, poll_interval=0.02)
+                results = {j["job_id"]: j for j in port_queue.poll_results(qdir=qdir)["jobs"]}
+                self.assertEqual(results[submitted["job_id"]]["status"], "passed")
+                self.assertEqual(results[submitted["job_id"]]["result"]["backend"], "local")
+                self.assertEqual(port_queue.queue_status(qdir)["backends"]["mode"], "local")
+                self.assertFalse((qdir / "modal-proxy").exists())
+
+                # The local-only mode is not permission to run heavy work on a laptop.
+                os.environ["MMC_HOST_ROLE"] = "laptop"
+                for mode in (None, "local"):
+                    if mode is None:
+                        os.environ.pop("MMC_PORT_BACKEND", None)
+                    else:
+                        os.environ["MMC_PORT_BACKEND"] = mode
+                    router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=qdir)
+                    self.assertIs(router.choose("light", preferred_backend="modal"), router.local)
+                    for kind in ("build", "native", "stock"):
+                        with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
+                            router.choose(kind, preferred_backend="modal")
+                        self.assertFalse(router.has_remote_spillover(kind))
+
+                laptop_q = base / "laptop-q"
+                heavy = port_queue.submit_job(
+                    [sys.executable, "-c", "raise AssertionError('must not launch')"],
+                    root=repo, qdir=laptop_q, lane="create", kind="build", crates=["create"], autostart=False,
+                )
+                light = port_queue.submit_job(
+                    [sys.executable, "-c", "print('laptop-light-only')"],
+                    root=repo, qdir=laptop_q, lane="create", kind="light", autostart=False,
+                )
+                port_queue.run_worker(laptop_q, idle_exit=0, max_cycles=30, poll_interval=0.02)
+                jobs = {j["job_id"]: j for j in port_queue.poll_results(qdir=laptop_q)["jobs"]}
+                self.assertEqual(jobs[heavy["job_id"]]["status"], "queued")
+                self.assertEqual(jobs[light["job_id"]]["status"], "passed")
+                self.assertFalse((laptop_q / "modal-proxy").exists())
+
+                # The existing explicit direct local opt-in remains available to authorized
+                # callers/test environments, and never changes the remote routing restriction.
+                os.environ["MMC_ALLOW_LOCAL_LAPTOP"] = "1"
+                self.assertIs(router.choose("build"), router.local)
+                self.assertFalse(router.has_remote_spillover("build"))
+
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
     def test_backend_router_laptop_disabled_default_and_colab_spillover(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -248,6 +333,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 self.assertEqual(router.choose("build", local_slots_free=False).name, "modal")
                 self.assertEqual(router.choose("stock", local_slots_free=False).name, "modal")
 
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
     def test_port_queue_end_to_end_routes_heavy_jobs_to_modal_and_light_locally(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -296,6 +382,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["parsed_json"], {"ran": "remote"})
             self.assertEqual(len(dispatched_profiles), 1)
 
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
     def test_zero_waste_routing_warm_cache_binpack_and_stale_lease_reap(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -380,6 +467,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             self.assertEqual(resp["exit_code"], 0, resp)
             self.assertNotIn(str(base / "ro-cargo"), resp["parsed_json"]["td"])
 
+    @mock.patch.dict(os.environ, {"MMC_PORT_BACKEND": "auto"})
     def test_remote_env_isolation_cohort_staging_toml_normalize_and_dropped_receipts(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

@@ -1770,7 +1770,7 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                  (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
     router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
-    remote_cap = len(router.modal.pool.profiles) * int(router.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
+    remote_cap = router.remote_capacity()
     pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
     slot_affinity = {}
