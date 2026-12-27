@@ -1,4 +1,4 @@
-"""Find a mechanic, inspect inputs, or diagnose an existing importer run."""
+"""Find a mechanic, inspect a release, diagnose an importer run, or run a fail-fast verify loop."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import zipfile
 
 import port_audit
@@ -549,7 +550,146 @@ def stock_inputs(args):
     return report
 
 
+
+CRATE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def _parse_crates(raw_list):
+    crates = []
+    for entry in raw_list or []:
+        for part in entry.split(","):
+            name = part.strip()
+            if not name:
+                continue
+            if not CRATE_NAME_RE.match(name):
+                raise ValueError(f"invalid crate name: {name!r}")
+            crates.append(name)
+    return list(dict.fromkeys(crates))
+
+
+def _tail_text(text, max_lines=40, max_chars=2400):
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        return ""
+    clipped = "\n".join(lines[-max_lines:])
+    return clipped[-max_chars:]
+
+
+def _run_verify_stage(name, cmd, cwd):
+    start = time.monotonic()
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+    elapsed = round(time.monotonic() - start, 3)
+    result = dict(stage=name, ok=proc.returncode == 0, exit_code=proc.returncode,
+                  elapsed_s=elapsed, cmd=cmd)
+    if proc.returncode != 0:
+        err_tail = _tail_text(proc.stderr)
+        out_tail = _tail_text(proc.stdout)
+        if err_tail:
+            result["stderr_tail"] = err_tail
+        if out_tail:
+            result["stdout_tail"] = out_tail
+    return result
+
+
+def verify(args):
+    """Run an ordered fail-fast verification loop (fmt -> check -> clippy -> test -> pack -> native)."""
+    do_fmt = args.fmt
+    do_fmt_check = args.fmt_check
+    do_check = args.check
+    do_clippy = args.clippy
+    do_test = args.test
+    do_pack = args.pack
+    if args.fast:
+        if not do_fmt_check:
+            do_fmt = True
+        do_check = True
+        do_test = True
+        do_pack = True
+    if args.strict:
+        if do_fmt:
+            raise ValueError("pass either --fmt/--fast or --fmt-check/--strict, not both")
+        do_fmt_check = True
+        do_check = True
+        do_clippy = True
+        do_test = True
+    if do_fmt and do_fmt_check:
+        raise ValueError("pass either --fmt or --fmt-check, not both")
+
+    crates = _parse_crates(args.crates)
+    needs_crates = any((do_fmt, do_fmt_check, do_check, do_clippy, do_test, do_pack))
+    if needs_crates and not crates:
+        raise ValueError("expected at least one crate via --crates/-c")
+
+    pkg_args = [arg for crate in crates for arg in ("-p", crate)]
+    stages = []
+    if do_fmt:
+        stages.append(("fmt", ["cargo", "fmt", *pkg_args]))
+    elif do_fmt_check:
+        stages.append(("fmt-check", ["cargo", "fmt", *pkg_args, "--", "--check"]))
+    if do_check:
+        stages.append(("check", ["cargo", "check", "--tests", *pkg_args]))
+    if do_clippy:
+        stages.append(("clippy", ["cargo", "clippy", "--all-targets", *pkg_args, "--", "-D", "warnings"]))
+    if do_test:
+        test_cmd = ["cargo", "test", *pkg_args]
+        if args.test_filter:
+            test_cmd.extend(["--", args.test_filter])
+        stages.append(("test", test_cmd))
+    if do_pack:
+        pack_cmd = [sys.executable, "-B", str(context.ROOT / "scripts/pack_mod.py"),
+                    "-c", ",".join(crates), "--profile", args.profile]
+        if args.out_dir:
+            pack_cmd.extend(["--out-dir", str(args.out_dir)])
+        stages.append(("pack", pack_cmd))
+
+    plan_path = None
+    plan_digest = None
+    if args.native:
+        plan_path = safe_path(args.native)
+        if not plan_path.is_file():
+            raise ValueError(f"native cohort plan not found: {plan_path}")
+        plan_digest = hashlib.sha256(plan_path.read_bytes()).hexdigest()
+        stages.append(("native", [sys.executable, "-B", str(context.ROOT / "scripts/port_batch.py"),
+                                  "--run-cohort", str(plan_path), "--sha256", plan_digest, "--run"]))
+
+    if not stages:
+        raise ValueError("select at least one stage (--fast, --strict, --fmt, --fmt-check, --check, --clippy, --test, --pack, or --native)")
+
+    t0 = time.monotonic()
+    results = []
+    failed_stage = None
+    for name, cmd in stages:
+        stage_result = _run_verify_stage(name, cmd, context.ROOT)
+        if not stage_result["ok"] and name == "native" and plan_path is not None:
+            try:
+                diag_args = argparse.Namespace(
+                    plan=str(plan_path), sha256=plan_digest, task=None, root=None,
+                    compare_with=None, compare_root=None, compare_task=None,
+                    limit=args.limit, offset=0,
+                )
+                stage_result["diagnosis"] = diagnose(diag_args)
+            except (ValueError, OSError, KeyError, TypeError, RuntimeError) as exc:
+                stage_result["diagnosis_error"] = str(exc)[:512]
+        results.append(stage_result)
+        if not stage_result["ok"]:
+            failed_stage = name
+            break
+
+    total_elapsed = round(time.monotonic() - t0, 3)
+    return dict(
+        ok=failed_stage is None,
+        crates=crates,
+        profile=args.profile,
+        failed_stage=failed_stage,
+        total_elapsed_s=total_elapsed,
+        stages=results,
+    )
+
 def main(argv=None):
+    raw_argv = sys.argv[1:] if argv is None else list(argv)
+    if raw_argv[:1] == ["queue"]:
+        import port_queue
+        return port_queue.main(raw_argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
     for name, function, summary in (
@@ -559,7 +699,8 @@ def main(argv=None):
             ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
             ("stock-inputs", stock_inputs, "verify pinned Minecraft inputs before preparing a stock cohort"),
             ("diagnose", diagnose, "explain a cohort claim without replay"),
-            ("guide", guide, "read one matching importer guide section")):
+            ("guide", guide, "read one matching importer guide section"),
+            ("verify", verify, "run a fail-fast fmt, check, clippy, test, pack and native loop")):
         sub = commands.add_parser(name, help=summary, allow_abbrev=False)
         sub.set_defaults(run=function)
         sub.add_argument("--limit", type=int, default=5, help="matches per section (1..12)")
@@ -599,6 +740,25 @@ def main(argv=None):
             sub.add_argument("--compare-task", help="restrict the prior claim to one task")
         elif name == "guide":
             sub.add_argument("topic", help="heading keywords")
+        elif name == "verify":
+            sub.add_argument("-c", "--crates", action="append", default=[],
+                             help="comma-separated or repeated crate names to verify")
+            sub.add_argument("--fast", action="store_true",
+                             help="inner-loop preset: --fmt --check --test --pack (profile dev-pack)")
+            sub.add_argument("--strict", action="store_true",
+                             help="qualification preset: --fmt-check --check --clippy --test")
+            sub.add_argument("--fmt", action="store_true", help="auto-format crates with cargo fmt")
+            sub.add_argument("--fmt-check", action="store_true", help="verify formatting with cargo fmt --check")
+            sub.add_argument("--check", action="store_true", help="run cargo check --tests before clippy")
+            sub.add_argument("--clippy", action="store_true", help="run cargo clippy --all-targets -D warnings")
+            sub.add_argument("--test", action="store_true", help="run cargo test for all listed crates")
+            sub.add_argument("--test-filter", help="optional test name filter passed to cargo test")
+            sub.add_argument("--pack", action="store_true", help="batch-pack all listed crates in one pack_mod.py call")
+            sub.add_argument("--profile", default="dev-pack", choices=("dev-pack", "pack"),
+                             help="Cargo profile for --pack (default: dev-pack for fast inner loop)")
+            sub.add_argument("-o", "--out-dir", type=Path, help="optional output directory forwarded to pack_mod.py")
+            sub.add_argument("--native", type=Path,
+                             help="cohort plan JSON to execute via port_batch.py with inline diagnose on failure")
     args = parser.parse_args(argv)
     if not 1 <= args.limit <= 12 or args.offset < 0:
         parser.error("expected --limit 1..12 and nonnegative --offset")
@@ -611,7 +771,7 @@ def main(argv=None):
                 print(json.dumps(report, indent=2))
                 return 1
         print(json.dumps(report, indent=2, allow_nan=False))
-        return 0
+        return 0 if report.get("ok", True) else 1
     except (ValueError, OSError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         if args.run is stock_inputs:
             port_audit.emit("rejected", group="stock-inputs")
@@ -622,6 +782,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["slice"]:
         mode = "callers" if "--callers" in sys.argv else "method" if "--method" in sys.argv else "slice"
         sys.exit(port_audit.run(main, mode))
-    if sys.argv[1:2] in (["next"], ["checks"], ["stock-inputs"]):
+    if sys.argv[1:2] in (["next"], ["checks"], ["stock-inputs"], ["verify"]):
         sys.exit(port_audit.run(main, sys.argv[1]))
     sys.exit(main())

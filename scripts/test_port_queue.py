@@ -1,0 +1,291 @@
+import concurrent.futures
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import port_queue
+
+
+def _git(cwd, *args):
+    subprocess.run(
+        ["git", *args], cwd=cwd, check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+
+
+def _make_six_worktrees(base_dir):
+    origin = base_dir / "repo-main"
+    origin.mkdir()
+    _git(origin, "init", "-b", "main")
+    _git(origin, "config", "user.email", "test@example.com")
+    _git(origin, "config", "user.name", "Test")
+    (origin / "src.txt").write_text("base\n", encoding="utf-8")
+    _git(origin, "add", "src.txt")
+    _git(origin, "commit", "-m", "init")
+
+    worktrees = []
+    for i in range(6):
+        wt = base_dir / f"wt-{i}"
+        _git(origin, "worktree", "add", "-b", f"lane-{i}", str(wt), "main")
+        (wt / "src.txt").write_text(f"worktree-{i}\n", encoding="utf-8")
+        _git(wt, "add", "src.txt")
+        _git(wt, "commit", "-m", f"commit-{i}")
+        worktrees.append(wt)
+    return origin, worktrees
+
+
+class PortQueueV2Tests(unittest.TestCase):
+    def test_six_simultaneous_worktree_producers_share_one_scheduler(self):
+        with tempfile.TemporaryDirectory(prefix="pq_6wt_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            qdir = tmp_path / "shared-queue"
+
+            def _submit_from_wt(idx):
+                wt = worktrees[idx]
+                sub_dir = wt / "sub"
+                sub_dir.mkdir(exist_ok=True)
+                env = dict(os.environ)
+                env["MMC_PORT_QUEUE_DIR"] = str(qdir)
+                env["MMC_TEST_MARKER"] = f"marker-{idx}"
+                script = (
+                    "import json, os, time; "
+                    "time.sleep(0.15); "
+                    "print(json.dumps({'cwd': os.getcwd(), 'marker': os.environ.get('MMC_TEST_MARKER'), 'src': open('../src.txt').read().strip()}))"
+                )
+                return port_queue.submit_job(
+                    [sys.executable, "-c", script],
+                    qdir=None, lane=f"agent-{idx}", root=str(wt), cwd=str(sub_dir),
+                    kind="light", env=env, autostart=False,
+                )
+
+            with mock.patch.dict(os.environ, {"MMC_PORT_QUEUE_DIR": str(qdir)}):
+                with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                    submissions = list(ex.map(_submit_from_wt, range(6)))
+
+                self.assertTrue((qdir / "queue.db").exists())
+                for wt in worktrees:
+                    self.assertFalse((wt / "run" / "port-queue" / "queue.db").exists())
+                self.assertEqual(len({s["exec_id"] for s in submissions}), 6)
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+                    pids = list(ex.map(lambda _: port_queue.ensure_worker(qdir=qdir, idle_exit=2), range(6)))
+                unique_pids = {p for p in pids if p is not None}
+                self.assertEqual(len(unique_pids), 1, f"expected 1 singleton worker PID, got {pids}")
+
+                sub_ids = [s["job_id"] for s in submissions]
+                wait_out = port_queue.wait_for_jobs(qdir=qdir, job_ids=sub_ids, timeout=20)
+                self.assertTrue(wait_out["ok"], wait_out)
+                results = wait_out["jobs"]
+                self.assertEqual(len(results), 6)
+                by_lane = {r["lane"]: r for r in results}
+                for idx in range(6):
+                    r = by_lane[f"agent-{idx}"]
+                    self.assertEqual(r["status"], "passed")
+                    parsed = r["result"]["parsed_json"]
+                    self.assertEqual(Path(parsed["cwd"]).resolve(), (worktrees[idx] / "sub").resolve())
+                    self.assertEqual(parsed["marker"], f"marker-{idx}")
+                    self.assertEqual(parsed["src"], f"worktree-{idx}")
+
+    def test_input_change_invalidates_dedup(self):
+        with tempfile.TemporaryDirectory(prefix="pq_inp_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            wt = worktrees[0]
+            qdir = tmp_path / "q"
+
+            cmd = [sys.executable, "-c", "print('ok')"]
+            s1 = port_queue.submit_job(cmd, qdir=qdir, lane="l1", root=str(wt), kind="light", autostart=False)
+            (wt / "src.txt").write_text("modified-dirty-content\n", encoding="utf-8")
+            s2 = port_queue.submit_job(cmd, qdir=qdir, lane="l1", root=str(wt), kind="light", autostart=False)
+
+            self.assertNotEqual(s1["input_sig"], s2["input_sig"])
+            self.assertNotEqual(s1["exec_id"], s2["exec_id"])
+            self.assertFalse(s2["deduplicated"])
+
+    def test_dependency_aware_dedup_and_conflicting_prereqs(self):
+        with tempfile.TemporaryDirectory(prefix="pq_dep_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            wt = worktrees[0]
+            qdir = tmp_path / "q"
+
+            dep_fail = port_queue.submit_job(
+                [sys.executable, "-c", "import sys; sys.exit(1)"],
+                qdir=qdir, lane="lane-a", root=str(wt), kind="light", autostart=False,
+            )
+            dep_ok = port_queue.submit_job(
+                [sys.executable, "-c", "print('dep-ok')"],
+                qdir=qdir, lane="lane-b", root=str(wt), kind="light", autostart=False,
+            )
+
+            same_cmd = [sys.executable, "-c", "print('shared-cmd')"]
+            sub_a = port_queue.submit_job(
+                same_cmd, qdir=qdir, lane="lane-a", root=str(wt),
+                kind="light", after=[dep_fail["job_id"]], autostart=False,
+            )
+            sub_b = port_queue.submit_job(
+                same_cmd, qdir=qdir, lane="lane-b", root=str(wt),
+                kind="light", after=[dep_ok["job_id"]], autostart=False,
+            )
+
+            self.assertNotEqual(sub_a["exec_id"], sub_b["exec_id"])
+            self.assertFalse(sub_b["deduplicated"])
+
+            port_queue.run_worker(qdir=qdir, idle_exit=0.5, max_cycles=50, poll_interval=0.05)
+
+            res_a = port_queue.poll_results(qdir=qdir, job_ids=[sub_a["job_id"]])["jobs"][0]
+            res_b = port_queue.poll_results(qdir=qdir, job_ids=[sub_b["job_id"]])["jobs"][0]
+            self.assertEqual(res_a["status"], "blocked")
+            self.assertEqual(res_a["exit_code"], -2)
+            self.assertEqual(res_b["status"], "passed")
+            self.assertEqual(res_b["exit_code"], 0)
+
+    def test_safe_dedup_delivers_and_acks_independently_per_subscriber(self):
+        with tempfile.TemporaryDirectory(prefix="pq_sub_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            wt = worktrees[0]
+            qdir = tmp_path / "q"
+
+            cmd = [sys.executable, "-c", "print('hello-both')"]
+            s_a = port_queue.submit_job(cmd, qdir=qdir, lane="lane-a", root=str(wt), kind="light", autostart=False)
+            s_b = port_queue.submit_job(cmd, qdir=qdir, lane="lane-b", root=str(wt), kind="light", autostart=False)
+
+            self.assertEqual(s_a["exec_id"], s_b["exec_id"])
+            self.assertNotEqual(s_a["job_id"], s_b["job_id"])
+            self.assertTrue(s_b["deduplicated"])
+
+            port_queue.run_worker(qdir=qdir, idle_exit=0.5, max_cycles=50, poll_interval=0.05)
+
+            a_unacked = port_queue.poll_results(qdir=qdir, lane="lane-a", unacked=True, ack=True)["jobs"]
+            self.assertEqual(len(a_unacked), 1)
+            self.assertEqual(a_unacked[0]["status"], "passed")
+            self.assertEqual(port_queue.poll_results(qdir=qdir, lane="lane-a", unacked=True)["jobs"], [])
+
+            b_unacked = port_queue.poll_results(qdir=qdir, lane="lane-b", unacked=True, ack=True)["jobs"]
+            self.assertEqual(len(b_unacked), 1)
+            self.assertEqual(b_unacked[0]["status"], "passed")
+            self.assertEqual(b_unacked[0]["exec_id"], s_a["exec_id"])
+            self.assertEqual(port_queue.poll_results(qdir=qdir, lane="lane-b", unacked=True)["jobs"], [])
+
+    def test_supersede_protects_shared_execution_and_cancels_unshared(self):
+        with tempfile.TemporaryDirectory(prefix="pq_sup_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            wt = worktrees[0]
+            qdir = tmp_path / "q"
+
+            cmd1 = [sys.executable, "-c", "print('v1')"]
+            s_a1 = port_queue.submit_job(
+                cmd1, qdir=qdir, lane="lane-a", root=str(wt),
+                kind="light", supersede_key="mod-x", autostart=False,
+            )
+            s_b1 = port_queue.submit_job(
+                cmd1, qdir=qdir, lane="lane-b", root=str(wt),
+                kind="light", supersede_key="mod-x", autostart=False,
+            )
+            self.assertEqual(s_a1["exec_id"], s_b1["exec_id"])
+
+            cmd2 = [sys.executable, "-c", "print('v2')"]
+            s_a2 = port_queue.submit_job(
+                cmd2, qdir=qdir, lane="lane-a", root=str(wt),
+                kind="light", supersede_key="mod-x", autostart=False,
+            )
+            r_a1 = port_queue.poll_results(qdir=qdir, job_ids=[s_a1["job_id"]])["jobs"][0]
+            r_b1 = port_queue.poll_results(qdir=qdir, job_ids=[s_b1["job_id"]])["jobs"][0]
+            self.assertEqual(r_a1["status"], "superseded")
+            self.assertEqual(r_b1["status"], "queued")
+
+            cmd3 = [sys.executable, "-c", "print('v3')"]
+            s_a3 = port_queue.submit_job(
+                cmd3, qdir=qdir, lane="lane-a", root=str(wt),
+                kind="light", supersede_key="mod-x", autostart=False,
+            )
+            r_a2 = port_queue.poll_results(qdir=qdir, job_ids=[s_a2["job_id"]])["jobs"][0]
+            self.assertEqual(r_a2["status"], "superseded")
+            conn = port_queue.connect(qdir)
+            try:
+                st = conn.execute("SELECT status FROM executions WHERE exec_id = ?", (s_a2["exec_id"],)).fetchone()[0]
+                self.assertEqual(st, "superseded")
+            finally:
+                conn.close()
+            self.assertEqual(s_a3["status"], "queued")
+
+    def test_orphan_recovery_requeues_and_respects_max_attempts(self):
+        with tempfile.TemporaryDirectory(prefix="pq_orph_") as tmp:
+            tmp_path = Path(tmp)
+            _, worktrees = _make_six_worktrees(tmp_path)
+            wt = worktrees[0]
+            qdir = tmp_path / "q"
+
+            s_retry = port_queue.submit_job(
+                [sys.executable, "-c", "print('recovered')"],
+                qdir=qdir, lane="l1", root=str(wt), kind="light", max_attempts=2, autostart=False,
+            )
+            s_exhaust = port_queue.submit_job(
+                [sys.executable, "-c", "print('exhausted')"],
+                qdir=qdir, lane="l2", root=str(wt), kind="light", max_attempts=2, autostart=False,
+            )
+            conn = port_queue.connect(qdir)
+            try:
+                conn.execute(
+                    "UPDATE executions SET status = 'running', worker_pid = 999999, attempt = 1 WHERE exec_id = ?",
+                    (s_retry["exec_id"],),
+                )
+                conn.execute(
+                    "UPDATE executions SET status = 'running', worker_pid = 999999, attempt = 2 WHERE exec_id = ?",
+                    (s_exhaust["exec_id"],),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            with mock.patch.object(port_queue, "_pid_alive", return_value=False):
+                port_queue.run_worker(qdir=qdir, idle_exit=0.5, max_cycles=40, poll_interval=0.05)
+
+            r_retry = port_queue.poll_results(qdir=qdir, job_ids=[s_retry["job_id"]])["jobs"][0]
+            r_exhaust = port_queue.poll_results(qdir=qdir, job_ids=[s_exhaust["job_id"]])["jobs"][0]
+            self.assertEqual(r_retry["status"], "passed")
+            self.assertEqual(r_exhaust["status"], "failed")
+            self.assertEqual(r_exhaust["exit_code"], -9)
+
+    def test_slot_env_bounds_nested_parallelism_and_low_disk_pauses_heavy(self):
+        with tempfile.TemporaryDirectory(prefix="pq_res_") as tmp:
+            qdir = Path(tmp) / "q"
+            env = port_queue.build_slot_env(qdir, slot_id=1, build_slots=2, cpus=16, demand_cpu=8, linker="lld")
+            self.assertTrue(env["CARGO_TARGET_DIR"].endswith("pq-slot-1"))
+            self.assertEqual(env["CARGO_BUILD_JOBS"], "8")
+            self.assertEqual(env["RAYON_NUM_THREADS"], "8")
+            self.assertEqual(env["MMC_PORT_JOBS"], "8")
+            self.assertIn("fuse-ld=lld", env["RUSTFLAGS"])
+
+            wt = Path(tmp) / "wt"
+            wt.mkdir()
+            s_heavy = port_queue.submit_job(
+                [sys.executable, "-c", "print('heavy')"],
+                qdir=qdir, lane="l1", root=str(wt), kind="build", autostart=False,
+            )
+            s_light = port_queue.submit_job(
+                [sys.executable, "-c", "print('light')"],
+                qdir=qdir, lane="l2", root=str(wt), kind="light", autostart=False,
+            )
+            fake_cap = {
+                "cpus": 8, "ram_mib": 16384, "disk_mib": 1024, "load1": 0.5,
+                "low_disk": True, "tight_disk": True,
+            }
+            with mock.patch.object(port_queue, "_machine_snapshot", return_value=fake_cap):
+                port_queue.run_worker(qdir=qdir, idle_exit=0.3, max_cycles=8, poll_interval=0.05)
+
+            r_heavy = port_queue.poll_results(qdir=qdir, job_ids=[s_heavy["job_id"]])["jobs"][0]
+            r_light = port_queue.poll_results(qdir=qdir, job_ids=[s_light["job_id"]])["jobs"][0]
+            self.assertEqual(r_light["status"], "passed")
+            self.assertEqual(r_heavy["status"], "queued")
+
+
+if __name__ == "__main__":
+    unittest.main()

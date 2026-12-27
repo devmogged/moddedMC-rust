@@ -142,13 +142,19 @@ def drain(tasks, width, run, update, initial=None, stopping=lambda: False, overl
     status = dict(initial or {})
     active, ready = {}, set()
     used = [0, 0, 0]
+    dependents = {name: 0 for name in tasks}
+    for row in tasks.values():
+        for dep in row["after"]:
+            if dep in dependents:
+                dependents[dep] += 1
+    ordered_tasks = sorted(tasks.items(), key=lambda item: -dependents[item[0]])
     def record(n, state, **fields):
         status[n] = state
         update(n, {"status": state, "at": time.time(), **fields})
     with ThreadPoolExecutor(max_workers=min(len(tasks), width + stock_slots + 1)) as workers:
         while len(status) < len(tasks) or active:
             reserve_full = False
-            for n, row in tasks.items():
+            for n, row in ordered_tasks:
                 if n in status:
                     continue
                 deps = [status.get(d) for d in row["after"]]
@@ -958,8 +964,18 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
 def status(plan, root):
     """Read only this plan's state. A missing terminal result never authorizes replay."""
     tasks, _ = precheck(plan, "auto")
-    out = safe_path(root / "run/importer-cohorts" / digest_obj(plan), directory=True)
-    require(out.is_dir(), "no claim for this exact plan")
+    digest = digest_obj(plan)
+    out = safe_path(root / "run/importer-cohorts" / digest, directory=True)
+    if not out.is_dir():
+        parent = out.parent
+        latest = None
+        if parent.is_dir():
+            claims = [d for d in parent.iterdir() if d.is_dir() and len(d.name) == 64]
+            if claims:
+                latest = max(claims, key=lambda d: d.stat().st_mtime).name
+        if latest:
+            require(False, f"no claim for this exact plan ({digest[:12]}); run --run first or pass the original claimed plan (latest existing claim: {latest[:12]})")
+        require(False, f"no claim for this exact plan ({digest[:12]}); run with --run before polling --status")
     now = time.time()
     rows = {}
     for name, task in tasks.items():
