@@ -52,13 +52,25 @@ pub(super) fn register_shape(
     } else {
         movement_shape::<false>
     };
+    let selector = format!("{ID}[{properties}]");
     content.set_state_shapes(
         registry,
-        &format!("{ID}[{properties}]"),
+        &selector,
         &[UNIT_CUBE],
         &outline,
         Some(callback),
-    )
+    )?;
+    // The logical client catalog has a separate player projection of the
+    // exact native contextual shape. Leave the ordinary cube, outline and
+    // every non-player movement callback unchanged.
+    if content.client_player_collision_available() {
+        content.set_client_player_collision(registry, &selector, &[player_collision(east_west)])?;
+    }
+    Ok(())
+}
+
+const fn player_collision(east_west: bool) -> CollisionBox {
+    rail_box([0, 0, 1], [16, 16, 15], east_west)
 }
 
 unsafe extern "C" fn movement_shape<const EAST_WEST: bool>(
@@ -73,7 +85,7 @@ unsafe extern "C" fn movement_shape<const EAST_WEST: bool>(
     if context.is_player {
         if capacity != 0 && !out.is_null() {
             // SAFETY: this call has supplied at least one output box.
-            unsafe { out.write(rail_box([0, 0, 1], [16, 16, 15], EAST_WEST)) };
+            unsafe { out.write(player_collision(EAST_WEST)) };
         }
         return 1;
     }
@@ -923,6 +935,18 @@ mod tests {
             nbt,
             fastnbt::nbt!({"id": "create:cart_assembler", "x": 3, "y": 91, "z": -7})
         );
+    }
+
+    #[test]
+    fn both_rail_axes_keep_the_released_player_only_end_gaps() {
+        let north_south = player_collision(false);
+        assert_eq!(north_south.min, [0., 0., 1. / 16.]);
+        assert_eq!(north_south.max, [1., 1., 15. / 16.]);
+        let east_west = player_collision(true);
+        assert_eq!(east_west.min, [1. / 16., 0., 0.]);
+        assert_eq!(east_west.max, [15. / 16., 1., 1.]);
+        assert_eq!(UNIT_CUBE.min, [0.; 3]);
+        assert_eq!(UNIT_CUBE.max, [1.; 3]);
     }
 
     #[test]
