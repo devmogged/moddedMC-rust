@@ -11,7 +11,7 @@ cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
 cmd fill -15 151 -8 15 157 10 minecraft:air
 cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
 cmd tick sprint 20t
-await 45 commands\.tick\.sprint\.report
+await 45 ^The game is sprinting$
 await-cmd 45 ^Completed overworld game time 7401001: [0-9]+ tick\(s\)$ && tick query completed 7401001
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 botstart tester
