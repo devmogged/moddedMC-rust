@@ -549,7 +549,7 @@ def port_has(crate, mods=Path("mods"), *, namespace):
         names = re.findall(r'(?:path:\s*|blossom\()"([a-z_]+)"', trees)
         generated_blocks.update(f"potted_{name}_sapling" for name in names)
     # JSON catalogs the crate embeds with include_str!, such as {"id": "cataclysm:abyss_eye"}.
-    embedded = {m.split(":")[-1] for p in _inventory_files(root / "src", ".json", label="embedded source inventory")}
+    embedded = {m.split(":")[-1] for p in _inventory_files(root / "src", ".json", label="embedded source inventory")
                 for m in re.findall(r'"id"\s*:\s*"([a-z0-9_:]+)"', p.read_text(encoding="utf-8", errors="ignore"))}
     tokens |= embedded
     ids |= embedded
