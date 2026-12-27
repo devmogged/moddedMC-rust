@@ -3,7 +3,7 @@
 //! controller graph.
 
 use crate::{
-    release_item_stack_limits::WIRELESS_GRID_STACK_LIMIT,
+    release_item_stack_limits::native_stack_limit,
     settings::{self, Settings},
     stack::Stack,
     storage_policy::Redstone,
@@ -22,12 +22,7 @@ pub const CREATIVE_RANGE: &str = "refinedstorage:creative_range_upgrade";
 /// Only the reviewed ordinary and creative Wireless Grid registrations use
 /// the released operand here. Other existing special defaults stay unchanged.
 pub fn item_defaults(id: &str, carrier: &str) -> Option<Vec<u8>> {
-    let stack_limit = match id {
-        "refinedstorage:wireless_grid" | "refinedstorage:creative_wireless_grid" => {
-            WIRELESS_GRID_STACK_LIMIT
-        }
-        _ => 1,
-    };
+    let stack_limit = native_stack_limit(id).unwrap_or(1);
     fastnbt::to_bytes(&Compound::from([
         ("id".into(), Value::String(carrier.into())),
         (
@@ -277,15 +272,17 @@ mod stack_limit_tests {
 
     #[test]
     fn released_wireless_stack_limits_match() -> Result<(), Box<dyn std::error::Error>> {
-        for (id, carrier) in [
-            ("refinedstorage:wireless_grid", "minecraft:compass"),
-            ("refinedstorage:creative_wireless_grid", "minecraft:compass"),
+        for (id, carrier, reviewed) in [
+            ("refinedstorage:wireless_grid", "minecraft:compass", true),
+            ("refinedstorage:creative_wireless_grid", "minecraft:compass", true),
             (
                 "refinedstorage:wireless_autocrafting_monitor",
                 "minecraft:compass",
+                false,
             ),
-            ("refinedstorage:network_card", "minecraft:map"),
+            ("refinedstorage:network_card", "minecraft:map", false),
         ] {
+            assert_eq!(native_stack_limit(id), reviewed.then_some(1));
             let bytes = item_defaults(id, carrier).ok_or("missing item defaults")?;
             let stack: Compound = fastnbt::from_bytes(&bytes)?;
             let Some(Value::Compound(components)) = stack.get("components") else {

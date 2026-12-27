@@ -14,5 +14,9 @@
       "path": "dinosaur_train",
       "field": "DINOSAUR_TRAIN"
     }
-  }
+  },
+  "native_bindings": [
+    "HEAVY_BONE",
+    "DINOSAUR_TRAIN"
+  ]
 }

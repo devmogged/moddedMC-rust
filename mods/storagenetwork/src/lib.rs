@@ -61,6 +61,7 @@ use moddedmc_api::{
     text_localization::{self, StackText},
 };
 use preferences::{Listing, Owner, Setting};
+use release_item_stack_limits::native_stack_limit as remote_stack_limit;
 use std::collections::HashMap;
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -1180,19 +1181,6 @@ fn indicator(id: &str) -> Option<Vec<u8>> {
         ("components".to_string(), Value::Compound(HashMap::new())),
     ]);
     fastnbt::to_bytes(&data).ok()
-}
-
-fn remote_stack_limit(id: &str) -> Option<i32> {
-    use crate::release_item_stack_limits as release;
-    Some(match id {
-        "storagenetwork:inventory_remote" => release::INVENTORY_REMOTE_STACK_LIMIT,
-        "storagenetwork:crafting_remote" => release::CRAFTING_REMOTE_STACK_LIMIT,
-        "storagenetwork:expanded_remote" => release::EXPANDED_REMOTE_STACK_LIMIT,
-        "storagenetwork:collector_remote" => release::COLLECTOR_REMOTE_STACK_LIMIT,
-        "storagenetwork:picker_remote" => release::PICKER_REMOTE_STACK_LIMIT,
-        "storagenetwork:builder_remote" => release::BUILDER_REMOTE_STACK_LIMIT,
-        _ => return None,
-    })
 }
 
 fn is_remote_item(id: &str) -> bool {
