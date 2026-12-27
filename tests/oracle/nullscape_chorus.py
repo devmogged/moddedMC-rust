@@ -250,7 +250,30 @@ def snapshot(run, *, java):
     return heights, plants, stages
 
 
-def explain(heights, native, reference):
+def mismatch_summary(positions, native, reference, stages=None):
+    """One exact observed chorus-state witness per saved chunk, not a time trace."""
+    counts, first = Counter(), {}
+    for pos in sorted(positions):
+        x, _, z = pos
+        chunk = x // 16, z // 16
+        counts[chunk] += 1
+        first.setdefault(chunk, pos)
+
+    def side(data, saved_stages, chunk, pos):
+        stage = saved_stages.get(chunk, "saved stage unavailable")
+        state = repr(data[pos]) if pos in data else "not a chorus block"
+        return f"{stage} {state}"
+
+    native_stages, java_stages = stages if stages is not None else ({}, {})
+    return "; ".join(
+        f"{chunk}: {count}, first {first[chunk]}, "
+        f"native [{side(native, native_stages, chunk, first[chunk])}], "
+        f"Java [{side(reference, java_stages, chunk, first[chunk])}]"
+        for chunk, count in sorted(counts.items())
+    ) or "none"
+
+
+def explain(heights, native, reference, *, stages=None):
     north_extra, south_extra = {}, {}
     trace, north = simulate(heights, (NORTH, SOUTH), extra_candidates=north_extra)
     reverse_trace, south = simulate(heights, (SOUTH, NORTH), extra_candidates=south_extra)
@@ -291,7 +314,10 @@ def explain(heights, native, reference):
             "First extra rarity-hit candidates after modeled roots "
             "(attempt, position, draw; not grown): "
             f"north-first [{tail_summary(north_extra)}]; "
-            f"south-first [{tail_summary(south_extra)}]."
+            f"south-first [{tail_summary(south_extra)}]. "
+            "Saved mismatch witnesses (first lexicographic coordinate per chunk; not a scheduler trace): "
+            f"modeled [{mismatch_summary(delta & domain, native, reference, stages)}]; "
+            f"unmodeled [{mismatch_summary(outside, native, reference, stages)}]."
         )
     return trace, orders, len(domain), delta
 
@@ -302,16 +328,19 @@ def check(native, java):
     terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
     saved.check_jar(java)
     heights, observed, stages = snapshot(native, java=False)
-    expected_heights, reference, _ = snapshot(java, java=True)
+    expected_heights, reference, java_stages = snapshot(java, java=True)
     if heights != expected_heights:
         raise ValueError("different ground heights")
-    trace, orders, size, delta = explain(heights, observed, reference)
+    saved_stages = stages, java_stages
+    trace, orders, size, delta = explain(heights, observed, reference, stages=saved_stages)
     for name, (attempt, pos, draw) in sorted(trace.items()):
         print(f"{name}: attempt {attempt}, root {pos}, rarity draw {draw} (zero-based)")
     print(f"Matched {size} candidate positions including air: native {orders[0]}, Java {orders[1]}.")
     counts = Counter(stages[x // 16, z // 16] for x, _, z in delta)
     print(f"Differing chorus states by native stage: {dict(counts)}. Not a scheduler trace.")
     if delta:
+        print("Saved mismatch witnesses (first lexicographic coordinate per chunk; not a scheduler trace): "
+              + mismatch_summary(delta, observed, reference, saved_stages))
         raise ValueError("chorus seam differs; partial neighbors are not full-chunk evidence")
 
 
