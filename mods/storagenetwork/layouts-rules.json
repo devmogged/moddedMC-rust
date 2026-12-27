@@ -113,7 +113,8 @@
     "com/lothrazar/storagenetwork/block/expand/ScreenNetworkInventoryExpanded",
     "com/lothrazar/storagenetwork/item/remote/ScreenNetworkExpandedRemote",
     "com/lothrazar/storagenetwork/block/cradle/TileCradle",
-    "com/lothrazar/storagenetwork/block/cradle/TileCradle$1"
+    "com/lothrazar/storagenetwork/block/cradle/TileCradle$1",
+    "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1"
   ],
   "constructor_widths": {
     "CRADLE_HOLDERS": {
@@ -143,6 +144,14 @@
         "com/lothrazar/library/cap/ItemStackHandlerEx",
         "(I)V"
       ]
+    },
+    "RECEIVER_UPGRADE_SLOTS": {
+      "field": [
+        "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver",
+        "upgrades"
+      ],
+      "kind": "anonymous_item_handler",
+      "delegate": "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1"
     }
   },
   "inventory_limits": {

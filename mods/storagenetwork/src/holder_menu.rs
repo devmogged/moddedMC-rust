@@ -11,6 +11,9 @@ type Image = Vec<Option<Vec<u8>>>;
 const SLOTS: usize = 27;
 const STATE: usize = 0;
 const CONTEXT: usize = 1 + 3 * size_of::<i32>() + size_of::<u64>();
+const CRADLE_POSITIONS: [usize; crate::release_layouts::CRADLE_HOLDERS] =
+    [3, 4, 5, 12, 13, 14, 21, 22, 23];
+const RECEIVER_POSITIONS: [usize; crate::release_layouts::RECEIVER_UPGRADE_SLOTS] = [13];
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -21,8 +24,8 @@ pub enum Kind {
 impl Kind {
     fn positions(self) -> &'static [usize] {
         match self {
-            Self::Cradle => &[3, 4, 5, 12, 13, 14, 21, 22, 23],
-            Self::Receiver => &[13],
+            Self::Cradle => &CRADLE_POSITIONS,
+            Self::Receiver => &RECEIVER_POSITIONS,
         }
     }
 
@@ -344,4 +347,10 @@ pub fn refresh(world: World<'_>, site: Pos, snap: &EntitySnapshot, items: cradle
     if managed.is_open(world, menu, id) {
         kind.publish(world, site, snap, &kind.image(items.into()));
     }
+}
+
+#[test]
+fn released_holder_widths_preserve_existing_physical_menu_positions() {
+    assert_eq!(Kind::Cradle.positions(), &[3, 4, 5, 12, 13, 14, 21, 22, 23]);
+    assert_eq!(Kind::Receiver.positions(), &[13]);
 }
