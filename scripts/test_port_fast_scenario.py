@@ -1047,6 +1047,23 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                     self.assertEqual(counter.read_text().splitlines(), ["1", "1", "1"])
                     self.assertEqual(finished.read_text().splitlines(), ["1", "1"])
 
+    def test_observed_replies_surfaces_moddedmc_errors_and_up_to_six_lines(self):
+        lines = [
+            "INFO server tick 1",
+            "WARN moddedmc: create failed to apply kinetic recipe",
+            "Alex has the following entity data: 17",
+            "INFO sound packet 1",
+            "INFO sound packet 2",
+            "INFO sound packet 3",
+            "INFO sound packet 4",
+            "[bot] error: click rejected",
+        ]
+        obs = fast_scenario.observed_replies(lines)
+        self.assertEqual(len(obs), 6)
+        self.assertEqual(obs[0], "[bot] error: click rejected")
+        self.assertEqual(obs[1], "WARN moddedmc: create failed to apply kinetic recipe")
+        self.assertEqual(obs[2], "Alex has the following entity data: 17")
+
 
 if __name__ == "__main__":
     unittest.main()
