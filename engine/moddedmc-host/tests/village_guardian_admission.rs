@@ -99,7 +99,8 @@ async fn village_guardian_admission_child() -> FixtureResult<()> {
     world.level.ensure_chunk_system_started();
     let listener = world.level.chunk_listener.add_single_chunk_listener(chunk);
     let ticket = world.chunk_load_ticket(chunk, false);
-    let loaded = tokio::time::timeout(LIMIT, listener).await??;
+    let response = tokio::time::timeout(LIMIT, listener).await?;
+    let loaded = response??;
     assert_eq!(
         world
             .level

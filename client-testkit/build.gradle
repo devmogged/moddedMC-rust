@@ -29,7 +29,9 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation fabricApi.module('fabric-client-gametest-api-v1', fabric_api_version)
     implementation fabricApi.module('fabric-lifecycle-events-v1', fabric_api_version)
-    compileOnly 'mezz.jei:jei-26.3-fabric-api:31.25.0.136'
+    compileOnly 'mezz.jei:jei-26.4.1-fabric-api:32.5.0.18'
+    testImplementation "net.fabricmc:fabric-loader-junit:${loader_version}"
+    testRuntimeOnly files('../companion/build/libs/moddedmc-companion-0.1.0.jar')
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
@@ -91,6 +93,10 @@ loom.runs.named('clientGameTest') {
         runDir(new File(root.get(), 'game').absolutePath)
     }
     programArgs '--width', '1280', '--height', '720'
+    // 26.4 skips CPU Vulkan devices. Select the software backend before renderer startup.
+    if (System.getProperty('os.name') == 'Linux' && providers.environmentVariable('LIBGL_ALWAYS_SOFTWARE').orNull == '1') {
+        programArgs '--graphicsBackend', 'opengl'
+    }
     vmArg '-Dfabric.client.gametest.modid=moddedmc_testkit'
     if (providers.environmentVariable('MMC_CLIENT_FULL_JIT').orNull != '1') {
         vmArg '-XX:TieredStopAtLevel=1'

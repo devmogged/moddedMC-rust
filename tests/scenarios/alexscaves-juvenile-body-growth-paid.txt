@@ -1,6 +1,8 @@
 # Released juvenile body proportions: genuine two Survival paid clutches, fixed native age progression and real tracking, genuine juvenile and adult cold boots. No authored Age or dimensions. The original canopy-foraging behavior is not tested here.
 # -Seed 12345
 mods target/mods/alexscaves.mmc
+# Use the same flat terrain as the client so mine shafts cannot drop rails below the arena.
+datapack tests/fixtures/survival-raid-flat-world flat-world
 start frozen
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false

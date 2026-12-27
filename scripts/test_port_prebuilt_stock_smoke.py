@@ -49,7 +49,7 @@ def bundle_receipts():
                   companion_version="0.1.0", testkit_version="0.1.0")
     build = {"schema": 1, "origin": "prebuilt-bundle", "id": "moddedmc-companion",
              "cacheable_context": False, "checkout_commit": PINS[1], "input_sha256": "1" * 64,
-             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.3"}
+             "jar_sha256": "3" * 64, "version": "0.1.0", "minecraft": "26.4.1"}
     return bundle, build, f"Verified prebuilt stock client bundle SHA-256 {PINS[0]}.\n"
 
 
@@ -123,6 +123,13 @@ class PrebuiltStockSmokeTests(unittest.TestCase):
         proof = checker.verify_server([server_log(), server_log()], MANIFEST, DIGEST)
         self.assertEqual(proof["server_zip_sha1"], ZIP_SHA)
         self.assertEqual(proof["manifest_pack_version"], "d" * 64)
+
+    def test_previous_runtime_is_rejected_even_when_both_receipts_agree(self):
+        bundle, build, launcher = bundle_receipts()
+        bundle.update(minecraft="26.3", loom="1.19.6", fabric_api="0.166.2+26.3")
+        build["minecraft"] = "26.3"
+        with self.assertRaisesRegex(ValueError, "Wrong stock runtime minecraft"):
+            checker.verify_bundle(bundle, build, launcher, PINS)
 
     def test_receipt_origin_independent_pins_and_cross_jar(self):
         for index, changes in (

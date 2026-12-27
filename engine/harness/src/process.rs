@@ -347,7 +347,7 @@ impl Server {
         }
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.3"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -442,7 +442,7 @@ impl Server {
         pack_fixture: PackFixture,
     ) -> Result<Self, String> {
         let advertised_java = match program {
-            ServerProgram::Vanilla(_) => Some("26.3"),
+            ServerProgram::Vanilla(_) => Some("26.4.1"),
             ServerProgram::Oracle(oracle) => Some(oracle.minecraft.as_str()),
             ServerProgram::Pumpkin(_) => None,
         };
@@ -511,14 +511,14 @@ impl Server {
             advertised_java.map(|version| format!("Starting minecraft server version {version}"));
         if !server.history.iter().any(|line| {
             version_line.as_deref().map_or_else(
-                || line.contains("Java Minecraft (Protocol 777)"),
+                || line.contains("Java Minecraft (Protocol 779)"),
                 |expected| line.ends_with(expected),
             )
         }) {
             return Err(format!(
                 "{} did not advertise Java {} at startup",
                 server.dir.display(),
-                advertised_java.unwrap_or("26.3")
+                advertised_java.unwrap_or("26.4.1")
             ));
         }
         server.require("tick freeze", "The game is frozen")?;

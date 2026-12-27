@@ -11,6 +11,8 @@ cmd difficulty normal
 cmd time set noon
 cmd gamerule minecraft:spawn_mobs false
 cmd gamerule minecraft:natural_health_regeneration false
+# Keep idle silverfish from burrowing into the stone floor between health checks.
+cmd gamerule minecraft:mob_griefing false
 cmd gamerule minecraft:fall_damage true
 cmd forceload add 1024 1024 1055 1055
 tick 40

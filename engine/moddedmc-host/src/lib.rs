@@ -1282,7 +1282,7 @@ fn install_commands(server: &Server) {
     native::install_commands(server, &nodes);
 }
 
-pub use content::open_world;
+pub use content::{open_world, open_world_for_conversion};
 
 /// Tags a freshly placed stand-in with its custom block identity and indexes it.
 fn adopt_placed(world: &Arc<World>, pos: BlockPos, block_idx: usize) -> bool {
