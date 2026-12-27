@@ -206,15 +206,20 @@ def clean(root, revision):
     require(not nb.git(root, "status", "--porcelain", "--untracked-files=normal"), "checkout is dirty")
 
 
-def tracked(root, revision, name):
+def tracked(root, revision, name, *, selection_text=False):
     path = safe_path(root / name)
     line = nb.git(root, "ls-tree", "-z", revision, "--", ":(literal)" + name)
     require(line and line.count(b"\0") == 1, "missing tracked input: " + name)
     meta, leaf = line[:-1].split(b"\t", 1)
     mode, kind, oid = meta.split()
-    require(mode in (b"100644", b"100755") and kind == b"blob" and leaf.decode() == name and path.is_file()
-            and nb.git(root, "hash-object", "--no-filters", str(path)).strip() == oid,
+    require(mode in (b"100644", b"100755") and kind == b"blob" and leaf.decode() == name and path.is_file(),
             "tracked input is not the approved regular file: " + name)
+    if nb.git(root, "hash-object", "--no-filters", str(path)).strip() != oid:
+        # Only the two human-readable indexes may have checkout line endings.
+        # Executed inputs and fixture bytes always require the exact blob.
+        require(selection_text and (name == "docs/MECHANICS.md" or name.endswith("/hook-checks.json"))
+                and path.read_bytes().replace(b"\r\n", b"\n") == nb.git(root, "cat-file", "blob", oid.decode()),
+                "tracked input is not the approved regular file: " + name)
     return path
 
 
@@ -282,11 +287,12 @@ def stock_path(pwsh):
     return path
 
 
-def stock_fixture_inputs(root, revision, scene, packages):
+def stock_fixture_sources(root, scene, packages=None):
     # The harness remains the gameplay grammar authority. A reviewed optional
     # leading package declaration binds the exact supplied immutable kit, not
     # inferred namespaces, item strings or transitive dependency guesses.
     declared = None
+    inputs = []
     leading = True
     for raw_line in scene.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.strip()
@@ -297,8 +303,9 @@ def stock_fixture_inputs(root, revision, scene, packages):
             declared = match[1].split(" ")
             require(all(nb.MOD.fullmatch(name) for name in declared) and len(set(declared)) == len(declared),
                     "invalid or duplicate declared stock package")
-            require(set(declared) == set(packages),
-                    f"stock fixture kit mismatch: declared {sorted(declared)}, selected {sorted(packages)}")
+            if packages is not None:
+                require(set(declared) == set(packages),
+                        f"stock fixture kit mismatch: declared {sorted(declared)}, selected {sorted(packages)}")
             continue
         if not line or line.startswith("#"):
             continue
@@ -311,7 +318,14 @@ def stock_fixture_inputs(root, revision, scene, packages):
         normal = Path(os.path.normpath(raw))
         require(normal.is_relative_to(root / "tests") and not any(p.is_symlink() for p in (raw, *raw.parents)),
                 "stock fixture escapes the approved tracked sources")
-        dep = tracked(root, revision, normal.relative_to(root).as_posix())
+        inputs.append(normal.relative_to(root).as_posix())
+    return declared, inputs
+
+
+def stock_fixture_inputs(root, revision, scene, packages):
+    _, inputs = stock_fixture_sources(root, scene, packages)
+    for name in inputs:
+        dep = tracked(root, revision, name)
         require(dep.stat().st_size <= 64 << 20, "stock fixture exceeds harness limit")
 
 
@@ -729,7 +743,7 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
     seen_runs = set()
     for item, scene in zip(raw, scenes, strict=True):
         require(isinstance(item, dict), "invalid client report")
-        data = outcome(item, code)
+        data = outcome(item, code, trial)
         if data["status"] == "passed":
             run = safe_path(Path(item["directory"]), directory=True).resolve(strict=True)
             require(run not in seen_runs, "duplicate stock case run")
@@ -771,39 +785,10 @@ def stock_batch(raw, code, scenes, trial, kit, rig=None):
 
 
 
-STOCK_BULKY_DIRS = ("world", "mods", "game", "x11")
-
-
 def prune_stock_trial(trial, *, keep=False):
-    """Remove bulky disposable world/mods/game/x11/jar payloads after receipt verification."""
-    if keep or not trial.is_dir() or trial.is_symlink():
-        return 0
-    reclaimed = 0
-    for current, dirs, files in os.walk(trial, topdown=False, followlinks=False):
-        cur = Path(current)
-        for name in dirs:
-            if name in STOCK_BULKY_DIRS:
-                target = cur / name
-                if target.is_dir() and not target.is_symlink():
-                    for sub_root, _, sub_files in os.walk(target, followlinks=False):
-                        for fn in sub_files:
-                            p = Path(sub_root) / fn
-                            try:
-                                if not p.is_symlink():
-                                    reclaimed += p.stat().st_size
-                            except OSError:
-                                pass
-                    shutil.rmtree(target, ignore_errors=True)
-        for name in files:
-            if name.lower().endswith(".jar"):
-                target = cur / name
-                if target.is_file() and not target.is_symlink():
-                    try:
-                        reclaimed += target.stat().st_size
-                        target.unlink()
-                    except OSError:
-                        pass
-    return reclaimed
+    """Remove disposable runtime payloads after receipt verification."""
+    from port_prune import prune_payloads
+    return 0 if keep else prune_payloads(trial)[0]
 
 
 def native_failures(folder, cases, *, running=False):
@@ -859,6 +844,8 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         checked = prep(row, root, revision)
         if kind == "stock":
             harness, scenes, server, bot, mods, home, pwsh, verified_path = checked
+            fixture_digests = {name: nb.sha(path) for name, path in zip(
+                row.get("scenarios") or [row["scenario"]], scenes, strict=True)}
             verify_pwsh7(pwsh, row["rig"]["pwsh"]["sha256"])
             # client.ps1 admits only cache/ children. Harness owns Xvfb and its authenticated display.
             cache = safe_path(root / "cache", directory=True)
@@ -917,6 +904,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
         clean(root, revision)
         if kind == "stock":
             prep(row, root, revision)  # Re-pin actual binaries, assets, package set and fixture.
+            result["fixture_sha256"] = fixture_digests
             try:
                 raw = harness_report(log, err, code)
             except ValueError as error:
@@ -931,7 +919,7 @@ def execute(row, admitted, out, root, revision, stock_slots=1, *, automatic=Fals
                     failures.sort(key=lambda f: f["step"] == "client launch")
                     record_failures(result, failures)
                 else:
-                    data = outcome(raw, code)
+                    data = outcome(raw, code, trial)
                     if data["status"] == "passed":
                         data["verified_package_boots"] = stock_boots(raw, trial, row["kit"], scenes[0],
                                                                      row["rig"].get("linux_natives"),
@@ -991,7 +979,8 @@ def status(plan, root):
                     if claimed_native(safe_path(path.with_name("stdout.log")), receipt):
                         # Work on observed failures while other servers finish. No interim passes.
                         record_failures(row, list(native_failures(receipt.parent, manifest["cases"], running=True)))
-        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt"):
+        for field in ("first", "other_failures", "unresolved", "reason", "jobs", "peak_jobs", "exit", "receipt",
+                      "fixture_sha256"):
             if field in state:
                 row[field] = state[field]
         reports = state.get("reports", [state.get("report", {})])
@@ -1103,12 +1092,29 @@ def dispatch(plan, width, root, overlap_light, stock_slots=1):
             signal.signal(sig, handler)
 
 
+def mechanic_selection(root, revision, choice, kind):
+    """Select only explicit, tracked links from a stable checklist entry."""
+    import port_context
+    mod, key = choice
+    require(key.startswith("@"), "use the quoted @key from mmc_port.py next or checks")
+    require(root == port_context.ROOT, "mechanic selection requires the current checkout")
+    tracked(root, revision, "docs/MECHANICS.md", selection_text=True)
+    heading, port, _ = port_context.port_info(mod)
+    if (port / "hook-checks.json").exists():
+        tracked(root, revision, (port / "hook-checks.json").relative_to(root).as_posix(), selection_text=True)
+    row, links = port_context.mechanic_links(heading, port, key)
+    names = [name for group, name in links if group == kind]
+    require(names, f"no linked {kind} for {key}. Inspect mmc_port.py checks and select explicit fixtures")
+    return names, dict(port=port.name, key=key, line=row["line"])
+
+
 def prepare_native(argv):
     """Draft one reviewable cohort from an explicit kit, using only tracked fixture bytes."""
     parser = argparse.ArgumentParser(description=prepare_native.__doc__)
     parser.add_argument("output", type=Path, help="new directory for native.json and cohort.json")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--scenario", action="append", default=[], help="trusted fixture name, repeat for a batch")
+    source.add_argument("--mechanic", nargs=2, metavar=("MOD", "@KEY"), help="all Native links for one checklist row")
     source.add_argument("--jar", help="verified release for selection via local hook bindings")
     parser.add_argument("--port-dir", help="reviewed Rust port for --jar")
     parser.add_argument("--against", help="previous JAR for an update")
@@ -1137,6 +1143,8 @@ def prepare_native(argv):
         revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
         clean(root, revision)
         selection = {}
+        if args.mechanic:
+            args.scenario, selection["mechanic"] = mechanic_selection(root, revision, args.mechanic, "scenarios")
         if args.jar:
             entry = dict(port=args.port_dir, jar=args.jar)
             if args.against:
@@ -1213,7 +1221,9 @@ def prepare_stock(argv):
     """Draft one reviewable stock-client cohort from explicit kit and rig pins."""
     parser = argparse.ArgumentParser(description=prepare_stock.__doc__)
     parser.add_argument("output", type=Path, help="new directory for cohort.json")
-    parser.add_argument("--scenario", action="append", required=True,
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--mechanic", nargs=2, metavar=("MOD", "@KEY"), help="all stock links for one checklist row")
+    source.add_argument("--scenario", action="append",
                         help="trusted client fixture name relative to tests/client without .txt, repeat for a batch")
     parser.add_argument("--port-number", type=int, default=None,
                         help="first reserved server/pack port pair (auto-selected if omitted)")
@@ -1249,6 +1259,9 @@ def prepare_stock(argv):
         root = nb.ROOT
         revision = nb.git(root, "rev-parse", "HEAD").decode().strip()
         clean(root, revision)
+        selection = {}
+        if args.mechanic:
+            args.scenario, selection["mechanic"] = mechanic_selection(root, revision, args.mechanic, "client")
         out = safe_path(args.output.absolute(), directory=True)
         require(not out.exists(), "choose a new output directory")
         if out.is_relative_to(root):
@@ -1317,7 +1330,7 @@ def prepare_stock(argv):
         plan_sha = nb.sha(plan_path)
         auto_slots = min(16, max(1, port_capacity.width("client", port_capacity.snapshot(root))))
         slots = min(auto_slots, len(tasks))
-        summary = dict(
+        summary = dict(**selection,
             plan=str(plan_path),
             sha256=plan_sha,
             revision=revision,

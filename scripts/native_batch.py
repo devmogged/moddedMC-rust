@@ -167,6 +167,12 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
     inputs = [runner, *(f"tests/scenarios/{row['name']}.txt" for row in cases)]
     for first in range(0, len(inputs), 64):
         stage(*inputs[first:first + 64])
+    inspect_inputs(cases, packages, lines, stage, profile=profile, infer_seeds=folder is None)
+    return seen
+
+
+def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds):
+    """Check capsule inputs with either the Git blob loader or a read-only checkout preview."""
     for row in cases:
         path = f"tests/scenarios/{row['name']}.txt"
         configs, declared = {}, set()
@@ -228,7 +234,7 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
                     booted = running = True
                 elif op in {"stop", "crash", "await-crash"}:
                     running = False
-        if folder is None:
+        if infer_seeds:
             row["seed"] = DEFAULT_SEED if authored_seed is None else authored_seed
         elif authored_seed is not None:
             need(authored_seed == row["seed"], f"{path}: plan seed differs from authored {authored_seed}")
@@ -236,7 +242,6 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
             need(row["seed"] == DEFAULT_SEED, f"{path}: importer default seed is {DEFAULT_SEED}")
         need(booted and declared == set(packages),
              f"{path}: declare the exact kit before boot; use ordinary runner for implicit dependencies")
-    return seen
 
 
 def put(path, data):
