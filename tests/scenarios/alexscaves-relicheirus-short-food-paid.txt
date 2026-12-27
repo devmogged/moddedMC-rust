@@ -1,0 +1,238 @@
+# Released baby Relicheirus accepts a one-cell food column, adult retains the existing four-to-six-cell band.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1103 1055
+cmd tick sprint 35t
+await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951001: [0-9]+ tick\(s\)$ && tick query completed 951001
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_BOTH_ARENAS_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1048 150 1032 if loaded 1048 150 1048 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_REL_BOTH_ARENAS_LOADED
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 163 1055 minecraft:air
+cmd fill 1024 150 1024 1055 156 1024 minecraft:smooth_stone
+cmd fill 1024 150 1055 1055 156 1055 minecraft:smooth_stone
+cmd fill 1024 150 1025 1024 156 1054 minecraft:smooth_stone
+cmd fill 1055 150 1025 1055 156 1054 minecraft:smooth_stone
+cmd fill 1072 149 1024 1103 149 1055 minecraft:smooth_stone
+cmd fill 1072 150 1024 1103 163 1055 minecraft:air
+cmd fill 1072 150 1024 1103 156 1024 minecraft:smooth_stone
+cmd fill 1072 150 1055 1103 156 1055 minecraft:smooth_stone
+cmd fill 1072 150 1025 1072 156 1054 minecraft:smooth_stone
+cmd fill 1103 150 1025 1103 156 1054 minecraft:smooth_stone
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1025 154 1032 minecraft:smooth_stone
+cmd setblock 1087 154 1032 minecraft:smooth_stone
+botstart relic_keeper
+await 25 \[bot\] joined as relic_keeper
+bot physics manual
+cmd gamemode spectator relic_keeper
+cmd tp relic_keeper 1032.5 154.5 1035.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*154\.5.*1035\.5
+cmd gamemode survival relic_keeper
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity relic_keeper UUID
+cmd item replace entity relic_keeper hotbar.0 with alexscaves:relicheirus_egg[minecraft:custom_data={ShortRel:951101}]
+cmd item replace entity relic_keeper hotbar.1 with alexscaves:spawn_egg_relicheirus[minecraft:custom_data={ShortRel:951102}]
+cmd item replace entity relic_keeper hotbar.2 with minecraft:azalea_leaves[minecraft:custom_data={ShortRel:951103}]
+cmd item replace entity relic_keeper hotbar.3 with minecraft:oak_leaves[minecraft:custom_data={ShortRel:951104}]
+cmd item replace entity relic_keeper hotbar.4 with minecraft:cherry_leaves[minecraft:custom_data={ShortRel:951105}]
+cmd item replace entity relic_keeper hotbar.5 with minecraft:oak_leaves[minecraft:custom_data={ShortRel:951106}]
+await-cmd 20 \bSHORT_REL_MARKED_REAL_FUNDS$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper Inventory[{Slot:0b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{ShortRel:951101}}}] if data entity relic_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{ShortRel:951102}}}] if data entity relic_keeper Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951103}}}] if data entity relic_keeper Inventory[{Slot:3b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951104}}}] if data entity relic_keeper Inventory[{Slot:4b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951105}}}] if data entity relic_keeper Inventory[{Slot:5b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951106}}}] unless entity @e[type=alexscaves:relicheirus] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_MARKED_REAL_FUNDS
+cmd tp relic_keeper 1028.5 150 1032.5 90 0
+await 15 \[bot\] teleported to .*1028\.5.*150.*1032\.5
+bot expect block-within 25 1028 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1028.*149.*1032.*$
+bot hotbar 3
+await 12 ^\[bot\] did: hotbar 3$
+await-cmd 20 \bSHORT_REL_BABY_HIGH_MARKED_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:3} if data entity relic_keeper Inventory[{Slot:3b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951104}}}] if block 1025 154 1032 minecraft:smooth_stone if block 1026 154 1032 minecraft:air if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone run say SHORT_REL_BABY_HIGH_MARKED_PREIMAGE
+bot look-at 1025.99 154.5 1032.5
+await 12 ^\[bot\] did: look-at 1025\.99 154\.5 1032\.5$
+bot use 1025 154 1032 east
+await 12 ^\[bot\] did: use 1025 154 1032 east$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951002: [0-9]+ tick\(s\)$ && tick query completed 951002
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_BABY_HIGH_PAID_FIVE_CELL_COLUMN$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_HIGH_PAID_FIVE_CELL_COLUMN
+cmd tp relic_keeper 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*150.*1029\.5
+bot expect block-within 25 1032 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1032.*149.*1029.*$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bSHORT_REL_BABY_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:0} if data entity relic_keeper Inventory[{Slot:0b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{ShortRel:951101}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus] run say SHORT_REL_BABY_MARKED_EGG_PREIMAGE
+bot look-at 1032.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 12 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951003: [0-9]+ tick\(s\)$ && tick query completed 951003
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_BABY_EGG_PHYSICALLY_PAID$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] if block 1032 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:relicheirus] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_EGG_PHYSICALLY_PAID
+cmd gamemode spectator relic_keeper
+cmd tp relic_keeper 1032.5 154.5 1035.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*154\.5.*1035\.5
+cmd gamerule minecraft:random_tick_speed 4096
+cmd tick sprint 80t
+await-all 150 \[bot\] entity dimensions (?:minecraft:)?ravager [0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}: 0\.6625 1\.4750 1\.4603$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951004: [0-9]+ tick\(s\)$ && tick query completed 951004
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+cmd tag @e[type=alexscaves:relicheirus,limit=1] add short_rel_baby
+await-cmd 20 \bSHORT_REL_SAME_REAL_HATCHED_BABY$ && execute if block 1032 150 1032 minecraft:air if block 1032 149 1032 alexscaves:fern_thatch if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if block 1038 150 1032 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_SAME_REAL_HATCHED_BABY
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+await-cmd 20 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+cmd gamemode survival relic_keeper
+cmd tp relic_keeper 1038.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1038\.5.*150.*1029\.5
+bot expect block-within 25 1038 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1038.*149.*1029.*$
+bot hotbar 2
+await 12 ^\[bot\] did: hotbar 2$
+await-cmd 20 \bSHORT_REL_BABY_LOW_MARKED_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:2} if data entity relic_keeper Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951103}}}] if block 1038 149 1032 minecraft:smooth_stone if block 1038 150 1032 minecraft:air if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] run say SHORT_REL_BABY_LOW_MARKED_PREIMAGE
+bot look-at 1038.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1038\.5 149\.99 1032\.5$
+bot use 1038 149 1032 up
+await 12 ^\[bot\] did: use 1038 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951005: [0-9]+ tick\(s\)$ && tick query completed 951005
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_BABY_LOW_PAID_ONE_CELL_COLUMN$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_LOW_PAID_ONE_CELL_COLUMN
+cmd gamemode spectator relic_keeper
+cmd tp relic_keeper 1038.5 153.5 1035.5 0 0
+await 15 \[bot\] teleported to .*1038\.5.*153\.5.*1035\.5
+cmd tick sprint 900t
+await-all 150 \[bot\] sound: (?:minecraft:)?block\.azalea_leaves\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951006: [0-9]+ tick\(s\)$ && tick query completed 951006
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log \[bot\] sound: (?:minecraft:)?block\.grass\.break$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 20 \bSHORT_REL_BABY_LOW_NIBBLED_NO_DUPLICATE$ && execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] run say SHORT_REL_BABY_LOW_NIBBLED_NO_DUPLICATE
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+await-cmd 20 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+cmd gamemode survival relic_keeper
+cmd tp relic_keeper 1074.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1074\.5.*150.*1029\.5
+bot expect block-within 25 1074 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1074.*149.*1029.*$
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+await-cmd 20 \bSHORT_REL_ADULT_LOW_MARKED_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:5} if data entity relic_keeper Inventory[{Slot:5b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951106}}}] if block 1074 149 1032 minecraft:smooth_stone if block 1074 150 1032 minecraft:air run say SHORT_REL_ADULT_LOW_MARKED_PREIMAGE
+bot look-at 1074.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1074\.5 149\.99 1032\.5$
+bot use 1074 149 1032 up
+await 12 ^\[bot\] did: use 1074 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951007: [0-9]+ tick\(s\)$ && tick query completed 951007
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_ADULT_LOW_PAID_ONE_CELL_COLUMN$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_LOW_PAID_ONE_CELL_COLUMN
+cmd tp relic_keeper 1084.5 150 1032.5 -90 0
+await 15 \[bot\] teleported to .*1084\.5.*150.*1032\.5
+bot expect block-within 25 1084 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1084.*149.*1032.*$
+bot hotbar 4
+await 12 ^\[bot\] did: hotbar 4$
+await-cmd 20 \bSHORT_REL_ADULT_HIGH_MARKED_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:4} if data entity relic_keeper Inventory[{Slot:4b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951105}}}] if block 1087 154 1032 minecraft:smooth_stone if block 1086 154 1032 minecraft:air if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone run say SHORT_REL_ADULT_HIGH_MARKED_PREIMAGE
+bot look-at 1087.01 154.5 1032.5
+await 12 ^\[bot\] did: look-at 1087\.01 154\.5 1032\.5$
+bot use 1087 154 1032 west
+await 12 ^\[bot\] did: use 1087 154 1032 west$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951008: [0-9]+ tick\(s\)$ && tick query completed 951008
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_ADULT_HIGH_PAID_FIVE_CELL_COLUMN$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_HIGH_PAID_FIVE_CELL_COLUMN
+cmd tp relic_keeper 1080.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1080\.5.*150.*1029\.5
+bot expect block-within 25 1080 149 1029 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok .*1080.*149.*1029.*$
+bot hotbar 1
+await 12 ^\[bot\] did: hotbar 1$
+await-cmd 20 \bSHORT_REL_ADULT_MARKED_EGG_PREIMAGE$ && execute if entity @a[name=relic_keeper,gamemode=survival,limit=1] if data entity relic_keeper {SelectedItemSlot:1} if data entity relic_keeper Inventory[{Slot:1b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{ShortRel:951102}}}] if block 1080 149 1032 minecraft:smooth_stone if block 1080 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus,x=1072,y=149,z=1024,dx=31,dy=17,dz=31] run say SHORT_REL_ADULT_MARKED_EGG_PREIMAGE
+bot look-at 1080.5 149.99 1032.5
+await 12 ^\[bot\] did: look-at 1080\.5 149\.99 1032\.5$
+bot use 1080 149 1032 up
+await 12 ^\[bot\] did: use 1080 149 1032 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951009: [0-9]+ tick\(s\)$ && tick query completed 951009
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:relicheirus]
+cmd tag @e[type=alexscaves:relicheirus,x=1072,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] add short_rel_adult
+await-cmd 20 \bSHORT_REL_ADULT_EGG_PAID_REAL_ACTOR$ && execute unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_EGG_PAID_REAL_ACTOR
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+cmd gamemode spectator relic_keeper
+cmd tp relic_keeper 1086.5 156.5 1035.5 0 0
+await 15 \[bot\] teleported to .*1086\.5.*156\.5.*1035\.5
+cmd tick sprint 240t
+await-all 150 \[bot\] sound: (?:minecraft:)?block\.cherry_leaves\.break$ && (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 951010: [0-9]+ tick\(s\)$ && tick query completed 951010
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bSHORT_REL_ADULT_HIGH_NIBBLED_NO_DUPLICATE$ && execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_HIGH_NIBBLED_NO_DUPLICATE
+await-cmd 20 \bSHORT_REL_WARM_EXACT_PAID_CUSTODY$ && execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] run say SHORT_REL_WARM_EXACT_PAID_CUSTODY
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+await-cmd 20 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity relic_keeper UUID
+await-cmd 20 following entity data: \[\]$ && data get entity relic_keeper Inventory
+await-cmd 45 ^Completed overworld game time 951011: [0-9]+ tick\(s\)$ && tick query completed 951011
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 40 Saved the game
+bot quit
+stop
+start frozen
+await-cmd 20 \bSHORT_REL_COLD_ARENAS_LOADED$ && execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_REL_COLD_ARENAS_LOADED
+botstart relic_keeper
+await 25 \[bot\] joined as relic_keeper
+bot physics manual
+await-cmd 45 ^Completed overworld game time 951012: [0-9]+ tick\(s\)$ && tick query completed 951012
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:relicheirus]
+await-cmd 20 \bSHORT_REL_COLD_SAME_ACTORS_AND_FOUR_FOOD_CELLS$ && execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] unless data entity relic_keeper Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] run say SHORT_REL_COLD_SAME_ACTORS_AND_FOUR_FOOD_CELLS
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+await-cmd 20 following entity data: -[1-9]\d*$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+await-cmd 20 following entity data: \[[-0-9.eEdD+, ]+\]$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+await-cmd 20 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity relic_keeper UUID
+await-cmd 20 following entity data: \[\]$ && data get entity relic_keeper Inventory
+bot quit
+stop
+reject-log \[bot\] sound: (?:minecraft:)?block\.grass\.break$
+reject-log (?i)panicked|\[bot\] error

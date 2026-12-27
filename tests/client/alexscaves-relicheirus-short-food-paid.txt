@@ -1,0 +1,267 @@
+# Released baby Relicheirus accepts a one-cell food column, adult retains the existing four-to-six-cell band.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 148 1024 1103 166 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1103 1055
+tick 35
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_REL_BOTH_ARENAS_LOADED
+expect \bSHORT_REL_BOTH_ARENAS_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 163 1055 minecraft:air
+cmd fill 1024 150 1024 1055 156 1024 minecraft:smooth_stone
+cmd fill 1024 150 1055 1055 156 1055 minecraft:smooth_stone
+cmd fill 1024 150 1025 1024 156 1054 minecraft:smooth_stone
+cmd fill 1055 150 1025 1055 156 1054 minecraft:smooth_stone
+cmd fill 1072 149 1024 1103 149 1055 minecraft:smooth_stone
+cmd fill 1072 150 1024 1103 163 1055 minecraft:air
+cmd fill 1072 150 1024 1103 156 1024 minecraft:smooth_stone
+cmd fill 1072 150 1055 1103 156 1055 minecraft:smooth_stone
+cmd fill 1072 150 1025 1072 156 1054 minecraft:smooth_stone
+cmd fill 1103 150 1025 1103 156 1054 minecraft:smooth_stone
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1025 154 1032 minecraft:smooth_stone
+cmd setblock 1087 154 1032 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 154.5 1035.5 0 0
+client wait_position {"pos":[1032.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:relicheirus_egg[minecraft:custom_data={ShortRel:951101}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_relicheirus[minecraft:custom_data={ShortRel:951102}]
+cmd item replace entity TestClient hotbar.2 with minecraft:azalea_leaves[minecraft:custom_data={ShortRel:951103}]
+cmd item replace entity TestClient hotbar.3 with minecraft:oak_leaves[minecraft:custom_data={ShortRel:951104}]
+cmd item replace entity TestClient hotbar.4 with minecraft:cherry_leaves[minecraft:custom_data={ShortRel:951105}]
+cmd item replace entity TestClient hotbar.5 with minecraft:oak_leaves[minecraft:custom_data={ShortRel:951106}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{ShortRel:951101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{ShortRel:951102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951103}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951104}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951105}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951106}}}] unless entity @e[type=alexscaves:relicheirus] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_MARKED_REAL_FUNDS
+expect \bSHORT_REL_MARKED_REAL_FUNDS$
+cmd tp TestClient 1028.5 150 1032.5 90 0
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951104}}}] if block 1025 154 1032 minecraft:smooth_stone if block 1026 154 1032 minecraft:air if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone run say SHORT_REL_BABY_HIGH_MARKED_PREIMAGE
+expect \bSHORT_REL_BABY_HIGH_MARKED_PREIMAGE$
+client look_at {"pos":[1025.99,154.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,154,1032],"face":"east"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_HIGH_PAID_FIVE_CELL_COLUMN
+expect \bSHORT_REL_BABY_HIGH_PAID_FIVE_CELL_COLUMN$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{ShortRel:951101}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus] run say SHORT_REL_BABY_MARKED_EGG_PREIMAGE
+expect \bSHORT_REL_BABY_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] if block 1032 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:relicheirus] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_EGG_PHYSICALLY_PAID
+expect \bSHORT_REL_BABY_EGG_PHYSICALLY_PAID$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 154.5 1035.5 0 0
+client wait_position {"pos":[1032.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd gamerule minecraft:random_tick_speed 4096
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:relicheirus,limit=1] add short_rel_baby
+cmd execute if block 1032 150 1032 minecraft:air if block 1032 149 1032 alexscaves:fern_thatch if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if block 1038 150 1032 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_SAME_REAL_HATCHED_BABY
+expect \bSHORT_REL_SAME_REAL_HATCHED_BABY$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd gamemode survival TestClient
+cmd tp TestClient 1038.5 150 1029.5 0 0
+client wait_position {"pos":[1038.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951103}}}] if block 1038 149 1032 minecraft:smooth_stone if block 1038 150 1032 minecraft:air if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] run say SHORT_REL_BABY_LOW_MARKED_PREIMAGE
+expect \bSHORT_REL_BABY_LOW_MARKED_PREIMAGE$
+client look_at {"pos":[1038.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1038,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_BABY_LOW_PAID_ONE_CELL_COLUMN
+expect \bSHORT_REL_BABY_LOW_PAID_ONE_CELL_COLUMN$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1038.5 153.5 1035.5 0 0
+client wait_position {"pos":[1038.5,153.5,1035.5],"tolerance":0.25}
+client wait_chunks
+tick 900
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:block.azalea_leaves.break","since_tick":0}
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] run say SHORT_REL_BABY_LOW_NIBBLED_NO_DUPLICATE
+expect \bSHORT_REL_BABY_LOW_NIBBLED_NO_DUPLICATE$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd gamemode survival TestClient
+cmd tp TestClient 1074.5 150 1029.5 0 0
+client wait_position {"pos":[1074.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951106}}}] if block 1074 149 1032 minecraft:smooth_stone if block 1074 150 1032 minecraft:air run say SHORT_REL_ADULT_LOW_MARKED_PREIMAGE
+expect \bSHORT_REL_ADULT_LOW_MARKED_PREIMAGE$
+client look_at {"pos":[1074.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1074,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_LOW_PAID_ONE_CELL_COLUMN
+expect \bSHORT_REL_ADULT_LOW_PAID_ONE_CELL_COLUMN$
+cmd tp TestClient 1084.5 150 1032.5 -90 0
+client wait_position {"pos":[1084.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortRel:951105}}}] if block 1087 154 1032 minecraft:smooth_stone if block 1086 154 1032 minecraft:air if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone run say SHORT_REL_ADULT_HIGH_MARKED_PREIMAGE
+expect \bSHORT_REL_ADULT_HIGH_MARKED_PREIMAGE$
+client look_at {"pos":[1087.01,154.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1087,154,1032],"face":"west"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_HIGH_PAID_FIVE_CELL_COLUMN
+expect \bSHORT_REL_ADULT_HIGH_PAID_FIVE_CELL_COLUMN$
+cmd tp TestClient 1080.5 150 1029.5 0 0
+client wait_position {"pos":[1080.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_relicheirus",count:1,components:{"minecraft:custom_data":{ShortRel:951102}}}] if block 1080 149 1032 minecraft:smooth_stone if block 1080 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus,x=1072,y=149,z=1024,dx=31,dy=17,dz=31] run say SHORT_REL_ADULT_MARKED_EGG_PREIMAGE
+expect \bSHORT_REL_ADULT_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1080.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 2$
+cmd tag @e[type=alexscaves:relicheirus,x=1072,y=149,z=1024,dx=31,dy=17,dz=31,limit=1] add short_rel_adult
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_EGG_PAID_REAL_ACTOR
+expect \bSHORT_REL_ADULT_EGG_PAID_REAL_ACTOR$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1086.5 156.5 1035.5 0 0
+client wait_position {"pos":[1086.5,156.5,1035.5],"tolerance":0.25}
+client wait_chunks
+tick 240
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:block.cherry_leaves.break","since_tick":0}
+cmd execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_REL_ADULT_HIGH_NIBBLED_NO_DUPLICATE
+expect \bSHORT_REL_ADULT_HIGH_NIBBLED_NO_DUPLICATE$
+cmd execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] run say SHORT_REL_WARM_EXACT_PAID_CUSTODY
+expect \bSHORT_REL_WARM_EXACT_PAID_CUSTODY$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_REL_COLD_ARENAS_LOADED
+expect \bSHORT_REL_COLD_ARENAS_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] if entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] if data entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] {Age:0} if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1038 150 1032 minecraft:azalea_leaves[persistent=true] if block 1074 150 1032 minecraft:oak_leaves[persistent=true] if block 1086 154 1032 minecraft:cherry_leaves[persistent=true] if block 1038 149 1032 minecraft:smooth_stone if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if block 1086 151 1032 minecraft:air if block 1086 152 1032 minecraft:air if block 1086 153 1032 minecraft:air if block 1086 149 1032 minecraft:smooth_stone if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortRel:951106}}}] run say SHORT_REL_COLD_SAME_ACTORS_AND_FOUR_FOOD_CELLS
+expect \bSHORT_REL_COLD_SAME_ACTORS_AND_FOUR_FOOD_CELLS$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_baby,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Age
+expect following entity data: 0$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Pos
+expect following entity data: \[[-0-9.eEdD+, ]+\]$
+cmd data get entity @e[type=alexscaves:relicheirus,tag=short_rel_adult,limit=1] Health
+expect following entity data: [0-9]+(?:\.\d+)?f$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+client disconnect
+stop

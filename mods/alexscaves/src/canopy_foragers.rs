@@ -81,8 +81,8 @@ impl Diet {
 
     fn heights(self) -> std::ops::Range<i32> {
         match (self.tall, self.baby) {
-            (true, true) => 3..i32::MAX,
-            (false, true) => 2..i32::MAX,
+            (true, true) => 0..3,
+            (false, true) => 0..2,
             (true, false) => 4..20,
             (false, false) => 4..7,
         }
@@ -199,7 +199,8 @@ impl StatefulGoal for Forage {
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
         let approach = if diet.tall {
-            if diet.baby { 7.0 } else { 14.0 }
+            // Released floor(14 * 0.15F) for the genuine young Atlatitan.
+            if diet.baby { 2.0 } else { 14.0 }
         } else {
             4.0
         };
@@ -243,6 +244,34 @@ enum CanopyCell {
     Food,
     AirOrLog,
     Barrier,
+    Unknown,
+}
+
+// The released young dinosaur limits count the target food and each
+// following food, air or knockable-log cell down to the first other
+// loaded block or world minimum. Unknown cells cannot prove a short column.
+fn short_canopy_food(
+    minimum: i32,
+    food: Pos,
+    maximum: i32,
+    cell_at: &mut impl FnMut(Pos) -> Option<CanopyCell>,
+) -> bool {
+    let mut height = 0;
+    let mut y = food.y;
+    while y > minimum {
+        match cell_at(Pos { y, ..food }) {
+            Some(CanopyCell::Food | CanopyCell::AirOrLog) => {
+                height += 1;
+                if height > maximum {
+                    return false;
+                }
+                y -= 1;
+            }
+            Some(CanopyCell::Barrier) => return true,
+            Some(CanopyCell::Unknown) | None => return false,
+        }
+    }
+    true
 }
 
 fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
@@ -258,7 +287,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
         let state = world.block_state(pos)?;
         Some(*classifications.entry(state).or_insert_with(|| {
             let Some(selector) = content.describe_state(state) else {
-                return CanopyCell::Barrier;
+                return CanopyCell::Unknown;
             };
             let block = base(&selector);
             if tag.contains("block", NIBBLES, block) {
@@ -285,6 +314,12 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                 if !matches!(cell_at(pos), Some(CanopyCell::Food)) {
                     continue;
                 }
+                if diet.baby {
+                    if short_canopy_food(min, pos, heights.end - 1, &mut cell_at) {
+                        return Some(pos);
+                    }
+                    continue;
+                }
                 let mut bottom = pos.y;
                 while bottom > min && pos.y - bottom < heights.end {
                     if !matches!(
@@ -294,9 +329,6 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                         break;
                     }
                     bottom -= 1;
-                    if diet.baby && pos.y - bottom == heights.start {
-                        break; // released young actors have no upper limit
-                    }
                 }
                 if heights.contains(&(pos.y - bottom)) {
                     return Some(pos);
@@ -371,12 +403,17 @@ fn stance(
         },
     )?));
     let reach = if diet.tall {
-        if diet.baby { 7 } else { 14 }
+        // Released stand floor(13 * 0.15F), lock floor(14 * 0.15F) - 1.
+        if diet.baby { 1 } else { 14 }
     } else {
         4
     };
     let offset = reach - i32::from(floating);
-    let fixed = offset - if diet.tall { 1 } else { 2 };
+    let fixed = if diet.tall && diet.baby {
+        offset
+    } else {
+        offset - if diet.tall { 1 } else { 2 }
+    };
     let point = |length| {
         [
             f64::from(tree.x - dx * length) + 0.5,
@@ -466,22 +503,78 @@ mod tests {
         assert!(!adult_relic.heights().contains(&7));
         assert!(adult_atl.heights().contains(&19));
         assert!(!adult_atl.heights().contains(&20));
-        assert!(
-            Diet {
-                baby: true,
-                ..adult_relic
-            }
-            .heights()
-            .contains(&2)
-        );
-        assert!(
-            !Diet {
-                baby: true,
-                ..adult_atl
-            }
-            .heights()
-            .contains(&2)
-        );
+        let baby_relic = Diet {
+            baby: true,
+            ..adult_relic
+        };
+        assert!(baby_relic.heights().contains(&0));
+        assert!(baby_relic.heights().contains(&1));
+        assert!(!baby_relic.heights().contains(&2));
+        let baby_atl = Diet {
+            baby: true,
+            ..adult_atl
+        };
+        assert!(baby_atl.heights().contains(&0));
+        assert!(baby_atl.heights().contains(&1));
+        assert!(baby_atl.heights().contains(&2));
+        assert!(!baby_atl.heights().contains(&3));
+    }
+
+    #[test]
+    fn young_relicheirus_only_accepts_the_loaded_one_cell_food_column() {
+        let food = Pos { x: 8, y: 12, z: 4 };
+        let below = Pos { y: 11, ..food };
+        assert!(short_canopy_food(12, food, 1, &mut |_| {
+            panic!("minimum-height food has no lower cell")
+        }));
+        for (cell, accepted) in [
+            (Some(CanopyCell::Barrier), true),
+            (Some(CanopyCell::Food), false),
+            (Some(CanopyCell::AirOrLog), false),
+            (Some(CanopyCell::Unknown), false),
+            (None, false),
+        ] {
+            assert_eq!(
+                short_canopy_food(0, food, 1, &mut |pos| {
+                    if pos == food {
+                        Some(CanopyCell::Food)
+                    } else {
+                        assert_eq!(pos, below);
+                        cell
+                    }
+                }),
+                accepted
+            );
+        }
+    }
+
+    #[test]
+    fn young_atlatitan_only_accepts_zero_one_or_two_known_canopy_cells() {
+        let food = Pos { x: 8, y: 12, z: 4 };
+        assert!(short_canopy_food(12, food, 2, &mut |_| {
+            panic!("minimum-height food has no lower cell")
+        }));
+        for (lower, third, accepted) in [
+            (Some(CanopyCell::Barrier), None, true),
+            (Some(CanopyCell::AirOrLog), Some(CanopyCell::Barrier), true),
+            (Some(CanopyCell::Food), Some(CanopyCell::Barrier), true),
+            (Some(CanopyCell::AirOrLog), Some(CanopyCell::Food), false),
+            (Some(CanopyCell::Unknown), None, false),
+            (None, None, false),
+            (Some(CanopyCell::AirOrLog), None, false),
+        ] {
+            assert_eq!(
+                short_canopy_food(0, food, 2, &mut |pos| {
+                    match food.y - pos.y {
+                        0 => Some(CanopyCell::Food),
+                        1 => lower,
+                        2 => third,
+                        _ => panic!("short canopy check exceeded the threshold"),
+                    }
+                }),
+                accepted
+            );
+        }
     }
 
     #[test]

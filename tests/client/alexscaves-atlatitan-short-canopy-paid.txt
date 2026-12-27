@@ -1,0 +1,538 @@
+# Released baby Atlatitan caps canopy height at two and uses the genuine 0.15-scale short stand; two separate paid hatchlings; no authored age/motion.
+# packages: alexscaves.mmc
+seed 12345
+area 1024 148 1024 1103 166 1055
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1103 1055
+tick 35
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_ATL_BOTH_ARENAS_LOADED
+expect \bSHORT_ATL_BOTH_ARENAS_LOADED$
+cmd fill 1024 149 1024 1055 149 1055 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 163 1055 minecraft:air
+cmd fill 1024 150 1024 1055 156 1024 minecraft:smooth_stone
+cmd fill 1024 150 1055 1055 156 1055 minecraft:smooth_stone
+cmd fill 1024 150 1025 1024 156 1054 minecraft:smooth_stone
+cmd fill 1055 150 1025 1055 156 1054 minecraft:smooth_stone
+cmd fill 1072 149 1024 1103 149 1055 minecraft:smooth_stone
+cmd fill 1072 150 1024 1103 163 1055 minecraft:air
+cmd fill 1072 150 1024 1103 156 1024 minecraft:smooth_stone
+cmd fill 1072 150 1055 1103 156 1055 minecraft:smooth_stone
+cmd fill 1072 150 1025 1072 156 1054 minecraft:smooth_stone
+cmd fill 1103 150 1025 1103 156 1054 minecraft:smooth_stone
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1080 149 1032 alexscaves:fern_thatch
+cmd setblock 1025 154 1032 minecraft:smooth_stone
+cmd setblock 1073 154 1032 minecraft:smooth_stone
+cmd setblock 1038 150 1032 minecraft:smooth_stone
+cmd setblock 1038 151 1032 minecraft:oak_log[axis=y]
+cmd setblock 1038 150 1029 minecraft:smooth_stone
+cmd setblock 1038 151 1029 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 154.5 1035.5 0 0
+client wait_position {"pos":[1032.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={ShortAtl:952101}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:atlatitan_egg[minecraft:custom_data={ShortAtl:952102}]
+cmd item replace entity TestClient hotbar.2 with minecraft:azalea_leaves[minecraft:custom_data={ShortAtl:952103}]
+cmd item replace entity TestClient hotbar.3 with minecraft:cherry_leaves[minecraft:custom_data={ShortAtl:952104}]
+cmd item replace entity TestClient hotbar.4 with minecraft:oak_leaves[minecraft:custom_data={ShortAtl:952105}]
+cmd item replace entity TestClient hotbar.5 with minecraft:cherry_leaves[minecraft:custom_data={ShortAtl:952106}]
+cmd item replace entity TestClient hotbar.6 with minecraft:oak_leaves[minecraft:custom_data={ShortAtl:952107}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{ShortAtl:952101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{ShortAtl:952102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952103}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952104}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952105}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952106}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952107}}}] unless entity @e[type=alexscaves:atlatitan] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_ALL_SEVEN_MARKED_REAL_FUNDS
+expect \bSHORT_ATL_ALL_SEVEN_MARKED_REAL_FUNDS$
+cmd tp TestClient 1028.5 150 1032.5 90 0
+client wait_position {"pos":[1028.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952105}}}] if block 1025 154 1032 minecraft:smooth_stone if block 1026 154 1032 minecraft:air run say SHORT_ATL_A_HIGH_PREIMAGE
+expect \bSHORT_ATL_A_HIGH_PREIMAGE$
+client look_at {"pos":[1025.99,154.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1025,154,1032],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952105}}}] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_A_HIGH_ACTUAL_PAID_FIVE_CELL_CONTROL
+expect \bSHORT_ATL_A_HIGH_ACTUAL_PAID_FIVE_CELL_CONTROL$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{ShortAtl:952101}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:atlatitan] run say SHORT_ATL_A_MARKED_EGG_PREIMAGE
+expect \bSHORT_ATL_A_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952101}}}] if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:atlatitan] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_A_EGG_ACTUALLY_PAID
+expect \bSHORT_ATL_A_EGG_ACTUALLY_PAID$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 154.5 1035.5 0 0
+client wait_position {"pos":[1032.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd gamerule minecraft:random_tick_speed 4096
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:atlatitan,limit=1] add short_atl_A
+cmd execute if block 1032 150 1032 minecraft:air if block 1032 149 1032 alexscaves:fern_thatch if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if block 1038 152 1032 minecraft:air if block 1034 150 1038 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_A_REAL_HATCH_HIGH_ONLY
+expect \bSHORT_ATL_A_REAL_HATCH_HIGH_ONLY$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1034.5 150 1035.5 0 0
+client wait_position {"pos":[1034.5,150,1035.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952104}}}] if block 1034 149 1038 minecraft:smooth_stone if block 1034 150 1038 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] run say SHORT_ATL_A_LOWER_MARKED_PREIMAGE
+expect \bSHORT_ATL_A_LOWER_MARKED_PREIMAGE$
+client look_at {"pos":[1034.5,149.99,1038.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,149,1038],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952104}}}] if block 1034 150 1038 minecraft:cherry_leaves[persistent=true] if block 1034 149 1038 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_A_LOWER_REAL_PAID_ONE_CELL
+expect \bSHORT_ATL_A_LOWER_REAL_PAID_ONE_CELL$
+cmd tp TestClient 1038.5 152 1029.5 0 0
+client wait_position {"pos":[1038.5,152,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:azalea_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952103}}}] if block 1038 151 1032 minecraft:oak_log[axis=y] if block 1038 150 1032 minecraft:smooth_stone if block 1038 152 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] run say SHORT_ATL_A_UPPER_MARKED_PREIMAGE
+expect \bSHORT_ATL_A_UPPER_MARKED_PREIMAGE$
+client look_at {"pos":[1038.5,151.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1038,151,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952103}}}] if block 1034 150 1038 minecraft:cherry_leaves[persistent=true] if block 1034 149 1038 minecraft:smooth_stone if block 1038 152 1032 minecraft:azalea_leaves[persistent=true] if block 1038 151 1032 minecraft:oak_log[axis=y] if block 1038 150 1032 minecraft:smooth_stone if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_A_BOTH_SHORT_PAID_SAME_FROZEN_CLOCK
+expect \bSHORT_ATL_A_BOTH_SHORT_PAID_SAME_FROZEN_CLOCK$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1038.5 154.5 1035.5 0 0
+client wait_position {"pos":[1038.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+# First 400 real loaded ticks, every 20 completed ticks one whole same-actor record; actual first material cue and short positional sample must be retained from the corresponding Native log.
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+tick 450
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:block.azalea_leaves.break"}
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] if block 1038 152 1032 minecraft:azalea_leaves[persistent=true] if block 1038 151 1032 minecraft:oak_log[axis=y] if block 1038 150 1032 minecraft:smooth_stone if block 1034 150 1038 minecraft:cherry_leaves[persistent=true] if block 1034 149 1038 minecraft:smooth_stone if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952105}}}] run say SHORT_ATL_A_UPPER_REAL_NIBBLE_ALL_RETAINED
+expect \bSHORT_ATL_A_UPPER_REAL_NIBBLE_ALL_RETAINED$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+cmd gamemode survival TestClient
+cmd tp TestClient 1076.5 150 1032.5 90 0
+client wait_position {"pos":[1076.5,150,1032.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:6} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:oak_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952107}}}] if block 1073 154 1032 minecraft:smooth_stone if block 1074 154 1032 minecraft:air run say SHORT_ATL_B_HIGH_MARKED_PREIMAGE
+expect \bSHORT_ATL_B_HIGH_MARKED_PREIMAGE$
+client look_at {"pos":[1073.99,154.5,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1073,154,1032],"face":"east"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952107}}}] if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_B_HIGH_ACTUAL_PAID_FIVE_CELL_CONTROL
+expect \bSHORT_ATL_B_HIGH_ACTUAL_PAID_FIVE_CELL_CONTROL$
+cmd tp TestClient 1080.5 150 1029.5 0 0
+client wait_position {"pos":[1080.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{ShortAtl:952102}}}] if block 1080 149 1032 alexscaves:fern_thatch if block 1080 150 1032 minecraft:air unless entity @e[type=alexscaves:atlatitan,tag=!short_atl_A] run say SHORT_ATL_B_MARKED_EGG_PREIMAGE
+expect \bSHORT_ATL_B_MARKED_EGG_PREIMAGE$
+client look_at {"pos":[1080.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952102}}}] if block 1080 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless entity @e[type=alexscaves:atlatitan,tag=!short_atl_A] unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_B_EGG_ACTUALLY_PAID
+expect \bSHORT_ATL_B_EGG_ACTUALLY_PAID$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1080.5 154.5 1035.5 0 0
+client wait_position {"pos":[1080.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd gamerule minecraft:random_tick_speed 4096
+tick 80
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 0
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 2$
+cmd tag @e[type=alexscaves:atlatitan,tag=!short_atl_A,limit=1] add short_atl_B
+cmd execute if block 1080 150 1032 minecraft:air if block 1080 149 1032 alexscaves:fern_thatch if entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_B_REAL_HATCH_HIGH_ONLY
+expect \bSHORT_ATL_B_REAL_HATCH_HIGH_ONLY$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] Pos
+expect following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1086.5 150 1029.5 0 0
+client wait_position {"pos":[1086.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:5} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cherry_leaves",count:1,components:{"minecraft:custom_data":{ShortAtl:952106}}}] if block 1086 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] run say SHORT_ATL_B_LOWER_MARKED_PREIMAGE
+expect \bSHORT_ATL_B_LOWER_MARKED_PREIMAGE$
+client look_at {"pos":[1086.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1086,149,1032],"face":"up"}}
+client use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952106}}}] if block 1086 150 1032 minecraft:cherry_leaves[persistent=true] if block 1086 149 1032 minecraft:smooth_stone if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] run say SHORT_ATL_B_LOWER_REAL_PAID_ONE_CELL
+expect \bSHORT_ATL_B_LOWER_REAL_PAID_ONE_CELL$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1086.5 154.5 1035.5 0 0
+client wait_position {"pos":[1086.5,154.5,1035.5],"tolerance":0.25}
+client wait_chunks
+# The same bounded per-20-tick physical record series in the separate low-only baby lane.
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+tick 450
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_sound {"id":"minecraft:block.cherry_leaves.break"}
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] if block 1086 150 1032 minecraft:cherry_leaves[persistent=true] if block 1086 149 1032 minecraft:smooth_stone if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952107}}}] run say SHORT_ATL_B_LOWER_REAL_NIBBLE_ALL_RETAINED
+expect \bSHORT_ATL_B_LOWER_REAL_NIBBLE_ALL_RETAINED$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] if entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if block 1038 152 1032 minecraft:azalea_leaves[persistent=true] if block 1038 151 1032 minecraft:oak_log[axis=y] if block 1038 150 1032 minecraft:smooth_stone if block 1034 150 1038 minecraft:cherry_leaves[persistent=true] if block 1034 149 1038 minecraft:smooth_stone if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:cherry_leaves[persistent=true] if block 1086 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952107}}}] run say SHORT_ATL_WARM_SAME_PAID_TWO_BABIES
+expect \bSHORT_ATL_WARM_SAME_PAID_TWO_BABIES$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect Saved the game
+client disconnect
+restart
+cmd execute if loaded 1024 150 1024 if loaded 1024 150 1055 if loaded 1039 150 1024 if loaded 1039 150 1055 if loaded 1072 150 1024 if loaded 1072 150 1055 if loaded 1087 150 1024 if loaded 1087 150 1055 if loaded 1103 150 1024 if loaded 1103 150 1055 run say SHORT_ATL_COLD_ARENAS_LOADED
+expect \bSHORT_ATL_COLD_ARENAS_LOADED$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] if entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] if block 1026 154 1032 minecraft:oak_leaves[persistent=true] if block 1026 150 1032 minecraft:air if block 1026 151 1032 minecraft:air if block 1026 152 1032 minecraft:air if block 1026 153 1032 minecraft:air if block 1026 149 1032 minecraft:smooth_stone if block 1038 152 1032 minecraft:azalea_leaves[persistent=true] if block 1038 151 1032 minecraft:oak_log[axis=y] if block 1038 150 1032 minecraft:smooth_stone if block 1034 150 1038 minecraft:cherry_leaves[persistent=true] if block 1034 149 1038 minecraft:smooth_stone if block 1074 154 1032 minecraft:oak_leaves[persistent=true] if block 1074 150 1032 minecraft:air if block 1074 151 1032 minecraft:air if block 1074 152 1032 minecraft:air if block 1074 153 1032 minecraft:air if block 1074 149 1032 minecraft:smooth_stone if block 1086 150 1032 minecraft:cherry_leaves[persistent=true] if block 1086 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1024,y=149,z=1024,dx=79,dy=18,dz=31] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952101}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952102}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952103}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952104}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952105}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952106}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{ShortAtl:952107}}}] run say SHORT_ATL_COLD_SAME_PAID_BABIES_FIVE_FOOD_CELLS
+expect \bSHORT_ATL_COLD_SAME_PAID_BABIES_FIVE_FOOD_CELLS$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_A,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1] Age
+expect following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:atlatitan,tag=short_atl_B,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\]$
+client disconnect
+stop
