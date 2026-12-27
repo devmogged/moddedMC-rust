@@ -102,6 +102,7 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
         patterns.iter().map(|p| &p.layout),
         |consumer, index| Some(patterns.get(consumer)?.ingredients.get(&index)?.entries()),
         shared_water_coproduct(task, root).is_some(),
+        shared_native_red_coproduct(task, root).is_some(),
     )
 }
 
@@ -180,12 +181,107 @@ fn shared_water_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
     (necessary_item(first, second) && necessary_item(second, first)).then_some(())
 }
 
+fn exact_native_red(resource: &Resource) -> bool {
+    matches!(resource, Resource::Fluid(fluid)
+        if fluid.id == "railways:paint"
+            && fluid.components.len() == 1
+            && matches!(fluid.components.get("Color"),
+                Some(fastnbt::Value::String(color)) if color == "red"))
+}
+
+/// A separately scoped native interoperability slice: the exact red Color,
+/// one iteration, no initially supplied Paint, and two independent external
+/// item inputs fund two indispensable item co-products and one full red
+/// bucket each. Existing plain-water admission remains byte-for-byte.
+fn shared_native_red_coproduct(task: &Task<Resource>, root: usize) -> Option<()> {
+    let consumer = task.patterns.get(root)?;
+    let mut children = task
+        .patterns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, pattern)| (index != root).then_some(pattern));
+    let first = children.next()?;
+    let second = children.next()?;
+    if children.next().is_some()
+        || ![consumer, first, second].iter().all(|pattern| {
+            pattern.layout.external
+                && pattern.layout.byproducts.is_empty()
+                && matches!(&pattern.progress, crate::task::Progress::External(work)
+                    if work.original_iterations == 1)
+        })
+    {
+        return None;
+    }
+    let red = Resource::Fluid(crate::fluid_storage::Resource {
+        id: "railways:paint".into(),
+        components: crate::settings::Compound::from([(
+            "Color".into(),
+            fastnbt::Value::String("red".into()),
+        )]),
+    });
+    let measure = crate::fluid_storage::BUCKET;
+    if !matches!(consumer.layout.outputs.as_slice(), [(Resource::Item(_), 1)])
+        || consumer.layout.ingredients.len() != 4
+        || consumer.layout.ingredients.iter().filter(|ingredient| {
+            ingredient.amount == measure
+                && ingredient.inputs.as_slice() == std::slice::from_ref(&red)
+        }).count() != 2
+        || consumer.layout.ingredients.iter().filter(|ingredient| {
+            ingredient.amount == 1 && matches!(ingredient.inputs.as_slice(), [Resource::Item(_)])
+        }).count() != 2
+        || selected_amount(consumer, &red)? != measure.checked_mul(2)?
+        || task.initial_requirements.get(&red) != 0
+        || output_amount(&first.layout, &red)? != measure
+        || output_amount(&second.layout, &red)? != measure
+    {
+        return None;
+    }
+    fn leaf_input(pattern: &TaskPattern<Resource>) -> Option<&Resource> {
+        let [ingredient] = pattern.layout.ingredients.as_slice() else {
+            return None;
+        };
+        let [input] = ingredient.inputs.as_slice() else {
+            return None;
+        };
+        (ingredient.amount == 1
+            && matches!(input, Resource::Item(_))
+            && pattern.layout.outputs.len() == 2
+            && pattern.layout.outputs.iter().any(|(resource, amount)| {
+                matches!(resource, Resource::Item(_)) && *amount == 1
+            }))
+        .then_some(input)
+    }
+    let first_input = leaf_input(first)?;
+    let second_input = leaf_input(second)?;
+    // Admission is at the original plan, before paid task stock consumes
+    // these declared initial requirements. Both exact leaf items are needed.
+    if first_input == second_input
+        || task.initial_requirements.entries().len() != 2
+        || task.initial_requirements.get(first_input) != 1
+        || task.initial_requirements.get(second_input) != 1
+    {
+        return None;
+    }
+    let necessary_item = |producer: &TaskPattern<Resource>, other: &TaskPattern<Resource>| {
+        producer.layout.outputs.iter().any(|(key, amount)| {
+            matches!(key, Resource::Item(_))
+                && *amount == 1
+                && task.initial_requirements.get(key) == 0
+                && output_amount(&other.layout, key) == Some(0)
+                && output_amount(&consumer.layout, key) == Some(0)
+                && selected_amount(consumer, key) == Some(1)
+        })
+    };
+    (necessary_item(first, second) && necessary_item(second, first)).then_some(())
+}
+
 fn connected_intermediates<'a>(
     root: usize,
     count: usize,
     layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     selected: impl Fn(usize, usize) -> Option<&'a [(Resource, u64)]>,
     shared_water: bool,
+    shared_red: bool,
 ) -> bool {
     fn identity(key: &Resource) -> (bool, &str) {
         match key {
@@ -241,7 +337,9 @@ fn connected_intermediates<'a>(
                     if provider == consumer
                         || provider == root
                         || (supplier.is_some_and(|known| known != provider)
-                            && !(shared_water && consumer == root && plain_water(wanted)))
+                            && !(consumer == root
+                                && ((shared_water && plain_water(wanted))
+                                    || (shared_red && exact_native_red(wanted)))))
                     {
                         return false;
                     }
@@ -1312,7 +1410,7 @@ mod chain_admission {
         count: usize,
         layouts: impl Iterator<Item = &'a Layout<Resource>> + Clone,
     ) -> bool {
-        super::connected_intermediates(root, count, layouts, |_, _| None, false)
+        super::connected_intermediates(root, count, layouts, |_, _| None, false, false)
     }
 
     fn fluid(id: &str) -> Resource {
@@ -1434,6 +1532,7 @@ mod chain_admission {
             2,
             layouts.into_iter(),
             |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            false,
             false
         ));
         // A permitted but unallocated output is not an edge.
@@ -1443,6 +1542,7 @@ mod chain_admission {
             2,
             layouts.into_iter(),
             |consumer, index| (consumer == 0 && index == 0).then_some(unchosen.as_slice()),
+            false,
             false
         ));
         let absent = Resource::Item(Stack::of("minecraft:iron_ingot").unwrap());
@@ -1452,6 +1552,7 @@ mod chain_admission {
             2,
             layouts.into_iter(),
             |consumer, index| (consumer == 0 && index == 0).then_some(wrong.as_slice()),
+            false,
             false
         ));
         assert!(!super::connected_intermediates(
@@ -1459,6 +1560,7 @@ mod chain_admission {
             3,
             [&root, &child, &child].into_iter(),
             |consumer, index| (consumer == 0 && index == 0).then_some(chosen.as_slice()),
+            false,
             false
         ));
     }
@@ -1553,6 +1655,96 @@ mod chain_admission {
         // observe the real machine input and the same saved receipts.
         work.iterations_to_send = 0;
         Some(())
+    }
+
+    fn component_coproduct_task(
+        iterations: u64,
+        initial: u64,
+        paint: Resource,
+    ) -> Result<(Task<Resource>, [Resource; 3]), &'static str> {
+        let item = |id| Stack::of(id).map(Resource::Item).ok_or("item");
+        let first_input = item("minecraft:iron_nugget")?;
+        let second_input = item("minecraft:gold_nugget")?;
+        let first_item = item("minecraft:amethyst_shard")?;
+        let second_item = item("minecraft:quartz")?;
+        let result = item("minecraft:emerald")?;
+        let mut root = stage(first_item.clone(), result.clone());
+        root.ingredients.extend([
+            Ingredient {
+                amount: 1,
+                inputs: vec![second_item.clone()],
+            },
+            Ingredient {
+                amount: 1_000,
+                inputs: vec![paint.clone()],
+            },
+            Ingredient {
+                amount: 1_000,
+                inputs: vec![paint.clone()],
+            },
+        ]);
+        if initial != 0 {
+            root.ingredients.push(Ingredient {
+                amount: crate::fluid_storage::BUCKET,
+                inputs: vec![paint.clone()],
+            });
+        }
+        let mut first = stage(first_input.clone(), first_item.clone());
+        first.outputs.push((paint.clone(), 1_000));
+        let mut second = stage(second_input.clone(), second_item.clone());
+        second.outputs.push((paint.clone(), 1_000));
+        let repo = CoproductGraph([root, first, second]);
+        let mut stock = crate::task::List::default();
+        if initial != 0 {
+            stock.add(&paint, initial);
+        }
+        stock.add(&first_input, iterations);
+        stock.add(&second_input, iterations);
+        let plan = crate::task::calculate_plan(&repo, &stock, &result, iterations)
+            .ok_or("both typed child patterns should be selected")?;
+        Ok((Task::new(&repo, plan), [first_item, second_item, paint]))
+    }
+
+    #[test]
+    fn independently_required_native_red_children_claim_only_exact_paid_color()
+    -> Result<(), &'static str> {
+        let paint = |color: &str| {
+            Resource::Fluid(fluid_storage::Resource {
+                id: "railways:paint".into(),
+                components: crate::settings::Compound::from([(
+                    "Color".into(),
+                    fastnbt::Value::String(color.into()),
+                )]),
+            })
+        };
+        let red = paint("red");
+        let blue = paint("blue");
+        let (mut job, [first, second, _]) = component_coproduct_task(1, 0, red.clone())?;
+        assert!(supports(&job));
+        assert!(!supports(&component_coproduct_task(2, 0, red.clone())?.0));
+        assert!(!supports(&component_coproduct_task(1, 1_000, red.clone())?.0));
+        assert!(!supports(&component_coproduct_task(1, 0, blue.clone())?.0));
+        let mut extra = red.clone();
+        let Resource::Fluid(fluid) = &mut extra else {
+            return Err("paint");
+        };
+        fluid.components.insert("extra".into(), fastnbt::Value::Int(1));
+        assert!(!supports(&component_coproduct_task(1, 0, extra)?.0));
+        assert_eq!(job.before_insert(&red, 2_000), 0);
+        paid_child_for_unit(&mut job, &first).ok_or("first child")?;
+        assert_eq!(job.before_insert(&blue, 1_000), 0);
+        assert_eq!(job.before_insert(&red, 2_000), 1_000);
+        assert_eq!(job.before_insert(&red, 1_000), 0);
+        assert_eq!(job.before_insert(&first, 1), 1);
+        assert_eq!(job.internal.get(&red), 1_000);
+        paid_child_for_unit(&mut job, &second).ok_or("second child")?;
+        assert_eq!(job.before_insert(&blue, 1_000), 0);
+        assert_eq!(job.before_insert(&red, 1_000), 1_000);
+        assert_eq!(job.before_insert(&second, 1), 1);
+        assert_eq!(job.before_insert(&red, 1_000), 0);
+        assert_eq!(job.internal.get(&red), 2_000);
+        assert_eq!(job.internal.get(&blue), 0);
+        Ok(())
     }
 
     #[test]
