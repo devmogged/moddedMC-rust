@@ -64,6 +64,18 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(rows["demo:metal"]["configured"], SOURCE)
         self.assertEqual(rows["demo:plant"]["configured"], "inline")
         self.assertEqual(rows["demo:plant"]["states"], ["demo:bud"])
+        # Direct simple_block inventory uses the same state codec, including
+        # modern properties; this evidence does not admit an ore output rule.
+        provider = self.data[inline]["feature"]["config"]["to_place"]
+        for state, expected in [
+            ("demo:bud", ["demo:bud"]),
+            ({"id": "demo:bud", "properties": {"age": "2"}}, ["demo:bud[age=2]"]),
+        ]:
+            provider["state"] = state
+            rows = port_worldgen.inventory(port_ores.Release(self.jar()))
+            self.assertEqual(rows["demo:plant"]["states"], expected)
+        provider["state"] = {"id": "demo:bud", "Properties": {"age": "2"}}
+        self.assertIn("review", port_worldgen.inventory(port_ores.Release(self.jar()))["demo:plant"])
         self.data[TARGET] = self.data[SOURCE]
         self.data[inline]["feature"]["type"] = "demo:custom"
         rows = port_worldgen.inventory(port_ores.Release(self.jar()))
@@ -124,6 +136,51 @@ class OreImportTest(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.run_import("--write", "--placement-filter", "demo:enabled")["pending"], 4)
 
+    def test_omitted_unadmitted_root_protects_explicit_shared_placement(self):
+        old = self.jar("before-unadmitted.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+
+        # This direct local reference is clear, but the new root cannot be
+        # auto-imported because its biome selector has not been reviewed.
+        other = ROOT.replace("metal", "second")
+        self.data[other] = dict(self.modifier, biomes="#demo:rare")
+        self.steps[0]["count"] = 4
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+        self.assertFalse((self.output / other).exists())
+
+        # An unrelated unadmitted root is not a reason to block this update.
+        self.data[other]["features"] = "demo:unrelated"
+        other_placed = PLACED.replace("metal", "unrelated")
+        self.data[other_placed] = dict(feature="demo:unrelated", placement=self.steps)
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 1)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / other_placed).exists())
+
+    def test_omitted_retired_root_protects_previously_shared_configured_feature(self):
+        other = ROOT.replace("metal", "second")
+        other_placed = PLACED.replace("metal", "second")
+        self.data[other] = dict(self.modifier, features="demo:second")
+        self.data[other_placed] = dict(feature="demo:vein", placement=self.steps)
+        old = self.jar("before-retired.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 5)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET, other, other_placed)]
+        previous = [path.read_bytes() for path in paths]
+
+        # Nothing deleted these native records. They still refer to the same
+        # configured feature, even though the new archive retired this root.
+        del self.data[other]
+        del self.data[other_placed]
+        self.config["size"] = 12
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
@@ -175,6 +232,268 @@ class OreImportTest(unittest.TestCase):
                 self.steps[2]["height"] = dict(valid, **changed)
                 report = self.run_import("--write", status=1)
                 self.assertIn("review", report["ores"][0])
+                self.assertFalse(self.output.exists())
+
+    def test_literal_absolute_constant_ore_height_stages_both_forms_and_updates(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        old = self.jar("uniform-height.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        # Both documented constant forms preserve their exact authored shape.
+        # The report is still an inclusive two-endpoint range, including when
+        # both bounds are the same. Exercise both signed i16 endpoints.
+        for provider, y in [
+            (dict(absolute=-32768), -32768),
+            (dict(type="minecraft:constant", value=dict(absolute=-32768)), -32768),
+            (dict(type="minecraft:constant", value=dict(absolute=32767)), 32767),
+            (dict(absolute=0), 0),
+        ]:
+            with self.subTest(provider=provider):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[2]["height"] = provider
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+                self.assertEqual(report["ores"][0]["heights"], [y, y])
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("next-height.jar")
+
+    def test_invalid_absolute_constants_and_unchanged_filter_guard_refuse_all_writes(self):
+        for value in [
+            None, 5, "5", [], {},
+            dict(absolute=True), dict(absolute=1.5), dict(absolute=-32769),
+            dict(absolute=32768), dict(above_bottom=0), dict(below_top=0),
+            dict(relative_to_sea_level=0),
+            dict(absolute=0, above_bottom=0), dict(absolute=0, extra=True),
+            dict(type="minecraft:constant"), dict(type="minecraft:constant", value=1),
+            dict(type="minecraft:constant", value=dict(absolute=True)),
+            dict(type="minecraft:constant", value=dict(absolute=32768)),
+            dict(type="minecraft:constant", value=dict(absolute=-32769)),
+            dict(type="minecraft:constant", value=dict(above_bottom=0)),
+            dict(type="minecraft:constant", value=dict(below_top=0)),
+            dict(type="minecraft:constant", value=dict(relative_to_sea_level=0)),
+            dict(type="minecraft:constant", value=dict(absolute=0, below_top=0)),
+            dict(type="minecraft:constant", value=dict(absolute=0), absolute=0),
+            dict(type="minecraft:constant", absolute=0),
+            dict(type="minecraft:constant", value=dict(absolute=0), plateau=2),
+            dict(type="constant", value=dict(absolute=0)),
+            dict(type="demo:constant", value=dict(absolute=0)),
+        ]:
+            with self.subTest(height=value):
+                self.steps[2]["height"] = value
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+        self.steps[2]["height"] = dict(absolute=5)
+        self.steps[-1]["type"] = "demo:unreviewed"
+        report = self.run_import("--write", status=1)
+        self.assertIn("filter", report["ores"][0]["review"])
+        self.assertFalse(self.output.exists())
+
+    def test_same_bottom_relative_ore_range_keeps_offsets_separate_from_absolute_heights(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        old = self.jar("absolute-range.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        for kind, low, high, extra in [
+            # Existing native Saints Worldroot ore uses this relative shape.
+            ("minecraft:trapezoid", -80, 80, {}),
+            ("minecraft:uniform", -32000, 32000, {}),
+            ("minecraft:trapezoid", 4, 5, {"plateau": 1}),
+        ]:
+            with self.subTest(kind=kind, low=low, high=high):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[2]["height"] = dict(type=kind, min_inclusive=dict(above_bottom=low),
+                                               max_inclusive=dict(above_bottom=high), **extra)
+                report = self.run_import("--check", "--against", old, status=1)
+                ore = report["ores"][0]
+                self.assertEqual(ore["status"][PLACED], "update")
+                self.assertEqual(ore["height_anchor"], "above_bottom")
+                self.assertEqual(ore["height_offsets"], [low, high])
+                self.assertNotIn("heights", ore)
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                plan = port_batch.inspect(dict(port=str(self.port), jar=self.jar()), set())
+                self.assertEqual(plan["ores"][0]["height_anchor"], "above_bottom")
+                self.assertEqual(plan["ores"][0]["height_offsets"], [low, high])
+                self.assertNotIn("heights", plan["ores"][0])
+                old = self.jar("next-relative-height.jar")
+
+        self.steps[2]["height"] = dict(absolute=-12)
+        report = self.run_import("--write", "--against", old)
+        self.assertEqual(report["pending"], 1)
+        ore = report["ores"][0]
+        self.assertEqual(ore["heights"], [-12, -12])
+        self.assertNotIn("height_anchor", ore)
+        self.assertNotIn("height_offsets", ore)
+        assert_staged_placement()
+
+    def test_mixed_and_invalid_relative_ore_anchors_refuse_all_writes(self):
+        valid = dict(type="minecraft:trapezoid", min_inclusive=dict(above_bottom=-80),
+                     max_inclusive=dict(above_bottom=80))
+        for changed in [
+            dict(min_inclusive=dict(absolute=-80)),
+            dict(max_inclusive=dict(absolute=80)),
+            dict(min_inclusive=dict(above_bottom=-80, absolute=-80)),
+            dict(max_inclusive=dict(above_bottom=80, below_top=0)),
+            dict(min_inclusive=dict(below_top=-80), max_inclusive=dict(below_top=80)),
+            dict(min_inclusive=dict(relative_to_sea_level=-80), max_inclusive=dict(relative_to_sea_level=80)),
+            dict(min_inclusive=dict(above_bottom=True)), dict(max_inclusive=dict(above_bottom=1.5)),
+            dict(min_inclusive=dict(above_bottom=-32001)), dict(max_inclusive=dict(above_bottom=32001)),
+            dict(min_inclusive=dict(above_bottom=81)), dict(plateau=-1), dict(plateau=True),
+            dict(type="minecraft:uniform", plateau=1), dict(type="demo:uniform"),
+        ]:
+            with self.subTest(changed=changed):
+                self.steps[2]["height"] = dict(valid, **changed)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+    def test_literal_count_providers_stage_exact_shapes_and_update(self):
+        def assert_staged_placement():
+            expected = (json.dumps(self.data[PLACED], indent=2, ensure_ascii=False) + "\n").encode()
+            self.assertEqual((self.output / PLACED).read_bytes(), expected)
+
+        self.steps[0]["count"] = 1
+        old = self.jar("scalar-count.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        assert_staged_placement()
+
+        for provider in [
+            dict(type="minecraft:constant", value=4096),
+            dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=4096),
+            dict(type="minecraft:uniform", min_inclusive=7, max_inclusive=7),
+        ]:
+            with self.subTest(provider=provider):
+                previous = (self.output / PLACED).read_bytes()
+                self.steps[0]["count"] = provider
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+                self.assertEqual((self.output / PLACED).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                assert_staged_placement()
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("next-count.jar")
+
+        # Rarity remains a positive scalar with its original independent bound.
+        self.steps[0] = dict(type="minecraft:rarity_filter", chance=2**31 - 1)
+        self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+        assert_staged_placement()
+        self.assertEqual(self.run_import("--check")["pending"], 0)
+
+    def test_invalid_count_providers_and_rarity_refuse_all_writes(self):
+        constant = dict(type="minecraft:constant", value=3)
+        uniform = dict(type="minecraft:uniform", min_inclusive=1, max_inclusive=4)
+        for value in [
+            True, 0, -1, 4097, 1.5, "3", None, [3],
+            dict(constant, value=True), dict(constant, value=0), dict(constant, value=4097),
+            dict(constant, value=uniform), dict(constant, extra=1),
+            dict(type="minecraft:constant"),
+            dict(uniform, min_inclusive=0), dict(uniform, max_inclusive=4097),
+            dict(uniform, min_inclusive=5), dict(uniform, min_inclusive=True),
+            dict(uniform, max_inclusive=2.5), dict(uniform, extra=1),
+            dict(type="minecraft:uniform", min_inclusive=1),
+            dict(type="uniform", min_inclusive=1, max_inclusive=4),
+            dict(type="demo:constant", value=3),
+            dict(type="minecraft:weighted_list", distribution=[dict(data=3, weight=1)]),
+            dict(type="minecraft:clamped", source=3, min_inclusive=1, max_inclusive=4),
+        ]:
+            with self.subTest(count=value):
+                self.steps[0] = dict(type="minecraft:count", count=value)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+        for value in [constant, uniform, True, 0, -1, 2**31, 1.5]:
+            with self.subTest(chance=value):
+                self.steps[0] = dict(type="minecraft:rarity_filter", chance=value)
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+    def test_random_block_match_preserves_authored_probability_and_updates(self):
+        self.target["target"] = dict(predicate_type="minecraft:block_match", block="minecraft:stone")
+        old = self.jar("block-target.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        # The native f32 probability accepts boundaries, ordinary fractions,
+        # and finite subnormal/rounded values. Staging must not normalize them.
+        for value in [0, 0.125, 1e-40, 1]:
+            with self.subTest(probability=value):
+                previous = (self.output / TARGET).read_bytes()
+                self.target["target"] = dict(predicate_type="minecraft:random_block_match",
+                                             block="minecraft:stone", probability=value)
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+                self.assertEqual(report["ores"][0]["blocks"], ["demo:metal"])
+                self.assertEqual((self.output / TARGET).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                expected = (json.dumps(self.data[SOURCE], indent=2, ensure_ascii=False) + "\n").encode()
+                self.assertEqual((self.output / TARGET).read_bytes(), expected)
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                old = self.jar("random-target.jar")
+
+    def test_invalid_random_block_match_refuses_without_partial_writes(self):
+        valid = dict(predicate_type="minecraft:random_block_match", block="minecraft:stone", probability=0.5)
+        invalid = [dict(valid, probability=n) for n in [
+            False, -0.1, 1.01, 2**100, "0.5", None, [0.5], float("nan"), float("inf"), float("-inf"),
+        ]] + [
+            dict(predicate_type="minecraft:random_block_match", block="minecraft:stone"),
+            dict(predicate_type="minecraft:random_block_match", tag="minecraft:stone_ore_replaceables",
+                 probability=0.5),
+            dict(valid, block="demo:custom"), dict(valid, block="#minecraft:stone"),
+            dict(valid, tag="minecraft:stone_ore_replaceables"), dict(valid, extra=0),
+            dict(valid, predicate_type="demo:random_block_match"),
+            dict(valid, predicate_type="minecraft:random_blockstate_match"),
+            dict(valid, predicate_type="minecraft:block_match"),
+        ]
+        for target in invalid:
+            with self.subTest(target=target):
+                self.target["target"] = target
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
+                self.assertFalse(self.output.exists())
+
+    def test_modern_default_state_forms_preserve_ore_output_and_staged_shape(self):
+        old = self.jar("legacy-state.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        for state in ["demo:metal", {"id": "demo:metal"}]:
+            with self.subTest(state=state):
+                previous = (self.output / TARGET).read_bytes()
+                self.target["state"] = state
+                report = self.run_import("--check", "--against", old, status=1)
+                self.assertEqual(report["ores"][0]["blocks"], ["demo:metal"])
+                self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+                self.assertEqual((self.output / TARGET).read_bytes(), previous)
+                self.assertEqual(self.run_import("--write", "--against", old)["pending"], 1)
+                expected = (json.dumps(self.data[SOURCE], indent=2, ensure_ascii=False) + "\n").encode()
+                self.assertEqual((self.output / TARGET).read_bytes(), expected)
+                self.assertEqual(self.run_import("--check")["pending"], 0)
+                rows = port_worldgen.inventory(port_ores.Release(self.jar()))
+                self.assertEqual(rows["demo:metal"]["states"], ["demo:metal"])
+                old = self.jar("next-state.jar")
+
+    def test_default_ore_policy_does_not_admit_properties_or_ambiguous_aliases(self):
+        for state in [
+            {"Name": "demo:metal", "Properties": {}},
+            {"id": "demo:metal", "properties": {"lit": "false"}},
+            {"id": "demo:metal", "properties": {}},
+            {"Name": "demo:metal", "id": "demo:metal"},
+            {"id": "demo:metal", "Properties": {}},
+            {"Name": "demo:metal", "properties": {}},
+            {"id": "demo:metal", "extra": True},
+            {"id": "demo:unknown"}, {"id": "other:metal"},
+            "demo:unknown", "other:metal", "#demo:metal", True, None,
+        ]:
+            with self.subTest(state=state):
+                self.target["state"] = state
+                self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
                 self.assertFalse(self.output.exists())
 
     def test_unsafe_shapes_have_no_partial_writes(self):

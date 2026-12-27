@@ -15,5 +15,6 @@
   ],
   "admitted_above_u16": [
     "create:creative_blaze_cake"
-  ]
+  ],
+  "native_item_fuel_defaults": true
 }

@@ -38,14 +38,7 @@ const OUTPUT_SLOTS: u8 = {
 };
 
 fn depot_state_properties() -> [&'static str; 2] {
-    let initial = crate::release_block_defaults::DEPOT_WATERLOGGED;
-    [initial, !initial].map(|wet| {
-        if wet {
-            "waterlogged=true"
-        } else {
-            "waterlogged=false"
-        }
-    })
+    crate::release_block_defaults::DEPOT_NATIVE_VARIANTS.map(|(_, properties)| properties)
 }
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

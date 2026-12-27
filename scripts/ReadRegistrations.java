@@ -836,10 +836,37 @@ class ReadRegistrations {
     // Only index declarations and the initialization methods. Do not execute a
     // class initializer or treat the current value of a mutable field as its default.
     static void annotatedSettings(java.lang.classfile.ClassModel model, String owner) throws IOException {
-        var fields = new StringBuilder(owner).append("\t<config>\t-");
+        String configName = "-";
+        if (model.flags().has(java.lang.reflect.AccessFlag.PUBLIC)
+                && !model.flags().has(java.lang.reflect.AccessFlag.ABSTRACT)
+                && model.superclass().map(c -> c.asInternalName().equals("java/lang/Object")).orElse(false)
+                && model.interfaces().stream().anyMatch(c -> c.asInternalName().equals("me/shedaniel/autoconfig/ConfigData"))) {
+            var annotations = model.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations()).stream()
+                    .flatMap(a -> a.annotations().stream())
+                    .filter(a -> a.className().equalsString("Lme/shedaniel/autoconfig/annotation/Config;")).toList();
+            if (annotations.size() == 1 && annotations.getFirst().elements().size() == 1) {
+                var element = annotations.getFirst().elements().getFirst();
+                if (element.name().equalsString("name")
+                        && element.value() instanceof java.lang.classfile.AnnotationValue.OfString text
+                        && text.stringValue().matches("[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,127}"))
+                    configName = text.stringValue();
+            }
+        }
+        var fields = new StringBuilder(owner).append("\t<config>\t").append(configName);
         for (var field : model.fields()) {
+            var flags = field.flags();
+            if (flags.has(java.lang.reflect.AccessFlag.FINAL)) continue;
+            if (!configName.equals("-")) {
+                if (flags.has(java.lang.reflect.AccessFlag.PUBLIC) && !flags.has(java.lang.reflect.AccessFlag.STATIC)
+                        && !flags.has(java.lang.reflect.AccessFlag.TRANSIENT) && !flags.has(java.lang.reflect.AccessFlag.SYNTHETIC)) {
+                    fields.append("\tINSTANCE ").append(symbol(field.fieldName().stringValue())).append(' ')
+                            .append(symbol(field.fieldType().stringValue())).append(" AUTO_CONFIG");
+                    if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized config fields");
+                }
+                continue;
+            }
             var metadata = field.findAttribute(java.lang.classfile.Attributes.runtimeVisibleAnnotations());
-            if (metadata.isEmpty() || field.flags().has(java.lang.reflect.AccessFlag.FINAL)) continue;
+            if (metadata.isEmpty()) continue;
             for (var annotation : metadata.get().annotations()) {
                 String type = annotation.className().stringValue();
                 if (!type.endsWith("/Config;")) continue;

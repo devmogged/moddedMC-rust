@@ -45,6 +45,11 @@ impl SavedItemBank {
         self.key
     }
 
+    /// Bind the existing saved wire to a proved compile-time physical width.
+    pub const fn fixed<const N: usize>(self) -> FixedSavedItemBank<N> {
+        FixedSavedItemBank(self)
+    }
+
     pub fn read<T, const N: usize>(
         self,
         data: &ItemTemplate,
@@ -159,5 +164,74 @@ impl SavedItemBank {
             rows.push(Nbt::Compound(fields));
         }
         Some(rows)
+    }
+}
+
+/// A released fixed-width bank. The existing wire codec still owns row
+/// encoding; the caller still owns item admission and live settlement.
+/// No row width is independently inferred or selected when this is used.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub struct FixedSavedItemBank<const N: usize>(SavedItemBank);
+
+impl<const N: usize> FixedSavedItemBank<N> {
+    #[inline]
+    pub const fn key(self) -> &'static str {
+        self.0.key()
+    }
+
+    #[inline]
+    pub fn read<T>(
+        self,
+        data: &ItemTemplate,
+        decode: impl FnMut(ItemTemplate) -> Option<T>,
+    ) -> Option<[Option<T>; N]> {
+        self.0.read(data, decode)
+    }
+
+    #[inline]
+    pub fn read_rows<T>(
+        self,
+        entries: impl IntoIterator<Item = Nbt>,
+        decode: impl FnMut(ItemTemplate) -> Option<T>,
+    ) -> [Option<T>; N] {
+        self.0.read_rows(entries, decode)
+    }
+
+    /// An owned indexed row list whose native reader deliberately defaults
+    /// missing or wrongly typed lists to empty; the stack decoder is unchanged.
+    #[inline]
+    pub fn read_owned_rows_or_empty<T>(
+        self,
+        rows: Option<Nbt>,
+        decode: impl FnMut(ItemTemplate) -> Option<T>,
+    ) -> [Option<T>; N] {
+        match rows {
+            Some(Nbt::List(rows)) => self.0.read_rows(rows, decode),
+            _ => std::array::from_fn(|_| None),
+        }
+    }
+
+    #[inline]
+    pub fn encode<T>(
+        self,
+        slots: &[Option<T>; N],
+        fields: impl Fn(&T) -> Option<ItemTemplate>,
+    ) -> Option<Nbt> {
+        self.0.encode(slots, fields)
+    }
+
+    #[inline]
+    pub fn encode_rows<T>(
+        self,
+        slots: &[Option<T>; N],
+        fields: impl Fn(&T) -> Option<ItemTemplate>,
+    ) -> Option<Vec<Nbt>> {
+        self.0.encode_rows(slots, fields)
+    }
+
+    #[inline]
+    pub fn store<T: MachineStack>(self, data: &mut ItemTemplate, slots: &[Option<T>; N]) -> bool {
+        self.0.store(data, slots)
     }
 }

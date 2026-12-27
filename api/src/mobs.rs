@@ -329,6 +329,30 @@ impl WitchCarrier {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct MobFallDamageReduction(&'static abi::MobLifecycleV1FallDamageReduction);
+
+pub fn require_fall_damage_reduction() -> Result<MobFallDamageReduction, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the complete appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(MobFallDamageReduction)
+}
+
+impl MobFallDamageReduction {
+    /// Reduce the already calculated physical fall integer, before native positivity,
+    /// landing sound and damage. Raw DamageType::FALL attacks are unchanged.
+    pub fn configure(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        reduction: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_fall_damage_reduction)(reg.reg, s(kind), reduction)
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (

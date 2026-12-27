@@ -25,6 +25,7 @@ import port_crafting
 import port_hooks
 import port_jar
 import port_probe
+import port_prune
 import port_server
 import port_trial
 
@@ -742,6 +743,8 @@ def run(root, row, args, report):
         row.update(status="failed", first=first_failure(log, error, steps=steps))
         if report.get("pack_boot") and "boots" not in row:
             retain_partial_boot(row, directory / "server.log")
+    # Each scenario stages private copies. The original kit remains available for replay.
+    port_prune.prune_payloads(directory, staged_only=True)
     if steps and report.get("family"):
         row["observations"] = port_check_steps.observations(row, steps)
     row["seconds"] = round(time.monotonic() - start, 2)

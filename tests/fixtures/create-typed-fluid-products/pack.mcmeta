@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Deterministic typed item results in Create Spout and Item Drain",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

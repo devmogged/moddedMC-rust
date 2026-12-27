@@ -665,6 +665,59 @@ fn stock_replacement(expected: &EntitySnapshot, after: &Data) -> Option<Vec<u8>>
     (bytes.len() <= 60_000).then_some(bytes)
 }
 
+// A held output can be taken by a real player or an automation callback while
+// an animation/button/active-state tick is preparing its own change. Its
+// tick must never re-publish the pre-pickup held box. A state-only update
+// performed by that tick is allowed only on the same entity and complete
+// original raw contents.
+fn same_held_tick_image(before: &EntitySnapshot, current: &EntitySnapshot, state: u32) -> bool {
+    current.state == state
+        && current.incarnation == before.incarnation
+        && fastnbt::from_bytes::<crate::filtering::Compound>(&before.nbt)
+            .ok()
+            .zip(fastnbt::from_bytes::<crate::filtering::Compound>(&current.nbt).ok())
+            .is_some_and(|(old, live)| old == live)
+}
+
+fn held_tick_preimage(
+    world: World<'_>,
+    pos: Pos,
+    state: PackagerState,
+    data: &mut Data,
+) -> Option<Option<EntitySnapshot>> {
+    if data.held_box.is_none() || data.pending_box.is_some() {
+        return Some(None);
+    }
+    let before = world.entity_snapshot(pos)?;
+    if Some(before.state) != state.id() {
+        return None;
+    }
+    let current = fastnbt::from_bytes::<Data>(&before.nbt).ok()?;
+    if current.held_box.is_none() || current.pending_box.is_some() {
+        return None;
+    }
+    *data = current;
+    Some(Some(before))
+}
+
+fn save_held_tick(
+    world: World<'_>,
+    pos: Pos,
+    before: &EntitySnapshot,
+    state: PackagerState,
+    data: &Data,
+) -> bool {
+    let Some(state) = state.id() else {
+        return false;
+    };
+    let Some(current) = world.entity_snapshot(pos) else {
+        return false;
+    };
+    same_held_tick_image(before, &current, state)
+        && stock_replacement(&current, data)
+            .is_some_and(|bytes| world.compare_entity(pos, &current, &bytes))
+}
+
 /// The released PackagerItemHandler exposes its held box only after the
 /// outward animation has finished. Clear exactly that box on extraction.
 pub(super) fn take_held_package(world: World<'_>, pos: Pos) -> Option<Value> {
@@ -1417,6 +1470,10 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             visual::remove(world, pos);
             continue;
         };
+        // This branch cannot send a new package or deliver a pending input.
+        let Some(held_before) = held_tick_preimage(world, pos, state, &mut data) else {
+            continue;
+        };
         let mut previous_signal = signal(&data);
         if data.pending_box.is_some() && !deliver_pending(world, pos, state, &mut data) {
             continue;
@@ -1488,7 +1545,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             }
         }
         if changed {
-            if save(world, pos, &data) {
+            let saved = if let Some(before) = &held_before {
+                save_held_tick(world, pos, before, state, &data)
+            } else {
+                save(world, pos, &data)
+            };
+            if saved {
                 if previous_signal != signal(&data) {
                     let _ = world.update_comparator_output(pos);
                 }
@@ -1502,6 +1564,74 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
         visual::update(world, pos, state, &data, time);
     }
+}
+
+/// Remove only the exact held stack from the loaded complete cell image.
+/// Leave every other saved field, including any independently owned rows,
+/// unchanged. Both the ordinary journal and legacy callback use this fence.
+fn held_box_edit(before: &EntitySnapshot, item: &Value) -> Option<Vec<u8>> {
+    let data: Data = fastnbt::from_bytes(&before.nbt).ok()?;
+    if data.animation_ticks != 0 || data.held_box.as_ref() != Some(item) {
+        return None;
+    }
+    let mut fields: crate::filtering::Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+    if fields.get("HeldBox") != Some(item) {
+        return None;
+    }
+    fields.remove("HeldBox")?;
+    let bytes = fastnbt::to_bytes(&fields).ok()?;
+    (bytes.len() <= 60_000).then_some(bytes)
+}
+
+fn pickup_ordinary_package(
+    context: &UseBlock<'_>,
+    player: moddedmc_api::entities::Entity<'_>,
+) -> BlockUseResult {
+    let (world, pos) = (context.world, context.position);
+    let Some(before) = world.entity_snapshot(pos) else {
+        return BlockUseResult::Consume;
+    };
+    if before.state != context.state {
+        return BlockUseResult::Consume;
+    }
+    let Ok(data) = fastnbt::from_bytes::<Data>(&before.nbt) else {
+        return BlockUseResult::Consume;
+    };
+    let Some(item) = data.held_box.as_ref() else {
+        return BlockUseResult::Success;
+    };
+    if data.animation_ticks != 0 {
+        return BlockUseResult::Success;
+    }
+    if data.pending_box.is_some()
+        || count(item) != i32::from(crate::release_layouts::PACKAGER_SLOT_LIMIT)
+        || !item_id(item).is_some_and(package::is_package)
+        || package::contents(item).is_none()
+    {
+        return BlockUseResult::Consume;
+    }
+    let Some(replacement) = held_box_edit(&before, item) else {
+        return BlockUseResult::Consume;
+    };
+    if !crate::manual_machine_pickup::give(world, pos, player, &before, &replacement, item) {
+        return BlockUseResult::Consume;
+    }
+    let _ = world.update_comparator_output(pos);
+    if let (Some(effects), Some(player)) = (crate::EFFECTS.get(), player.as_player())
+        && let Some(random) = world.random_float()
+    {
+        let at = player.position();
+        let center = [at.x, at.y, at.z].map(|p| p.floor() + 0.5);
+        effects.play_sound(
+            world,
+            center,
+            "minecraft:entity.item.pickup",
+            moddedmc_api::effects::SOUND_PLAYERS,
+            0.2,
+            1.0 + random,
+        );
+    }
+    BlockUseResult::Success
 }
 
 pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
@@ -1522,6 +1652,28 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     }) {
         return None;
     }
+    if context.main_hand
+        && !context.creative
+        && !context.sneaking
+        && held.is_none()
+        && context.stack.count() == 0
+        && let Some(player) = context.player
+        && !player.is_simulated_player()
+        && player.may_build()
+    {
+        if context.with_item && data.held_box.is_some() && data.animation_ticks == 0 {
+            // An ordinary empty native item callback is still staged. Delegate
+            // only a settled held output to the real default callback.
+            return Some(BlockUseResult::TryEmptyHand);
+        }
+        if !context.with_item {
+            match crate::manual_machine_pickup::selected_empty(player) {
+                Some(true) => return Some(pickup_ordinary_package(context, player)),
+                Some(false) => {} // Other default interactions keep their old behavior.
+                None => return Some(BlockUseResult::Consume),
+            }
+        }
+    }
     let Some(item) = data.held_box.as_ref() else {
         if let Some(item) = held
             && receive(context.world, context.position, state, item, false)
@@ -1536,9 +1688,21 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     let Ok(bytes) = fastnbt::to_bytes(item) else {
         return Some(BlockUseResult::Fail);
     };
-    let mut next = data.clone();
-    next.held_box = None;
-    if !save(context.world, context.position, &next) {
+    // Preserve the existing payout path for other hand/mode combinations,
+    // but a concurrent ordinary journal may already own and retire this box.
+    let Some(before) = context.world.entity_snapshot(context.position) else {
+        return Some(BlockUseResult::Fail);
+    };
+    if before.state != context.state {
+        return Some(BlockUseResult::Fail);
+    }
+    let Some(replacement) = held_box_edit(&before, item) else {
+        return Some(BlockUseResult::Fail);
+    };
+    if !context
+        .world
+        .compare_entity(context.position, &before, &replacement)
+    {
         return Some(BlockUseResult::Fail);
     }
     // Empty stacks can be represented by air with a nonzero raw count.
@@ -1549,7 +1713,17 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
         context.give(&bytes)
     };
     if !delivered {
-        if !save(context.world, context.position, &data) {
+        if !crate::manual_machine_pickup::next_snapshot(
+            context.world,
+            context.position,
+            &before,
+            &replacement,
+        )
+        .is_some_and(|current| {
+            context
+                .world
+                .compare_entity(context.position, &current, &before.nbt)
+        }) {
             let _ = context.world.update_comparator_output(context.position);
         }
         return Some(BlockUseResult::Fail);
@@ -1592,5 +1766,69 @@ pub(crate) fn replaced(world: World<'_>, event: &ContentEvent) {
                 &bytes,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod manual_package_pickup_tests {
+    use super::*;
+
+    fn snapshot(
+        fields: &crate::filtering::Compound,
+        state: u32,
+        incarnation: u64,
+    ) -> EntitySnapshot {
+        EntitySnapshot {
+            state,
+            incarnation,
+            nbt: fastnbt::to_bytes(fields).unwrap(),
+        }
+    }
+
+    #[test]
+    fn held_edit_preserves_exact_other_fields_and_rejects_busy_or_changed_output() {
+        let item = fastnbt::nbt!({
+            "id": "create:cardboard_package_12x12", "count": 1_i32,
+            "components": {"minecraft:custom_data": {"create:package": {"package_address": "Depot"}}}
+        });
+        let mut data = Data {
+            held_box: Some(item.clone()),
+            queued_exiting_packages: VecDeque::from([QueuedPackage {
+                item_stack: fastnbt::nbt!({"id":"create:cardboard_package_10x8", "count":1_i32}),
+                count: 1,
+            }]),
+            ..Data::default()
+        };
+        let mut fields: crate::filtering::Compound =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        fields.insert("Unrelated".into(), Value::Long(29));
+        let before = snapshot(&fields, 7, 19);
+        let replacement = held_box_edit(&before, &item).unwrap();
+        let mut expected = fields.clone();
+        expected.remove("HeldBox");
+        let after: crate::filtering::Compound = fastnbt::from_bytes(&replacement).unwrap();
+        assert_eq!(after, expected);
+        assert!(
+            held_box_edit(
+                &before,
+                &fastnbt::nbt!({"id":"create:cardboard_package_12x12", "count":1_i32})
+            )
+            .is_none()
+        );
+        data.animation_ticks = 1;
+        let busy: crate::filtering::Compound =
+            fastnbt::from_bytes(&fastnbt::to_bytes(&data).unwrap()).unwrap();
+        assert!(held_box_edit(&snapshot(&busy, 7, 19), &item).is_none());
+        let transitioned = snapshot(&fields, 8, 19);
+        assert!(same_held_tick_image(&before, &transitioned, 8));
+        assert!(!same_held_tick_image(&before, &transitioned, 7));
+        assert!(!same_held_tick_image(
+            &before,
+            &snapshot(&expected, 8, 19),
+            8
+        ));
+        assert!(!same_held_tick_image(&before, &snapshot(&fields, 8, 20), 8));
+        fields.insert("Unrelated".into(), Value::Long(30));
+        assert!(!same_held_tick_image(&before, &snapshot(&fields, 8, 19), 8));
     }
 }

@@ -1216,11 +1216,21 @@ def position_rule_test(value):
     predicate = obj(value)
     kind = key(predicate.get("predicate_type"))
     if kind == "minecraft:always_true":
-        return
-    if kind not in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type"}
+    elif kind in ("minecraft:linear_pos", "minecraft:axis_aligned_linear_pos"):
+        allowed = {"predicate_type", "min_dist", "max_dist", "min_chance", "max_chance"}
+        if kind == "minecraft:axis_aligned_linear_pos":
+            allowed.add("axis")
+    else:
         # The native lenient deserializer treats invalid input as an absent
         # predicate (AlwaysTrue). Report the loss rather than certifying it.
         raise ValueError(f"unsupported position rule predicate {kind}")
+    # RawPosRuleTest also ignores unknown fields, including misspelled optional
+    # bounds/chances. Do not accept a silently defaulted predicate as reviewed.
+    if predicate.keys() - allowed:
+        raise ValueError("unsupported position rule fields")
+    if kind == "minecraft:always_true":
+        return
     lower, upper = (predicate.get(field, 0) for field in ("min_dist", "max_dist"))
     if any(type(distance) is not int or not -MAX_NATIVE_I32 - 1 <= distance <= MAX_NATIVE_I32
            for distance in (lower, upper)) or upper - lower > MAX_NATIVE_I32:
@@ -1733,16 +1743,18 @@ def raw_placement_metadata(placement):
 
 def raw_vertical_anchor(value):
     if type(value) is int:
-        coordinate = value
+        kind, coordinate = "absolute", value
     else:
         anchor = obj(value)
         names = [name for name in ("absolute", "above_bottom", "below_top", "relative_to_sea_level")
                  if name in anchor]
         if len(names) != 1:
             raise ValueError("ambiguous or missing vertical anchor")
-        coordinate = anchor[names[0]]
+        kind = names[0]
+        coordinate = anchor[kind]
     if type(coordinate) is not int or not -(1 << 15) <= coordinate < (1 << 15):
         raise ValueError("invalid native i16 vertical anchor")
+    return kind, coordinate
 
 
 def raw_height_provider(value):
@@ -1760,8 +1772,14 @@ def raw_height_provider(value):
         return
     if kind not in ("minecraft:uniform", "minecraft:trapezoid", "minecraft:very_biased_to_bottom"):
         raise ValueError(f"unsupported structure height provider {kind}")
-    raw_vertical_anchor(provider.get("min_inclusive"))
-    raw_vertical_anchor(provider.get("max_inclusive"))
+    low_kind, low = raw_vertical_anchor(provider.get("min_inclusive"))
+    high_kind, high = raw_vertical_anchor(provider.get("max_inclusive"))
+    # Same-kind anchors share the dimension base, so their order is known.
+    # below_top resolves as top - offset; every other anchor increases with
+    # its offset. Native silently returns the minimum for an inverted range.
+    # Mixed anchor kinds still depend on the actual generating dimension.
+    if low_kind == high_kind and (low < high if low_kind == "below_top" else low > high):
+        raise ValueError("inverted structure height range")
     if kind == "minecraft:trapezoid":
         if (plateau := provider.get("plateau")) is not None:
             if native_i32(plateau, "structure height plateau") < 0:
@@ -1880,6 +1898,11 @@ def raw_jigsaw_metadata(structure):
         if type(padding) is not int or not 0 <= padding <= 4064:
             raise ValueError("review Jigsaw dimension padding outside safe admission")
     raw_structure_spawn_overrides(structure)
+    # Native StructureStruct does not deserialize either placement predicate
+    # field. Preserve the authored bytes but require review rather than certify
+    # a structure whose terrain condition would be silently discarded.
+    if any(structure.get(field) is not None for field in ("predicate", "predicates")):
+        raise ValueError("review unsupported Jigsaw placement predicates")
 
 
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):

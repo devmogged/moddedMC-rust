@@ -1,0 +1,40 @@
+{
+  "sha256": "b4cfc44ebb3253256901cea7e82b9f48d50c915009a7c166c458be727af9252e",
+  "namespace": "refinedstorage",
+  "profiles": {
+    "WIRELESS_GRID": {
+      "dialect": "fabric_boolean_pair",
+      "owner": "com/refinedmods/refinedstorage/common/AbstractModInitializer",
+      "entry": "com/refinedmods/refinedstorage/fabric/ModInitializerImpl",
+      "callback": "com/refinedmods/refinedstorage/common/content/RegistryCallback",
+      "direct": "com/refinedmods/refinedstorage/common/content/DirectRegistryCallback",
+      "holder": "com/refinedmods/refinedstorage/common/content/Items",
+      "identifier": "com/refinedmods/refinedstorage/common/util/IdentifierUtil",
+      "ids": "com/refinedmods/refinedstorage/common/content/ContentIds",
+      "item_class": "com/refinedmods/refinedstorage/common/grid/WirelessGridItem",
+      "parent": "com/refinedmods/refinedstorage/common/api/support/energy/AbstractNetworkEnergyItem",
+      "base": "com/refinedmods/refinedstorage/common/api/support/energy/AbstractEnergyItem",
+      "bindings": [
+        {
+          "path": "wireless_grid",
+          "id_field": "WIRELESS_GRID",
+          "holder_field": "wirelessGrid",
+          "setter": "setWirelessGrid",
+          "creative": false,
+          "anonymous": "com/refinedmods/refinedstorage/fabric/ModInitializerImpl$5"
+        },
+        {
+          "path": "creative_wireless_grid",
+          "id_field": "CREATIVE_WIRELESS_GRID",
+          "holder_field": "creativeWirelessGrid",
+          "setter": "setCreativeWirelessGrid",
+          "creative": true,
+          "anonymous": "com/refinedmods/refinedstorage/fabric/ModInitializerImpl$6"
+        }
+      ]
+    }
+  },
+  "native_bindings": [
+    "WIRELESS_GRID"
+  ]
+}

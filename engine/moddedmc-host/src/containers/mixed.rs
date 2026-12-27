@@ -296,6 +296,10 @@ pub enum MenuTarget<'a> {
         local: &'a [ContentEntitySettlement],
         remote: &'a [ContentEntitySettlement],
     },
+    LinkedItemPair {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
     RelayedCatalogue {
         local: &'a [ContentEntitySettlement],
         transit: &'a [ContentEntitySettlement],
@@ -666,6 +670,7 @@ mod catalogue_bucket_cohort;
 mod catalogue_bucket_device;
 mod catalogue_cohort;
 mod catalogue_device_split;
+mod catalogue_item_pair;
 mod catalogue_relay;
 mod player_bucket_provider;
 mod registered_bucket;
@@ -698,10 +703,19 @@ pub static NATIVE_INVENTORY_TRANSFER_V21: abi::NativeInventoryTransferV21 =
     native_inventory_transfer_v21(size_of::<abi::NativeInventoryTransferV21>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V22: abi::NativeInventoryTransferV22 =
-    abi::NativeInventoryTransferV22 {
-        base: native_inventory_transfer_v21(size_of::<abi::NativeInventoryTransferV22>()),
-        fill_player_network_bucket_provider: player_bucket_provider::fill_network,
+    native_inventory_transfer_v22(size_of::<abi::NativeInventoryTransferV22>());
+pub static NATIVE_INVENTORY_TRANSFER_V23: abi::NativeInventoryTransferV23 =
+    abi::NativeInventoryTransferV23 {
+        base: native_inventory_transfer_v22(size_of::<abi::NativeInventoryTransferV23>()),
+        transfer_linked_catalogue_item_pair: catalogue_item_pair::transfer,
     };
+
+const fn native_inventory_transfer_v22(size: usize) -> abi::NativeInventoryTransferV22 {
+    abi::NativeInventoryTransferV22 {
+        base: native_inventory_transfer_v21(size),
+        fill_player_network_bucket_provider: player_bucket_provider::fill_network,
+    }
+}
 
 const fn native_inventory_transfer_v21(size: usize) -> abi::NativeInventoryTransferV21 {
     abi::NativeInventoryTransferV21 {
@@ -2025,6 +2039,7 @@ pub fn settle_menu_transfer(
         // Coordinate both writable world fences and the player record in the same decision.
         MenuTarget::LinkedBucketCohort { .. }
         | MenuTarget::LinkedDeviceSplit { .. }
+        | MenuTarget::LinkedItemPair { .. }
         | MenuTarget::RelayedCatalogue { .. } => {
             return false;
         }

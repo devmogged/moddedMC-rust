@@ -135,7 +135,7 @@ pub(super) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     };
     if !events.is_empty() {
         if api.local_provider_ticks {
-            provider_clock::observe(api, dim, events);
+            provider_clock::observe(api, world, dim, events);
         }
         bridge::index(api, dim, events);
         constructor::observe_events(api, dim, events);
@@ -275,7 +275,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             if event.reason != content::UNLOADED
                 && event.reason != content::MOVED_STATE_CHANGED
                 && blocks::node(api.content, event.state).is_some_and(|node| {
-                    (!api.local_provider_ticks || node.role != Role::Autocrafter)
+                    (!api.local_provider_ticks
+                        || !matches!(node.role, Role::Autocrafter | Role::DiskInterface))
                         && matches!(
                             node.role,
                             Role::Importer
@@ -489,8 +490,10 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             continue;
         }
         if definition.role == Role::DiskInterface {
-            if let Ok(net) = graph(api, world, site) {
-                disk_interface::work(api, world, site, &net);
+            if !api.local_provider_ticks
+                && let Ok(net) = graph(api, world, site)
+            {
+                disk_interface::work(api, world, site, &net, None);
             }
             continue;
         }

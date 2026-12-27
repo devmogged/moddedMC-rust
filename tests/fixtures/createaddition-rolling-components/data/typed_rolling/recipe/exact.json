@@ -1,0 +1,26 @@
+{
+  "type": "createaddition:rolling",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "items": "minecraft:recovery_compass",
+      "components": {
+        "minecraft:custom_data": {
+          "RollingInput": 981
+        }
+      },
+      "strict": true
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:amethyst_shard",
+      "count": 2,
+      "components": {
+        "minecraft:custom_data": {
+          "RollingProduct": 991
+        }
+      }
+    }
+  ]
+}
