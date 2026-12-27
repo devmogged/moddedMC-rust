@@ -23,6 +23,7 @@ import port_checks
 import port_jar
 import port_probe
 import port_prune
+import port_screen_art
 import port_server
 import port_trial
 
@@ -113,6 +114,8 @@ def scenes(patterns, namespaces):
         cases.append(dict(scenario=name, sha256=hashlib.sha256(raw).hexdigest(), namespaces=sorted(used),
                           setup=setup_resources(lines),
                           rigs=bool(re.search(r'"rig"\s*:\s*true\b', commands)), status="pending"))
+        if screens := port_screen_art.required_screens(lines):
+            cases[-1]["required_screens"] = screens
     if missing := set(patterns) - matched:
         raise ValueError(f"no subject client scenario matches {sorted(missing)}")
     return cases
@@ -456,10 +459,21 @@ def preflight_syntax(rows, harness):
         validate(selected)
 
 
+def check_packaged_screens(rows, packages):
+    for row in rows:
+        if row["status"] == "pending" and row.get("required_screens"):
+            try:
+                port_screen_art.check_screens(row["required_screens"], packages)
+            except ValueError as error:
+                row.update(status="blocked", reason=str(error)[:800])
+
+
 def verify(entries, args):
     report = select(entries, args)
     port_checks.retry_cases(report, getattr(args, "retry_from", None))
     preflight(report["cases"], report["dependencies"], args.verify_client)
+    if not args.release_art and args.verify_client is not None:
+        check_packaged_screens(report["cases"], [args.verify_client / f"{name}.mmc" for name in report["dependencies"]])
     if not args.json:
         port_checks.retry_scope(report)
     if args.list_scenarios:
@@ -511,8 +525,8 @@ def verify(entries, args):
         (root / "mods").mkdir()
         for name in report["dependencies"]:
             port_probe.stage_package(name, root, args.verify_client, None)
-    files = [server, bot, harness, launcher]
-    files.extend(root / "mods" / f"{name}.mmc" for name in report["dependencies"])
+    packages = [root / "mods" / f"{name}.mmc" for name in report["dependencies"]]
+    files = [server, bot, harness, launcher, *packages]
     if port_checks.boot_dependencies(root / "mods", report["dependencies"]) != report["dependencies"]:
         raise ValueError("client package dependencies changed after preflight")
     report["inputs"] = {p.name: port_server.digest(p) for p in files}
@@ -521,8 +535,12 @@ def verify(entries, args):
     env = dict(os.environ, MODDEDMC_PACKAGED_ASSETS_ONLY="0" if assets else "1",
                MODDEDMC_ASSET_JARS=os.pathsep.join(assets), MMC_CLIENT_WAIT="block")
     save()
-    with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
-        _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
+    if not args.release_art:
+        check_packaged_screens(runnable, packages)
+        runnable = [row for row in runnable if row["status"] != "blocked"]
+    if runnable:
+        with port_capacity.batch_workers(args, len(runnable), "client", root, default=1) as jobs:
+            _run_cases(report, args, root, server, bot, harness, env, runnable, jobs, save)
     if (any(port_server.digest(p) != report["inputs"][p.name] for p in files)
             or any(port_server.digest(Path(r["jar"])) != r["sha256"] for r in report["releases"])):
         report["reason"] = "client inputs changed during the batch"

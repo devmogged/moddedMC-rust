@@ -30,6 +30,25 @@ class AuditTest(unittest.TestCase):
     def files(self):
         return list(self.root.glob("run/importer-audit/*.jsonl"))
 
+    def test_historical_window_ignores_later_schema_and_keeps_crossing_commands(self):
+        path = self.root / "history.jsonl"
+        rows = [dict(at=2, event="start", mode="checks"), dict(at=7, event="end", exit=0),
+                dict(at=8, event="start", mode="future-command"), dict(at=9, event="end", exit=1)]
+        path.write_text("".join(json.dumps(dict(v=1, id="a" * 32, **row)) + "\n" for row in rows))
+        report = audit.summarize([path], 5, 8)
+        self.assertEqual((report["completed"], report["recorded_wall_s"], report["invalid_rows"]), (1, 2, 0))
+        self.assertEqual(audit.summarize([path], 5, 10)["invalid_rows"], 1)
+
+    def test_stock_input_refusal_records_counts_without_paths(self):
+        import mmc_port
+        with (patch.object(sys, "argv", ["mmc_port.py", "stock-inputs", "--gradle-home",
+                                         str(self.root / "private-source")]), redirect_stdout(io.StringIO())):
+            self.assertEqual(audit.run(mmc_port.main, "stock-inputs"), 1)
+        report = audit.summarize(self.files(), 0, 10**10)
+        self.assertEqual(report["rejections"], {"stock-inputs": 1})
+        self.assertEqual(report["counts"]["stock-inputs"]["missing"], 2)
+        self.assertNotIn("private-source", "".join(path.read_text() for path in self.files()))
+
     def test_cli_preserves_failure_and_excludes_inspection(self):
         missing = str(self.root / "sensitive-name")
         code, out, err = self.cli("--run-cohort", missing, "--sha256", "private-digest")

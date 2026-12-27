@@ -19,6 +19,25 @@ import port_trial
 
 
 class ClientTrials(unittest.TestCase):
+    def test_pack_screen_needs_its_background_and_atlas_before_launch(self):
+        (self.tests / "menu.txt").write_text("# pack-screen: garden:processing\nclient join\nstop\n")
+        (self.tests / "plain.txt").write_text("client join\nstop\n")
+        kit = self.root / "garden.mmc"
+        catalog = dict(processing=dict(texture="textures/gui/background.png",
+                                       atlases=dict(sample=dict(texture="textures/gui/slot.png"))))
+        with zipfile.ZipFile(kit, "w") as archive:
+            archive.writestr("assets/garden/moddedmc/screens.json", json.dumps(catalog))
+            archive.writestr("assets/garden/textures/gui/background.png", b"background")
+        rows = port_clients.scenes(["menu", "plain"], set())
+        port_clients.check_packaged_screens(rows, [kit])
+        self.assertEqual([r["status"] for r in rows], ["blocked", "pending"])
+        self.assertIn("slot.png", rows[0]["reason"])
+        with zipfile.ZipFile(kit, "a") as archive:
+            archive.writestr("assets/garden/textures/gui/slot.png", b"slot")
+        rows = port_clients.scenes(["menu"], set())
+        port_clients.check_packaged_screens(rows, [kit])
+        self.assertEqual(rows[0]["status"], "pending")
+
     def test_missing_json_keeps_harness_parser_location_and_rejects_false_success(self):
         record, stderr = self.root / "report.json", self.root / "stderr.log"
         record.write_bytes(b"")

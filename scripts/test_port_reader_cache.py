@@ -108,6 +108,18 @@ class TestPortReaderCache(unittest.TestCase):
             self.assertEqual(Path(resolved), fake_javac)
 
 
+    def test_explicit_java_home_selects_both_tools_over_an_older_path_jdk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "bin").mkdir()
+            (home / "release").write_text('JAVA_VERSION="25.0.5.1"\n')
+            with mock.patch.dict(os.environ, {"JAVA_HOME": tmp}), \
+                 mock.patch.object(port_classfile.shutil, "which", return_value="/usr/bin/java"):
+                for name in ("javac", "java"):
+                    tool = home / "bin" / (name + (".exe" if os.name == "nt" else ""))
+                    tool.touch()
+                    self.assertEqual(Path(port_classfile._resolve_jdk_tool(name)), tool)
+
     def test_resolve_jdk_tool_caches_default_lookup_by_env(self):
         port_classfile._resolve_jdk_tool.cache_clear()
         with mock.patch.dict(os.environ, {"PATH": "/fake/bin", "JAVA_HOME": ""}, clear=False), \

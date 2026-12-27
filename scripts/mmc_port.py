@@ -1,4 +1,4 @@
-"""Find a mechanic, inspect a release, or diagnose an existing importer run. Read only."""
+"""Find a mechanic, inspect inputs, or diagnose an existing importer run."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -144,6 +144,7 @@ def check_selection(args):
     import port_actions
     import port_checks
     import port_clients
+    import port_screen_art
 
     heading, port, _ = context.port_info(args.mod)
     report = dict(port=port.name)
@@ -193,6 +194,11 @@ def check_selection(args):
                 raw = path.read_bytes()
                 lines = raw.decode("utf-8-sig").splitlines()
                 setup = port_clients.setup_resources(lines)
+                screens = port_screen_art.required_screens(lines)
+                if screens:
+                    case["required_screens"] = [f"{ns}:{key}" for ns, key in screens]
+                    if kit:
+                        port_screen_art.check_screens(screens, files)
                 if not any(re.match(r"^\s*client(?:-step)?\s+", line) for line in lines):
                     case["issue"] = "A stock result requires a client or client-step interaction."
                     continue
@@ -529,6 +535,20 @@ def guide(args):
                 related=[dict(line=headings[j][0] + 1, title=headings[j][1]) for j in matches[1:args.limit + 1]])
 
 
+def stock_inputs(args):
+    import port_stock_inputs as stock
+    if args.stage_to:
+        report = stock.stage(args.gradle_home, args.stage_to)
+        report["staged_game_files"] = True
+    else:
+        report = stock.inspect(args.gradle_home)
+        report["wrapper_present"] = stock.wrapper_present(args.gradle_home)
+    report["next"] = ("Restore the exact files from a verified private source."
+                      if report["missing"] or report["changed"] else
+                      "Verify the isolated wrapper and offline verifyStockRuntimeArtifacts before stock gameplay.")
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
@@ -537,6 +557,7 @@ def main(argv=None):
             ("next", next_rows, "list open checklist entries and stable keys"),
             ("slice", slice_port, "find local evidence and optional JAR method details"),
             ("checks", check_selection, "preflight exact linked or explicitly named fixtures"),
+            ("stock-inputs", stock_inputs, "verify pinned Minecraft inputs before preparing a stock cohort"),
             ("diagnose", diagnose, "explain a cohort claim without replay"),
             ("guide", guide, "read one matching importer guide section")):
         sub = commands.add_parser(name, help=summary, allow_abbrev=False)
@@ -552,6 +573,9 @@ def main(argv=None):
             sub.add_argument("--view", default="releases",
                              choices=("releases", "shared", "drift", "updates", "failures", "splits",
                                       "dependencies", "review"))
+        elif name == "stock-inputs":
+            sub.add_argument("--gradle-home", required=True, type=Path, help="explicit source Gradle home")
+            sub.add_argument("--stage-to", type=Path, help="copy only verified game inputs into a new private directory")
         elif name == "next":
             sub.add_argument("--all", action="store_true", help="include checked entries")
         elif name == "checks":
@@ -580,9 +604,17 @@ def main(argv=None):
         parser.error("expected --limit 1..12 and nonnegative --offset")
     try:
         report = args.run(args)
+        if args.run is stock_inputs:
+            port_audit.measure("stock-inputs", report)
+            if report["missing"] or report["changed"] or report.get("wrapper_present") is False:
+                port_audit.emit("rejected", group="stock-inputs")
+                print(json.dumps(report, indent=2))
+                return 1
         print(json.dumps(report, indent=2, allow_nan=False))
         return 0
     except (ValueError, OSError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+        if args.run is stock_inputs:
+            port_audit.emit("rejected", group="stock-inputs")
         parser.exit(1, f"mmc_port: {str(exc)[:1024]}\n")
 
 
@@ -590,6 +622,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["slice"]:
         mode = "callers" if "--callers" in sys.argv else "method" if "--method" in sys.argv else "slice"
         sys.exit(port_audit.run(main, mode))
-    if sys.argv[1:2] in (["next"], ["checks"]):
+    if sys.argv[1:2] in (["next"], ["checks"], ["stock-inputs"]):
         sys.exit(port_audit.run(main, sys.argv[1]))
     sys.exit(main())
