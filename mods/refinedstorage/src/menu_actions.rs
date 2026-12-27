@@ -714,8 +714,7 @@ pub(super) fn apply_action(ctx: Action<'_>, serial: bool) {
                             session.site,
                             &snapshot,
                             |editor| {
-                                let input =
-                                    editor.pattern.inputs[editor.selected?].as_ref()?.item()?;
+                                let input = editor.pattern.inputs[editor.selected?].as_ref()?;
                                 let tag = alternative_tags(api, input)
                                     .into_iter()
                                     .nth((tag - PROCESSING_ALTERNATIVE) as usize)?;

@@ -473,14 +473,20 @@ impl Opened {
 
 struct RefinedStorage;
 
-/// The selected input's item tags offered as alternatives, one per catalogue slot.
+/// The selected input's eligible tags offered as alternatives, one per catalogue slot.
 const ALTERNATIVE_SLOTS: usize = 27;
 
-fn alternative_tags(api: Runtime, input: &Stack) -> Vec<String> {
-    let mut tags = api
-        .tags
-        .and_then(|tags| tags.memberships("item", &input.id))
-        .unwrap_or_default();
+fn alternative_tags(api: Runtime, input: &processing::Sample) -> Vec<String> {
+    let mut tags = match input {
+        processing::Sample::Item(item) => api
+            .tags
+            .and_then(|tags| tags.memberships("item", &item.id))
+            .unwrap_or_default(),
+        processing::Sample::Fluid { resource, .. } => api
+            .tags
+            .map(|tags| processing::ordinary_fluid_tags(tags, resource))
+            .unwrap_or_default(),
+    };
     tags.truncate(ALTERNATIVE_SLOTS);
     tags
 }
@@ -1632,6 +1638,18 @@ fn pattern_layout(
             {
                 return None;
             }
+            let ordinary_fluid_tag_shape = pattern
+                .inputs
+                .iter()
+                .flatten()
+                .filter(|sample| matches!(sample, processing::Sample::Fluid { .. }))
+                .count()
+                == 1
+                && pattern.outputs.iter().flatten().count() == 1
+                && matches!(
+                    pattern.outputs.iter().flatten().next(),
+                    Some(processing::Sample::Item(_))
+                );
             Some(task::Layout {
                 ingredients: pattern
                     .inputs
@@ -1645,6 +1663,11 @@ fn pattern_layout(
                                 .ingredient_inputs(index, api.tags)
                                 .into_iter()
                                 .map(autocrafting::Resource::Item)
+                                .collect(),
+                            autocrafting::Resource::Fluid(_) if ordinary_fluid_tag_shape => pattern
+                                .fluid_ingredient_inputs(index, api.tags)
+                                .into_iter()
+                                .map(autocrafting::Resource::Fluid)
                                 .collect(),
                             key @ autocrafting::Resource::Fluid(_) => vec![key],
                         };
@@ -1835,7 +1858,9 @@ fn patterns<'a>(api: Runtime, world: World<'a>, net: &Network, crafting: bool) -
         let snapshot = world.entity_snapshot(site)?;
         Some((site, snapshot, None))
     });
-    patterns_from(api, world, crafting, snapshots)
+    let ordinary_fluid_tags =
+        net.bridges.is_empty() && net.external.is_empty() && net.transmitters.is_empty();
+    patterns_from(api, world, crafting, ordinary_fluid_tags, snapshots)
 }
 
 fn patterns_admitted<'a>(
@@ -1844,13 +1869,14 @@ fn patterns_admitted<'a>(
     orders: &bridge::WirelessOrders,
     crafting: bool,
 ) -> Patterns<'a> {
-    patterns_from(api, world, crafting, orders.snapshots())
+    patterns_from(api, world, crafting, false, orders.snapshots())
 }
 
 fn patterns_from<'a>(
     api: Runtime,
     world: World<'a>,
     crafting: bool,
+    ordinary_fluid_tags: bool,
     snapshots: impl Iterator<Item = (Pos, content::EntitySnapshot, Option<bool>)>,
 ) -> Patterns<'a> {
     let mut repository = Patterns {
@@ -1886,7 +1912,26 @@ fn patterns_from<'a>(
             if !crafting && !matches!(&pattern.recipe, autocrafting::Installed::Processing(_)) {
                 continue;
             }
-            if let Some(layout) = pattern_layout(api, world, pattern) {
+            if let Some(mut layout) = pattern_layout(api, world, pattern) {
+                if fluid_processing::has_fluid_alternatives(&layout) {
+                    let ordinary_interface = ordinary_fluid_tags
+                        && blocks::node(api.content, snapshot.state)
+                            .and_then(|node| network::neighbor(site, node.face))
+                            .and_then(|pos| loaded_node(api, world, pos).ok().flatten())
+                            .is_some_and(|node| node.role == Role::Interface);
+                    if !ordinary_interface {
+                        // Other machine targets and linked, wireless or
+                        // external-stock scopes retain the old exact sample.
+                        for ingredient in &mut layout.ingredients {
+                            if matches!(
+                                ingredient.inputs.first(),
+                                Some(autocrafting::Resource::Fluid(_))
+                            ) {
+                                ingredient.inputs.truncate(1);
+                            }
+                        }
+                    }
+                }
                 repository.layouts.push(layout);
                 repository.providers.push(site);
                 repository.mappings.push(pattern.mapping);

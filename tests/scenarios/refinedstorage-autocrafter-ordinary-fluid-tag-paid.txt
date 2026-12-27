@@ -1,0 +1,569 @@
+# -Seed 12345
+# Ordinary Processing tag: one exact water/lava native source pair, one actual whole selected fluid, real Furnace return.
+mods target/mods/refinedstorage.mmc
+datapack tests/fixtures/refinedstorage-ordinary-fluid-tag ordinary_fluid_tag
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+await-cmd 35 \bRF_FLUID_TAG_LOADED_1$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_1
+cmd difficulty peaceful
+cmd fill 1022 149 1022 1039 149 1035 minecraft:stone
+cmd fill 1022 150 1022 1039 155 1035 minecraft:air
+cmd setblock 1028 150 1028 refinedstorage:creative_controller
+cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
+cmd setblock 1028 150 1027 refinedstorage:64b_fluid_storage_block
+cmd setblock 1028 150 1029 refinedstorage:grid[direction=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[direction=north]
+cmd setblock 1029 150 1028 refinedstorage:autocrafter[facing=east]
+cmd setblock 1030 150 1028 refinedstorage:interface
+cmd setblock 1029 150 1027 refinedstorage:importer[facing=east]
+cmd setblock 1030 150 1027 minecraft:barrel
+cmd setblock 1033 150 1028 minecraft:furnace[facing=north]
+cmd setblock 1034 150 1031 minecraft:chest[facing=south]
+cmd setworldspawn 1028 150 1032
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 9901: [0-9]+ tick\(s\)$ && tick query completed 9901
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_FLUID_TAG_EMPTY_NETWORK$ && execute if block 1028 150 1028 refinedstorage:creative_controller if block 1027 150 1028 refinedstorage:1k_storage_block if block 1028 150 1027 refinedstorage:64b_fluid_storage_block unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1034 150 1031 Items[0] unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] unless data entity tester Inventory[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_EMPTY_NETWORK
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.5 with minecraft:lava_bucket 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={FluidTagActor:8800}] 1
+await 12 Replaced a slot on tester
+await-cmd 35 \bRF_FLUID_TAG_REAL_OFFERS$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_REAL_OFFERS
+cmd tp tester 1028.5 150 1031.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 82 minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:oak_log 1$
+bot inventory-click 82 shift-left
+await 12 ^\[bot\] did: inventory-click 82 shift-left$
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 48 minecraft:water_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:chest 1$
+bot expect inventory-within 10 slot 86 minecraft:lava_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:lava_bucket 1$
+bot inventory-click 86 shift-left
+await 12 ^\[bot\] did: inventory-click 86 shift-left$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_ONLY_LAVA_AND_LOG_PAID$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_ONLY_LAVA_AND_LOG_PAID
+# The real editor samples are separate physical articles. The blank control and paid cards are distinct.
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern[minecraft:custom_data={FluidTagControl:8801}] 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.1 with minecraft:oak_log 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.2 with minecraft:charcoal 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket 1
+await 12 Replaced a slot on tester
+cmd item replace entity tester hotbar.6 with refinedstorage:pattern[minecraft:custom_data={FluidTagPaid:8802}] 1
+await 12 Replaced a slot on tester
+cmd tp tester 1027.5 150 1024.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1027 north
+await 12 ^\[bot\] did: use 1027 150 1027 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 48 left
+await 12 ^\[bot\] did: inventory-click 48 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 35 \bRF_FLUID_TAG_EDITOR_OPEN$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_FLUID_TAG_EDITOR_OPEN
+bot expect inventory-within 10 slot 82 minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:oak_log 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 83 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 83 minecraft:charcoal 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:charcoal 1$
+bot inventory-click 9 left
+await 12 ^\[bot\] did: inventory-click 9 left$
+bot expect inventory-within 10 cursor minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:charcoal 1$
+bot inventory-click 83 left
+await 12 ^\[bot\] did: inventory-click 83 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 44 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 44 left
+await 12 ^\[bot\] did: inventory-click 44 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 44 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 44 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 84 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 84 minecraft:water_bucket 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:water_bucket 1$
+bot inventory-click 84 left
+await 12 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+await-cmd 35 \bRF_FLUID_TAG_EXACT_WATER_UNTAGGED_EDITOR$ && execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data block 1027 150 1027 refinedstorage_processing_editor.inputs[1]{id:"minecraft:oak_log",count:1} if data block 1027 150 1027 refinedstorage_processing_editor.outputs[0]{id:"minecraft:charcoal",count:1} unless data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:charcoal",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_EXACT_WATER_UNTAGGED_EDITOR
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp tester 1027.5 150 1024.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1027 150 1027 north
+await-all 14 ^\[bot\] did: use 1027 150 1027 north$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_FLUID_TAG_UNALLOW_CARD_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] if data entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_UNALLOW_CARD_PAID
+cmd tp tester 1029.5 150 1030.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1029.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1029\.5 150\.5 1028\.95$
+bot hotbar 0
+await 12 ^\[bot\] did: hotbar 0$
+bot use 1029 150 1028 south
+await-all 14 ^\[bot\] did: use 1029 150 1028 south$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_FLUID_TAG_CONTROL_INSTALLED$ && execute if data block 1029 150 1028 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagControl:8801}}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagControl:8801}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_CONTROL_INSTALLED
+cmd tp tester 1028.5 150 1031.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:charcoal 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:barrier 1$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+await-cmd 35 \bRF_FLUID_TAG_EXACT_WATER_REQUEST_REFUSED$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_EXACT_WATER_REQUEST_REFUSED
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+# Real ejection of the exact former card, then one real tag choice on the fluid sample.
+cmd tp tester 1029.5 150 1030.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1029.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1029\.5 150\.5 1028\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1029 150 1028 south
+await 12 ^\[bot\] did: use 1029 150 1028 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 18 minecraft:barrier 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 18 minecraft:barrier 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 18 left
+await 12 ^\[bot\] did: inventory-click 18 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_CONTROL_RETURNED_ONCE$ && execute if data entity tester Inventory[{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data entity tester Inventory[{Slot:6b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_CONTROL_RETURNED_ONCE
+cmd tp tester 1027.5 150 1024.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1027 150 1027 north
+await 12 ^\[bot\] did: use 1027 150 1027 north$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:water_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:water_bucket 1$
+bot expect inventory-within 10 slot 49 minecraft:name_tag 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:name_tag 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 18 minecraft:lava_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 18 minecraft:lava_bucket 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 18 left
+await 12 ^\[bot\] did: inventory-click 18 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 35 \bRF_FLUID_TAG_REAL_FLUID_TAG_ALLOWED$ && execute if data block 1027 150 1027 refinedstorage_processing_editor{selected:0} if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] unless data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][1] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_REAL_FLUID_TAG_ALLOWED
+await-cmd 35 ^.*1027, 150, 1027 has the following block data: "moddedmc_test:ordinary_processing_fluids"\s*$ && data get block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0]
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 49 left
+await 12 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+await-cmd 35 \bRF_FLUID_TAG_EDITOR_TAG_RETAINED$ && execute unless data block 1027 150 1027 refinedstorage_processing_editor.selected if data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_EDITOR_TAG_RETAINED
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tp tester 1027.5 150 1024.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1027.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1027\.5 150\.5 1027\.05$
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+bot use 1027 150 1027 north
+await-all 14 ^\[bot\] did: use 1027 150 1027 north$ && Refined Storage processing Pattern encoded
+await-cmd 35 \bRF_FLUID_TAG_ALLOWED_CARD_PAID$ && execute if data entity tester Inventory[{Slot:6b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data entity tester Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_ALLOWED_CARD_PAID
+cmd tp tester 1029.5 150 1030.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1029.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1029\.5 150\.5 1028\.95$
+bot hotbar 6
+await 12 ^\[bot\] did: hotbar 6$
+bot use 1029 150 1028 south
+await-all 14 ^\[bot\] did: use 1029 150 1028 south$ && Autocrafter Pattern installed
+await-cmd 35 \bRF_FLUID_TAG_ALLOWED_INSTALLED$ && execute if data block 1029 150 1028 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagPaid:8802}}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[1] unless data entity tester Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_ALLOWED_INSTALLED
+# Physical reference log and charcoal are placed in an independent chest. Neither can pay this task.
+cmd tp tester 1034.5 150 1033.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1034.5 150.5 1031.95
+await 12 ^\[bot\] did: look-at 1034\.5 150\.5 1031\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1034 150 1031 south
+await 12 ^\[bot\] did: use 1034 150 1031 south$
+bot expect inventory-within 10 menu-after 63
+await-all 12 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 55 minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:oak_log 1$
+bot inventory-click 55 shift-left
+await 12 ^\[bot\] did: inventory-click 55 shift-left$
+bot expect inventory-within 10 slot 56 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 56 minecraft:charcoal 1$
+bot inventory-click 56 shift-left
+await 12 ^\[bot\] did: inventory-click 56 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_SAMPLES_SEPARATE$ && execute if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:charcoal"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_SAMPLES_SEPARATE
+cmd tp tester 1028.5 150 1031.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot expect inventory-within 10 slot 0 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:charcoal 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 49 minecraft:lime_dye 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 49 minecraft:lime_dye 1$
+await-cmd 35 \bRF_FLUID_TAG_LAVA_ALTERNATIVE_PREVIEW_NO_DEBIT$ && execute if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_LAVA_ALTERNATIVE_PREVIEW_NO_DEBIT
+bot inventory-click 49 left
+await-all 14 ^\[bot\] did: inventory-click 49 left$ && Autocrafting task started
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 9902: [0-9]+ tick\(s\)$ && tick query completed 9902
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE$ && execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1030 150 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1030 150 1028 refinedstorage_interface.stock."0"[1] if data block 1030 150 1028 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1} unless data block 1030 150 1028 refinedstorage_interface.stock."2" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:charcoal"},amount:1L}],simulated:[{item:{fluid:"minecraft:lava"},amount:1000L},{item:{id:"minecraft:oak_log"},amount:1L}]}}] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[0].progress.simulated[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE
+await-cmd 35 ^.*1029, 150, 1028 has the following block data: -?[0-9]+L\s*$ && data get block 1029 150 1028 refinedstorage_autocrafting.tasks[0].id
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|failed to save|failed to flush
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+await-cmd 35 \bRF_FLUID_TAG_LOADED_2$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_2
+await-cmd 35 \bRF_FLUID_TAG_COLD_WHOLE_SELECTED_LAVA$ && execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1030 150 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1030 150 1028 refinedstorage_interface.stock."0"[1] if data block 1030 150 1028 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1} unless data block 1030 150 1028 refinedstorage_interface.stock."2" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:charcoal"},amount:1L}],simulated:[{item:{fluid:"minecraft:lava"},amount:1000L},{item:{id:"minecraft:oak_log"},amount:1L}]}}] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[0].progress.simulated[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_WHOLE_SELECTED_LAVA
+await-cmd 35 ^.*1029, 150, 1028 has the following block data: -?[0-9]+L\s*$ && data get block 1029 150 1028 refinedstorage_autocrafting.tasks[0].id
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 9903: [0-9]+ tick\(s\)$ && tick query completed 9903
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_FLUID_TAG_COLD_SAME_PHYSICAL_PAYER$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:charcoal"}] run say RF_FLUID_TAG_COLD_SAME_PHYSICAL_PAYER
+# Physically transfer the exact escrowed log and fill the same real empty bucket from the selected lava.
+cmd tp tester 1030.5 150 1030.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1030.5 150.5 1028.95
+await 12 ^\[bot\] did: look-at 1030\.5 150\.5 1028\.95$
+bot hotbar 5
+await 12 ^\[bot\] did: hotbar 5$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1030 150 1028 south
+await 12 ^\[bot\] did: use 1030 150 1028 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 27 minecraft:lava_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 27 minecraft:lava_bucket 1$
+bot expect inventory-within 10 slot 28 minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 28 minecraft:oak_log 1$
+bot inventory-click 28 left
+await 12 ^\[bot\] did: inventory-click 28 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 82 minecraft:air 0$
+bot inventory-click 82 left
+await 12 ^\[bot\] did: inventory-click 82 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 86 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 86 minecraft:bucket 1$
+bot inventory-click 45 left
+await 12 ^\[bot\] did: inventory-click 45 left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_EXACT_PHYSICAL_FUEL_AND_LOG$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_EXACT_PHYSICAL_FUEL_AND_LOG
+cmd tp tester 1033.5 150 1025.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1033.5 150.5 1028.05
+await 12 ^\[bot\] did: look-at 1033\.5 150\.5 1028\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1033 150 1028 north
+await 12 ^\[bot\] did: use 1033 150 1028 north$
+bot expect inventory-within 10 menu-after 39
+await-all 12 ^\[bot\] expect inventory ok menu 39 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 39$
+bot expect inventory-within 10 slot 31 minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 31 minecraft:oak_log 1$
+bot inventory-click 31 left
+await 12 ^\[bot\] did: inventory-click 31 left$
+bot expect inventory-within 10 cursor minecraft:oak_log 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:oak_log 1$
+bot inventory-click 0 left
+await 12 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 35 minecraft:lava_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 35 minecraft:lava_bucket 1$
+bot inventory-click 35 left
+await 12 ^\[bot\] did: inventory-click 35 left$
+bot expect inventory-within 10 cursor minecraft:lava_bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:lava_bucket 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+cmd tick sprint 20t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 9904: [0-9]+ tick\(s\)$ && tick query completed 9904
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_FLUID_TAG_FURNACE_REAL_PAID_INPUT$ && execute if data block 1033 150 1028 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block 1033 150 1028 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_FURNACE_REAL_PAID_INPUT
+cmd tick sprint 240t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 9905: [0-9]+ tick\(s\)$ && tick query completed 9905
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 10 slot 2 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 2 minecraft:charcoal 1$
+bot inventory-click 2 left
+await 12 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 10 cursor minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:charcoal 1$
+bot expect inventory-within 10 slot 31 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 31 minecraft:air 0$
+bot inventory-click 31 left
+await 12 ^\[bot\] did: inventory-click 31 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot expect inventory-within 10 slot 1 minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 1 minecraft:bucket 1$
+bot inventory-click 1 left
+await 12 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:bucket 1$
+bot expect inventory-within 10 slot 35 minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 slot 35 minecraft:air 0$
+bot inventory-click 35 left
+await 12 ^\[bot\] did: inventory-click 35 left$
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:air 0$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_REAL_SMELTED_RETURN_AND_EMPTY$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:charcoal",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data block 1033 150 1028 Items[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_REAL_SMELTED_RETURN_AND_EMPTY
+cmd tp tester 1030.5 150 1024.9 0 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1030.5 150.5 1027.05
+await 12 ^\[bot\] did: look-at 1030\.5 150\.5 1027\.05$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1030 150 1027 north
+await 12 ^\[bot\] did: use 1030 150 1027 north$
+bot expect inventory-within 10 menu-after 63
+await-all 12 ^\[bot\] expect inventory ok menu 63 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 63$
+bot expect inventory-within 10 slot 55 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 55 minecraft:charcoal 1$
+bot inventory-click 55 shift-left
+await 12 ^\[bot\] did: inventory-click 55 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+cmd tick sprint 40t
+await 90 \[bot\].*commands.tick.sprint.report
+await-cmd 45 ^Completed overworld game time 9906: [0-9]+ tick\(s\)$ && tick query completed 9906
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \bRF_FLUID_TAG_REAL_IMPORTER_RETURNED_ONCE$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data entity tester Inventory[{id:"minecraft:charcoal"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] run say RF_FLUID_TAG_REAL_IMPORTER_RETURNED_ONCE
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|failed to save|failed to flush
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1022 1022 1039 1035
+await-cmd 35 \bRF_FLUID_TAG_LOADED_3$ && execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_3
+await-cmd 35 \bRF_FLUID_TAG_COLD_EXACT_ONE_RESULT$ && execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_EXACT_ONE_RESULT
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 45 ^Completed overworld game time 9907: [0-9]+ tick\(s\)$ && tick query completed 9907
+await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 35 \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\] && data get entity tester UUID
+await-cmd 35 \bRF_FLUID_TAG_COLD_NO_PAYER_COPY$ && execute unless data entity tester Inventory[{id:"minecraft:charcoal"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_NO_PAYER_COPY
+cmd tp tester 1028.5 150 1031.9 180 25
+await-all 12 Teleported tester && \[bot\] teleported to
+bot look-at 1028.5 150.5 1029.95
+await 12 ^\[bot\] did: look-at 1028\.5 150\.5 1029\.95$
+bot hotbar 8
+await 12 ^\[bot\] did: hotbar 8$
+bot menu-mark closed
+await 12 ^\[bot\] did: menu-mark closed$
+bot use 1028 150 1029 south
+await 12 ^\[bot\] did: use 1028 150 1029 south$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:crafting_table 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:crafting_table 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:barrel 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:barrel 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
+bot inventory-click 50 left
+await 12 ^\[bot\] did: inventory-click 50 left$
+bot expect inventory-within 10 menu-after 90
+await-all 12 ^\[bot\] expect inventory ok menu 90 after generation [0-9]+: window [0-9]+ generation [0-9]+$ && ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 50 minecraft:chest 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 50 minecraft:chest 1$
+bot expect inventory-within 10 slot 0 minecraft:charcoal 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:charcoal 1$
+bot inventory-click 0 shift-left
+await 12 ^\[bot\] did: inventory-click 0 shift-left$
+bot inventory-close
+await 12 ^\[bot\] did: inventory-close$
+await-cmd 35 \bRF_FLUID_TAG_FINAL_REAL_RESULT_NO_COPY$ && execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity tester Inventory[{id:"minecraft:charcoal",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=tester,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_FINAL_REAL_RESULT_NO_COPY
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:charcoal 0
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:water_bucket 0
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:bucket 0
+await-cmd 35 ^Found 1 matching item\(s\) on player tester$ && clear tester refinedstorage:pattern 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error|failed to save|failed to flush
+bot quit
+stop
+

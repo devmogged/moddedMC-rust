@@ -54,6 +54,54 @@ pub(crate) fn guarded(task: &Task<Resource>, external: bool) -> bool {
                 || task.patterns.iter().all(|p| !p.layout.external)))
 }
 
+pub(crate) fn has_fluid_alternatives(layout: &Layout<Resource>) -> bool {
+    layout.ingredients.iter().any(|ingredient| {
+        ingredient.inputs.len() > 1
+            && ingredient.inputs.iter().any(|key| matches!(key, Resource::Fluid(_)))
+    })
+}
+
+/// The new tag route may select either full plain source, never a split or a
+/// chained/multi-iteration payment. The task is checked before its first debit.
+fn ordinary_fluid_tag_task(task: &Task<Resource>) -> bool {
+    let [pattern] = task.patterns.as_slice() else {
+        return false;
+    };
+    let crate::task::Progress::External(progress) = &pattern.progress else {
+        return false;
+    };
+    if !pattern.root
+        || progress.original_iterations != 1
+        || !matches!(pattern.layout.outputs.as_slice(), [(Resource::Item(_), _)])
+        || !pattern.layout.byproducts.is_empty()
+    {
+        return false;
+    }
+    let mut fluid = None;
+    for (index, ingredient) in pattern.layout.ingredients.iter().enumerate() {
+        match ingredient.inputs.as_slice() {
+            [Resource::Item(_)] => {}
+            [Resource::Fluid(first), Resource::Fluid(second)]
+                if fluid.is_none()
+                    && crate::processing::ordinary_fluid_alternate(first).as_ref() == Some(second) =>
+            {
+                fluid = Some((index, ingredient));
+            }
+            _ => return false,
+        }
+    }
+    let Some((index, ingredient)) = fluid else {
+        return false;
+    };
+    let Some([(chosen, amount)]) = pattern.ingredients.get(&index).map(|list| list.entries()) else {
+        return false;
+    };
+    ingredient.amount > 0
+        && *amount == ingredient.amount
+        && ingredient.inputs.contains(chosen)
+        && task.initial_requirements.get(chosen) == *amount
+}
+
 pub(crate) fn supports(task: &Task<Resource>) -> bool {
     if !uses_fluid(task) {
         return true;
@@ -89,6 +137,12 @@ pub(crate) fn supports(task: &Task<Resource>) -> bool {
     };
     if roots.next().is_some() || !patterns.iter().all(supported) {
         return false;
+    }
+    if patterns
+        .iter()
+        .any(|pattern| has_fluid_alternatives(&pattern.layout))
+    {
+        return ordinary_fluid_tag_task(task);
     }
     if patterns.len() == 1 {
         return true;
@@ -517,6 +571,7 @@ impl Machines<'_, '_> {
         machine: &EntitySnapshot,
         inputs: &[(Resource, u64)],
         lock: autocrafting::LockMode,
+        ordinary_fluid_tag: bool,
     ) -> Option<Staged> {
         let api = self.patterns.api;
         let world = self.patterns.world;
@@ -535,6 +590,11 @@ impl Machines<'_, '_> {
                 .filter(|before| before.state == state[0])?;
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
+        }
+        // Re-admit the exact actual target here as well as at plan discovery.
+        // A replaced or non-Interface sink cannot pay this new fluid tag route.
+        if ordinary_fluid_tag {
+            return None;
         }
         if inputs.len() > 1 && inputs.iter().any(|(r, _)| matches!(r, Resource::Fluid(_))) {
             let before = world
@@ -735,6 +795,10 @@ impl Machines<'_, '_> {
         let Some(root) = chaining_root(self.patterns.api, self.patterns.world, site) else {
             return SinkResult::Skipped;
         };
+        let ordinary_fluid_tag = has_fluid_alternatives(layout);
+        if ordinary_fluid_tag && root != site {
+            return SinkResult::Skipped;
+        }
         let Some((before, mut crafter)) = self.locks.read(self.patterns.world, root) else {
             return SinkResult::Skipped;
         };
@@ -750,7 +814,9 @@ impl Machines<'_, '_> {
                 None => return SinkResult::Skipped,
             }
         }
-        let Some(prepared) = self.predict(root, &before, resources, crafter.lock_mode) else {
+        let Some(prepared) =
+            self.predict(root, &before, resources, crafter.lock_mode, ordinary_fluid_tag)
+        else {
             return SinkResult::Rejected;
         };
         if !simulate {
@@ -1328,6 +1394,71 @@ mod chain_admission {
             outputs: vec![(output, 1)],
             byproducts: vec![],
         }
+    }
+
+    struct FluidTagGraph(Layout<Resource>);
+
+    impl crate::task::Repository<Resource> for FluidTagGraph {
+        fn by_output(&self, key: &Resource) -> Vec<usize> {
+            if output_amount(&self.0, key).is_some_and(|amount| amount > 0) {
+                vec![0]
+            } else {
+                vec![]
+            }
+        }
+
+        fn layout(&self, _: usize) -> &Layout<Resource> {
+            &self.0
+        }
+    }
+
+    #[test]
+    fn ordinary_fluid_tag_reserves_one_whole_selected_source_and_refuses_split_iterations() {
+        let water = fluid("minecraft:water");
+        let lava = fluid("minecraft:lava");
+        let log = Resource::Item(Stack::of("minecraft:oak_log").unwrap());
+        let charcoal = Resource::Item(Stack::of("minecraft:charcoal").unwrap());
+        let mut layout = stage(water.clone(), charcoal.clone());
+        layout.ingredients[0] = Ingredient {
+            amount: 1_000,
+            inputs: vec![water.clone(), lava.clone()],
+        };
+        layout.ingredients.push(Ingredient {
+            amount: 1,
+            inputs: vec![log.clone()],
+        });
+        let graph = FluidTagGraph(layout);
+        let task = |funds: crate::task::List<Resource>, amount| {
+            crate::task::calculate_plan(&graph, &funds, &charcoal, amount)
+                .map(|plan| Task::new(&graph, plan))
+        };
+
+        let paid = task(
+            [(lava.clone(), 1_000), (log.clone(), 1)].into_iter().collect(),
+            1,
+        ).unwrap();
+        assert!(supports(&paid));
+        assert_eq!(paid.initial_requirements.get(&lava), 1_000);
+        assert_eq!(paid.initial_requirements.get(&water), 0);
+        let exact = task(
+            [(water.clone(), 1_000), (log.clone(), 1)].into_iter().collect(),
+            1,
+        ).unwrap();
+        assert!(supports(&exact));
+        assert_eq!(exact.initial_requirements.get(&water), 1_000);
+        assert_eq!(exact.initial_requirements.get(&lava), 0);
+        let split = task(
+            [(lava.clone(), 500), (water.clone(), 500), (log.clone(), 1)]
+                .into_iter()
+                .collect(),
+            1,
+        ).unwrap();
+        assert!(!supports(&split));
+        let repeated = task(
+            [(lava, 2_000), (log, 2)].into_iter().collect(),
+            2,
+        ).unwrap();
+        assert!(!supports(&repeated));
     }
 
     #[test]

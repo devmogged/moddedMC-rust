@@ -1,0 +1,602 @@
+# packages: refinedstorage.mmc
+# Ordinary Processing tag: one exact water/lava native source pair, one actual whole selected fluid, real Furnace return.
+seed 12345
+area 1020 144 1020 1042 158 1038
+properties gamemode=survival
+properties save-player-data=true
+world-file ../../fixtures/refinedstorage-ordinary-fluid-tag/pack.mcmeta datapacks/ordinary_fluid_tag/pack.mcmeta
+world-file ../../fixtures/refinedstorage-ordinary-fluid-tag/data/moddedmc_test/tags/fluid/ordinary_processing_fluids.json datapacks/ordinary_fluid_tag/data/moddedmc_test/tags/fluid/ordinary_processing_fluids.json
+gamerules deterministic
+start
+completed-clock
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_1
+expect \bRF_FLUID_TAG_LOADED_1$
+cmd difficulty peaceful
+cmd fill 1022 149 1022 1039 149 1035 minecraft:stone
+cmd fill 1022 150 1022 1039 155 1035 minecraft:air
+cmd setblock 1028 150 1028 refinedstorage:creative_controller
+cmd setblock 1027 150 1028 refinedstorage:1k_storage_block
+cmd setblock 1028 150 1027 refinedstorage:64b_fluid_storage_block
+cmd setblock 1028 150 1029 refinedstorage:grid[direction=south]
+cmd setblock 1027 150 1027 refinedstorage:pattern_grid[direction=north]
+cmd setblock 1029 150 1028 refinedstorage:autocrafter[facing=east]
+cmd setblock 1030 150 1028 refinedstorage:interface
+cmd setblock 1029 150 1027 refinedstorage:importer[facing=east]
+cmd setblock 1030 150 1027 minecraft:barrel
+cmd setblock 1033 150 1028 minecraft:furnace[facing=north]
+cmd setblock 1034 150 1031 minecraft:chest[facing=south]
+cmd setworldspawn 1028 150 1032
+tick 30
+completed-clock
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if block 1028 150 1028 refinedstorage:creative_controller if block 1027 150 1028 refinedstorage:1k_storage_block if block 1028 150 1027 refinedstorage:64b_fluid_storage_block unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1034 150 1031 Items[0] unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_EMPTY_NETWORK
+expect \bRF_FLUID_TAG_EMPTY_NETWORK$
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 1
+cmd item replace entity TestClient hotbar.5 with minecraft:lava_bucket 1
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={FluidTagActor:8800}] 1
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_REAL_OFFERS
+expect \bRF_FLUID_TAG_REAL_OFFERS$
+client camera {"pos":[1028.5,150,1031.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_ONLY_LAVA_AND_LOG_PAID
+expect \bRF_FLUID_TAG_ONLY_LAVA_AND_LOG_PAID$
+# The real editor samples are separate physical articles. The blank control and paid cards are distinct.
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern[minecraft:custom_data={FluidTagControl:8801}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_log 1
+cmd item replace entity TestClient hotbar.2 with minecraft:charcoal 1
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket 1
+cmd item replace entity TestClient hotbar.6 with refinedstorage:pattern[minecraft:custom_data={FluidTagPaid:8802}] 1
+client camera {"pos":[1027.5,150,1024.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor{enabled:1b,sampleFluid:0b} run say RF_FLUID_TAG_EDITOR_OPEN
+expect \bRF_FLUID_TAG_EDITOR_OPEN$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":44,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/44/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data block 1027 150 1027 refinedstorage_processing_editor.inputs[1]{id:"minecraft:oak_log",count:1} if data block 1027 150 1027 refinedstorage_processing_editor.outputs[0]{id:"minecraft:charcoal",count:1} unless data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:charcoal",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_EXACT_WATER_UNTAGGED_EDITOR
+expect \bRF_FLUID_TAG_EXACT_WATER_UNTAGGED_EDITOR$
+client-step 8 close_screen
+completed-clock
+client camera {"pos":[1027.5,150,1024.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_UNALLOW_CARD_PAID
+expect \bRF_FLUID_TAG_UNALLOW_CARD_PAID$
+client camera {"pos":[1029.5,150,1030.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1029.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,150,1028]}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1029 150 1028 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagControl:8801}}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagControl:8801}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_CONTROL_INSTALLED
+expect \bRF_FLUID_TAG_CONTROL_INSTALLED$
+client camera {"pos":[1028.5,150,1031.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:barrier"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"There are missing resources."}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_EXACT_WATER_REQUEST_REFUSED
+expect \bRF_FLUID_TAG_EXACT_WATER_REQUEST_REFUSED$
+client-step 8 close_screen
+completed-clock
+# Real ejection of the exact former card, then one real tag choice on the fluid sample.
+client camera {"pos":[1029.5,150,1030.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1029.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:barrier"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":18,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client-step 8 close_screen
+completed-clock
+cmd execute if data entity TestClient Inventory[{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_CONTROL_RETURNED_ONCE
+expect \bRF_FLUID_TAG_CONTROL_RETURNED_ONCE$
+client camera {"pos":[1027.5,150,1024.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:name_tag"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
+client assert_result {"pointer":"/slots/18/properties/name","equals":"#moddedmc_test:ordinary_processing_fluids"}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":18,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+cmd execute if data block 1027 150 1027 refinedstorage_processing_editor{selected:0} if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] unless data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_REAL_FLUID_TAG_ALLOWED
+expect \bRF_FLUID_TAG_REAL_FLUID_TAG_ALLOWED$
+cmd data get block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0]
+expect ^.*1027, 150, 1027 has the following block data: "moddedmc_test:ordinary_processing_fluids"\s*$
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+cmd execute unless data block 1027 150 1027 refinedstorage_processing_editor.selected if data block 1027 150 1027 refinedstorage_processing_editor.alternatives[0][0] if data block 1027 150 1027 refinedstorage_processing_editor.inputs[0]{amount:81000L,resource:{type:"refinedstorage:fluid",fluid:"minecraft:water"}} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_EDITOR_TAG_RETAINED
+expect \bRF_FLUID_TAG_EDITOR_TAG_RETAINED$
+client-step 8 close_screen
+completed-clock
+client camera {"pos":[1027.5,150,1024.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1027.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client hotbar_select {"slot":6}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_ALLOWED_CARD_PAID
+expect \bRF_FLUID_TAG_ALLOWED_CARD_PAID$
+client camera {"pos":[1029.5,150,1030.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1029.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1029,150,1028]}
+client hotbar_select {"slot":6}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if data block 1029 150 1028 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagPaid:8802}}}}] unless data block 1029 150 1028 refinedstorage_autocrafting.patterns[1] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{FluidTagPaid:8802}}}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_ALLOWED_INSTALLED
+expect \bRF_FLUID_TAG_ALLOWED_INSTALLED$
+# Physical reference log and charcoal are placed in an independent chest. Neither can pay this task.
+client camera {"pos":[1034.5,150,1033.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1034.5,150.5,1031.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1034,150,1031]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/56/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+cmd execute if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_SAMPLES_SEPARATE
+expect \bRF_FLUID_TAG_SAMPLES_SEPARATE$
+client camera {"pos":[1028.5,150,1031.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+cmd execute if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] if data block 1028 150 1027 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_LAVA_ALTERNATIVE_PREVIEW_NO_DEBIT
+expect \bRF_FLUID_TAG_LAVA_ALTERNATIVE_PREVIEW_NO_DEBIT$
+client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1030 150 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1030 150 1028 refinedstorage_interface.stock."0"[1] if data block 1030 150 1028 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1} unless data block 1030 150 1028 refinedstorage_interface.stock."2" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:charcoal"},amount:1L}],simulated:[{item:{fluid:"minecraft:lava"},amount:1000L},{item:{id:"minecraft:oak_log"},amount:1L}]}}] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[0].progress.simulated[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE
+expect \bRF_FLUID_TAG_WHOLE_SELECTED_LAVA_IN_REAL_INTERFACE$
+cmd data get block 1029 150 1028 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1029, 150, 1028 has the following block data: -?[0-9]+L\s*$
+client assert_no_render_errors
+client disconnect
+restart
+
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_2
+expect \bRF_FLUID_TAG_LOADED_2$
+cmd execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1030 150 1028 refinedstorage_interface.stock."0"[{id:"minecraft:lava",amount:1000L}] unless data block 1030 150 1028 refinedstorage_interface.stock."0"[1] if data block 1030 150 1028 refinedstorage_interface.stock."1"{id:"minecraft:oak_log",count:1} unless data block 1030 150 1028 refinedstorage_interface.stock."2" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[{root:1b,progress:{original:1L,toSend:0L,received:0L,expected:[{item:{id:"minecraft:charcoal"},amount:1L}],simulated:[{item:{fluid:"minecraft:lava"},amount:1000L},{item:{id:"minecraft:oak_log"},amount:1L}]}}] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[1] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0].patterns[0].progress.simulated[{item:{fluid:"minecraft:water"}}] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_WHOLE_SELECTED_LAVA
+expect \bRF_FLUID_TAG_COLD_WHOLE_SELECTED_LAVA$
+cmd data get block 1029 150 1028 refinedstorage_autocrafting.tasks[0].id
+expect ^.*1029, 150, 1028 has the following block data: -?[0-9]+L\s*$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{FluidTagControl:8801}}}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] run say RF_FLUID_TAG_COLD_SAME_PHYSICAL_PAYER
+expect \bRF_FLUID_TAG_COLD_SAME_PHYSICAL_PAYER$
+# Physically transfer the exact escrowed log and fill the same real empty bucket from the selected lava.
+client camera {"pos":[1030.5,150,1030.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1030.5,150.5,1028.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1028]}
+client hotbar_select {"slot":5}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/27/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+client-step 12 slot_click {"slot":28,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/86/count","equals":1}
+client-step 12 slot_click {"slot":45,"button":0,"mode":"pickup"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:oak_log",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_EXACT_PHYSICAL_FUEL_AND_LOG
+expect \bRF_FLUID_TAG_EXACT_PHYSICAL_FUEL_AND_LOG$
+client camera {"pos":[1033.5,150,1025.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1033.5,150.5,1028.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,150,1028]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/35/count","equals":1}
+client-step 12 slot_click {"slot":35,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data block 1033 150 1028 Items[{Slot:0b,id:"minecraft:oak_log",count:1}] if data block 1033 150 1028 Items[{Slot:1b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] unless data entity TestClient Inventory[{id:"minecraft:lava_bucket"}] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_FURNACE_REAL_PAID_INPUT
+expect \bRF_FLUID_TAG_FURNACE_REAL_PAID_INPUT$
+tick 240
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 12 slot_click {"slot":2,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/31/count","equals":0}
+client-step 12 slot_click {"slot":31,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/35/count","equals":0}
+client-step 12 slot_click {"slot":35,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:charcoal",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] unless data block 1033 150 1028 Items[0] if data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_REAL_SMELTED_RETURN_AND_EMPTY
+expect \bRF_FLUID_TAG_REAL_SMELTED_RETURN_AND_EMPTY$
+client camera {"pos":[1030.5,150,1024.9],"yaw":0,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1030.5,150.5,1027.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1027]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/55/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/55/count","equals":1}
+client-step 12 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+tick 40
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] run say RF_FLUID_TAG_REAL_IMPORTER_RETURNED_ONCE
+expect \bRF_FLUID_TAG_REAL_IMPORTER_RETURNED_ONCE$
+client assert_no_render_errors
+client disconnect
+restart
+
+cmd forceload add 1022 1022 1039 1035
+tick 40
+completed-clock
+cmd execute if loaded 1022 149 1022 if loaded 1039 149 1035 if loaded 1022 155 1035 if loaded 1039 155 1022 run say RF_FLUID_TAG_LOADED_3
+expect \bRF_FLUID_TAG_LOADED_3$
+cmd execute if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_EXACT_ONE_RESULT
+expect \bRF_FLUID_TAG_COLD_EXACT_ONE_RESULT$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:charcoal"}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] if data block 1027 150 1028 refinedstorage_storage_block.items[{item:{id:"minecraft:charcoal"},amount:1L}] unless data block 1027 150 1028 refinedstorage_storage_block.items[1] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_COLD_NO_PAYER_COPY
+expect \bRF_FLUID_TAG_COLD_NO_PAYER_COPY$
+client camera {"pos":[1028.5,150,1031.9],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[1028.5,150.5,1029.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1029]}
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:crafting_table"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:barrel"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen {"include_item_properties":true}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:chest"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+completed-clock
+client-step 8 close_screen
+completed-clock
+cmd execute unless data block 1027 150 1028 refinedstorage_storage_block.items[0] unless data block 1028 150 1027 refinedstorage_storage_block.fluids[0] unless data block 1029 150 1028 refinedstorage_autocrafting.tasks[0] unless data block 1030 150 1028 refinedstorage_interface.stock."0" unless data block 1030 150 1028 refinedstorage_interface.stock."1" unless data block 1030 150 1027 Items[0] unless data block 1033 150 1028 Items[0] if data block 1034 150 1031 Items[{id:"minecraft:oak_log",count:1}] if data block 1034 150 1031 Items[{id:"minecraft:charcoal",count:1}] unless data block 1034 150 1031 Items[2] if data entity TestClient Inventory[{id:"minecraft:charcoal",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{FluidTagActor:8800}}}] if entity @a[name=TestClient,gamemode=survival] unless entity @e[type=minecraft:item,x=1022,y=149,z=1022,dx=17,dy=8,dz=13] run say RF_FLUID_TAG_FINAL_REAL_RESULT_NO_COPY
+expect \bRF_FLUID_TAG_FINAL_REAL_RESULT_NO_COPY$
+cmd clear TestClient minecraft:charcoal 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:water_bucket 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:bucket 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient refinedstorage:pattern 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+client assert_no_render_errors
+client disconnect
+stop
+

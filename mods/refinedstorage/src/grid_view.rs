@@ -1292,25 +1292,33 @@ pub(super) fn show_view_scoped(
                 slots[49] = indicator("minecraft:name_tag");
                 if alternatives_open
                     && let Some(index) = editor.selected
-                    && let Some(input) = editor.pattern.inputs[index]
-                        .as_ref()
-                        .and_then(processing::Sample::item)
+                    && let Some(input) = editor.pattern.inputs[index].as_ref()
                 {
                     let allowed = &editor.pattern.alternatives[index];
                     for (n, tag) in alternative_tags(api, input).iter().enumerate() {
                         // A member other than the input shows what the tag adds.
-                        let member = api
-                            .tags
-                            .and_then(|tags| tags.values("item", tag))
-                            .and_then(|ids| ids.into_iter().find(|id| *id != input.id))
-                            .and_then(|id| Stack::of(&id))
-                            .unwrap_or_else(|| input.clone());
-                        slots[18 + n] = decorated(
-                            &member,
-                            Some(&format!("#{tag}")),
-                            &[],
-                            allowed.binary_search(tag).is_ok(),
-                        );
+                        let member = match input {
+                            processing::Sample::Item(input) => Some(
+                                api.tags
+                                    .and_then(|tags| tags.values("item", tag))
+                                    .and_then(|ids| ids.into_iter().find(|id| *id != input.id))
+                                    .and_then(|id| Stack::of(&id))
+                                    .unwrap_or_else(|| input.clone()),
+                            ),
+                            processing::Sample::Fluid { resource, .. } => {
+                                processing::ordinary_fluid_alternate(resource)
+                                    .and_then(|alternate| fluid_storage::bucket_item(&alternate))
+                                    .and_then(|id| Stack::of(&id))
+                            }
+                        };
+                        slots[18 + n] = member.and_then(|member| {
+                            decorated(
+                                &member,
+                                Some(&format!("#{tag}")),
+                                &[],
+                                allowed.binary_search(tag).is_ok(),
+                            )
+                        });
                         controls.push(Control {
                             slot: (18 + n) as u8,
                             tag: PROCESSING_ALTERNATIVE + n as u64,

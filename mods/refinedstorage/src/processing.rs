@@ -86,6 +86,40 @@ impl Sample {
     }
 }
 
+/// The bounded native source-fluid pair. Flowing aliases and components are
+/// deliberately not alternative members of this ordinary processing route.
+pub(crate) fn ordinary_fluid_alternate(
+    resource: &fluid_storage::Resource,
+) -> Option<fluid_storage::Resource> {
+    if !resource.components.is_empty() {
+        return None;
+    }
+    let alternate = match resource.id.as_str() {
+        "minecraft:water" => "minecraft:lava",
+        "minecraft:lava" => "minecraft:water",
+        _ => return None,
+    };
+    Some(fluid_storage::Resource::vanilla(alternate))
+}
+
+fn ordinary_fluid_tag_members(ids: &[String]) -> bool {
+    matches!(ids, [lava, water] if lava == "minecraft:lava" && water == "minecraft:water")
+}
+
+pub(crate) fn ordinary_fluid_tags(tags: Tags, resource: &fluid_storage::Resource) -> Vec<String> {
+    if ordinary_fluid_alternate(resource).is_none() {
+        return Vec::new();
+    }
+    tags.memberships("fluid", &resource.id)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|tag| {
+            tags.values("fluid", tag)
+                .is_some_and(|ids| ordinary_fluid_tag_members(&ids))
+        })
+        .collect()
+}
+
 impl PartialEq for Sample {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -474,6 +508,31 @@ impl ProcessingPattern {
         inputs
     }
 
+    /// Retain the exact sample first; admit the other plain source only from a
+    /// currently allowed, exactly two-member vanilla source-fluid tag.
+    pub(crate) fn fluid_ingredient_inputs(
+        &self,
+        index: usize,
+        tags: Option<Tags>,
+    ) -> Vec<fluid_storage::Resource> {
+        let Some(Sample::Fluid { resource, .. }) =
+            self.inputs.get(index).and_then(Option::as_ref)
+        else {
+            return Vec::new();
+        };
+        let mut inputs = vec![resource.clone()];
+        let allowed = &self.alternatives[index];
+        if let Some(tags) = tags.filter(|_| !allowed.is_empty())
+            && let Some(alternate) = ordinary_fluid_alternate(resource)
+            && ordinary_fluid_tags(tags, resource)
+                .iter()
+                .any(|tag| allowed.binary_search(tag).is_ok())
+        {
+            inputs.push(alternate);
+        }
+        inputs
+    }
+
     pub fn item_stack(&self) -> Option<Vec<u8>> {
         let data = self.item_data()?;
         let fields = Compound::from([
@@ -724,6 +783,40 @@ pub fn update_shown_editor<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordinary_fluid_tag_only_accepts_the_exact_two_plain_source_members() {
+        let water = fluid_storage::Resource::vanilla("minecraft:water");
+        let lava = fluid_storage::Resource::vanilla("minecraft:lava");
+        assert_eq!(ordinary_fluid_alternate(&water), Some(lava.clone()));
+        assert_eq!(ordinary_fluid_alternate(&lava), Some(water.clone()));
+        let mut marked = water.clone();
+        marked.components.insert("Color".into(), Value::String("blue".into()));
+        assert!(ordinary_fluid_alternate(&marked).is_none());
+        assert!(ordinary_fluid_alternate(&fluid_storage::Resource::vanilla(
+            "minecraft:flowing_water"
+        )).is_none());
+        assert!(ordinary_fluid_alternate(&fluid_storage::Resource::vanilla(
+            "railways:paint"
+        )).is_none());
+        assert!(ordinary_fluid_tag_members(&[
+            lava.id.clone(),
+            water.id.clone()
+        ]));
+        assert!(!ordinary_fluid_tag_members(&[water.id.clone()]));
+        assert!(!ordinary_fluid_tag_members(&[
+            lava.id,
+            "minecraft:flowing_water".into(),
+            water.id.clone(),
+        ]));
+        let mut pattern = ProcessingPattern::default();
+        pattern.inputs[0] = Some(Sample::Fluid {
+            resource: water.clone(),
+            droplets: 81_000,
+        });
+        pattern.alternatives[0].push("moddedmc_test:ordinary_processing_fluids".into());
+        assert_eq!(pattern.fluid_ingredient_inputs(0, None), vec![water]);
+    }
 
     #[test]
     fn expanded_matrices_keep_position_tags_and_released_scroll_limits() -> Result<(), &'static str>
