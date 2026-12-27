@@ -1,0 +1,332 @@
+# Ordinary deterministic Spout conversion on real Depot and Belt: exact native fluid + transport CAS at first completed conversion tick, cold and real returned products.
+# packages: create.mmc
+seed 20261219
+area 0 149 0 15 158 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 150 4 if loaded 5 150 8 if loaded 10 152 4 unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicArena
+expect \bSpoutAtomicArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 5 150 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 8 create:shaft[axis=x,waterlogged=false]
+cmd setblock 10 150 4 create:depot
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:shaft.*at 5 150 4 Speed=
+cmd kinetics 5 150 8
+expect ^create:shaft.*at 5 150 8 Speed=
+cmd tp TestClient 6.5 150 6.5 0 0
+client wait_position {"pos":[6.5,150,6.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:belt_connector[minecraft:custom_data={SpoutCustody:970}] 1
+expect Replaced a slot on TestClient$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{SpoutCustody:970}}}] unless data entity TestClient Inventory[{Slot:1b}] run say SpoutAtomicRealConnectorOffer
+expect \bSpoutAtomicRealConnectorOffer$
+client look_at {"pos":[5.5,150.5,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,4]}}
+client-step 8 use {"phase":"tap"}
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[5.5,150.5,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,8]}}
+client-step 8 use {"phase":"tap"}
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicRealBeltPaid
+expect \bSpoutAtomicRealBeltPaid$
+cmd kinetics 4 150 4 0
+expect ^create:creative_motor.*at 4 150 4 Speed=-?0(?:\.0)? Stress=
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=-?0(?:\.0)? Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data block 5 150 4 Inventory.Items[0] if block 10 150 4 create:depot unless data block 10 150 4 HeldItem.Item unless data block 10 150 4 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicEmptyMachines
+expect \bSpoutAtomicEmptyMachines$
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle[minecraft:custom_data={SpoutCustody:971}] 1
+expect Replaced a slot on TestClient$
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket[minecraft:custom_data={SpoutCustody:972}] 1
+expect Replaced a slot on TestClient$
+cmd tp TestClient 10.5 150 2.5 0 35
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] run say SpoutAtomicDepotOffer
+expect \bSpoutAtomicDepotOffer$
+client look_at {"pos":[10.5,150.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,4],"face":"up"}}
+client-step 8 use {"phase":"tap"}
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}} unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicDepotPaid
+expect \bSpoutAtomicDepotPaid$
+cmd tp TestClient 5.5 152 4.5 0 90
+client wait_position {"pos":[5.5,152,4.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,150.8125,4.5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Pos:[5.5d,152d,4.5d],SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{Slot:0b}] if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}} unless data block 5 150 4 Inventory.Items[0] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicBeltOffer
+expect \bSpoutAtomicBeltOffer$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client key_press {"mapping":"key.drop","phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:1b}] if entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}}] run say SpoutAtomicBeltPhysicalDebit
+expect \bSpoutAtomicBeltPhysicalDebit$
+cmd execute if entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}},limit=1]
+expect following entity data: \{.*SpoutCustody: 972\b.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 7.5 150 4.5 90 25
+client wait_position {"pos":[7.5,150,4.5],"tolerance":0.2}
+client wait_chunks
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicBothPaidBeforeFluid
+expect \bSpoutAtomicBothPaidBeforeFluid$
+cmd setblock 10 152 4 create:spout
+cmd setblock 5 152 4 create:spout
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data merge block 10 152 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:125}}}],SpoutCustodyControl:973}
+cmd data merge block 5 152 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:750}}}],SpoutCustodyControl:974}
+cmd kinetics 4 150 4 16
+expect ^create:creative_motor.*at 4 150 4 Speed=16 Stress=
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=16 Stress=
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}},Locked:1b} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}},Locked:1b}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:125} if data block 5 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:750} run say SpoutAtomicLowFluidBothHeld
+expect \bSpoutAtomicLowFluidBothHeld$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data merge block 10 152 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+cmd data merge block 5 152 4 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}},Locked:1b} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}},Locked:1b}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 5 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 10 152 4 {SpoutCustodyControl:973} if data block 5 152 4 {SpoutCustodyControl:974} run say SpoutAtomicExactReady
+expect \bSpoutAtomicExactReady$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}},Locked:1b} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}},Locked:1b}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 5 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 10 152 4 {ProcessingTicks:20} if data block 5 152 4 {ProcessingTicks:20} run say SpoutAtomicBothTimersStarted
+expect \bSpoutAtomicBothTimersStarted$
+tick 14
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}},Locked:1b} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}},Locked:1b}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:500} if data block 5 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:1000} if data block 10 152 4 {ProcessingTicks:6} if data block 5 152 4 {ProcessingTicks:6} run say SpoutAtomicExactPreConversion
+expect \bSpoutAtomicExactPreConversion$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 {ProcessingTicks:5} if data block 5 152 4 {ProcessingTicks:5} if data block 10 152 4 {SpoutCustodyControl:973} if data block 5 152 4 {SpoutCustodyControl:974} run say SpoutAtomicFirstPaidConversion
+expect \bSpoutAtomicFirstPaidConversion$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] if data block 10 152 4 {ProcessingTicks:5} if data block 5 152 4 {ProcessingTicks:5} if data block 10 152 4 {SpoutCustodyControl:973} if data block 5 152 4 {SpoutCustodyControl:974} run say SpoutAtomicColdPaidAtSameClock
+expect \bSpoutAtomicColdPaidAtSameClock$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 4 150 4
+expect ^create:creative_motor.*at 4 150 4 Speed=16 Stress=
+cmd kinetics 4 150 4 0
+expect ^create:creative_motor.*at 4 150 4 Speed=-?0(?:\.0)? Stress=
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=-?0(?:\.0)? Stress=
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if block 10 152 4 create:spout if block 5 152 4 create:spout if data block 10 150 4 HeldItem{Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] unless data block 10 150 4 OutputBuffer.Items[0] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[0] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicStoppedForRealReturn
+expect \bSpoutAtomicStoppedForRealReturn$
+cmd tp TestClient 10.5 150 2.5 0 35
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] if data block 10 150 4 HeldItem{Item:{id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicDepotEmptyHand
+expect \bSpoutAtomicDepotEmptyHand$
+client look_at {"pos":[10.5,150.78,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,4],"face":"up"}}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 8 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] unless data entity TestClient Inventory[{Slot:1b}] unless data block 10 150 4 HeldItem.Item unless data block 10 150 4 OutputBuffer.Items[0] if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicDepotRealReturn
+expect \bSpoutAtomicDepotRealReturn$
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:water_bucket",count:1}}] unless data block 5 150 4 Inventory.Items[1] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicBeltEmptyHand
+expect \bSpoutAtomicBeltEmptyHand$
+client look_at {"pos":[5.5,150.8125,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,4],"face":"up"}}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 8 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[2] unless data block 10 150 4 HeldItem.Item unless data block 10 150 4 OutputBuffer.Items[0] unless data block 5 150 4 Inventory.Items[0] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid if data block 10 152 4 {SpoutCustodyControl:973} if data block 5 152 4 {SpoutCustodyControl:974} unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicBothRealReturns
+expect \bSpoutAtomicBothRealReturns$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:potion 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:potion",count:1,components:{"minecraft:potion_contents":{potion:"minecraft:water"}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1,components:{"minecraft:custom_data":{SpoutCustody:971}}}] unless data entity TestClient Inventory[{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{SpoutCustody:972}}}] unless data entity TestClient Inventory[2] unless data block 10 150 4 HeldItem.Item unless data block 10 150 4 OutputBuffer.Items[0] unless data block 5 150 4 Inventory.Items[0] if data block 10 152 4 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 5 152 4 Tanks[0].TankContent.Fluid if data block 10 152 4 {SpoutCustodyControl:973} if data block 5 152 4 {SpoutCustodyControl:974} unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say SpoutAtomicFinalCold
+expect \bSpoutAtomicFinalCold$
+cmd data get block 10 150 4
+expect following block data: \{.*\}$
+cmd data get block 10 152 4
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get block 5 152 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd clear TestClient minecraft:potion 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

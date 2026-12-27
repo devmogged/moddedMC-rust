@@ -295,7 +295,7 @@ pub(crate) fn process_with_settlement(
 ) -> ProcessingResult {
     let above = crate::offset(pos, [0, 2, 0]);
     if let Some(spout) = kinetics.spouts.get_mut(&above) {
-        return spout.process(world, above, item);
+        return spout.process(world, above, item, settle);
     }
     if kinetics.get(above).is_some_and(|be| be.deployer.is_some()) {
         return deployer::process(world, kinetics, above, item);

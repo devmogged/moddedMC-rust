@@ -9,6 +9,7 @@ use moddedmc_api::{
     content::{self, Block, Content, ContentEvent, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    multi_entity_cas::{self, Participant},
 };
 
 use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank::TankInventory};
@@ -236,6 +237,17 @@ impl ItemDrain {
     ) -> Option<(i32, Vec<u8>, Self)> {
         // The release's IItemHandler is horizontal. The actual stack moves
         // opposite the handler face, so use the Basin's outlet direction.
+        self.prepare_arrival(before, direction, || TransportedItemStack::new(item.clone()))
+    }
+
+    /// An existing transferred stack keeps its transport metadata; only the
+    /// receiving drain's entry position and direction are reset by insert.
+    fn prepare_arrival(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        make_item: impl FnOnce() -> TransportedItemStack,
+    ) -> Option<(i32, Vec<u8>, Self)> {
         if !(2..=5).contains(&direction) || self.dirty || self.held.is_some() {
             return None;
         }
@@ -249,7 +261,7 @@ impl ItemDrain {
             return None;
         }
         let mut next = Self::default();
-        let accepted = next.insert(&TransportedItemStack::new(item.clone()), direction);
+        let accepted = next.insert(&make_item(), direction);
         if accepted <= 0 {
             return None;
         }
@@ -353,13 +365,170 @@ fn position(pos: Pos, progress: f32, side: u8) -> [f64; 3] {
     ]
 }
 
+enum ExportResult {
+    Legacy(i32, bool),
+    Committed { chained: bool },
+}
+
+/// At a blocked outlet the existing tick updates PrevPos to Pos without
+/// marking the already-stopped position dirty. Allow only that known saved
+/// interpolation lag (the prior one-step approach to the same outlet).
+/// The complete saved image still participates in the native CAS.
+fn same_chain_row(saved: &Value, previous: &Value) -> bool {
+    if saved == previous {
+        return true;
+    }
+    let (Value::Compound(saved), Value::Compound(previous)) = (saved, previous) else {
+        return false;
+    };
+    let (Some(Value::Float(old)), Some(Value::Float(live)), Some(Value::Float(pos))) = (
+        saved.get("PrevPos"),
+        previous.get("PrevPos"),
+        previous.get("Pos"),
+    ) else {
+        return false;
+    };
+    if pos.to_bits() != 1.0_f32.to_bits()
+        || live.to_bits() != 1.0_f32.to_bits()
+        || old.to_bits() != (1.0 - MOVEMENT).to_bits()
+    {
+        return false;
+    }
+    let mut canonical = saved.clone();
+    canonical.insert("PrevPos".to_owned(), Value::Float(*live));
+    &canonical == previous
+}
+
+/// Compare the full canonical saved transport from before this tick's movement.
+/// The one-count source's next held position has reached the outlet. No other
+/// tank, owner, timer or saved metadata is owned by this departure.
+fn prepare_chain_departure(
+    bytes: &[u8],
+    previous: &Value,
+    item: &TransportedItemStack,
+) -> Option<Vec<u8>> {
+    let mut fields: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
+    if !fields
+        .get("HeldItem")
+        .is_some_and(|saved| same_chain_row(saved, previous))
+        || fields.get("ProcessingTicks") != Some(&Value::Int(0))
+        || count(&item.item) != 1
+        || !(2..=5).contains(&item.in_direction)
+        || item.pos.to_bits() != 1.0_f32.to_bits()
+    {
+        return None;
+    }
+    let saved: TransportedItemStack = fastnbt::from_value(previous).ok()?;
+    if saved.item != item.item
+        || saved.in_direction != item.in_direction
+        || saved.pos.to_bits() != 1.0_f32.to_bits()
+        || item.prev_pos.to_bits() != saved.pos.to_bits()
+    {
+        return None;
+    }
+    fields.remove("HeldItem");
+    fastnbt::to_bytes(&fields).ok()
+}
+
+fn commit_outlet(
+    world: World<'_>,
+    source: Participant<'_>,
+    receiver: Participant<'_>,
+) -> Option<()> {
+    multi_entity_cas::require()
+        .ok()?
+        .compare(world, &[source, receiver])
+        .then_some(())
+}
+
+fn settle_chain(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+    item: &TransportedItemStack,
+    previous: &Value,
+    side: u8,
+) -> Option<()> {
+    let source = world.entity_snapshot(pos)?;
+    let receiver = world.entity_snapshot(target)?;
+    if !super::runtime::is_item_drain(source.state)
+        || !super::runtime::is_item_drain(receiver.state)
+        || kinetics.depots.contains_key(&target)
+    {
+        return None;
+    }
+    let source_saved = prepare_chain_departure(&source.nbt, previous, item)?;
+    let drain = kinetics.item_drains.get(&target)?;
+    if drain.processing_ticks != 0 {
+        return None;
+    }
+    let (accepted, target_saved, next) = drain.prepare_arrival(&receiver, side, || item.clone())?;
+    if accepted != 1 {
+        return None;
+    }
+    commit_outlet(
+        world,
+        Participant {
+            position: pos,
+            expected: &source,
+            replacement: &source_saved,
+        },
+        Participant {
+            position: target,
+            expected: &receiver,
+            replacement: &target_saved,
+        },
+    )?;
+    kinetics.item_drains.insert(target, next);
+    Some(())
+}
+
+fn settle_depot(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    target: Pos,
+    item: &TransportedItemStack,
+    previous: &Value,
+    side: u8,
+) -> Option<()> {
+    let source = world.entity_snapshot(pos)?;
+    let receiver = world.entity_snapshot(target)?;
+    if !super::runtime::is_item_drain(source.state)
+        || !depot::is_depot(crate::states()?, receiver.state)
+        || kinetics.item_drains.contains_key(&target)
+    {
+        return None;
+    }
+    let source_saved = prepare_chain_departure(&source.nbt, previous, item)?;
+    let (next, target_saved) =
+        depot::prepare_drain_arrival(kinetics, target, &receiver, side, item)?;
+    commit_outlet(
+        world,
+        Participant {
+            position: pos,
+            expected: &source,
+            replacement: &source_saved,
+        },
+        Participant {
+            position: target,
+            expected: &receiver,
+            replacement: &target_saved,
+        },
+    )?;
+    depot::publish_drain_arrival(world, kinetics, target, next, side);
+    Some(())
+}
+
 fn export(
     world: World<'_>,
     kinetics: &mut Kinetics,
     pos: Pos,
     item: &TransportedItemStack,
     side: u8,
-) -> (i32, bool) {
+    previous_pos: Option<f32>,
+) -> ExportResult {
     let mut forwarded = item.clone();
     forwarded.clear_display();
     // A matching pulling belt funnel above the drain owns this route, even
@@ -372,21 +541,49 @@ fn export(
         &forwarded,
         false,
     ) {
-        return (accepted, false);
+        return ExportResult::Legacy(accepted, false);
     }
     let next = offset(pos, FACES[usize::from(side)]);
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[next], &mut state) || state[0] == content::UNLOADED_STATE {
-        return (0, false);
+        return ExportResult::Legacy(0, false);
+    }
+    // The original pulling funnel remains the first owner of export. For a
+    // known ordinary single-stack adjacent Drain or Depot, a failed journal
+    // is not permission to use an old insert or eject the same paid stack.
+    if count(&item.item) == 1 {
+        let chained = super::runtime::is_item_drain(state[0]);
+        let depot = !chained
+            && crate::states().is_some_and(|states| depot::is_depot(states, state[0]));
+        if chained || depot {
+            return if previous_pos.is_some_and(|previous_pos| {
+                // At the exact outlet only PrevPos changed in this tick.
+                // Reconstruct the complete pre-move row for this paid route.
+                let mut before_move = forwarded.clone();
+                before_move.prev_pos = previous_pos;
+                let Ok(previous) = fastnbt::to_value(&before_move) else {
+                    return false;
+                };
+                if chained {
+                    settle_chain(world, kinetics, pos, next, &forwarded, &previous, side).is_some()
+                } else {
+                    settle_depot(world, kinetics, pos, next, &forwarded, &previous, side).is_some()
+                }
+            }) {
+                ExportResult::Committed { chained }
+            } else {
+                ExportResult::Legacy(0, false)
+            };
+        }
     }
     if let Some(depot) = kinetics.depots.get_mut(&next) {
-        return (
+        return ExportResult::Legacy(
             depot::try_inserting_from_side(world, next, depot, &forwarded, side),
             false,
         );
     }
     if let Some(drain) = kinetics.item_drains.get_mut(&next) {
-        return (drain.insert(&forwarded, side), true);
+        return ExportResult::Legacy(drain.insert(&forwarded, side), true);
     }
     if matches!(kinetics.kind(next), Some(Kind::Belt(_))) {
         let accepted = if belt_inventory::try_inserting_from_side(
@@ -396,13 +593,13 @@ fn export(
         } else {
             0
         };
-        return (accepted, false);
+        return ExportResult::Legacy(accepted, false);
     }
     if let Some(accepted) = crate::basin::insert(world, next, &forwarded.item, false) {
-        return (accepted, false);
+        return ExportResult::Legacy(accepted, false);
     }
     let (Some(stacks), Some(bytes)) = (STACKS.get(), item.bytes()) else {
-        return (0, false);
+        return ExportResult::Legacy(0, false);
     };
     let [x, _, z] = FACES[usize::from(side)].map(f64::from);
     if world.face_sturdy(next, side ^ 1)
@@ -415,9 +612,9 @@ fn export(
             )
             .is_none()
     {
-        return (0, false);
+        return ExportResult::Legacy(0, false);
     }
-    (count(&item.item), false)
+    ExportResult::Legacy(count(&item.item), false)
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
@@ -437,8 +634,13 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         if drain.processing_ticks > 0 {
             drain.advance(world, pos);
         } else if let Some(item) = &mut drain.held {
-            item.prev_pos = item.pos;
             let next = item.pos + MOVEMENT;
+            let previous_pos = (next > 1.0
+                && item.pos.to_bits() == 1.0_f32.to_bits()
+                && !drain.dirty
+                && count(&item.item) == 1)
+                .then_some(item.prev_pos);
+            item.prev_pos = item.pos;
             if item.pos < 0.5 && next >= 0.5 && emptying(&item.item).is_some() {
                 item.pos = 0.5;
                 drain.processing_ticks = FILLING_TIME;
@@ -448,17 +650,27 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 drain.dirty |= item.pos != item.prev_pos;
                 if next > 1.0 {
                     let side = item.in_direction.clamp(2, 5) as u8;
-                    let (inserted, into_drain) = export(world, kinetics, pos, item, side);
-                    if inserted > 0 {
-                        let remaining = count(&item.item) - inserted;
-                        if remaining == 0 {
-                            completed_chain = into_drain;
+                    match export(world, kinetics, pos, item, side, previous_pos) {
+                        ExportResult::Committed { chained } => {
                             remove_display(world, item);
                             drain.held = None;
-                        } else {
-                            item.resize(world, remaining);
+                            drain.dirty = false;
+                            if chained {
+                                crate::advancements::award_machine(world, pos, "create:chained_drain");
+                            }
                         }
-                        drain.dirty = true;
+                        ExportResult::Legacy(inserted, into_drain) if inserted > 0 => {
+                            let remaining = count(&item.item) - inserted;
+                            if remaining == 0 {
+                                completed_chain = into_drain;
+                                remove_display(world, item);
+                                drain.held = None;
+                            } else {
+                                item.resize(world, remaining);
+                            }
+                            drain.dirty = true;
+                        }
+                        ExportResult::Legacy(..) => {}
                     }
                 }
             }
@@ -567,4 +779,84 @@ pub fn use_item_on(
         }
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_chain_prepares_exact_departure_and_copied_transport() {
+        let marked = fastnbt::nbt!({
+            "id":"minecraft:amethyst_shard","count":1i32,
+            "components":{"minecraft:custom_data":{"DrainChain":981i32}}
+        });
+        let mut item = TransportedItemStack::new(marked.clone());
+        item.pos = 1.0;
+        item.prev_pos = 0.875;
+        item.offset = 0.03;
+        item.prev_offset = 0.025;
+        item.angle = 37;
+        item.in_direction = 3;
+        let previous = fastnbt::to_value(&item).unwrap();
+        let mut source = HashMap::from([
+            ("HeldItem".to_owned(), previous.clone()),
+            ("ProcessingTicks".to_owned(), Value::Int(0)),
+            ("Unrelated".to_owned(), Value::Int(7)),
+        ]);
+        let source_before = fastnbt::to_bytes(&source).unwrap();
+        item.prev_pos = item.pos;
+        let source_after = prepare_chain_departure(&source_before, &previous, &item).unwrap();
+        source.remove("HeldItem");
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&source_after).unwrap(),
+            source
+        );
+        assert!(prepare_chain_departure(&source_after, &previous, &item).is_none());
+        let mut wrong = item.clone();
+        wrong.in_direction = 4;
+        assert!(prepare_chain_departure(&source_before, &previous, &wrong).is_none());
+
+        // A blocked outlet does not save its interpolation-only PrevPos
+        // change. The same complete paid transport still qualifies next tick.
+        let blocked_previous = fastnbt::to_value(&item).unwrap();
+        assert!(prepare_chain_departure(&source_before, &blocked_previous, &item).is_some());
+        let mut wrong_previous = item.clone();
+        wrong_previous.angle += 1;
+        let wrong_previous = fastnbt::to_value(&wrong_previous).unwrap();
+        assert!(!same_chain_row(&previous, &wrong_previous));
+
+        let target_fields = HashMap::from([
+            ("ProcessingTicks".to_owned(), Value::Int(0)),
+            ("Unrelated".to_owned(), Value::Int(8)),
+        ]);
+        let target = moddedmc_api::content::EntitySnapshot {
+            state: 8,
+            incarnation: 9,
+            nbt: fastnbt::to_bytes(&target_fields).unwrap(),
+        };
+        let drain = ItemDrain::default();
+        let (accepted, target_after, next) =
+            drain.prepare_arrival(&target, 3, || item.clone()).unwrap();
+        assert_eq!(accepted, 1);
+        assert!(!next.dirty);
+        let received = next.held.as_ref().unwrap();
+        assert_eq!(received.item, marked);
+        assert_eq!(received.angle, 37);
+        assert_eq!(received.in_direction, 3);
+        assert_eq!(received.pos.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(received.prev_pos.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(received.offset.to_bits(), item.offset.to_bits());
+        assert_eq!(received.prev_offset.to_bits(), item.offset.to_bits());
+        let mut expected = target_fields;
+        next.store_held(&mut expected).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&target_after).unwrap(),
+            expected
+        );
+        assert!(
+            next.prepare_arrival(&target, 3, || panic!("occupied target must not copy input"))
+                .is_none()
+        );
+    }
 }

@@ -1,0 +1,360 @@
+# One ordinary marked Drain→Drain paid handoff; actual occupied target, real reclaim, completed first +1 then cold.
+# packages: create.mmc
+seed 20261224
+area 0 149 0 15 158 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival TestClient
+cmd execute if entity @a[name=TestClient,gamemode=survival] if loaded 5 150 4 if loaded 5 150 9 if loaded 5 150 10 if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainArena
+expect \bDrainChainArena$
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 157 15 minecraft:air
+cmd setblock 4 150 4 create:creative_motor[facing=east]
+cmd setblock 5 150 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 8 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 150 10 create:item_drain
+cmd setblock 5 150 11 minecraft:smooth_stone
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:shaft.*at 5 150 4 Speed=
+cmd kinetics 5 150 8
+expect ^create:shaft.*at 5 150 8 Speed=
+cmd tp TestClient 6.5 150 6.5 0 0
+client wait_position {"pos":[6.5,150,6.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:belt_connector[minecraft:custom_data={DrainChain:980}] 1
+expect Replaced a slot on TestClient$
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"create:belt_connector",count:1,components:{"minecraft:custom_data":{DrainChain:980}}}] if data entity TestClient {SelectedItemSlot:0} if entity @a[name=TestClient,advancements={create:chained_drain=false}] run say DrainChainConnectorOffer
+expect \bDrainChainConnectorOffer$
+client look_at {"pos":[5.5,150.5,4.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,4]}}
+client-step 8 use {"phase":"tap"}
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client look_at {"pos":[5.5,150.5,8.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,8]}}
+client-step 8 use {"phase":"tap"}
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data entity TestClient Inventory[{Slot:0b}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainConnectorPaid
+expect \bDrainChainConnectorPaid$
+cmd kinetics 4 150 4 0
+expect ^create:creative_motor.*at 4 150 4 Speed=-?0(?:\.0)? Stress=
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=-?0(?:\.0)? Stress=
+cmd item replace entity TestClient hotbar.2 with create:item_drain[minecraft:custom_data={DrainChain:983}] 1
+expect Replaced a slot on TestClient$
+cmd tp TestClient 7.5 150 9.5 90 40
+client wait_position {"pos":[7.5,150,9.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"create:item_drain",count:1,components:{"minecraft:custom_data":{DrainChain:983}}}] if block 5 150 9 minecraft:air if block 5 149 9 minecraft:smooth_stone if entity @a[name=TestClient,advancements={create:chained_drain=false}] run say DrainChainOwnedSourceOffer
+expect \bDrainChainOwnedSourceOffer$
+client look_at {"pos":[5.5,149.999,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,149,9],"face":"up"}}
+client-step 8 use {"phase":"tap"}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 9 create:item_drain if data block 5 150 9 Owner unless data entity TestClient Inventory[{Slot:2b}] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainOwnedSourceReal
+expect \bDrainChainOwnedSourceReal$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data merge block 5 150 9 {DrainChainControl:984}
+cmd data merge block 5 150 10 {Tanks:[{TankContent:{Fluid:{id:"create:honey",amount:1400}}}],DrainChainControl:985}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data block 5 150 4 Inventory.Items[0] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item unless data block 5 150 10 HeldItem.Item if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainEmptyPreimage
+expect \bDrainChainEmptyPreimage$
+cmd item replace entity TestClient hotbar.1 with minecraft:honey_bottle[minecraft:custom_data={DrainChain:981}] 1
+expect Replaced a slot on TestClient$
+cmd item replace entity TestClient hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={DrainChain:982}] 1
+expect Replaced a slot on TestClient$
+cmd tp TestClient 5.5 152 10.5 0 90
+client wait_position {"pos":[5.5,152,10.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[5.5,150.8125,10.5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Pos:[5.5d,152d,10.5d],SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainDropOffer981
+expect \bDrainChainDropOffer981$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client key_press {"mapping":"key.drop","phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:1b}] if entity @e[type=minecraft:item,x=5.5,y=153.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}}] run say DrainChainDropDebit981
+expect \bDrainChainDropDebit981$
+cmd execute if entity @e[type=minecraft:item,x=5.5,y=153.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=5.5,y=153.3,z=10.5,distance=..0.5,nbt={Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}},limit=1]
+expect following entity data: \{.*DrainChain: 981\b.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 7.5 150 10.5 90 25
+client wait_position {"pos":[7.5,150,10.5],"tolerance":0.2}
+client wait_chunks
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 10 HeldItem{Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}},Pos:0.5f} if data block 5 150 10 {ProcessingTicks:20} unless data block 5 150 9 HeldItem.Item unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}] unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainOccupiedTargetPaid
+expect \bDrainChainOccupiedTargetPaid$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd tp TestClient 5.5 152 4.5 0 90
+client wait_position {"pos":[5.5,152,4.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[5.5,150.8125,4.5]}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {Pos:[5.5d,152d,4.5d],SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainDropOffer982
+expect \bDrainChainDropOffer982$
+cmd data get entity TestClient Rotation[1]
+expect following entity data: 90(?:\.0)?f$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client key_press {"mapping":"key.drop","phase":"tap"}
+cmd execute if entity @a[name=TestClient,gamemode=survival] unless data entity TestClient Inventory[{Slot:3b}] if entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}}] run say DrainChainDropDebit982
+expect \bDrainChainDropDebit982$
+cmd execute if entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:item,x=5.5,y=153.3,z=4.5,distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}},limit=1]
+expect following entity data: \{.*DrainChain: 982\b.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 7.5 150 4.5 90 25
+client wait_position {"pos":[7.5,150,4.5],"tolerance":0.2}
+client wait_chunks
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 10 HeldItem{Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}},Pos:0.5f} if data block 5 150 10 {ProcessingTicks:20} if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} if data block 5 150 4 Inventory.Items[{InSegment:0,Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}}] unless data block 5 150 4 Inventory.Items[1] unless data block 5 150 9 HeldItem.Item unless data entity TestClient Inventory[0] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainRealConveyorCargo
+expect \bDrainChainRealConveyorCargo$
+cmd kinetics 4 150 4 128
+expect ^create:creative_motor.*at 4 150 4 Speed=128 Stress=
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=128 Stress=
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 60
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 9 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:1.0f,InDirection:3} if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}},Pos:0.5f} if data block 5 150 10 {ProcessingTicks:20} unless data block 5 150 4 Inventory.Items[0] unless data entity TestClient Inventory[0] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainSourcePaidBlocked
+expect \bDrainChainSourcePaidBlocked$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd kinetics 4 150 4 0
+expect ^create:creative_motor.*at 4 150 4 Speed=-?0(?:\.0)? Stress=
+tick 3
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd kinetics 5 150 4
+expect ^create:belt\[facing=south,part=start,slope=horizontal.*\] at 5 150 4 Speed=-?0(?:\.0)? Stress=
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 10
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 9 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:1.0f,InDirection:3} if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}},Pos:0.5f} if data block 5 150 10 {ProcessingTicks:20} unless data block 5 150 4 Inventory.Items[0] unless data entity TestClient Inventory[0] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainOccupiedStillRefuses
+expect \bDrainChainOccupiedStillRefuses$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 5.5 151 8.5 0 35
+client wait_position {"pos":[5.5,151,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[0] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 9 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:1.0f,InDirection:3} if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}},Pos:0.5f} if data block 5 150 10 {ProcessingTicks:20} if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainRealTargetReclaimHand
+expect \bDrainChainRealTargetReclaimHand$
+client look_at {"pos":[5.5,150.95,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,10],"face":"up"}}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] unless data entity TestClient Inventory[{Slot:1b}] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} if data block 5 150 9 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:1.0f,InDirection:3} if data block 5 150 9 {ProcessingTicks:0} unless data block 5 150 10 HeldItem.Item if data block 5 150 10 {ProcessingTicks:0} unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=false}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainTargetReclaimedStillNotPaid
+expect \bDrainChainTargetReclaimedStillNotPaid$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] unless data entity TestClient Inventory[{Slot:1b}] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:0.125f,PrevPos:0.0f,InDirection:3} if data block 5 150 10 {ProcessingTicks:0} unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=true}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainFirstCompletedPaid
+expect \bDrainChainFirstCompletedPaid$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] unless data entity TestClient Inventory[{Slot:1b}] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:0.125f,PrevPos:0.0f,InDirection:3} if data block 5 150 10 {ProcessingTicks:0} unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=true}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainPaidTransferCold
+expect \bDrainChainPaidTransferCold$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd tp TestClient 5.5 151 8.5 0 35
+client wait_position {"pos":[5.5,151,8.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item if data block 5 150 9 {ProcessingTicks:0} if data block 5 150 10 HeldItem{Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}},Pos:0.125f,PrevPos:0.0f,InDirection:3} if data block 5 150 10 {ProcessingTicks:0} if entity @a[name=TestClient,advancements={create:chained_drain=true}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainFinalReturnHand
+expect \bDrainChainFinalReturnHand$
+client look_at {"pos":[5.5,150.95,10.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,10],"face":"up"}}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client use {"ticks":1}
+client wait_ticks {"ticks":3}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}] unless data entity TestClient Inventory[2] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item if data block 5 150 9 {ProcessingTicks:0} unless data block 5 150 10 HeldItem.Item if data block 5 150 10 {ProcessingTicks:0} if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=true}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainBothRealReturns
+expect \bDrainChainBothRealReturns$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient minecraft:honey_bottle 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honey_bottle",count:1,components:{"minecraft:custom_data":{DrainChain:981}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{DrainChain:982}}}] unless data entity TestClient Inventory[2] if block 5 150 9 create:item_drain if block 5 150 10 create:item_drain if block 5 150 11 minecraft:smooth_stone if data block 5 150 9 Owner unless data block 5 150 9 Tanks[0].TankContent.Fluid if data block 5 150 10 Tanks[0].TankContent.Fluid{id:"create:honey",amount:1400} if data block 5 150 9 {DrainChainControl:984} if data block 5 150 10 {DrainChainControl:985} unless data block 5 150 9 HeldItem.Item if data block 5 150 9 {ProcessingTicks:0} unless data block 5 150 10 HeldItem.Item if data block 5 150 10 {ProcessingTicks:0} if block 5 150 4 create:belt[facing=south,part=start,slope=horizontal] if block 5 150 7 create:belt[facing=south,part=middle,slope=horizontal] if block 5 150 8 create:belt[facing=south,part=end,slope=horizontal] if data block 5 150 4 {IsController:1b,Length:5} unless data block 5 150 4 Inventory.Items[0] if entity @a[name=TestClient,advancements={create:chained_drain=true}] unless entity @e[type=minecraft:item,x=0,y=149,z=0,dx=15,dy=9,dz=15] run say DrainChainFinalColdNoCopy
+expect \bDrainChainFinalColdNoCopy$
+cmd data get block 5 150 9
+expect following block data: \{.*\}$
+cmd data get block 5 150 10
+expect following block data: \{.*\}$
+cmd data get block 5 150 4
+expect following block data: \{.*\}$
+cmd data get entity TestClient Inventory
+expect following entity data: \[.*\]$
+cmd data get block 5 150 9 Owner
+expect following block data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient minecraft:honey_bottle 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 1 matching item
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

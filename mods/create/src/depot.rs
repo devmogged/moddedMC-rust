@@ -1090,6 +1090,62 @@ fn prepare_cell_arrival(
     Some((next, bytes))
 }
 
+/// An ordinary Drain side arrival keeps the existing transported row. Plan
+/// it only on a clean, actually empty Depot, never on the live target cache.
+fn prepare_side_arrival(
+    current: &DepotBehaviour,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    side: u8,
+    item: &TransportedItemStack,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
+    if current.dirty || current.is_occupied() || !(2..=5).contains(&side) || count(&item.item) != 1
+    {
+        return None;
+    }
+    let fields: HashMap<String, Value> = fastnbt::from_bytes(&expected.nbt).ok()?;
+    if fields.contains_key("HeldItem") {
+        return None;
+    }
+    match fields.get("OutputBuffer") {
+        None => (),
+        Some(Value::Compound(buffer)) => match buffer.get("Items") {
+            Some(Value::List(items)) if items.is_empty() => (),
+            _ => return None,
+        },
+        _ => return None,
+    }
+    let mut next = DepotBehaviour::decode(&expected.nbt)?;
+    if next.is_occupied() || next.insert_from_side(item, side, item.max_count()) != 1 {
+        return None;
+    }
+    next.dirty = false;
+    let bytes = weighted_arrival_image(&expected.nbt, next.held_item.as_ref()?)?;
+    Some((next, bytes))
+}
+
+pub(crate) fn prepare_drain_arrival(
+    kinetics: &Kinetics,
+    pos: Pos,
+    expected: &moddedmc_api::content::EntitySnapshot,
+    side: u8,
+    item: &TransportedItemStack,
+) -> Option<(DepotBehaviour, Vec<u8>)> {
+    prepare_side_arrival(kinetics.depots.get(&pos)?, expected, side, item)
+}
+
+/// The exact native source and target images have already committed.
+pub(crate) fn publish_drain_arrival(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    next: DepotBehaviour,
+    side: u8,
+) {
+    let depot = kinetics.depots.entry(pos).insert_entry(next).into_mut();
+    depot.saved(world, pos);
+    play_insert(world, pos, side);
+}
+
 /// A known denied Depot input has a durable occupied preimage and no pending
 /// cache write; corrupt/stale/dirty data is not permission to emit ground output.
 pub(crate) fn weighted_arrival_refused(
@@ -1144,5 +1200,59 @@ mod weighted_arrival_tests {
             fastnbt::from_value(&actual.remove("HeldItem").unwrap()).unwrap();
         assert_eq!(stack.item, marked);
         assert_eq!(Value::Compound(actual), original);
+    }
+}
+
+#[cfg(test)]
+mod drain_side_tests {
+    use super::*;
+
+    #[test]
+    fn prepared_drain_arrival_keeps_the_exact_paid_transport_and_empty_guard() {
+        let marked = fastnbt::nbt!({
+            "id":"minecraft:amethyst_shard","count":1i32,
+            "components":{"minecraft:custom_data":{"DrainDepot":991i32}}
+        });
+        let mut item = TransportedItemStack::new(marked.clone());
+        item.pos = 1.0;
+        item.prev_pos = 1.0;
+        item.offset = 0.03;
+        item.prev_offset = 0.02;
+        item.angle = 37;
+        item.in_direction = 3;
+        item.locked = true;
+        item.locked_externally = true;
+        let fields = fastnbt::nbt!({
+            "id":"create:depot","x":4i32,"y":70i32,"z":8i32,
+            "OutputBuffer":{"Size":8i32,"Items":[]},"Unrelated":42i32
+        });
+        let expected = moddedmc_api::content::EntitySnapshot {
+            state: 9,
+            incarnation: 7,
+            nbt: fastnbt::to_bytes(&fields).unwrap(),
+        };
+        let current = DepotBehaviour::decode(&expected.nbt).unwrap();
+        let (next, bytes) = prepare_side_arrival(&current, &expected, 3, &item).unwrap();
+        assert!(!next.dirty);
+        let held = next.held_item.as_ref().unwrap();
+        assert_eq!(held.item, marked);
+        assert_eq!(held.in_direction, 3);
+        assert_eq!(held.angle, 37);
+        assert_eq!(held.pos.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(held.prev_pos.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(held.offset.to_bits(), item.offset.to_bits());
+        assert_eq!(held.prev_offset.to_bits(), item.offset.to_bits());
+        assert!(!held.locked && !held.locked_externally);
+        let Value::Compound(mut after): Value = fastnbt::from_bytes(&bytes).unwrap() else {
+            panic!("complete Depot image")
+        };
+        assert_eq!(after.remove("HeldItem"), Some(fastnbt::to_value(held).unwrap()));
+        assert_eq!(Value::Compound(after), fields);
+        assert!(prepare_side_arrival(&next, &expected, 3, &item).is_none());
+        let malformed = moddedmc_api::content::EntitySnapshot {
+            nbt: fastnbt::to_bytes(&fastnbt::nbt!({"OutputBuffer":{"Items":1i32}})).unwrap(),
+            ..expected
+        };
+        assert!(prepare_side_arrival(&current, &malformed, 3, &item).is_none());
     }
 }
