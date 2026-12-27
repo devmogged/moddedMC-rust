@@ -122,25 +122,39 @@ fn parse_fluid(raw: &Value) -> Option<(FluidIngredient, u32)> {
     }
     let fluid = match raw.get("type")?.as_str()? {
         "neoforge:single" | "fluid_stack" if raw.get("fluid").is_some() => {
-            FluidIngredient::Fluid(resource(raw.get("fluid")?.as_str()?)?)
+            FluidIngredient::Fluid(fluid_resource(raw.get("fluid")?.as_str()?)?)
         }
         "neoforge:tag" | "fluid_tag" | "fluid_stack" => {
-            FluidIngredient::Tag(resource(raw.get("tag")?.as_str()?)?)
+            FluidIngredient::Tag(tag_resource(raw.get("tag")?.as_str()?)?)
         }
         _ => return None,
     };
     Some((fluid, amount))
 }
 
-fn resource(id: &str) -> Option<String> {
-    if id.is_empty() || matches!(id, "air" | "minecraft:air" | "minecraft:empty") {
+pub(super) fn concrete_fluid_id(id: &str) -> Option<(&str, &str)> {
+    let identity = super::custom_fan::resource_id_parts(id)?;
+    (!matches!(identity, ("minecraft", "air" | "empty"))).then_some(identity)
+}
+
+fn fluid_resource(id: &str) -> Option<String> {
+    let (namespace, path) = concrete_fluid_id(id)?;
+    Some(format!("{namespace}:{path}"))
+}
+
+fn tag_resource(id: &str) -> Option<String> {
+    if matches!(id, "air" | "minecraft:air" | "minecraft:empty") {
         return None;
     }
-    Some(if id.contains(':') {
-        id.into()
-    } else {
-        format!("minecraft:{id}")
-    })
+    if let Some(key) = id.strip_prefix('#') {
+        // The existing tag resolver strips a leading #, and the old spout
+        // retained it only for explicitly namespaced keys. Do not normalize
+        // a formerly unmatchable bare # spelling into a new selector.
+        super::custom_fan::resource_id_parts(key)?;
+        return key.contains(':').then(|| id.to_owned());
+    }
+    let (namespace, path) = super::custom_fan::resource_id_parts(id)?;
+    Some(format!("{namespace}:{path}"))
 }
 
 fn item_source(raw: &Value) -> Option<&Value> {
@@ -403,6 +417,55 @@ mod tests {
             json!([item,{"type":"fluid_stack","fluid":"water","amount":1,"components":{}}]),
         ] {
             assert!(parse_ingredients(&invalid).is_none(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn malformed_fluid_ids_never_admit_a_spout_recipe() {
+        let item = json!({"item":"stone"});
+        for id in [
+            "bad:fluid:extra",
+            "minecraft:bad fluid",
+            ":water",
+            "demo:",
+            "#demo:ink",
+            "empty",
+            "minecraft:empty",
+            "air",
+        ] {
+            for kind in ["neoforge:single", "fluid_stack"] {
+                let row = json!([item, {"type":kind,"fluid":id,"amount":500}]);
+                assert!(parse_ingredients(&row).is_none(), "{row}");
+            }
+        }
+        for id in ["bad:tag:extra", "demo:bad tag", "minecraft:#water", "#water"] {
+            for kind in ["neoforge:tag", "fluid_stack", "fluid_tag"] {
+                let row = json!([item, {"type":kind,"tag":id,"amount":500}]);
+                assert!(parse_ingredients(&row).is_none(), "{row}");
+            }
+        }
+
+        // Preserve the existing mB domain and both actual legacy selector
+        // envelopes, including the namespaced # tag the host already reads.
+        for kind in ["neoforge:single", "fluid_stack"] {
+            for (id, expected) in [("water", "minecraft:water"), ("demo:ink", "demo:ink")] {
+                let row = json!([item, {"type":kind,"fluid":id,"amount":1000}]);
+                let (_, actual, amount) = parse_ingredients(&row).unwrap();
+                assert_eq!(actual, FluidIngredient::Fluid(expected.into()));
+                assert_eq!(amount, 1000);
+            }
+        }
+        for kind in ["neoforge:tag", "fluid_stack", "fluid_tag"] {
+            for (id, expected) in [
+                ("water", "minecraft:water"),
+                ("demo:liquids", "demo:liquids"),
+                ("#demo:liquids", "#demo:liquids"),
+            ] {
+                let row = json!([item, {"type":kind,"tag":id,"amount":1}]);
+                let (_, actual, amount) = parse_ingredients(&row).unwrap();
+                assert_eq!(actual, FluidIngredient::Tag(expected.into()));
+                assert_eq!(amount, 1);
+            }
         }
     }
 
