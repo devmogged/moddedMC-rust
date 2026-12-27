@@ -111,10 +111,10 @@ bot expect inventory-within 12 slot 50 minecraft:lime_dye 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 50 minecraft:lime_dye 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
-bot expect inventory-within 12 slot 0 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:gray_stained_glass_pane 1$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 83 minecraft:honey_bottle 2
 await 15 ^\[bot\] did: expect inventory-within 12 slot 83 minecraft:honey_bottle 2$
 bot inventory-click 83 left
@@ -131,8 +131,8 @@ bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
 bot expect inventory-within 12 cursor minecraft:honey_bottle 2
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 2$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
 # The complete same resource is refused in a different slot and in the same original slot; the real two-count cursor must remain.
@@ -140,8 +140,8 @@ bot inventory-click 1 left
 await 15 ^\[bot\] did: inventory-click 1 left$
 cmd tick sprint 20t
 await 45 commands\.tick\.sprint\.report
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
 bot expect inventory-within 12 cursor minecraft:honey_bottle 2
@@ -207,8 +207,8 @@ bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
 bot expect inventory-within 12 slot 85 minecraft:carrot 1
@@ -276,8 +276,8 @@ bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
 bot expect inventory-within 12 slot 84 minecraft:honey_bottle 1
@@ -309,8 +309,8 @@ bot inventory-click 1 left
 await 15 ^\[bot\] did: inventory-click 1 left$
 cmd tick sprint 20t
 await 45 commands\.tick\.sprint\.report
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot inventory-click 84 left
@@ -325,8 +325,8 @@ cmd tick sprint 20t
 await 45 commands\.tick\.sprint\.report
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 cursor minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:honey_bottle 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
@@ -481,8 +481,8 @@ bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
 bot inventory-click 9 left
@@ -577,8 +577,8 @@ bot expect inventory-within 12 cursor minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
 bot expect inventory-within 12 slot 0 minecraft:honey_bottle 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:honey_bottle 1$
-bot expect inventory-within 12 slot 1 minecraft:air 0
-await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gray_stained_glass_pane 1$
 bot expect inventory-within 12 slot 9 minecraft:redstone_torch 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 9 minecraft:redstone_torch 1$
 bot expect inventory-within 12 cursor minecraft:air 0

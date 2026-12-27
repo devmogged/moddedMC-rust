@@ -97,11 +97,11 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/83/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/83/count","equals":2}
@@ -117,8 +117,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/cursor/count","equals":2}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
 client assert_result {"pointer":"/slots/9/count","equals":1}
@@ -126,8 +126,8 @@ client assert_result {"pointer":"/slots/9/properties/name","equals":"Has a harmf
 # The complete same resource is refused in a different slot and in the same original slot; the real two-count cursor must remain.
 client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
@@ -179,8 +179,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
 client assert_result {"pointer":"/slots/9/count","equals":1}
@@ -236,8 +236,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
 client assert_result {"pointer":"/slots/9/count","equals":1}
@@ -266,8 +266,8 @@ client assert_result {"pointer":"/slots/84/count","equals":1}
 # Clear only the second distinct ghost with an empty cursor, then replace the first rule.
 client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/cursor/count","equals":0}
@@ -280,8 +280,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/cursor/count","equals":1}
@@ -416,8 +416,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
 client assert_result {"pointer":"/slots/9/count","equals":1}
@@ -498,8 +498,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/9/item","equals":"minecraft:redstone_torch"}
 client assert_result {"pointer":"/slots/9/count","equals":1}
