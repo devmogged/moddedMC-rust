@@ -16,18 +16,28 @@ pub(super) fn valid(event: Validity<'_>) -> bool {
     {
         return false;
     }
-    HOST.get()
+    let ordinary_cooking = processing::cooking_page_kind(context.page).is_some()
+        && processing::ordinary_zinc_context(context);
+    let (authorized, direct_main) = HOST.get()
         .and_then(|h| {
             h.entities
                 .with_entity(event.world, context.owner.entity, |entity| {
-                    context.owner.matches(entity)
+                    let allowed = context.owner.matches(entity)
                         && entity
                             .as_player()
                             .is_some_and(|player| player.name() == event.player.name())
-                        && authorized_context(event.world, entity, context)
+                        && authorized_context(event.world, entity, context);
+                    let direct = allowed
+                        && ordinary_cooking
+                        && direct_main_carrier(entity, context.bag, context.tier);
+                    (allowed, direct)
                 })
         })
-        .unwrap_or(false)
+        .unwrap_or((false, false));
+    if ordinary_cooking && !refresh_registered_cooking_main(context, direct_main) {
+        return false;
+    }
+    authorized
 }
 pub(super) fn accepts(context: &[u8], slot: u8, stack: &[u8]) -> bool {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
@@ -109,7 +119,7 @@ pub(super) fn accepts_item(ctx: Context, slot: u8, stack: &[u8]) -> bool {
         return false;
     }
     if processing::cooking_page_kind(ctx.page).is_some() {
-        slot < 2 && processing::cooking_cargo_stack(stack)
+        slot < 2 && processing::cooking_menu_stack(ctx, slot, stack)
     } else if tank::index(ctx.page).is_some() {
         tank::accepts(usize::from(slot), stack)
     } else if processing::anvil_index(ctx.page).is_some() {
@@ -152,8 +162,11 @@ pub(super) fn route(context: &[u8], stack: &[u8]) -> u64 {
             .fold(0, |mask, slot| mask | (1 << slot));
     }
     if let Some(kind) = processing::cooking_page_kind(ctx.page)
-        && processing::cooking_cargo_stack(stack)
+        && processing::cooking_menu_stack(ctx, 0, stack)
     {
+        if !processing::workstation_vanilla_stack(stack) {
+            return 1;
+        }
         // Fuel has a dedicated destination; the input's recipe is checked
         // against the live world again in the managed change transaction.
         return if crafting::require().is_ok_and(|craft| craft.cooking_fuel(kind, stack).is_some()) {
@@ -292,8 +305,35 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         if ctx.parent.is_some() && !displayed_cooking_wrapper(ctx, index, &bag.upgrades[index]) {
             return;
         }
-        let Some(xp) = state.replace_slots(world, kind, &before, &slots) else {
+        let ordinary_manual = state.automatic.is_none()
+            && ctx.parent.is_none()
+            && ctx.placed.is_none()
+            && ctx.link.is_none()
+            && ctx.guest_holder.is_none()
+            && !ctx.admin
+            && ctx.infinity == 0
+            && bag.infinity() == 0
+            && !bag.has_inception()
+            && !bag.has_children();
+        let registered = processing::ordinary_zinc_context(ctx)
+            && registered_cooking_main(ctx)
+            && processing::ordinary_zinc_bag(bag);
+        let Some(take) = state.replace_slots(world, kind, &before, &slots, registered) else {
             return;
+        };
+        let manual_result = ordinary_manual
+            && take.result_taken
+            && inventory_menu::require_return_slot().is_ok_and(|slot| slot.slot(&event).is_none());
+        let live_recipes: Vec<_> = if manual_result {
+            crafting::require().ok().map_or_else(Vec::new, |craft| {
+                take.recipes
+                    .keys()
+                    .filter(|id| craft.cooking_experience_by_id(world, id).is_some())
+                    .map(String::as_str)
+                    .collect()
+            })
+        } else {
+            Vec::new()
         };
         let Some(raw) = bag.upgrades[index]
             .as_deref()
@@ -305,13 +345,21 @@ pub(super) fn changed(mut event: ManagedChange<'_>) {
         let snapshot = bag.clone();
         if let Some(&key) = KEY.get()
             && let Some(bytes) = store.encode()
-            && event.change.commit_experience(key, &bytes, xp)
-            && let Ok(mut views) = ACTIVE.lock()
-            && let Some(view) = views.get_mut(&ctx.root().0)
-            && view.context == ctx
+            && event.change.commit_experience(key, &bytes, take.xp)
         {
-            view.bag = Some(snapshot);
-            view.projection[..3].clone_from_slice(&slots);
+            if manual_result && !live_recipes.is_empty() {
+                // The existing Host derives actual paid removed counts from
+                // this committed change, then publishes after the native
+                // menu installs its live player image and releases its lock.
+                event.record_cooking_result(&[2], &live_recipes);
+            }
+            if let Ok(mut views) = ACTIVE.lock()
+                && let Some(view) = views.get_mut(&ctx.root().0)
+                && view.context == ctx
+            {
+                view.bag = Some(snapshot);
+                view.projection[..3].clone_from_slice(&slots);
+            }
         }
         return;
     }

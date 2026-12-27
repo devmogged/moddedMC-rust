@@ -2105,6 +2105,7 @@ pub(super) fn open(
     }
     let mut next = ActiveView {
         context: ctx,
+        registered_cooking_main: false,
         pending_upgrade_redraw: false,
         screen: None,
         processing_slots: (page == processing::PAGE || choice_page).then(|| contents.to_vec()),

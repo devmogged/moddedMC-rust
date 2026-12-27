@@ -1,0 +1,494 @@
+# packages: sophisticated-backpacks.mmc
+# Actual ordinary held Backpack manual Blasting: one real live recipe award after paid partial result, stored XP and cold custody.
+# Same exact 23 named raw predicates as Native after actor rename; actual stock pointer/cursor and physical player receipts.
+seed 12345
+area 1024 147 1024 1039 156 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/pack.mcmeta datapacks/furnace-early/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recipe/paid_potato.json datapacks/furnace-early/data/xp_fixture/recipe/paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recipe/retired_carrot.json datapacks/furnace-early/data/xp_fixture/recipe/retired_carrot.json
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/pack.mcmeta datapacks/furnace-late/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/data/xp_fixture/recipe/paid_potato.json datapacks/furnace-late/data/xp_fixture/recipe/paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/pack.mcmeta datapacks/furnace-awards/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_paid_potato.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_retired_carrot.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_retired_carrot.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_blocked_ingredient.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_blocked_ingredient.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_unrelated_recipe.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_unrelated_recipe.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/loot_table/paid_furnace_result.json datapacks/furnace-awards/data/xp_fixture/loot_table/paid_furnace_result.json
+start
+cmd datapack disable "file/furnace-late"
+cmd datapack enable "file/furnace-early" last
+restart
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_WARM_AREA_LOADED
+expect \bBP_COOK_WARM_AREA_LOADED$
+cmd fill 1024 149 1024 1039 149 1039 minecraft:smooth_stone
+cmd fill 1025 150 1025 1038 155 1038 minecraft:air
+cmd setworldspawn 1028 150 1028
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150.25 1028.5 0 -45
+tick 20
+client wait_position {"pos":[1028.5,150,1028.5],"tolerance":0.1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_WARM_PHYSICAL_GROUND
+expect \bBP_COOK_WARM_PHYSICAL_GROUND$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,154.5,1031.5]}
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={PackCookShell:3500}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:blasting_upgrade[minecraft:custom_data={PackCookUpgrade:3501}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:potato[minecraft:custom_data={PackCookInput:3502}] 2
+cmd item replace entity TestClient hotbar.3 with minecraft:carrot[minecraft:custom_data={PackCookInput:3503}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:oak_planks[minecraft:custom_data={PackCookFuel:3504}] 1
+cmd execute if data entity TestClient {SelectedItemSlot:0} if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{PackCookInput:3502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[5] run say BP_COOK_REAL_PAYER_READY
+expect \bBP_COOK_REAL_PAYER_READY$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/82/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:1b}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:potato",count:2,components:{"minecraft:custom_data":{PackCookInput:3502}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] unless data entity TestClient Inventory[4] run say BP_COOK_REAL_UPGRADE_PAID
+expect \bBP_COOK_REAL_UPGRADE_PAID$
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/83/count","equals":2}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/83/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{PackCookFuel:3504}}}] unless data entity TestClient Inventory[3] run say BP_COOK_POTATO_PAY
+expect \bBP_COOK_POTATO_PAY$
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookInput:3503}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[2] run say BP_COOK_REAL_FIRST_TWO
+expect \bBP_COOK_REAL_FIRST_TWO$
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/84/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[1] run say BP_COOK_WARM_THREE_UNTAKEN
+expect \bBP_COOK_WARM_THREE_UNTAKEN$
+client close_screen
+cmd datapack disable "file/furnace-early"
+cmd datapack enable "file/furnace-late" last
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_COLD_AREA_LOADED
+expect \bBP_COOK_COLD_AREA_LOADED$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150.25 1028.5 0 -45
+tick 20
+client wait_position {"pos":[1028.5,150,1028.5],"tolerance":0.1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_COLD_PHYSICAL_GROUND
+expect \bBP_COOK_COLD_PHYSICAL_GROUND$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,154.5,1031.5]}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:0} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient {SelectedItemSlot:0} if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_FIRST_COLD_UNPAID
+expect \bBP_COOK_FIRST_COLD_UNPAID$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+# Real first half of three pays two to the cursor and settles all previously stored experience once.
+client-step 16 slot_click {"slot":2,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+tick 80
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}] unless data entity TestClient Inventory[2] run say BP_COOK_NEW_FIRST_CURSOR_XP
+expect \bBP_COOK_NEW_FIRST_CURSOR_XP$
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/87/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:2}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_NEW_FIRST_PHYSICAL
+expect \bBP_COOK_NEW_FIRST_PHYSICAL$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/87/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_NEW_SECOND_NO_REPAY
+expect \bBP_COOK_NEW_SECOND_NO_REPAY$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[3] run say BP_COOK_NEW_EMPTY_NO_REPAY
+expect \bBP_COOK_NEW_EMPTY_NO_REPAY$
+# The retired Carrot recipe is no longer an actual valid input; leave the distinct real payer untouched.
+cmd item replace entity TestClient hotbar.3 with minecraft:carrot[minecraft:custom_data={PackCookRetired:3505}] 1
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:carrot"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[4] run say BP_COOK_RETIRED_INPUT_REFUSED
+expect \bBP_COOK_RETIRED_INPUT_REFUSED$
+# A fresh paid late Potato and fuel use the now-live XP profile; let the prior one-plank burn expire through real game ticks, not a state write.
+client close_screen
+tick 200
+cmd item replace entity TestClient hotbar.2 with minecraft:potato[minecraft:custom_data={PackCookLate:3506}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:oak_planks[minecraft:custom_data={PackCookLateFuel:3507}] 1
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potato"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/85/count","equals":1}
+client-step 16 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:130} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:3}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[4] run say BP_COOK_LATE_REAL_INPUT_FUEL
+expect \bBP_COOK_LATE_REAL_INPUT_FUEL$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 16 slot_click {"slot":87,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/87/count","equals":4}
+tick 80
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[4] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_NEW_LATE_PHYSICAL
+expect \bBP_COOK_NEW_LATE_PHYSICAL$
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[4] run say BP_COOK_NEW_LATE_EMPTY_NO_REPAY
+expect \bBP_COOK_NEW_LATE_EMPTY_NO_REPAY$
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1025 149 1025 if loaded 1038 149 1025 if loaded 1025 149 1038 if loaded 1038 149 1038 run say BP_COOK_FINAL_AREA_LOADED
+expect \bBP_COOK_FINAL_AREA_LOADED$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1028.5 150.25 1028.5 0 -45
+tick 20
+client wait_position {"pos":[1028.5,150,1028.5],"tolerance":0.1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] run say BP_COOK_FINAL_PHYSICAL_GROUND
+expect \bBP_COOK_FINAL_PHYSICAL_GROUND$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,154.5,1031.5]}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient {SelectedItemSlot:0} if entity @a[name=TestClient,gamemode=survival,x=1028.5,y=150,z=1028.5,distance=..0.35,nbt={OnGround:1b},limit=1] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[4] run say BP_COOK_FINAL_COLD
+expect \bBP_COOK_FINAL_COLD$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:smithing_table"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client-step 16 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+client-step 16 slot_click {"slot":10,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 16 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:arrow"}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"sophisticatedbackpacks:blasting_upgrade"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:blast_furnace"}
+client assert_result {"pointer":"/slots/10/count","equals":1}
+# Recover the same real paid wrapper after all output custody.
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[5] run say BP_COOK_NEW_WRAPPER_RETURNED
+expect \bBP_COOK_NEW_WRAPPER_RETURNED$
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{PackCookShell:3500}}}] if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient {XpTotal:137} if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false,xp_fixture:awards_blocked_ingredient=false,xp_fixture:awards_unrelated_recipe=false}] if data entity TestClient Inventory[{id:"minecraft:paper",count:1}] unless entity @e[type=minecraft:item,x=1028,y=150,z=1028,distance=..16] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:blasting_upgrade",count:1,components:{"minecraft:custom_data":{PackCookUpgrade:3501}}}].components."minecraft:custom_data"."sophisticatedbackpacks:smelting" if data entity TestClient Inventory[{Slot:3b,id:"minecraft:carrot",count:1,components:{"minecraft:custom_data":{PackCookRetired:3505}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4}] unless data entity TestClient Inventory[{id:"minecraft:potato"}] unless data entity TestClient Inventory[{id:"minecraft:oak_planks"}] unless entity @e[type=minecraft:experience_orb,x=1028,y=150,z=1028,distance=..16] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:blasting_upgrade"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:potato"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:carrot"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:paper"}}] run say BP_COOK_FINAL_COLD_NO_REPAY
+expect \bBP_COOK_FINAL_COLD_NO_REPAY$
+client assert_no_render_errors
+client disconnect
+stop

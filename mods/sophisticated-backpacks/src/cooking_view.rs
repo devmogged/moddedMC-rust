@@ -200,7 +200,12 @@ pub(super) fn tick_cooking(
             changed |= cooked;
             xp = xp.saturating_add(earned);
         }
-        changed |= processing::smelting_tick_ordered(world, &mut store, member, &members, 20);
+        let registered = member == id
+            && processing::ordinary_zinc_context(context)
+            && carried.is_some_and(|snapshot| direct_main_image(&snapshot.slots, id, tier));
+        changed |= processing::smelting_tick_ordered(
+            world, &mut store, member, &members, 20, registered,
+        );
         if placed.is_some()
             && let Some(bag) = store.bags.get_mut(&member)
         {
