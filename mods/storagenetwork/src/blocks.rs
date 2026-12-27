@@ -16,6 +16,10 @@ pub struct Definition {
     pub model: &'static str,
 }
 
+const fn single_owner([id]: [&'static str; 1]) -> &'static str {
+    id
+}
+
 pub const BLOCKS: &[Definition] = &[
     Definition {
         id: crate::release_machine_owners::MASTER[0],
@@ -24,7 +28,7 @@ pub const BLOCKS: &[Definition] = &[
         model: "storagenetwork:block/master",
     },
     Definition {
-        id: "storagenetwork:kabel",
+        id: single_owner(crate::release_machine_owners::KABEL),
         label: "Network Cable",
         role: Role::Cable,
         model: "minecraft:block/iron_block",
@@ -66,19 +70,19 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/redstone_lamp",
     },
     Definition {
-        id: "storagenetwork:request",
+        id: single_owner(crate::release_machine_owners::REQUEST),
         label: "Storage Request Table",
         role: Role::Request,
         model: "storagenetwork:block/request",
     },
     Definition {
-        id: "storagenetwork:request_expanded",
+        id: single_owner(crate::release_machine_owners::REQUEST_EXPANDED),
         label: "Expanded Request Table",
         role: Role::Request,
         model: "storagenetwork:block/request_expanded",
     },
     Definition {
-        id: "storagenetwork:inventory",
+        id: single_owner(crate::release_machine_owners::INVENTORY),
         label: "Storage Inventory",
         role: Role::Request,
         model: "storagenetwork:block/inventory",
@@ -90,7 +94,7 @@ pub const BLOCKS: &[Definition] = &[
         model: "storagenetwork:block/collector",
     },
     Definition {
-        id: "storagenetwork:drawer",
+        id: single_owner(crate::release_machine_owners::DRAWER),
         label: "Network Drawer",
         role: Role::Cable,
         model: "storagenetwork:block/drawer",
@@ -254,6 +258,20 @@ pub fn node(content: Content, state: u32) -> Option<Node> {
 
 pub fn is_request(content: Content, state: u32) -> bool {
     kind(content, state).is_some_and(|(def, _)| def.role == Role::Request)
+}
+
+#[test]
+fn released_remaining_tile_ids_preserve_the_native_definition_order() {
+    for (index, id, role) in [
+        (1, "storagenetwork:kabel", Role::Cable),
+        (8, "storagenetwork:request", Role::Request),
+        (9, "storagenetwork:request_expanded", Role::Request),
+        (10, "storagenetwork:inventory", Role::Request),
+        (12, "storagenetwork:drawer", Role::Cable),
+    ] {
+        assert_eq!(BLOCKS[index].id, id);
+        assert_eq!(BLOCKS[index].role, role);
+    }
 }
 
 #[test]
