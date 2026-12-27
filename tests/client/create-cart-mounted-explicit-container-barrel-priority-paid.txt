@@ -7,6 +7,8 @@ properties gamemode=survival
 properties save-player-data=true
 start
 cmd forceload add -16 -16 47 31
+cmd execute if loaded -8 150 -6 if loaded -8 150 8 if loaded -8 150 24 if loaded 8 150 -6 if loaded 8 150 8 if loaded 8 150 24 if loaded 24 150 -6 if loaded 24 150 8 if loaded 24 150 24 if loaded 40 150 -6 if loaded 40 150 8 if loaded 40 150 24
+expect ^Test passed$
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
@@ -55,6 +57,12 @@ cmd execute if data entity TestClient {SelectedItemSlot:0}
 expect ^Test passed$
 client look_at {"pos":[0.5,151.05,1.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[0,151,1]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8809}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[2] if block 0 150 1 minecraft:smooth_stone if block -1 150 1 minecraft:smooth_stone if block 1 150 1 minecraft:smooth_stone if block -1 151 1 minecraft:rail[shape=east_west] if block 0 151 1 minecraft:rail[shape=east_west] if block 1 151 1 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,x=-8,y=149,z=-6,dx=22,dy=11,dz=34] run say CartBarrelBucketAssemblerPreimage
+expect \bCartBarrelBucketAssemblerPreimage$
+cmd data get entity TestClient Pos
+expect following entity data: \[0\.5d,\s*151(?:\.0)?d,\s*-0\.5d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
 client use {"phase":"tap"}
 tick 8
 completed-clock
@@ -322,6 +330,8 @@ cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestC
 expect \bCartBarrelBucketPhysicalRecovered$
 cmd data get entity TestClient Inventory
 expect following entity data: \[\{.*\}\]$
+cmd execute if loaded -8 150 -6 if loaded -8 150 8 if loaded -8 150 24 if loaded 8 150 -6 if loaded 8 150 8 if loaded 8 150 24 if loaded 24 150 -6 if loaded 24 150 8 if loaded 24 150 24 if loaded 40 150 -6 if loaded 40 150 8 if loaded 40 150 24
+expect ^Test passed$
 cmd fill 28 151 1 37 151 1 minecraft:rail[shape=east_west]
 cmd fill 38 151 2 38 151 9 minecraft:rail[shape=north_south]
 cmd setblock 38 151 1 minecraft:rail[shape=south_west]
@@ -350,6 +360,12 @@ cmd execute if data entity TestClient {SelectedItemSlot:0}
 expect ^Test passed$
 client look_at {"pos":[32.5,151.05,1.5]}
 client assert_pick {"expected":{"type":"block","block_pos":[32,151,1]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:netherite_sword",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8809}}}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] if data block 2 153 0 Items[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{CartBarrelPriority:8801}}}] unless data block 2 153 0 Items[1] if block 32 150 1 minecraft:smooth_stone if block 31 150 1 minecraft:smooth_stone if block 33 150 1 minecraft:smooth_stone if block 31 151 1 minecraft:rail[shape=east_west] if block 32 151 1 minecraft:rail[shape=east_west] if block 33 151 1 minecraft:rail[shape=east_west] unless entity @e[type=minecraft:item,x=24,y=149,z=-6,dx=22,dy=11,dz=34] run say CartBarrelBottleAssemblerPreimage
+expect \bCartBarrelBottleAssemblerPreimage$
+cmd data get entity TestClient Pos
+expect following entity data: \[32\.5d,\s*151(?:\.0)?d,\s*-0\.5d\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
 client use {"phase":"tap"}
 tick 8
 completed-clock
