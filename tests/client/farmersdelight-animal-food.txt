@@ -1,9 +1,14 @@
 # In Survival, feed an ownerless tamed horse and a tamed wolf with the released foods.
+# Use one fresh stock client/world with the matching FD package and no other star emitters.
+# Count actual added CustomParticle observations (0 -> 5 -> 10), not pixels or live particle age/size/fade.
+# The existing screenshot names remain manual visual evidence; this amended fixture has not been run.
 seed 12345
 area -8 96 -8 8 110 8
 properties gamemode=survival
 gamerules deterministic
 start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 cmd fill -8 100 -8 8 107 8 minecraft:air
 cmd fill -8 99 -8 8 99 8 minecraft:smooth_stone
@@ -13,24 +18,50 @@ client join
 client wait_resource_pack
 client camera {"pos":[0.5,100,-2.5],"yaw":0,"pitch":10}
 client wait_chunks
-cmd item replace entity TestClient hotbar.0 with farmersdelight:horse_feed
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={SelectedItemSlot:0}] if entity @e[tag=fd_horse,type=minecraft:horse] if entity @e[tag=fd_wolf,type=minecraft:wolf] unless entity @e[tag=fd_horse,nbt={active_effects:[{id:"minecraft:speed"}]}] unless entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"}]}] run say FD_FEED_STAR_SETUP
+expect FD_FEED_STAR_SETUP$
+cmd clear TestClient
+cmd clear TestClient minecraft:bowl 0
+expect No items were found on player TestClient$
+cmd item replace entity TestClient hotbar.0 with farmersdelight:horse_feed 2
+cmd clear TestClient farmersdelight:horse_feed 0
+expect ^Found 2 matching item\(s\) on player TestClient$
 client look_at {"pos":[0.5,101.2,0.5]}
+client assert_particle {"id":"farmersdelight:star","since_tick":0,"count":0}
 client-step 5 use {"ticks":1}
 client assert_sound {"id":"minecraft:entity.horse.eat","since_tick":0}
-client assert_particle {"id":"farmersdelight:star","since_tick":0}
+# All five are emitted by one server callback. Allow bounded client/server ticks for delivery;
+# the subsequent exact count assertion is immediate and fails on a missing or duplicate event.
+client-step 8 wait_ticks {"ticks":8}
+client assert_particle {"id":"farmersdelight:star","since_tick":0,"count":5}
 client screenshot {"name":"horse-feed-buff"}
-cmd execute if entity @e[tag=fd_horse,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:jump_boost"}]}]
-expect Test passed
+cmd clear TestClient farmersdelight:horse_feed 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd clear TestClient minecraft:bowl 0
+expect No items were found on player TestClient$
+cmd execute if entity @e[tag=fd_horse,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:jump_boost"}]}] unless entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"}]}] run say FD_HORSE_FEED_STAR_EFFECTS
+expect FD_HORSE_FEED_STAR_EFFECTS$
 client camera {"pos":[3.5,100,-2.5],"yaw":0,"pitch":20}
-cmd item replace entity TestClient hotbar.0 with farmersdelight:dog_food
+# This is an explicit administrative change of the test's held stack after the horse debit was observed.
+cmd item replace entity TestClient hotbar.0 with farmersdelight:dog_food 2
+cmd clear TestClient farmersdelight:dog_food 0
+expect ^Found 2 matching item\(s\) on player TestClient$
 client look_at {"pos":[3.5,100.55,0.5]}
+# Keep a single observation history on this client; the horse's five must not satisfy the dog event.
+client assert_particle {"id":"farmersdelight:star","since_tick":0,"count":5}
 client-step 5 use {"ticks":1}
 client assert_sound {"id":"minecraft:entity.generic.eat","since_tick":0}
-client assert_particle {"id":"farmersdelight:star","since_tick":0}
+client-step 8 wait_ticks {"ticks":8}
+client assert_particle {"id":"farmersdelight:star","since_tick":0,"count":10}
 client screenshot {"name":"dog-food-bowl-and-buff"}
+cmd clear TestClient farmersdelight:dog_food 0
+expect ^Found 1 matching item\(s\) on player TestClient$
 cmd clear TestClient minecraft:bowl 0
-expect Found 1 matching item
-cmd execute if entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:strength"},{id:"minecraft:resistance"}]}]
-expect Test passed
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute if entity @e[tag=fd_wolf,nbt={active_effects:[{id:"minecraft:speed"},{id:"minecraft:strength"},{id:"minecraft:resistance"}]}] run say FD_DOG_FEED_STAR_EFFECTS
+expect FD_DOG_FEED_STAR_EFFECTS$
+# No late extra stars before the final check.
+client assert_particle {"id":"farmersdelight:star","since_tick":0,"count":10}
 client assert_no_render_errors
 stop
