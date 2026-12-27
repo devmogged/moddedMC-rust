@@ -3200,7 +3200,7 @@ class ReleasedMachineBooks(unittest.TestCase):
                 git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", message)
                 return git("rev-parse", "HEAD")
             with zipfile.ZipFile(jar, "w") as archive:
-                archive.writestr("fabric.mod.json", raw({"id": "demo", "version": "1"}))
+                archive.writestr("META-INF/neoforge.mods.toml", '[[mods]]\nmodId="demo"\nversion="1"\n')
                 for _, family, _, _ in port_recipes.MACHINE_CODECS.values():
                     namespace, name = family.split(":")
                     archive.writestr(f"data/{namespace}/recipe/{name}.json", raw({
@@ -3218,6 +3218,7 @@ class ReleasedMachineBooks(unittest.TestCase):
                 archive.writestr("data/" + port_item_maps.FUEL, raw({
                     "values": {"#demo:woods": {"burn_time": 200}}}))
             release = Release(jar, normalize=False)
+            self.assertEqual(release.inline_bucket, 1000)
             # Portable Create-family siblings already have an immutable
             # collar source. It differs from their selected alias projection.
             part_policy = {"namespace": "demo", "owner": "demo/Parts",
