@@ -68,7 +68,13 @@ pub fn register(input: ItemInput, registry: &mut Registry<'_>) -> Result<(), Reg
         },
     )?;
     input.register_stack_access(registry, ports[0], insert, extract)?;
-    input.register_hopper_transfer(registry, ports, transfer_hopper)
+    // Both real input ports share the native one-item settlement. Only
+    // Exchange exposes a native output handler.
+    input.register_hopper_transfer(
+        registry,
+        &[ports[0], crate::release_machine_owners::COLLECTOR_ITEM_PORTS[0]],
+        transfer_hopper,
+    )
 }
 
 /// The network behind one loaded exchange and its handler slots, in a stable order.
@@ -181,8 +187,35 @@ fn transfer_hopper(request: HopperTransfer<'_>) -> bool {
     {
         return false;
     }
-    let Some((net, rows)) = slots(api, request.world, request.position, true) else {
+    let Some((definition, _)) = crate::blocks::kind(api.content, request.state) else {
         return false;
+    };
+    let (net, rows) = if definition.role == Role::Collector {
+        let mut state = [crate::content::UNLOADED_STATE];
+        if request.output_slot.is_some()
+            || crate::topology::neighbor(request.position, request.face) != Some(request.hopper)
+            || !request.world.read(&[request.position], &mut state)
+            || state[0] != request.state
+            || !crate::collection_allows(request.world, request.position, definition.id, &item)
+        {
+            return false;
+        }
+        let foreign = crate::collection_native_hopper(
+            api,
+            request.world,
+            request.position,
+            request.face,
+        );
+        let Ok(net) = crate::receiver::graph(api, request.world, request.position, foreign) else {
+            return false;
+        };
+        // Collection is insert-only: it must never project the Exchange output rows.
+        (net, Vec::new())
+    } else {
+        let Some(view) = slots(api, request.world, request.position, true) else {
+            return false;
+        };
+        view
     };
     let moved = if let Some(slot) = request.output_slot {
         let Some(row) = rows.get(slot as usize) else {

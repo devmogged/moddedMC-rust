@@ -1,0 +1,340 @@
+# Paid Collection Interface: real local native Hopper, directly attached far registered Barrel, cut and cold exact payments.
+seed 47
+area 1019 145 1019 1035 159 1035
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 50
+cmd execute if loaded 1026 150 1027 if loaded 1025 151 1027 if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027 if loaded 1028 150 1027 run say SSN_COLLECTION_LOADED
+expect \bSSN_COLLECTION_LOADED$
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 156 1024 1032 156 1032 minecraft:glass
+cmd fill 1024 150 1024 1032 155 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1025 150 1027 storagenetwork:collector
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1026 150 1028 storagenetwork:storage_kabel[south=inventory]
+cmd setblock 1026 150 1029 minecraft:barrel
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1025 151 1027 minecraft:hopper[facing=down]
+cmd setblock 1024 151 1027 minecraft:redstone_block
+# A distinct real Hopper below the Collection Interface must never extract from the network.
+cmd setblock 1025 149 1027 minecraft:hopper[facing=down]
+cmd setworldspawn 1026 150 1024
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[1025.5,150,1024.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute if block 1025 150 1027 storagenetwork:collector if block 1025 151 1027 minecraft:hopper[facing=down,enabled=false] if block 1024 151 1027 minecraft:redstone_block unless data block 1025 151 1027 Items[0] unless data block 1026 150 1029 Items[0] unless data block 1028 150 1027 Items[0] unless data block 1025 149 1027 Items[0] in minecraft:the_nether unless data block 1028 150 1027 Items[0] if block 1027 150 1027 minecraft:air run say SSN_COLLECTION_EMPTY
+expect \bSSN_COLLECTION_EMPTY$
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={CollectionCargo:8501}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:emerald[minecraft:custom_data={CollectionCargo:8502}] 3
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={CollectionCargo:8503}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond[minecraft:custom_data={CollectionCargo:8504}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:lapis_lazuli[minecraft:custom_data={CollectionCargo:8506}] 2
+cmd item replace entity TestClient hotbar.6 with minecraft:gold_ingot[minecraft:custom_data={CollectionCargo:8508}] 1
+cmd item replace entity TestClient hotbar.4 with storagenetwork:receiver[minecraft:custom_data={CollectionReceiver:8505}]
+cmd execute if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{Slot:4b,id:"storagenetwork:receiver",count:1,components:{"minecraft:custom_data":{CollectionReceiver:8505}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] run say SSN_COLLECTION_REAL_FUNDS
+expect \bSSN_COLLECTION_REAL_FUNDS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+# Real paid Receiver; the far storage Link is still physically absent.
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+client wait_chunks
+client hotbar_select {"slot":4}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1026.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 150 1025.5
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,149.95,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,149,1027]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 minecraft:air unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_RECEIVER_PAID
+expect \bSSN_COLLECTION_RECEIVER_PAID$
+cmd execute in minecraft:overworld run tp TestClient 1025.5 150 1024.5 0 0
+client wait_position {"pos":[1025.5,150,1024.5],"tolerance":0.35}
+client wait_chunks
+# The ordinary local Collection path must pay the same physical native Hopper.
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.5,151.65,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,151,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/32/count","equals":2}
+client-step 12 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+cmd execute if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8501}}}] if block 1024 151 1027 minecraft:redstone_block unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_HOPPER_8501_PAID
+expect \bSSN_COLLECTION_HOPPER_8501_PAID$
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1026 150 1028 storagenetwork:storage_kabel[south=inventory] unless data block 1025 151 1027 Items[0] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8501}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_LOCAL_PAID
+expect \bSSN_COLLECTION_LOCAL_PAID$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+# Copy the actual marked diamond sample without consuming it; default deny-list.
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8} if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] run say SSN_COLLECTION_FILTER_SAMPLE_HELD
+expect \bSSN_COLLECTION_FILTER_SAMPLE_HELD$
+client look_at {"pos":[1025.5,150.5,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1025 151 1027 Items[0] run say SSN_COLLECTION_FILTER_RETAINED
+expect \bSSN_COLLECTION_FILTER_RETAINED$
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.5,151.65,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,151,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/35/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/35/count","equals":2}
+client-step 12 slot_click {"slot":35,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+cmd execute if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if block 1024 151 1027 minecraft:redstone_block unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_HOPPER_8504_PAID
+expect \bSSN_COLLECTION_HOPPER_8504_PAID$
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data block 1025 151 1027 Items[1] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_FILTER_DENIES
+expect \bSSN_COLLECTION_FILTER_DENIES$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+client look_at {"pos":[1025.5,151.65,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,151,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute unless data block 1025 151 1027 Items[0] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] run say SSN_COLLECTION_FILTER_PHYSICAL_RETURN
+expect \bSSN_COLLECTION_FILTER_PHYSICAL_RETURN$
+# Cut the local link. No alternate destination remains connected.
+cmd setblock 1026 150 1028 minecraft:air
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+client look_at {"pos":[1025.5,151.65,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,151,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/33/count","equals":3}
+client-step 12 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+cmd execute if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if block 1024 151 1027 minecraft:redstone_block unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_HOPPER_8502_PAID
+expect \bSSN_COLLECTION_HOPPER_8502_PAID$
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 40
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 minecraft:air unless data block 1028 150 1027 Items[0] run say SSN_COLLECTION_CUT_RETAINS
+expect \bSSN_COLLECTION_CUT_RETAINS$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+# Restore exactly one far registered Link, then prove it can accept the real Terminal's independent marker while the input Hopper remains redstone-disabled.
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1026.5,150.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/86/count","equals":2}
+client-step 12 slot_click {"slot":86,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+cmd execute if block 1024 151 1027 minecraft:redstone_block if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] unless data block 1028 150 1027 Items[1] run say SSN_COLLECTION_FAR_TERMINAL_PAID
+expect \bSSN_COLLECTION_FAR_TERMINAL_PAID$
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] unless data block 1025 151 1027 Items[0] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1028 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_WARM_FAR_HOPPER_PAID
+expect \bSSN_COLLECTION_WARM_FAR_HOPPER_PAID$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 50
+cmd execute if loaded 1026 150 1027 if loaded 1025 151 1027 if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027 if loaded 1028 150 1027
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client camera {"pos":[1025.5,150,1024.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute if block 1024 151 1027 minecraft:redstone_block if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] unless data block 1025 151 1027 Items[0] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1028 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_COLD_FAR_PREIMAGE
+expect \bSSN_COLLECTION_COLD_FAR_PREIMAGE$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":8}
+client-step 10 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient {SelectedItemSlot:8}
+expect ^Test passed$
+client look_at {"pos":[1025.5,151.65,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,151,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client-step 12 slot_click {"slot":38,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client close_screen
+cmd execute if block 1024 151 1027 minecraft:redstone_block if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8508}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1028 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_COLD_GOLD_HOPPER_PAID
+expect \bSSN_COLLECTION_COLD_GOLD_HOPPER_PAID$
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] if data block 1025 151 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data block 1025 151 1027 Items[1] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8508}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 minecraft:air if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data block 1028 150 1027 Items[2] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_COLD_CUT_NO_DEBIT
+expect \bSSN_COLLECTION_COLD_CUT_NO_DEBIT$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1024 151 1027 minecraft:air
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] unless data block 1025 151 1027 Items[0] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8502}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8508}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if data block 1028 150 1027 Items[{Slot:2b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data block 1028 150 1027 Items[3] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_COLD_GOLD_FAR_PAID
+expect \bSSN_COLLECTION_COLD_GOLD_FAR_PAID$
+cmd setblock 1024 151 1027 minecraft:redstone_block
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1026.5,150.5,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1026]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+cmd execute if block 1024 151 1027 minecraft:redstone_block if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] unless data block 1025 151 1027 Items[0] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8501}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_FINAL_CUSTODY
+expect \bSSN_COLLECTION_FINAL_CUSTODY$
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:lapis_lazuli 0
+expect Found 2 matching item
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 50
+cmd execute if loaded 1026 150 1027 if loaded 1025 151 1027 if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027 if loaded 1028 150 1027
+expect ^Test passed$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client camera {"pos":[1025.5,150,1024.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd execute if block 1024 151 1027 minecraft:redstone_block if block 1026 150 1028 minecraft:air if data block 1025 150 1027 storagenetwork_filter{allowlist:0b,nbt:0b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}]} unless data block 1025 150 1027 storagenetwork_filter.patterns[1] unless data block 1025 151 1027 Items[0] if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CollectionCargo:8502}}}] if data entity TestClient Inventory[{id:"minecraft:lapis_lazuli",count:2,components:{"minecraft:custom_data":{CollectionCargo:8506}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CollectionCargo:8503}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CollectionCargo:8504}}}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CollectionCargo:8508}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CollectionCargo:8501}}}] if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{CollectionCargo:8501}}}] unless data block 1026 150 1029 Items[1] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] unless data block 1025 149 1027 Items[0] in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] unless data block 1028 150 1027 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lapis_lazuli"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:gold_ingot"}}] run say SSN_COLLECTION_FINAL_COLD
+expect \bSSN_COLLECTION_FINAL_COLD$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd clear TestClient minecraft:emerald 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:diamond 0
+expect Found 3 matching item
+cmd clear TestClient minecraft:gold_ingot 0
+expect Found 1 matching item
+cmd clear TestClient minecraft:lapis_lazuli 0
+expect Found 2 matching item
+client assert_no_render_errors
+client disconnect
+stop

@@ -2403,23 +2403,26 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     {
         return 0;
     }
-    if definition.role == Role::Collector
-        && !filter::load(offer.world, offer.position, definition.id).is_some_and(|policy| {
-            policy.enabled(offer.world.has_neighbor_signal(offer.position))
-                && policy.allows(&original)
-        })
-    {
-        return 0;
-    }
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return 0;
     };
-    let exchange_preview = offer.simulate && definition.id == exchange::ID;
-    let Ok(net) = receiver::graph(api, offer.world, offer.position, exchange_preview) else {
+    if definition.role == Role::Collector
+        && !collection_allows(offer.world, offer.position, definition.id, &original)
+    {
+        return 0;
+    }
+    // Only an actual adjacent native Hopper can discover a far pure
+    // registered Collection provider in simulation. Legacy callers retain
+    // their existing ordinary graph, including the unchanged Exchange path.
+    let typed_preview = offer.simulate
+        && (definition.id == exchange::ID
+            || definition.role == Role::Collector
+                && collection_native_hopper(api, offer.world, offer.position, offer.face));
+    let Ok(net) = receiver::graph(api, offer.world, offer.position, typed_preview) else {
         return 0;
     };
     let exclude = topology::neighbor(offer.position, offer.face);
-    if exchange_preview {
+    if typed_preview {
         return u32::from(inventory::terminal_accepts_one(
             &live(api, offer.world),
             &net,
@@ -2448,6 +2451,25 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
         moddedmc_api::error("storagenetwork: invalid remainder from hopper deposit");
     }
     0
+}
+
+fn collection_native_hopper(api: Runtime, world: World<'_>, position: Pos, face: u8) -> bool {
+    let Some(source) = topology::neighbor(position, face) else {
+        return false;
+    };
+    let mut state = [content::UNLOADED_STATE];
+    world.read(&[source], &mut state)
+        && state[0] != content::UNLOADED_STATE
+        && api
+            .content
+            .describe_state(state[0])
+            .is_some_and(|selector| selector.split('[').next() == Some("minecraft:hopper"))
+}
+
+fn collection_allows(world: World<'_>, position: Pos, id: &str, item: &stack::Stack) -> bool {
+    filter::load(world, position, id).is_some_and(|policy| {
+        policy.enabled(world.has_neighbor_signal(position)) && policy.allows(item)
+    })
 }
 
 fn reconsider_cable_rate(
