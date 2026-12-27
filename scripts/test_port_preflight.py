@@ -16,6 +16,7 @@ import port_lanes
 import port_preflight
 import port_queue
 import port_sweep
+import run_port_tests
 
 
 class ThroughputPreflightAndPipelineTests(unittest.TestCase):
@@ -255,6 +256,57 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         self.assertEqual(report["counts"]["draft_ci_passing"], 1)
         self.assertEqual(report["counts"]["draft_ci_failing_or_conflict"], 1)
         self.assertEqual(report["importer_pr_count"], 1)
+
+    def test_run_port_tests_shards_single_class_and_binpacks_multi_class_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts_dir = Path(tmp).resolve()
+            # Huge single-class module (>= 100 KB, >= 24 test methods) -> method-sharded batches.
+            methods = "\n".join(f"    def test_case_{i:02d}(self): pass" for i in range(36))
+            padding = "# " + ("x" * 105_000) + "\n"
+            (scripts_dir / "test_port_big_single.py").write_text(
+                f"import unittest\n{padding}class BigSingle(unittest.TestCase):\n{methods}\n",
+                encoding="utf-8",
+            )
+            # Huge multi-class module (>= 100 KB, 24 classes) -> LPT bin-packed into 8 batches.
+            classes = "\n".join(
+                f"class Multi{i:02d}(unittest.TestCase):\n    def test_a(self): pass\n" + ("    # pad\n" * (i + 1))
+                for i in range(24)
+            )
+            (scripts_dir / "test_port_big_multi.py").write_text(
+                f"import unittest\n{padding}{classes}\n",
+                encoding="utf-8",
+            )
+            # Small module -> single unsharded batch.
+            (scripts_dir / "test_port_small.py").write_text(
+                "import unittest\nclass Small(unittest.TestCase):\n    def test_ok(self): pass\n",
+                encoding="utf-8",
+            )
+
+            batches = run_port_tests.discover_batches(scripts_dir, "test_port_*.py", shard_large=True)
+            by_prefix = {}
+            for label, targets in batches:
+                by_prefix.setdefault(label.split(".")[0].split("#")[0], []).append((label, targets))
+
+            # Single-class module sharded into 3 method batches covering all 36 methods with no duplicates.
+            single_batches = by_prefix["test_port_big_single"]
+            self.assertEqual(len(single_batches), 3)
+            single_targets = [t for _, ts in single_batches for t in ts]
+            self.assertEqual(len(single_targets), 36)
+            self.assertEqual(len(set(single_targets)), 36)
+
+            # Multi-class module LPT-packed into 8 batches covering all 24 classes.
+            multi_batches = by_prefix["test_port_big_multi"]
+            self.assertEqual(len(multi_batches), 8)
+            multi_targets = [t for _, ts in multi_batches for t in ts]
+            self.assertEqual(len(multi_targets), 24)
+            self.assertEqual(len(set(multi_targets)), 24)
+
+            # Small module remains a single target.
+            self.assertEqual(by_prefix["test_port_small"], [("test_port_small", ["test_port_small"])])
+
+            # --no-shard disables both method and class sharding.
+            unsharded = run_port_tests.discover_modules(scripts_dir, "test_port_*.py")
+            self.assertEqual(unsharded, ["test_port_big_multi", "test_port_big_single", "test_port_small"])
 
 
 if __name__ == "__main__":

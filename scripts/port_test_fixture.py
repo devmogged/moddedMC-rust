@@ -119,19 +119,57 @@ class _WarmJavacPool:
                 with suppress(OSError):
                     helper_dir.cleanup()
 
-    def _ensure_started(self) -> subprocess.Popen[str]:
-        if self._proc is not None and self._proc.poll() is None:
-            return self._proc
+    def _compiled_daemon_dir(self) -> Path:
+        javac = shutil.which("javac") or "javac"
+        try:
+            st = Path(javac).resolve().stat()
+            fp = f"{Path(javac).resolve()}:{st.st_size}:{st.st_mtime_ns}"
+        except OSError:
+            fp = str(javac)
+        digest = hashlib.sha256(f"v1\0{fp}\0{_WARM_JAVAC_SOURCE}".encode("utf-8")).hexdigest()[:24]
+        cache_root = Path(tempfile.gettempdir()) / f"mmc-warm-javac-cache-{os.getuid() if hasattr(os, 'getuid') else 'user'}"
+        entry = cache_root / f"daemon-{digest}"
+        ready = entry / ".ready"
+        cls_file = entry / "WarmJavacDaemon.class"
+        if ready.is_file() and cls_file.is_file():
+            return entry
+        stage = None
+        try:
+            cache_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix=".tmp-daemon-", dir=cache_root))
+            src = stage / "WarmJavacDaemon.java"
+            src.write_text(_WARM_JAVAC_SOURCE, encoding="utf-8")
+            subprocess.run(["javac", "--release", "25", "-proc:none", "-d", str(stage), str(src)], check=True)
+            (stage / ".ready").write_text("ok\n", encoding="utf-8")
+            try:
+                os.replace(stage, entry)
+                stage = None
+                return entry
+            except OSError:
+                if ready.is_file() and cls_file.is_file():
+                    return entry
+                raise
+        except OSError:
+            pass
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
         if self._helper_dir is None:
             self._helper_dir = tempfile.TemporaryDirectory(prefix="mmc-warm-javac-")
             root = Path(self._helper_dir.name)
             src = root / "WarmJavacDaemon.java"
             src.write_text(_WARM_JAVAC_SOURCE, encoding="utf-8")
             subprocess.run(["javac", "--release", "25", "-proc:none", "-d", str(root), str(src)], check=True)
+        return Path(self._helper_dir.name)
+
+    def _ensure_started(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        daemon_dir = self._compiled_daemon_dir()
         cmd = [
             "java", "-Xmx512m", "-XX:TieredStopAtLevel=1",
             "-Xlog:all=off:stdout", "-Xlog:all=warning:stderr",
-            "--class-path", self._helper_dir.name, "WarmJavacDaemon",
+            "--class-path", str(daemon_dir), "WarmJavacDaemon",
         ]
         self._proc = subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
