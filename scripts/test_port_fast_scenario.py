@@ -92,6 +92,43 @@ class TestFastScenario(unittest.TestCase):
                 self.assertIn(line, steps)
 
 
+    def test_preflight_refuses_observed_three_word_entity_uuid_matchers(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        three = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        four = r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+        # Actual Belt R2 Thrower red; Blaze later caught the same direct UUID
+        # matcher before admission (not an additional gameplay failure).
+        item = ('data get entity @e[type=minecraft:item,limit=1,x=5.5,y=152.1325,z=4.5,'
+                'distance=..0.5,nbt={Item:{id:"minecraft:amethyst_shard",count:1,'
+                'components:{"minecraft:custom_data":{BeltDrain:8002}}}}] Thrower')
+        player = "data get entity tester UUID"
+
+        def check(name, command, pattern=three):
+            path = root / (name + ".txt")
+            line = f"await-cmd 30 {pattern} && {command}"
+            path.write_text("start\nbotstart tester\n" + line + "\nstop\n", encoding="utf-8")
+            return fast_scenario.read_strict_scenario(path)
+
+        for name, command, field in (("belt", item, "Thrower"), ("blaze", player, "UUID"),
+                                     ("selected-uuid", item.removesuffix("Thrower") + "UUID", "UUID")):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: entity {field} is a four-integer UUID IntArray"):
+                check(name, command)
+        for i, (command, pattern) in enumerate((
+                (item, four), (player, four), (player, r"\[I;.*\]"),
+                (player, r"\[I; -?[0-9]+, -?[0-9]+\]"),
+                (player.replace("UUID", "Pos"), three),
+                (player + "[0]", three), (player + " 1", three),
+                (player.replace("tester", "@s"), three),
+                (item.replace("minecraft:item", "minecraft:zombie"), three),
+                (item.replace("type=minecraft:item,", ""), three),
+                ("execute as tester run " + player, three),
+                ("data get block 1 2 3 UUID", three),
+        )):
+            with self.subTest(allowed=i):
+                check(f"allowed-{i}", command, pattern)
+
+
     def test_preflight_rejects_observed_actorless_initial_sprint_report(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         # Three actual initial setup reds, before any bot could receive the
