@@ -1,0 +1,482 @@
+# Released 2.0.2 ordinary Candy biological variants and real fed offspring, no texture/color-render claim.
+# Unmodified selected-hand fresh eggs witness the real random init. Separate initially authored nondefault same-variant parents isolate food/inheritance, not natural spawn distribution or cross-color initiating-parent order.
+# No written love, cooldown, child state or random seed outcome; each measured real birth and same actor through normal cold.
+seed 12345
+area 1024 148 1024 1071 165 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1047
+tick 15
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1055 150 1039 if loaded 1071 150 1039 if loaded 1039 150 1047 if loaded 1055 150 1047 if loaded 1071 150 1047 run say CANDY_VARIANT_ARENAS_LOADED
+expect \bCANDY_VARIANT_ARENAS_LOADED$
+cmd fill 1024 149 1024 1071 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 162 1047 minecraft:air
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1027.5 0 25
+client wait_position {"pos":[1032.5,150,1027.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={CandyVariant:1801}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyVariant:1802}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:sweetish_fish_red[minecraft:custom_data={CandyVariant:1803}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:sweetish_fish_green[minecraft:custom_data={CandyVariant:1804}] 2
+cmd item replace entity TestClient hotbar.4 with alexscaves:candy_cane[minecraft:custom_data={CandyVariant:1805}] 2
+cmd item replace entity TestClient weapon.offhand with minecraft:gold_ingot[minecraft:custom_data={CandyVariant:1800}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyVariant:1801}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyVariant:1802}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] unless entity @e[type=alexscaves:gummy_bear] unless entity @e[type=alexscaves:candicorn] run say CANDY_VARIANT_REAL_FUNDS
+expect \bCANDY_VARIANT_REAL_FUNDS$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1032.5 150 1027.5 0 25
+client wait_position {"pos":[1032.5,150,1027.5],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyVariant:1801}}}] if block 1032 149 1030 minecraft:smooth_stone unless entity @e[type=alexscaves:gummy_bear] run say CANDY_GUMMY_FRESH_OFFER
+expect \bCANDY_GUMMY_FRESH_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1032.5,149.99,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1030]}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add fresh_gummy
+cmd data merge entity @e[tag=fresh_gummy,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] if entity @e[tag=fresh_gummy,limit=1] if data entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor run say CANDY_GUMMY_FRESH_PAID
+expect \bCANDY_GUMMY_FRESH_PAID$
+cmd data get entity @e[tag=fresh_gummy,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd tp TestClient 1050.5 150 1027.5 0 25
+client wait_position {"pos":[1050.5,150,1027.5],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyVariant:1802}}}] if block 1050 149 1030 minecraft:smooth_stone unless entity @e[type=alexscaves:candicorn] run say CANDY_CANDICORN_FRESH_OFFER
+expect \bCANDY_CANDICORN_FRESH_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1050.5,149.99,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1050,149,1030]}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,limit=1] add fresh_candicorn
+cmd data merge entity @e[tag=fresh_candicorn,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=fresh_candicorn,limit=1] if data entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant run say CANDY_CANDICORN_FRESH_PAID
+expect \bCANDY_CANDICORN_FRESH_PAID$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+# Initial commanded parent variants are known input conditions, not authored outcomes. Paid plain eggs above stay untouched.
+cmd summon alexscaves:gummy_bear 1031.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["gummy_left","gummy_pair"],data:{"alexscaves:gummy_bear_color":{GummyColor:1}}}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_left]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=gummy_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_left,limit=1] Age
+expect following entity data: 0$
+cmd summon alexscaves:gummy_bear 1034.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["gummy_right","gummy_pair"],data:{"alexscaves:gummy_bear_color":{GummyColor:1}}}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_right]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=gummy_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_right,limit=1] Age
+expect following entity data: 0$
+cmd summon alexscaves:candicorn 1050.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["candicorn_left","candicorn_pair"],data:{"alexscaves:candicorn_variant":{Variant:3}}}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=candicorn_left]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=candicorn_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_left,limit=1] Age
+expect following entity data: 0$
+cmd summon alexscaves:candicorn 1053.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["candicorn_right","candicorn_pair"],data:{"alexscaves:candicorn_variant":{Variant:3}}}
+cmd execute if entity @e[type=alexscaves:candicorn,tag=candicorn_right]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=candicorn_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_right,limit=1] Age
+expect following entity data: 0$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 3$
+tick 2
+cmd tp TestClient 1031.5 150 1040 0 0
+client wait_position {"pos":[1031.5,150,1040],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:2} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} if data entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_WRONG_OFFER
+expect \bCANDY_GUMMY_WRONG_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1031.5,150.6,1042.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] run say CANDY_GUMMY_WRONG_UNPAID
+expect \bCANDY_GUMMY_WRONG_UNPAID$
+cmd data get entity @e[tag=gummy_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1031.5 150 1040 0 0
+client wait_position {"pos":[1031.5,150,1040],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} if data entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_LEFT_OFFER
+expect \bCANDY_GUMMY_LEFT_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1031.5,150.6,1042.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyVariant:1804}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_GUMMY_LEFT_PAID
+expect \bCANDY_GUMMY_LEFT_PAID$
+cmd data get entity @e[tag=gummy_left,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data get entity @e[tag=gummy_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1034.5 150 1040 0 0
+client wait_position {"pos":[1034.5,150,1040],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity @e[tag=gummy_right,limit=1] {InLove:0} if data entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_RIGHT_OFFER
+expect \bCANDY_GUMMY_RIGHT_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1034.5,150.6,1042.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:sweetish_fish_green"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_GUMMY_RIGHT_PAID
+expect \bCANDY_GUMMY_RIGHT_PAID$
+cmd data get entity @e[tag=gummy_right,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data get entity @e[tag=gummy_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1050.5 150 1040 0 0
+client wait_position {"pos":[1050.5,150,1040],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity @e[tag=candicorn_left,limit=1] {InLove:0} if data entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant"{Variant:3} run say CANDY_CANDICORN_LEFT_OFFER
+expect \bCANDY_CANDICORN_LEFT_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1050.5,151.1,1042.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyVariant:1805}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_CANDICORN_LEFT_PAID
+expect \bCANDY_CANDICORN_LEFT_PAID$
+cmd data get entity @e[tag=candicorn_left,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data get entity @e[tag=candicorn_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd tp TestClient 1053.5 150 1040 0 0
+client wait_position {"pos":[1053.5,150,1040],"tolerance":0.2}
+client wait_chunks
+tick 2
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:4} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity @e[tag=candicorn_right,limit=1] {InLove:0} if data entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant"{Variant:3} run say CANDY_CANDICORN_RIGHT_OFFER
+expect \bCANDY_CANDICORN_RIGHT_OFFER$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client look_at {"pos":[1053.5,151.1,1042.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 5 use {"ticks":1}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_CANDICORN_RIGHT_PAID
+expect \bCANDY_CANDICORN_RIGHT_PAID$
+cmd data get entity @e[tag=candicorn_right,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data get entity @e[tag=candicorn_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity TestClient Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say CANDY_BOTH_PAIRS_FUNDED
+expect \bCANDY_BOTH_PAIRS_FUNDED$
+cmd gamemode spectator TestClient
+cmd tp TestClient 1042.5 154 1036.5 0 0
+client wait_position {"pos":[1042.5,154,1036.5],"tolerance":0.2}
+client wait_chunks
+cmd data get entity @e[tag=gummy_left,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data merge entity @e[tag=gummy_left,limit=1] {NoAI:0b}
+cmd data get entity @e[tag=gummy_right,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data merge entity @e[tag=gummy_right,limit=1] {NoAI:0b}
+cmd data get entity @e[tag=candicorn_left,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data merge entity @e[tag=candicorn_left,limit=1] {NoAI:0b}
+cmd data get entity @e[tag=candicorn_right,limit=1] InLove
+expect following entity data: [1-6][0-9]{2}$
+cmd data merge entity @e[tag=candicorn_right,limit=1] {NoAI:0b}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 80
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=!gummy_pair,tag=!fresh_gummy]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,tag=!gummy_pair,tag=!fresh_gummy,limit=1] add gummy_child
+cmd execute if entity @e[tag=gummy_child,limit=1] if data entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] run say CANDY_GUMMY_CHILD_BORN
+expect \bCANDY_GUMMY_CHILD_BORN$
+cmd data get entity @e[tag=gummy_child,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_child,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_child,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_child,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=alexscaves:candicorn,tag=!candicorn_pair,tag=!fresh_candicorn]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candicorn,tag=!candicorn_pair,tag=!fresh_candicorn,limit=1] add candicorn_child
+cmd execute if entity @e[tag=candicorn_child,limit=1] if data entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant"{Variant:3} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say CANDY_CANDICORN_CHILD_BORN
+expect \bCANDY_CANDICORN_CHILD_BORN$
+cmd data get entity @e[tag=candicorn_child,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_child,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_child,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_child,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd data get entity @e[tag=gummy_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd gamemode survival TestClient
+cmd tp TestClient 1042.5 150 1036.5 0 0
+client wait_position {"pos":[1042.5,150,1036.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity TestClient Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=gummy_child,limit=1] if entity @e[tag=candicorn_child,limit=1] run say CANDY_VARIANT_WARM_CUSTODY
+expect \bCANDY_VARIANT_WARM_CUSTODY$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1047
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1055 150 1039 if loaded 1071 150 1039 if loaded 1039 150 1047 if loaded 1055 150 1047 if loaded 1071 150 1047 run say CANDY_VARIANT_COLD_LOADED
+expect \bCANDY_VARIANT_COLD_LOADED$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=alexscaves:candicorn]
+expect ^Test passed\. Count: 4$
+cmd data get entity @e[tag=fresh_gummy,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_gummy,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: [0-4]$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=fresh_candicorn,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_left,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_left,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_left,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_left,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=candicorn_right,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_right,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_right,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_right,limit=1] InLove
+expect following entity data: 0$
+cmd data get entity @e[tag=gummy_child,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+expect following entity data: 1$
+cmd data get entity @e[tag=gummy_child,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=gummy_child,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=gummy_child,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd data get entity @e[tag=candicorn_child,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant".Variant
+expect following entity data: 3$
+cmd data get entity @e[tag=candicorn_child,limit=1] Health
+expect following entity data: (?:[1-9]\d*)(?:\.\d+)?f$
+cmd data get entity @e[tag=candicorn_child,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=candicorn_child,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity TestClient Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless data entity TestClient Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=gummy_child,limit=1] if entity @e[tag=candicorn_child,limit=1] run say CANDY_VARIANT_COLD_CUSTODY
+expect \bCANDY_VARIANT_COLD_CUSTODY$
+client assert_no_render_errors
+client disconnect
+stop

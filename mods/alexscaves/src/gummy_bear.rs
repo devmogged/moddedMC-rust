@@ -122,6 +122,7 @@ pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require_stateful_goals()?;
@@ -146,6 +147,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(crate::mob_catalog::tick),
         None,
     )?;
+    mobs::require()
+        .map_err(missing)?
+        .add_breeding_goal(registry, ID, 5, 1.0)?;
     let goals = mob_ai::require_stateful_goals().map_err(missing)?;
     goals.add::<Sleep>(
         registry,
@@ -167,7 +171,21 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+    // Matching Sweetish Fish uses ordinary animal love/growth and the real
+    // selected hand. Potion digestion below retains its separate transaction.
+    if let (Some(bear), Some(player), Ok(native)) = (ctx.mob, ctx.player, mobs::require())
+        && let Some(raw) = ctx.stack.read()
+        && let Ok(held) = fastnbt::from_bytes::<BTreeMap<String, Value>>(&raw)
+        && let Some(Value::String(item)) = held.get("id")
+        && crate::candy_spawns::matching_fish(bear, item)
+    {
+        return if native.feed_breeding(bear, player, &mut ctx.stack) {
+            UseResult::Success
+        } else {
+            UseResult::Pass
+        };
+    }
     let result = (|| {
         let bear = ctx.mob?;
         let mobs = mobs::require().ok()?;

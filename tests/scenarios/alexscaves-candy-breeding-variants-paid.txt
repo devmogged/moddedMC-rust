@@ -1,0 +1,375 @@
+# Released 2.0.2 ordinary Candy biological variants and real fed offspring, no texture/color-render claim.
+# Unmodified selected-hand fresh eggs witness the real random init. Separate initially authored nondefault same-variant parents isolate food/inheritance, not natural spawn distribution or cross-color initiating-parent order.
+# No written love, cooldown, child state or random seed outcome; each measured real birth and same actor through normal cold.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1047
+await-cmd 20 \bCANDY_VARIANT_ARENAS_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1055 150 1039 if loaded 1071 150 1039 if loaded 1039 150 1047 if loaded 1055 150 1047 if loaded 1071 150 1047 run say CANDY_VARIANT_ARENAS_LOADED
+cmd fill 1024 149 1024 1071 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 162 1047 minecraft:air
+botstart breeder
+await 30 \[bot\] joined as breeder
+bot physics manual
+cmd gamemode spectator breeder
+cmd tp breeder 1032.5 150 1027.5 0 25
+await 15 \[bot\] teleported to .*1032\.5.*1027\.5
+cmd gamemode survival breeder
+cmd item replace entity breeder hotbar.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={CandyVariant:1801}]
+cmd item replace entity breeder hotbar.1 with alexscaves:spawn_egg_candicorn[minecraft:custom_data={CandyVariant:1802}]
+cmd item replace entity breeder hotbar.2 with alexscaves:sweetish_fish_red[minecraft:custom_data={CandyVariant:1803}]
+cmd item replace entity breeder hotbar.3 with alexscaves:sweetish_fish_green[minecraft:custom_data={CandyVariant:1804}] 2
+cmd item replace entity breeder hotbar.4 with alexscaves:candy_cane[minecraft:custom_data={CandyVariant:1805}] 2
+cmd item replace entity breeder weapon.offhand with minecraft:gold_ingot[minecraft:custom_data={CandyVariant:1800}]
+await-cmd 20 \bCANDY_VARIANT_REAL_FUNDS$ && execute if data entity breeder Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyVariant:1801}}}] if data entity breeder Inventory[{Slot:1b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyVariant:1802}}}] if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity breeder Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity breeder Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] unless entity @e[type=alexscaves:gummy_bear] unless entity @e[type=alexscaves:candicorn] run say CANDY_VARIANT_REAL_FUNDS
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity breeder UUID
+cmd tp breeder 1032.5 150 1027.5 0 25
+await 15 \[bot\] teleported to .*1032\.5.*1027\.5
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bCANDY_GUMMY_FRESH_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:0} if data entity breeder Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyVariant:1801}}}] if block 1032 149 1030 minecraft:smooth_stone unless entity @e[type=alexscaves:gummy_bear] run say CANDY_GUMMY_FRESH_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1032.5 149.99 1030.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1030\.5$
+bot use 1032 149 1030 up
+await 8 ^\[bot\] did: use 1032 149 1030 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear]
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add fresh_gummy
+cmd data merge entity @e[tag=fresh_gummy,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 \bCANDY_GUMMY_FRESH_PAID$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:0} unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] if entity @e[tag=fresh_gummy,limit=1] if data entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor run say CANDY_GUMMY_FRESH_PAID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_gummy,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_gummy,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_gummy,limit=1] Pos
+cmd tp breeder 1050.5 150 1027.5 0 25
+await 15 \[bot\] teleported to .*1050\.5.*1027\.5
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 \bCANDY_CANDICORN_FRESH_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:1} if data entity breeder Inventory[{Slot:1b,id:"alexscaves:spawn_egg_candicorn",count:1,components:{"minecraft:custom_data":{CandyVariant:1802}}}] if block 1050 149 1030 minecraft:smooth_stone unless entity @e[type=alexscaves:candicorn] run say CANDY_CANDICORN_FRESH_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot look-at 1050.5 149.99 1030.5
+await 8 ^\[bot\] did: look-at 1050\.5 149\.99 1030\.5$
+bot use 1050 149 1030 up
+await 8 ^\[bot\] did: use 1050 149 1030 up$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candicorn]
+cmd tag @e[type=alexscaves:candicorn,limit=1] add fresh_candicorn
+cmd data merge entity @e[tag=fresh_candicorn,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 \bCANDY_CANDICORN_FRESH_PAID$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:1} unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=fresh_candicorn,limit=1] if data entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant run say CANDY_CANDICORN_FRESH_PAID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_candicorn,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_candicorn,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_candicorn,limit=1] Pos
+# Initial commanded parent variants are known input conditions, not authored outcomes. Paid plain eggs above stay untouched.
+cmd summon alexscaves:gummy_bear 1031.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["gummy_left","gummy_pair"],data:{"alexscaves:gummy_bear_color":{GummyColor:1}}}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_left]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_left,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_left,limit=1] InLove
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_left,limit=1] Age
+cmd summon alexscaves:gummy_bear 1034.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["gummy_right","gummy_pair"],data:{"alexscaves:gummy_bear_color":{GummyColor:1}}}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear,tag=gummy_right]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_right,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_right,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_right,limit=1] InLove
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_right,limit=1] Age
+cmd summon alexscaves:candicorn 1050.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["candicorn_left","candicorn_pair"],data:{"alexscaves:candicorn_variant":{Variant:3}}}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candicorn,tag=candicorn_left]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_left,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_left,limit=1] InLove
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_left,limit=1] Age
+cmd summon alexscaves:candicorn 1053.5 150 1042.5 {NoAI:1b,PersistenceRequired:1b,Age:0,Tags:["candicorn_right","candicorn_pair"],data:{"alexscaves:candicorn_variant":{Variant:3}}}
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candicorn,tag=candicorn_right]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_right,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_right,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_right,limit=1] InLove
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_right,limit=1] Age
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:gummy_bear]
+await-cmd 20 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:candicorn]
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+cmd tp breeder 1031.5 150 1040 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1040
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 20 \bCANDY_GUMMY_WRONG_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:2} if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} if data entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_WRONG_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 15 minecraft:polar_bear near 1031.5 150 1042.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:polar_bear near 1031\.5 150 1042\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:polar_bear near 1031\.5 150 1042\.5 within 0\.3 count 1$
+bot look-at 1031.5 150.6 1042.5
+await 8 ^\[bot\] did: look-at 1031\.5 150\.6 1042\.5$
+bot use-entity minecraft:polar_bear 1031.5 150 1042.5 main
+await 8 ^\[bot\] did: use-entity minecraft:polar_bear 1031\.5 150 1042\.5 main$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCANDY_GUMMY_WRONG_UNPAID$ && execute if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] run say CANDY_GUMMY_WRONG_UNPAID
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_left,limit=1] UUID
+cmd tp breeder 1031.5 150 1040 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1040
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 20 \bCANDY_GUMMY_LEFT_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:3} if data entity breeder Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity @e[tag=gummy_left,limit=1] {InLove:0} if data entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_LEFT_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 15 minecraft:polar_bear near 1031.5 150 1042.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:polar_bear near 1031\.5 150 1042\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:polar_bear near 1031\.5 150 1042\.5 within 0\.3 count 1$
+bot look-at 1031.5 150.6 1042.5
+await 8 ^\[bot\] did: look-at 1031\.5 150\.6 1042\.5$
+bot use-entity minecraft:polar_bear 1031.5 150 1042.5 main
+await 8 ^\[bot\] did: use-entity minecraft:polar_bear 1031\.5 150 1042\.5 main$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCANDY_GUMMY_LEFT_PAID$ && execute if data entity breeder Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyVariant:1804}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_GUMMY_LEFT_PAID
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=gummy_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_left,limit=1] UUID
+cmd tp breeder 1034.5 150 1040 0 0
+await 15 \[bot\] teleported to .*1034\.5.*1040
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 20 \bCANDY_GUMMY_RIGHT_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:3} if data entity breeder Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyVariant:1804}}}] if data entity @e[tag=gummy_right,limit=1] {InLove:0} if data entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} run say CANDY_GUMMY_RIGHT_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 15 minecraft:polar_bear near 1034.5 150 1042.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:polar_bear near 1034\.5 150 1042\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:polar_bear near 1034\.5 150 1042\.5 within 0\.3 count 1$
+bot look-at 1034.5 150.6 1042.5
+await 8 ^\[bot\] did: look-at 1034\.5 150\.6 1042\.5$
+bot use-entity minecraft:polar_bear 1034.5 150 1042.5 main
+await 8 ^\[bot\] did: use-entity minecraft:polar_bear 1034\.5 150 1042\.5 main$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCANDY_GUMMY_RIGHT_PAID$ && execute unless data entity breeder Inventory[{id:"alexscaves:sweetish_fish_green"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_GUMMY_RIGHT_PAID
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=gummy_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_right,limit=1] UUID
+cmd tp breeder 1050.5 150 1040 0 0
+await 15 \[bot\] teleported to .*1050\.5.*1040
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 20 \bCANDY_CANDICORN_LEFT_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:4} if data entity breeder Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:2,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity @e[tag=candicorn_left,limit=1] {InLove:0} if data entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant"{Variant:3} run say CANDY_CANDICORN_LEFT_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 15 minecraft:horse near 1050.5 150 1042.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:horse near 1050\.5 150 1042\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:horse near 1050\.5 150 1042\.5 within 0\.3 count 1$
+bot look-at 1050.5 151.1 1042.5
+await 8 ^\[bot\] did: look-at 1050\.5 151\.1 1042\.5$
+bot use-entity minecraft:horse 1050.5 150 1042.5 main
+await 8 ^\[bot\] did: use-entity minecraft:horse 1050\.5 150 1042\.5 main$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCANDY_CANDICORN_LEFT_PAID$ && execute if data entity breeder Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyVariant:1805}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_CANDICORN_LEFT_PAID
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=candicorn_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_left,limit=1] UUID
+cmd tp breeder 1053.5 150 1040 0 0
+await 15 \[bot\] teleported to .*1053\.5.*1040
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot hotbar 4
+await 8 ^\[bot\] did: hotbar 4$
+await-cmd 20 \bCANDY_CANDICORN_RIGHT_OFFER$ && execute if entity @a[name=breeder,gamemode=survival,limit=1] if data entity breeder {SelectedItemSlot:4} if data entity breeder Inventory[{Slot:4b,id:"alexscaves:candy_cane",count:1,components:{"minecraft:custom_data":{CandyVariant:1805}}}] if data entity @e[tag=candicorn_right,limit=1] {InLove:0} if data entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant"{Variant:3} run say CANDY_CANDICORN_RIGHT_OFFER
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect entity-within 15 minecraft:horse near 1053.5 150 1042.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:horse near 1053\.5 150 1042\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:horse near 1053\.5 150 1042\.5 within 0\.3 count 1$
+bot look-at 1053.5 151.1 1042.5
+await 8 ^\[bot\] did: look-at 1053\.5 151\.1 1042\.5$
+bot use-entity minecraft:horse 1053.5 150 1042.5 main
+await 8 ^\[bot\] did: use-entity minecraft:horse 1053\.5 150 1042\.5 main$
+cmd tick sprint 5t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 \bCANDY_CANDICORN_RIGHT_PAID$ && execute unless data entity breeder Inventory[{id:"alexscaves:candy_cane"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] run say CANDY_CANDICORN_RIGHT_PAID
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=candicorn_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_right,limit=1] UUID
+await-cmd 20 \bCANDY_BOTH_PAIRS_FUNDED$ && execute if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity breeder Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity breeder Inventory[{id:"alexscaves:candy_cane"}] if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say CANDY_BOTH_PAIRS_FUNDED
+cmd gamemode spectator breeder
+cmd tp breeder 1042.5 154 1036.5 0 0
+await 15 \[bot\] teleported to .*1042\.5.*1036\.5
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=gummy_left,limit=1] InLove
+cmd data merge entity @e[tag=gummy_left,limit=1] {NoAI:0b}
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=gummy_right,limit=1] InLove
+cmd data merge entity @e[tag=gummy_right,limit=1] {NoAI:0b}
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=candicorn_left,limit=1] InLove
+cmd data merge entity @e[tag=candicorn_left,limit=1] {NoAI:0b}
+await-cmd 20 following entity data: [1-6][0-9]{2}$ && data get entity @e[tag=candicorn_right,limit=1] InLove
+cmd data merge entity @e[tag=candicorn_right,limit=1] {NoAI:0b}
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 80t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:gummy_bear]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gummy_bear,tag=!gummy_pair,tag=!fresh_gummy]
+cmd tag @e[type=alexscaves:gummy_bear,tag=!gummy_pair,tag=!fresh_gummy,limit=1] add gummy_child
+await-cmd 20 \bCANDY_GUMMY_CHILD_BORN$ && execute if entity @e[tag=gummy_child,limit=1] if data entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color"{GummyColor:1} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] run say CANDY_GUMMY_CHILD_BORN
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_child,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_child,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_child,limit=1] Pos
+await-cmd 20 following entity data: -23[0-9]{3}$ && data get entity @e[tag=gummy_child,limit=1] Age
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:candicorn]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candicorn,tag=!candicorn_pair,tag=!fresh_candicorn]
+cmd tag @e[type=alexscaves:candicorn,tag=!candicorn_pair,tag=!fresh_candicorn,limit=1] add candicorn_child
+await-cmd 20 \bCANDY_CANDICORN_CHILD_BORN$ && execute if entity @e[tag=candicorn_child,limit=1] if data entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant"{Variant:3} unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] run say CANDY_CANDICORN_CHILD_BORN
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_child,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_child,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_child,limit=1] Pos
+await-cmd 20 following entity data: -23[0-9]{3}$ && data get entity @e[tag=candicorn_child,limit=1] Age
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_left,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_right,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_right,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_left,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_right,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_right,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_gummy,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_gummy,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_gummy,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_candicorn,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_candicorn,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_candicorn,limit=1] Pos
+cmd gamemode survival breeder
+cmd tp breeder 1042.5 150 1036.5 0 0
+await 15 \[bot\] teleported to .*1042\.5.*1036\.5
+await-cmd 20 \bCANDY_VARIANT_WARM_CUSTODY$ && execute if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity breeder Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity breeder Inventory[{id:"alexscaves:candy_cane"}] unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=gummy_child,limit=1] if entity @e[tag=candicorn_child,limit=1] run say CANDY_VARIANT_WARM_CUSTODY
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity breeder UUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1071 1047
+await-cmd 20 \bCANDY_VARIANT_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1055 150 1039 if loaded 1071 150 1039 if loaded 1039 150 1047 if loaded 1055 150 1047 if loaded 1071 150 1047 run say CANDY_VARIANT_COLD_LOADED
+botstart breeder
+await 30 \[bot\] joined as breeder
+bot physics manual
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity breeder UUID
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:gummy_bear]
+await-cmd 20 ^Test passed\. Count: 4$ && execute if entity @e[type=alexscaves:candicorn]
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_gummy,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_gummy,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_gummy,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_gummy,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=fresh_candicorn,limit=1] UUID
+await-cmd 20 following entity data: [0-4]$ && data get entity @e[tag=fresh_candicorn,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=fresh_candicorn,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=fresh_candicorn,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_left,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_left,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_right,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_right,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_right,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=gummy_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_left,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_left,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_left,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_left,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_left,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_right,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_right,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_right,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_right,limit=1] Pos
+await-cmd 20 following entity data: 0$ && data get entity @e[tag=candicorn_right,limit=1] InLove
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=gummy_child,limit=1] UUID
+await-cmd 20 following entity data: 1$ && data get entity @e[tag=gummy_child,limit=1] data."alexscaves:gummy_bear_color".GummyColor
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=gummy_child,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=gummy_child,limit=1] Pos
+await-cmd 20 following entity data: -23[0-9]{3}$ && data get entity @e[tag=gummy_child,limit=1] Age
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=candicorn_child,limit=1] UUID
+await-cmd 20 following entity data: 3$ && data get entity @e[tag=candicorn_child,limit=1] data."alexscaves:candicorn_variant".Variant
+await-cmd 20 following entity data: (?:[1-9]\d*)(?:\.\d+)?f$ && data get entity @e[tag=candicorn_child,limit=1] Health
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[tag=candicorn_child,limit=1] Pos
+await-cmd 20 following entity data: -23[0-9]{3}$ && data get entity @e[tag=candicorn_child,limit=1] Age
+await-cmd 20 \bCANDY_VARIANT_COLD_CUSTODY$ && execute if data entity breeder Inventory[{Slot:-106b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyVariant:1800}}}] if data entity breeder Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyVariant:1803}}}] unless data entity breeder Inventory[{id:"alexscaves:sweetish_fish_green"}] unless data entity breeder Inventory[{id:"alexscaves:candy_cane"}] unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_gummy_bear"}] unless data entity breeder Inventory[{id:"alexscaves:spawn_egg_candicorn"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_red"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:sweetish_fish_green"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_gummy_bear"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:spawn_egg_candicorn"}}] if entity @e[tag=gummy_child,limit=1] if entity @e[tag=candicorn_child,limit=1] run say CANDY_VARIANT_COLD_CUSTODY
+reject (?i)panicked|trapped|failed to register
+bot quit
+stop

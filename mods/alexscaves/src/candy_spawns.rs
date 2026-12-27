@@ -3,12 +3,15 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     content::{self, Content, World, WorldExtension},
-    entities::Entity,
+    entities::{self, EntitiesExtension, Entity},
     mobs::{
         self, MobsExtension, NamedSpawnCategory, NamedSpawnPackLimits, Spawn, SpawnCategory,
         SpawnCheck, SpawnLocation,
     },
 };
+
+mod variants;
+pub(crate) use variants::matching_fish;
 
 const BIOME: &str = "alexscaves:candy_cavity";
 const CANIAC: &str = crate::caniac::ID;
@@ -82,6 +85,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     native.require_extension(MobsExtension::NaturalSpawns)?;
     native.require_extension(MobsExtension::SuccessfulSpawns)?;
     native.require_extension(MobsExtension::AgeAndBreeding)?;
+    native.require_extension(MobsExtension::SpawnContext)?;
+    native.require_extension(MobsExtension::OffspringInitialization)?;
+    entities::require()?.require_extension(EntitiesExtension::Data)?;
     mobs::require_named_natural_spawns()?;
     Ok(())
 }
@@ -109,6 +115,8 @@ pub(crate) fn register(
             callback,
         )?;
         native.on_spawned(registry, spawn.kind, cave_creature_birth)?;
+        native.on_spawn_context(registry, spawn.kind, variants::spawned)?;
+        native.on_bred(registry, spawn.kind, variants::bred)?;
     }
     Ok(())
 }
