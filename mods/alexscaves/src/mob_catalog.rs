@@ -66,6 +66,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::grottoceratops::ID | "alexscaves:vallumraptor") => {
             crate::grottoceratops::tick(mob)
         }
+        Some("alexscaves:tremorsaurus" | "alexscaves:subterranodon") => {
+            crate::grottoceratops::tick(mob)
+        }
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
         Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),

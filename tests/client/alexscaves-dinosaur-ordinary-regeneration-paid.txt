@@ -1,0 +1,468 @@
+# packages: alexscaves.mmc
+# Ordinary released Tremorsaurus/Subterranodon lifetime regeneration. Three actual marked Survival eggs publish at one frozen game age before their first ordinary tick. NoAI isolates health cadence only; actual native lifetime still advances. One same real payer uses three independent marked physical sword wounds at measured full-attack charge boundaries, exact +99/+1 healing and unchanged ordinary Cow, same physical UUIDs/custody through normal cold. No movement, combat-AI, taming, natural spawn or rendered claim.
+seed 12345
+area 1024 148 1024 1071 157 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd weather clear
+cmd time set midnight
+cmd forceload add 1024 1024 1071 1039
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless data entity TestClient Inventory[0] unless entity @e[type=alexscaves:tremorsaurus] unless entity @e[type=alexscaves:subterranodon] unless entity @e[type=minecraft:cow] unless entity @e[type=minecraft:item] run say DINO_REGEN_ARENA_LOADED
+expect \bDINO_REGEN_ARENA_LOADED$
+cmd fill 1024 149 1024 1071 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1071 156 1039 minecraft:air
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_tremorsaurus[minecraft:custom_data={DinoRegenMark:8421}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={DinoRegenMark:8424}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_subterranodon[minecraft:custom_data={DinoRegenMark:8422}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={DinoRegenMark:8425}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:cow_spawn_egg[minecraft:custom_data={DinoRegenMark:8423}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={DinoRegenMark:8426}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_tremorsaurus",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_subterranodon",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say DINO_REGEN_FUNDS_AND_FLOOR
+expect \bDINO_REGEN_FUNDS_AND_FLOOR$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 25
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient {SelectedItemSlot:0}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_tremorsaurus",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless entity @e[type=alexscaves:tremorsaurus] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say DINO_REGEN_TREM_EGG_PREIMAGE
+expect \bDINO_REGEN_TREM_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,149,1032]}
+client use {"ticks":1}
+client entity_bounds {"entity":{"pos":[1032.5,150,1032.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:tremorsaurus","carrier_type":"minecraft:ravager"},"ranges":{"health":[150,150],"position_x":[1032.48,1032.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[2.4998,2.5002],"depth":[2.4998,2.5002],"height":[3.8498,3.8502],"eye_height":[3.2723,3.2727]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:tremorsaurus]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:tremorsaurus,limit=1] add regen_trem
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 150(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Age
+expect following entity data: 0$
+cmd attribute @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] minecraft:max_health base get
+expect (?:^|\s)150(?:\.0+)?$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f} unless data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] NoAI if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] run say DINO_REGEN_TREM_EGG_PAID_FROZEN
+expect \bDINO_REGEN_TREM_EGG_PAID_FROZEN$
+cmd data merge entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {NoAI:1b,PersistenceRequired:1b}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1029.5 0 0
+client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient {SelectedItemSlot:1}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_subterranodon",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless entity @e[type=alexscaves:subterranodon] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say DINO_REGEN_SUB_EGG_PREIMAGE
+expect \bDINO_REGEN_SUB_EGG_PREIMAGE$
+client look_at {"pos":[1048.5,149.99,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1048,149,1032]}
+client use {"ticks":1}
+client entity_bounds {"entity":{"pos":[1048.5,150,1032.5],"type":"minecraft:phantom"},"expected":{"logical_type":"alexscaves:subterranodon","carrier_type":"minecraft:phantom"},"ranges":{"health":[20,20],"position_x":[1048.48,1048.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[1.7498,1.7502],"depth":[1.7498,1.7502],"height":[1.1998,1.2002],"eye_height":[1.0198,1.0202]},"timeout_ms":20000}
+cmd execute if entity @e[type=alexscaves:subterranodon]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:subterranodon,limit=1] add regen_sub
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Age
+expect following entity data: 0$
+cmd attribute @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] minecraft:max_health base get
+expect (?:^|\s)20(?:\.0+)?$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f} unless data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] NoAI if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] run say DINO_REGEN_SUB_EGG_PAID_FROZEN
+expect \bDINO_REGEN_SUB_EGG_PAID_FROZEN$
+cmd data merge entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {NoAI:1b,PersistenceRequired:1b}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":2}
+cmd execute if data entity TestClient {SelectedItemSlot:2}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:cow] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item] run say DINO_REGEN_COW_EGG_PREIMAGE
+expect \bDINO_REGEN_COW_EGG_PREIMAGE$
+client look_at {"pos":[1064.5,149.99,1032.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1064,149,1032]}
+client use {"ticks":1}
+client entity_bounds {"entity":{"pos":[1064.5,150,1032.5],"type":"minecraft:cow"},"expected":{"carrier_type":"minecraft:cow"},"ranges":{"health":[10,10],"position_x":[1064.48,1064.52],"position_y":[149.98,150.02],"position_z":[1032.48,1032.52],"width":[0.8998,0.9002],"depth":[0.8998,0.9002],"height":[1.3998,1.4002],"eye_height":[1.2998,1.3002]},"timeout_ms":20000}
+cmd execute if entity @e[type=minecraft:cow]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,limit=1] add regen_cow
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Age
+expect following entity data: 0$
+cmd attribute @e[type=minecraft:cow,tag=regen_cow,limit=1] minecraft:max_health base get
+expect (?:^|\s)10(?:\.0+)?$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f} unless data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] NoAI if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] run say DINO_REGEN_COW_EGG_PAID_FROZEN
+expect \bDINO_REGEN_COW_EGG_PAID_FROZEN$
+cmd data merge entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {NoAI:1b,PersistenceRequired:1b}
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} unless entity @e[type=minecraft:item] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] run say DINO_REGEN_REAL_THREE_PUBLISH_SAME_CLOCK
+expect \bDINO_REGEN_REAL_THREE_PUBLISH_SAME_CLOCK$
+cmd execute if entity @e[type=alexscaves:tremorsaurus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:subterranodon]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:cow]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd tp TestClient 1032.5 150 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient {SelectedItemSlot:5}
+expect ^Test passed$
+cmd attribute TestClient minecraft:attack_damage get
+expect (?:^|\s)4(?:\.0+)?$
+cmd attribute @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] minecraft:armor base get
+expect (?:^|\s)8(?:\.0+)?$
+cmd attribute @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] minecraft:armor_toughness base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient {fall_distance:0d} if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8424}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_TREM_WOUND_PREIMAGE
+expect \bDINO_REGEN_TREM_WOUND_PREIMAGE$
+client look_at {"pos":[1032.5,151.2,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"phase":"tap"}
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 146\.96f$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:146.96f,NoAI:1b} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_TREM_REAL_WOUND_PAID
+expect \bDINO_REGEN_TREM_REAL_WOUND_PAID$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 99
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:146.96f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_FIRST_99_TREM_UNCHANGED
+expect \bDINO_REGEN_FIRST_99_TREM_UNCHANGED$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 146\.96f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:148.96f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_FIRST_100_TREM_PLUS_TWO
+expect \bDINO_REGEN_FIRST_100_TREM_PLUS_TWO$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 148\.96f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd tp TestClient 1048.5 150 1029.5 0 0
+client wait_position {"pos":[1048.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient {SelectedItemSlot:6}
+expect ^Test passed$
+cmd attribute TestClient minecraft:attack_damage get
+expect (?:^|\s)4(?:\.0+)?$
+cmd attribute @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] minecraft:armor base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd attribute @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] minecraft:armor_toughness base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient {fall_distance:0d} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8425}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_SUB_WOUND_PREIMAGE
+expect \bDINO_REGEN_SUB_WOUND_PREIMAGE$
+client look_at {"pos":[1048.5,150.75,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"phase":"tap"}
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 16(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:16f,NoAI:1b} if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_SUB_REAL_WOUND_PAID
+expect \bDINO_REGEN_SUB_REAL_WOUND_PAID$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 99
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:148.96f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:16f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_SECOND_99_BOTH_UNCHANGED
+expect \bDINO_REGEN_SECOND_99_BOTH_UNCHANGED$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 148\.96f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 16(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:18f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_SECOND_100_TREM_CAPPED_SUB_PLUS_TWO
+expect \bDINO_REGEN_SECOND_100_TREM_CAPPED_SUB_PLUS_TWO$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 150(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 18(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 10(?:\.0)?f$
+cmd tp TestClient 1064.5 150 1029.5 0 0
+client wait_position {"pos":[1064.5,150,1029.5],"tolerance":0.2}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient {SelectedItemSlot:7}
+expect ^Test passed$
+cmd attribute TestClient minecraft:attack_damage get
+expect (?:^|\s)4(?:\.0+)?$
+cmd attribute @e[type=minecraft:cow,tag=regen_cow,limit=1] minecraft:armor base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd attribute @e[type=minecraft:cow,tag=regen_cow,limit=1] minecraft:armor_toughness base get
+expect (?:^|\s)0(?:\.0+)?$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity TestClient {fall_distance:0d} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:10f,NoAI:1b} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{DinoRegenMark:8426}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_COW_WOUND_PREIMAGE
+expect \bDINO_REGEN_COW_WOUND_PREIMAGE$
+client look_at {"pos":[1064.5,150.8,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"phase":"tap"}
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 6(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] last_hurt_by_mob
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:6f,NoAI:1b} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8426}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] unless entity @e[type=minecraft:item] run say DINO_REGEN_COW_REAL_WOUND_PAID
+expect \bDINO_REGEN_COW_REAL_WOUND_PAID$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 99
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:18f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:6f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_THIRD_99_CONTROL_AND_SUB_UNCHANGED
+expect \bDINO_REGEN_THIRD_99_CONTROL_AND_SUB_UNCHANGED$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 150(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 18(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 6(?:\.0)?f$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:6f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_THIRD_100_SUB_CAPPED_CONTROL_UNCHANGED
+expect \bDINO_REGEN_THIRD_100_SUB_CAPPED_CONTROL_UNCHANGED$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 150(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 6(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:tremorsaurus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:subterranodon]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:cow]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+restart
+cmd forceload add 1024 1024 1071 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if loaded 1024 150 1024 if loaded 1040 150 1024 if loaded 1056 150 1024 if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] run say DINO_REGEN_COLD_LOADED
+expect \bDINO_REGEN_COLD_LOADED$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] {Health:150f,NoAI:1b} if data entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] {Health:20f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_cow,limit=1] {Health:6f,NoAI:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8421}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8422}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{DinoRegenMark:8423}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8424}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8425}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{DinoRegenMark:8426}}}] if entity @a[name=TestClient,gamemode=survival,nbt={Health:20f}] unless entity @e[type=minecraft:item] if block 1032 149 1032 minecraft:smooth_stone if block 1048 149 1032 minecraft:smooth_stone if block 1064 149 1032 minecraft:smooth_stone run say DINO_REGEN_COLD_SAME_REAL_PAID_ACTORS
+expect \bDINO_REGEN_COLD_SAME_REAL_PAID_ACTORS$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Health
+expect following entity data: 150(?:\.0)?f$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Health
+expect following entity data: 20(?:\.0)?f$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Health
+expect following entity data: 6(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:tremorsaurus]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:tremorsaurus,tag=regen_trem,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=alexscaves:subterranodon]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=alexscaves:subterranodon,tag=regen_sub,limit=1]
+expect following entity data: \{.*\}$
+cmd execute if entity @e[type=minecraft:cow]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[type=minecraft:cow,tag=regen_cow,limit=1]
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop
