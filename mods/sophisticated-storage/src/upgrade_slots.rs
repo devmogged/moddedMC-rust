@@ -212,16 +212,16 @@ fn save(data: &mut Compound, count: usize) -> bool {
 pub(crate) fn remember(storage: &Storage, data: &mut Compound) -> bool {
     let count = count(storage, data);
     let inventory = inventory_count(storage, data);
-    // Do not turn an unproven new workstation/compression slot into a
+    // Do not turn an unproven ordinary auxiliary/compression slot into a
     // declared slot merely by loading the cell or reconstructing Inventory.
     // Older compatible upgrade lists retain their original recovery rule.
-    let undeclared_workstation = crate::compression::has_mode(data)
-        && crate::compression::has_workstation_upgrades(data)
+    let undeclared_auxiliary = crate::compression::has_mode(data)
+        && crate::compression::has_placed_auxiliary_upgrades(data)
         && declared_upgrade_count(storage, data).is_none_or(|bound| {
-            !crate::compression::paid_workstation_slots(data, bound)
+            !crate::compression::paid_auxiliary_slots(data, bound)
                 || stack_upgrades::read_slots(data, bound).is_none()
         });
-    (!undeclared_workstation && save(data, count)) | save_inventory(storage, data, inventory)
+    (!undeclared_auxiliary && save(data, count)) | save_inventory(storage, data, inventory)
 }
 
 pub(crate) fn join(storage: &Storage, left: &Compound, right: &mut Compound) -> bool {

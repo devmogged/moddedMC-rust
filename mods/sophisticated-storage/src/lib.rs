@@ -1106,9 +1106,9 @@ fn drop_contents(world: World<'_>, event: &ContentEvent) {
         return;
     }
     // The retained image above is the actual replaced ordinary block, so
-    // known paid workstation layouts may return their real compression
+    // known paid ordinary auxiliary layouts may return their real compression
     // wrappers too. Linked, paired and portable images remain strict.
-    inventory.admit_ordinary_workstation_layout(before, &saved);
+    inventory.admit_ordinary_auxiliary_layout(before, &saved);
     let pos = event.position;
     let origin = [
         f64::from(pos.x) + 0.5,
