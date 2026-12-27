@@ -20,7 +20,7 @@ pub(super) const TANK_CAPACITY: u32 = 1_000;
 const FILLING_TIME: i32 = 20;
 const FILL_TICK: i32 = 5;
 const IDLE: i32 = -1;
-const PROCESSING_TICKS: &str = "ProcessingTicks";
+const PROCESSING_TICKS: &str = crate::release_saved_fields::spout::PROCESSING_TICKS_KEY;
 const FOOD_MARKERS: [(&str, &str); 3] = [
     ("create:chocolate_glazed_berries", "ChocolateBerries"),
     ("create:honeyed_apple", "HoneyApple"),
@@ -254,4 +254,15 @@ pub(super) fn filled_container(id: &str, fluid: &FluidStack) -> Option<(u32, Val
         );
     }
     Some((amount, Value::Compound(stack)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_processing_key_preserves_saved_counter() {
+        assert_eq!(PROCESSING_TICKS, "ProcessingTicks");
+        assert_eq!(IDLE, -1);
+    }
 }

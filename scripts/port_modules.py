@@ -210,7 +210,7 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
 
 def prior_extension_rules(port, revision, family):
     """Read the exact previously tracked selected rule, never an arbitrary old file."""
-    if family not in {"block_defaults", "layouts", "settings"}:
+    if family not in {"block_defaults", "layouts", "settings", "persisted"}:
         raise ValueError("unsupported additive release extension")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("extension requires a full prior Git commit")
@@ -251,6 +251,9 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     if family == "settings":
         check_settings_extension_policies(before_policy, after_policy)
         return before_policy
+    if family == "persisted":
+        check_persisted_extension_policies(before_policy, after_policy)
+        return before_policy
     if family != "block_defaults":
         raise ValueError("unsupported additive release extension")
     groups = {"bindings", "domains", "enums"}
@@ -268,6 +271,32 @@ def extension_policies(port, old, previous_rules, current_rules, family, layout_
     if not added:
         raise ValueError("block-default extension needs at least one new exact rule")
     return before_policy
+
+
+def check_persisted_extension_policies(before, after):
+    """Append only independently proven key-only saved-field profiles."""
+    def exact(value):
+        # Field order is part of the old native rendering contract.
+        return json.dumps(value, separators=(",", ":"), allow_nan=False)
+
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or exact({k: v for k, v in before.items() if k != "profiles"})
+            != exact({k: v for k, v in after.items() if k != "profiles"})):
+        raise ValueError("saved-field extension cannot change the primary policy")
+    prior = before.get("profiles", {})
+    current = after.get("profiles")
+    if (not isinstance(prior, dict) or not isinstance(current, dict)
+            or not len(prior) < len(current) <= 16
+            or list(current)[:len(prior)] != list(prior)
+            or any(exact(current[name]) != exact(rule) for name, rule in prior.items())):
+        raise ValueError("saved-field extension cannot edit, reorder or retire an existing profile")
+    added = set(current) - set(prior)
+    for name in added:
+        policy = current[name]
+        if not isinstance(policy, dict) or policy.get("map") != "keys":
+            raise ValueError("saved-field extension only appends key-only profiles")
+        port_blocks._saved_policy(policy)
+    return added
 
 
 def check_settings_extension_policies(before, after):
@@ -384,6 +413,9 @@ def extension_before(port, current, old, inputs, extension_rules):
         evidence = port_settings.scan(current["jar"], expected=current["sha256"])
         proof = port_settings.select(evidence, before_policy)
         before = port_settings.module(proof, startup_bindings=before_policy.get("startup_bindings"))
+    elif family == "persisted":
+        proof = port_blocks.select_saved_fields(current["jar"], before_policy, expected=current["sha256"])
+        before = port_blocks.saved_module(proof, before_policy)
     else:
         # The selected actual layout families use only their unchanged primary
         # release for value-box proof. A separate library needs its own review.
@@ -424,6 +456,23 @@ def check_extension(port, new, products, inputs, extension_rules, original):
             raise ValueError("settings extension changed existing generated defaults")
         return
     selected = products[family + "_source"]
+    if family == "persisted":
+        before_policy = decode(previous_rules, rule)[0]
+        after_policy = decode(reviewed_rules, rule)[0]
+        added = check_persisted_extension_policies(before_policy, after_policy)
+        old_primary = proof["primary"] if "profiles" in before_policy else proof
+        old_profiles = proof["profiles"] if "profiles" in before_policy else {}
+        if (set(selected) != {"primary", "profiles"} or selected["primary"] != old_primary
+                or set(selected["profiles"]) != set(old_profiles) | added
+                or any(selected["profiles"][name] != value for name, value in old_profiles.items())):
+            raise ValueError("saved-field extension changed existing key, type or access proof")
+        retained = (dict(primary=selected["primary"],
+                         profiles={name: selected["profiles"][name] for name in old_profiles})
+                    if "profiles" in before_policy else selected["primary"])
+        if (port_blocks.saved_module(retained, before_policy) != before
+                or products[family] != port_blocks.saved_module(selected, after_policy)):
+            raise ValueError("saved-field extension changed existing generated field bytes")
+        return
     if family == "block_defaults":
         if (any(selected.get(name) != value for name, value in proof.items())
                 or set(selected) <= set(proof)):
@@ -1031,18 +1080,19 @@ def _prepared_entries(entries, scans, planned_locks, adopt, regenerate, bind_fac
 
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
             jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
-            extend_settings=None):
+            extend_settings=None, extend_persisted=None):
     """Check every port before writing; use bounded parallel evidence only for independent ports."""
     with reuse_release_metadata(), reuse_class_tables():
         return _refresh(entries, adopt, regenerate=regenerate, bind_factory=bind_factory,
                         factory_group=factory_group, write=write, explicit=explicit, jobs=jobs,
                         extend_block_defaults=extend_block_defaults, extend_constructor_widths=extend_constructor_widths,
-                        extend_inventory_limits=extend_inventory_limits, extend_settings=extend_settings)
+                        extend_inventory_limits=extend_inventory_limits, extend_settings=extend_settings,
+                        extend_persisted=extend_persisted)
 
 
 def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False,
              jobs=1, extend_block_defaults=None, extend_constructor_widths=None, extend_inventory_limits=None,
-             extend_settings=None):
+             extend_settings=None, extend_persisted=None):
     scans = []
     ports = set()
     for entry in entries:
@@ -1070,6 +1120,7 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         ("layouts", extend_constructor_widths, "constructor_widths"),
         ("layouts", extend_inventory_limits, "inventory_limits"),
         ("settings", extend_settings, None),
+        ("persisted", extend_persisted, None),
     ) if revision is not None]
     if len(choices) > 1:
         raise ValueError("choose one additive extension family")
@@ -1092,8 +1143,8 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
                           for port, (family, _, reviewed, _) in extensions.items()}
     workers = max(1, int(jobs or 1))
     parallel = None
-    if extension is not None and extension[0] in {"layouts", "settings"}:
-        # These selected scalar extensions pin every observed sibling archive
+    if extension is not None and extension[0] in {"layouts", "settings", "persisted"}:
+        # These selected extensions pin every observed sibling archive
         # even in the serial write path. Shared archives only change worker count.
         alternates, observed, digests, isolated = _source_plan(
             entries, planned_locks, required_rules=required_rules)

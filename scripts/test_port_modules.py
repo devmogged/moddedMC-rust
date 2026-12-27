@@ -5665,6 +5665,95 @@ class PersistedModules(JavaFixture):
                                  original, set())
         self.assertEqual(output.read_bytes(), rust)
 
+    def test_key_only_saved_fields_append_without_changing_existing_value_codecs(self):
+        jar = self.fixture_jar("key-only")
+        digest = self.sha(jar)
+        keys = dict(owner=self.owner, read=["loadView", self.signature], write=["saveView", self.signature],
+                    map="keys", fields={"height": {"name": "counter", "kind": "I"},
+                                        "window": {"name": "enabled", "kind": "Z"}})
+        proof = port_blocks.select_saved_fields(jar, keys, expected=digest)
+        self.assertEqual(proof, {"counter": {"key": "Height", "kind": "I"},
+                                 "enabled": {"key": "Window", "kind": "Z"}})
+        rust = port_blocks.saved_module(proof, keys)
+        self.assertIn(b'pub(crate) const COUNTER_KEY: &str = "Height";', rust)
+        self.assertIn(b'pub(crate) const ENABLED_KEY: &str = "Window";', rust)
+        self.assertNotIn(b"SavedFields", rust)
+        self.assertNotIn(b"fastnbt", rust)
+        for bad in (dict(keys, fields={"height": {"name": "counter", "kind": "J"}}),
+                    dict(keys, fields={"height": {"name": "counter", "kind": "I", "missing": "zero"}}),
+                    dict(keys, guard="controller"), dict(keys, scalar_codec="I"),
+                    dict(keys, write=["wrongKey", self.signature])):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                port_blocks.select_saved_fields(jar, bad, expected=digest)
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.root), *args]).decode().strip()
+
+        git("init", "-q")
+        for shape in ("flat", "profiled"):
+            with self.subTest(shape=shape), patch.object(port_modules, "ROOT", self.root):
+                port = self.root / "mods" / shape
+                output = port / port_blocks.SAVED_FIELDS
+                output.parent.mkdir(parents=True)
+                (port / "Cargo.toml").write_text('[package]\nname="testmod"\n')
+                rules = port / "persisted-rules.json"
+                prior = self.contract()
+                if shape == "profiled":
+                    prior["profiles"] = {"legacy": self.contract(field="seed")}
+                old_proof = port_blocks.select_saved_fields(jar, prior, expected=digest)
+                old_rust = port_blocks.saved_module(old_proof, prior)
+                output.write_bytes(old_rust)
+                rules.write_text(json.dumps(prior))
+                entry = dict(port=str(port), jar=str(jar))
+                port_modules.refresh([entry], adopt={"persisted"}, explicit=True, write=True)
+                lock = port / port_modules.LOCK
+                old_lock = lock.read_bytes()
+                git("add", str(rules.relative_to(self.root)))
+                git("-c", "user.name=Test", "-c", "user.email=test@invalid.example",
+                    "commit", "-qm", "prior saved fields")
+                revision = git("rev-parse", "HEAD")
+                current = dict(prior, profiles=dict(prior.get("profiles", {}), selected=keys))
+
+                changed = json.loads(json.dumps(current))
+                changed["fields"]["height"]["missing"] = "zero"
+                controls = [changed, dict(current, profiles={"selected": self.contract(field="seed")})]
+                if shape == "profiled":
+                    changed = json.loads(json.dumps(current))
+                    changed["profiles"]["legacy"]["fields"]["seed"]["name"] = "retired"
+                    controls += [changed, dict(current, profiles={"selected": keys})]
+                for bad in controls:
+                    rules.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        port_modules.refresh([entry], extend_persisted=revision, write=True)
+                    self.assertEqual(output.read_bytes(), old_rust)
+                    self.assertEqual(lock.read_bytes(), old_lock)
+
+                rules.write_text(json.dumps(current))
+                with self.assertRaisesRegex(ValueError, "cannot reproduce exact previous persisted output"):
+                    output.write_bytes(old_rust + b"// local edit\n")
+                    port_modules.refresh([entry], extend_persisted=revision, write=True)
+                self.assertEqual(lock.read_bytes(), old_lock)
+                output.write_bytes(old_rust)
+                with self.assertRaisesRegex(ValueError, "exact prior Git commit|full prior Git commit"):
+                    port_modules.refresh([entry], extend_persisted=revision[:8], write=True)
+                with self.assertRaises(ValueError):
+                    port_modules.refresh([entry], write=True)
+                preview = port_modules.refresh([entry], extend_persisted=revision)
+                self.assertEqual(len(preview[0]["changes"]), 2)
+                self.assertEqual(output.read_bytes(), old_rust)
+                self.assertEqual(lock.read_bytes(), old_lock)
+                written = port_modules.refresh([entry], extend_persisted=revision, write=True)
+                self.assertEqual(written, preview)
+                after = port_blocks.select_saved_fields(jar, current, expected=digest)
+                self.assertEqual(after["profiles"]["selected"], proof)
+                self.assertEqual(output.read_bytes(), port_blocks.saved_module(after, current))
+                self.assertTrue(output.read_bytes().startswith(old_rust))
+                self.assertEqual(port_modules.refresh([entry])[0]["changes"], [])
+                before_lock = json.loads(old_lock)
+                after_lock = json.loads(lock.read_bytes())
+                self.assertEqual({k: v for k, v in before_lock.items() if k != "modules"},
+                                 {k: v for k, v in after_lock.items() if k != "modules"})
+
     def test_opaque_recipes_do_not_generate_fields_from_name_only(self):
         jar = self.fixture_jar("control")
         for reader in ("inverted", "nested", "wrongReceiver", "wrongType",

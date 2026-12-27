@@ -15,5 +15,43 @@
       "name": "charge",
       "missing": "zero"
     }
+  },
+  "profiles": {
+    "electric_motor": {
+      "owner": "com/mrh0/createaddition/blocks/electric_motor/ElectricMotorBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "writeSafe",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)V"
+      ],
+      "map": "keys",
+      "fields": {
+        "active": {
+          "name": "active",
+          "kind": "Z"
+        }
+      }
+    },
+    "electric_pump": {
+      "owner": "com/mrh0/createaddition/blocks/electric_pump/ElectricPumpBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "write",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "map": "keys",
+      "fields": {
+        "active": {
+          "name": "active",
+          "kind": "Z"
+        }
+      }
+    }
   }
 }

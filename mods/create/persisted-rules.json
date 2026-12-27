@@ -64,6 +64,24 @@
           "missing": "zero"
         }
       }
+    },
+    "spout": {
+      "owner": "com/simibubi/create/content/fluids/spout/SpoutBlockEntity",
+      "read": [
+        "read",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "write": [
+        "write",
+        "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;Z)V"
+      ],
+      "map": "keys",
+      "fields": {
+        "processingTicks": {
+          "name": "processing_ticks",
+          "kind": "I"
+        }
+      }
     }
   }
 }

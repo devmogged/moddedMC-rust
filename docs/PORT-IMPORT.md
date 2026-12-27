@@ -405,6 +405,19 @@ primary archive. Review actual generated values and unchanged native
 consumers. A generated default does not by itself add live configuration
 behavior or establish any other gameplay parity.
 
+The existing `persisted` family also supports `map: "keys"` for a direct,
+unguarded pair of literal Java save/load operations. Declare each native
+binding name and exact JVM wire kind (`I`, `J`, `Z` or `F`). The renderer
+emits only key constants, not an inferred missing-value, boolean, range or
+migration policy. Use these constants in existing native codecs whose value
+semantics must remain unchanged, such as the Amber Monolith timer, Spout
+processing counter or motor/pump active-state casing.
+`--modules --extend-persisted` takes the full reviewed prior rule commit
+and permits only appended independent key-only profiles. It reproduces the
+old selected proofs and locked Rust bytes before any write; the retained
+primary and all prior profiles, sibling archive inputs and other receipts
+must remain exact. Normal lock and release-change checks still apply.
+
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.

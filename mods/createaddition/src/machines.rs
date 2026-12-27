@@ -75,6 +75,14 @@ enum Kind {
 }
 
 impl Kind {
+    fn active_key(self) -> &'static str {
+        match self {
+            Self::Motor { .. } => crate::release_saved_fields::electric_motor::ACTIVE_KEY,
+            Self::Pump { .. } => crate::release_saved_fields::electric_pump::ACTIVE_KEY,
+            _ => "active",
+        }
+    }
+
     fn scroll(self) -> Option<(api::ScrollBoard, i32)> {
         let cfg = crate::config::get();
         match self {
@@ -325,12 +333,7 @@ impl Machine {
             if let Some(Value::Int(rpm)) = data.get("ScrollValue") {
                 machine.rpm = kind.clamp_rpm(*rpm);
             }
-            let key = if matches!(kind, Kind::Pump { .. }) {
-                "Active"
-            } else {
-                "active"
-            };
-            machine.active = matches!(data.get(key), Some(Value::Byte(value)) if *value != 0);
+            machine.active = matches!(data.get(kind.active_key()), Some(Value::Byte(value)) if *value != 0);
             if matches!(kind, Kind::Servo { .. }) {
                 machine.servo = crate::servo::Servo::load(&data);
                 machine.active = machine.servo.active;
@@ -352,11 +355,11 @@ impl Machine {
         }
         if matches!(self.kind, Kind::Motor { .. }) {
             data.insert("ScrollValue".into(), Value::Int(self.rpm));
-            data.insert("active".into(), Value::Byte(i8::from(self.active)));
+            data.insert(self.kind.active_key().into(), Value::Byte(i8::from(self.active)));
         }
         if matches!(self.kind, Kind::Pump { .. }) {
             data.insert("ScrollValue".into(), Value::Int(self.rpm));
-            data.insert("Active".into(), Value::Byte(i8::from(self.active)));
+            data.insert(self.kind.active_key().into(), Value::Byte(i8::from(self.active)));
             data.insert(
                 "Speed".into(),
                 Value::Float(if self.active { self.rpm as f32 } else { 0.0 }),
@@ -2499,6 +2502,29 @@ mod mounted_tests {
         assert_eq!(motor.mounted_rotation(3, 1), None);
         assert_eq!(alternator.mounted_rotation(1, 4), None);
         assert_eq!(Kind::Creative.mounted_rotation(1, 1), None);
+    }
+
+    #[test]
+    fn released_active_keys_preserve_the_existing_payload_casing() {
+        let motor = Kind::Motor {
+            facing: 2,
+            powered: false,
+        };
+        let pump = Kind::Pump {
+            facing: 2,
+            powered: false,
+            wet: false,
+        };
+        let servo = Kind::Servo {
+            facing: 2,
+            powered: false,
+            roll: 0,
+        };
+        assert_eq!(motor.active_key(), "active");
+        assert_eq!(pump.active_key(), "Active");
+        assert_eq!(servo.active_key(), "active");
+        assert_eq!(Kind::Alternator { facing: 2 }.active_key(), "active");
+        assert_eq!(Kind::Creative.active_key(), "active");
     }
 
     #[test]

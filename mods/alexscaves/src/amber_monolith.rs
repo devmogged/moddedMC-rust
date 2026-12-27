@@ -26,8 +26,8 @@ const SUB: &str = "alexscaves:subterranodon";
 const FROG: &str = "minecraft:frog";
 const CAVE_CATEGORY: &str = "alexscaves:cave_creature";
 const PENDING: &str = "EntityType";
-const COUNT: &str = "SpawnCount";
-const TIMER: &str = "SpawnMobsIn";
+const COUNT: &str = crate::release_saved_fields::amber_monolith::COUNT_KEY;
+const TIMER: &str = crate::release_saved_fields::amber_monolith::TIMER_KEY;
 const MIGRATED: &str = "PostBossSpawn";
 static MEAN: OnceLock<i32> = OnceLock::new();
 const MIGRATION_TICKS: i64 = 24_000;
@@ -513,6 +513,13 @@ fn ground(world: World<'_>, feet: Pos, row: &Species<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn released_monolith_keys_preserve_saved_counters() {
+        assert_eq!(COUNT, "SpawnCount");
+        assert_eq!(TIMER, "SpawnMobsIn");
+        assert_eq!(MIGRATED, "PostBossSpawn");
+    }
+
     #[test]
     fn first_defeat_arms_immediately_and_expires_at_24000() {
         assert!(!migration_active(900, None));
