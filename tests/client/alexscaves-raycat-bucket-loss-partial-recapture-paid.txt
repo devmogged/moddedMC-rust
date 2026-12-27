@@ -1,0 +1,421 @@
+# Same scoped ordinary paid disappearance and resumed transfer; not original beam art.
+mods target/mods/alexscaves.mmc
+seed 12345
+area 1028 149 1027 1047 157 1038
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd difficulty normal
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032
+expect ^Test passed$
+cmd fill 1028 149 1028 1046 149 1037 minecraft:smooth_stone
+cmd fill 1028 150 1028 1046 156 1037 minecraft:air
+cmd setblock 1031 150 1032 minecraft:smooth_stone
+cmd setblock 1033 150 1032 minecraft:smooth_stone
+cmd setblock 1032 150 1031 minecraft:smooth_stone
+cmd setblock 1032 150 1033 minecraft:smooth_stone
+cmd setblock 1034 150 1032 minecraft:smooth_stone
+cmd setblock 1036 150 1032 minecraft:smooth_stone
+cmd setblock 1035 150 1031 minecraft:smooth_stone
+cmd setblock 1035 150 1033 minecraft:smooth_stone
+cmd setblock 1032 150 1032 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1032.5 151 1031.5
+client wait_position {"pos":[1032.5,151,1031.5],"tolerance":0.05}
+client wait_chunks
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with minecraft:axolotl_spawn_egg[minecraft:custom_name="Raycat Bucket A",minecraft:custom_data={RaycatPaid:611}]
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket[minecraft:custom_data={RaycatPaid:612}]
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_golem_spawn_egg[minecraft:custom_name="Raycat Probe B",minecraft:custom_data={RaycatPaid:613}]
+cmd item replace entity TestClient hotbar.3 with alexscaves:spawn_egg_raycat[minecraft:custom_name="Raycat Patient",minecraft:custom_data={RaycatPaid:614}]
+cmd item replace entity TestClient hotbar.4 with minecraft:iron_sword[minecraft:custom_data={RaycatPaid:615}]
+cmd item replace entity TestClient hotbar.6 with alexscaves:raygun[minecraft:custom_data={RaycatPaid:616,ChargeUsed:0}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:axolotl_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatPaid:611}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RaycatPaid:612}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_golem_spawn_egg",count:1,components:{"minecraft:custom_data":{RaycatPaid:613}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:spawn_egg_raycat",count:1,components:{"minecraft:custom_data":{RaycatPaid:614}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{RaycatPaid:615}}}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:axolotl,name="Raycat Bucket A"] unless entity @e[type=minecraft:iron_golem,name="Raycat Probe B"] unless entity @e[type=alexscaves:raycat,name="Raycat Patient"] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_FUNDED
+expect \bRAY_RECAPTURE_FUNDED$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:axolotl,name="Raycat Bucket A",x=1032,y=150,z=1032,dx=0,dy=1,dz=0]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:axolotl,name="Raycat Bucket A",limit=1] add ray_lost
+cmd data merge entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd attribute @e[type=minecraft:axolotl,tag=ray_lost,limit=1] minecraft:knockback_resistance base set 1
+cmd execute if entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {Health:14f,Age:0,NoAI:1b,PersistenceRequired:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:611}}}] if block 1032 150 1032 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_A_REAL_EGG
+expect \bRAY_RECAPTURE_A_REAL_EGG$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] UUID
+expect Raycat Bucket A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Pos
+expect Raycat Bucket A has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd tp TestClient 1041.5 150 1029.5
+client wait_position {"pos":[1041.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1041.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1041,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,name="Raycat Probe B",x=1040,y=150,z=1031,dx=2,dy=3,dz=2]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:iron_golem,name="Raycat Probe B",limit=1] add ray_next
+cmd data merge entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {Health:100f,NoAI:1b,PersistenceRequired:1b} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:613}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_B_REAL_EGG
+expect \bRAY_RECAPTURE_B_REAL_EGG$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+client hotbar_select {"slot":6}
+client look_at {"pos":[1041.5,151.35,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 25 use {"phase":"hold","ticks":22}
+client-step 2 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {Health:100f} run say RAY_RECAPTURE_B_INITIAL_REAL_DOSE
+expect \bRAY_RECAPTURE_B_INITIAL_REAL_DOSE$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Probe B has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd tp TestClient 1032.5 151 1031.5
+client wait_position {"pos":[1032.5,151,1031.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1032.5,150.21,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 25 use {"phase":"hold","ticks":22}
+client-step 2 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {Health:14f} run say RAY_RECAPTURE_A_INITIAL_REAL_DOSE
+expect \bRAY_RECAPTURE_A_INITIAL_REAL_DOSE$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Bucket A has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Bucket A has the following entity data: 7[0-9]{2}$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Health
+expect Raycat Bucket A has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd tp TestClient 1035.5 151 1031.5
+client wait_position {"pos":[1035.5,151,1031.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1035.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1035,149,1032],"face":"up"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:raycat,name="Raycat Patient",x=1035,y=150,z=1032,dx=0,dy=1,dz=0]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:raycat,name="Raycat Patient",limit=1] add ray_patient
+cmd data merge entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f,Age:0,PersistenceRequired:1b} unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Owner unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:614}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_CAT_REAL_EGG
+expect \bRAY_RECAPTURE_CAT_REAL_EGG$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1035.5,150.3,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 1 attack {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{RaycatPaid:615},"minecraft:damage":1}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_CAT_REAL_WOUND
+expect \bRAY_RECAPTURE_CAT_REAL_WOUND$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: (?:1[5-9]|2[0-3])(?:\.[0-9]+)?f$
+cmd data get entity TestClient Inventory[{Slot:4b}].components."minecraft:damage"
+expect TestClient has the following entity data: 1$
+cmd setblock 1034 151 1032 minecraft:smooth_stone
+cmd setblock 1036 151 1032 minecraft:smooth_stone
+cmd setblock 1035 151 1031 minecraft:smooth_stone
+cmd setblock 1035 151 1033 minecraft:smooth_stone
+tick 455
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1041.5 150 1029.5
+client wait_position {"pos":[1041.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1041.5,151.35,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 25 use {"phase":"hold","ticks":22}
+client-step 2 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {Health:100f} run say RAY_RECAPTURE_B_REFRESH_BEFORE_CUE
+expect \bRAY_RECAPTURE_B_REFRESH_BEFORE_CUE$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Probe B has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+tick 100
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 151 1031.5
+client wait_position {"pos":[1032.5,151,1031.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1032.5,150.21,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+cmd execute if entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {DeathTime:0s} if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RaycatPaid:612}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}] run say RAY_RECAPTURE_PRE_LIVE_READY
+expect \bRAY_RECAPTURE_PRE_LIVE_READY$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] UUID
+expect Raycat Bucket A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Pos
+expect Raycat Bucket A has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Health
+expect Raycat Bucket A has the following entity data: (?:[1-9]|1[0-4])(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: (?:1[5-9]|2[0-3])(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: (?:6[4-9][0-9]|7[0-9]{2})$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Bucket A has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Bucket A has the following entity data: [1-9][0-9]{0,2}$
+cmd tick rate 6
+live 118000
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0,"timeout_ms":112000}
+client assert_result {"pointer":"/count","equals":1}
+freeze
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {DeathTime:0s} if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RaycatPaid:612}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_FIRST_ACTUAL_CUE_NO_TRANSFER
+expect \bRAY_RECAPTURE_FIRST_ACTUAL_CUE_NO_TRANSFER$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] UUID
+expect Raycat Bucket A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Pos
+expect Raycat Bucket A has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Health
+expect Raycat Bucket A has the following entity data: (?:[1-9]|1[0-4])(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: (?:1[5-9]|2[0-3])(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Probe B has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: [1-9][0-9]{0,2}$
+cmd tick rate 20
+tick 6
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] if data entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] {DeathTime:0s} if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{RaycatPaid:612}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_SIX_MORE_PARTIAL_NO_TRANSFER
+expect \bRAY_RECAPTURE_SIX_MORE_PARTIAL_NO_TRANSFER$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] UUID
+expect Raycat Bucket A has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Pos
+expect Raycat Bucket A has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:axolotl,tag=ray_lost,limit=1] Health
+expect Raycat Bucket A has the following entity data: (?:[1-9]|1[0-4])(?:\.[0-9]+)?f$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: (?:1[5-9]|2[0-3])(?:\.[0-9]+)?f$
+client look_at {"pos":[1032.5,150.21,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 1 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:axolotl] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:axolotl_bucket",count:1}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:612}}}] if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:axolotl_bucket"}}] run say RAY_RECAPTURE_PHYSICAL_BUCKET_REMOVES_A
+expect \bRAY_RECAPTURE_PHYSICAL_BUCKET_REMOVES_A$
+cmd clear TestClient minecraft:axolotl_bucket 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name"
+expect TestClient has the following entity data: .*Raycat Bucket A.*$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:bucket_entity_data".Health
+expect TestClient has the following entity data: (?:[1-9]|1[0-4])(?:\.[0-9]+)?f$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_patient]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+tick 1
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1041.5 150 1029.5
+client wait_position {"pos":[1041.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1041.5,151.35,1032.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 25 use {"phase":"hold","ticks":22}
+client-step 2 use {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {Health:100f} run say RAY_RECAPTURE_B_REAL_REFRESH_POST_REMOVAL
+expect \bRAY_RECAPTURE_B_REAL_REFRESH_POST_REMOVAL$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Probe B has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd execute unless entity @e[type=minecraft:axolotl,name="Raycat Bucket A"] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:axolotl_bucket",count:1}] if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] run say RAY_RECAPTURE_B_DOSE_RETAINED_DURING_NEW_WAIT
+expect \bRAY_RECAPTURE_B_DOSE_RETAINED_DURING_NEW_WAIT$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+expect Raycat Probe B has the following entity data: 0b$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}].duration
+expect Raycat Probe B has the following entity data: 7[0-9]{2}$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: (?:1[5-9]|2[0-3])(?:\.[0-9]+)?f$
+cmd tp TestClient 1035.5 150 1029.5
+client wait_position {"pos":[1035.5,150,1029.5],"tolerance":0.05}
+client wait_chunks
+tick 600
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:axolotl] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:axolotl_bucket",count:1}] if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{RaycatPaid:615},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:axolotl_bucket"}}] run say RAY_RECAPTURE_B_REDUCED_CAT_HEALED
+expect \bRAY_RECAPTURE_B_REDUCED_CAT_HEALED$
+cmd clear TestClient minecraft:axolotl_bucket 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_patient]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: 24(?:\.0)?f$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+client assert_sound {"id":"alexscaves:raycat_absorb","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd forceload add 1024 1024 1055 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032
+expect ^Test passed$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute unless entity @e[type=minecraft:axolotl] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:axolotl_bucket",count:1}] if entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] if data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] {DeathTime:0s} unless data entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] active_effects[{id:"alexscaves:irradiated"}] if entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {DeathTime:0s} if data entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] {Health:24f} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:611}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:612}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:613}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{RaycatPaid:614}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{RaycatPaid:615},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{RaycatPaid:616}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:611}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:612}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:613}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:614}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:615}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RaycatPaid:616}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:axolotl_bucket"}}] run say RAY_RECAPTURE_COLD_EXACT_BUCKET_CAT_B_NO_COPY
+expect \bRAY_RECAPTURE_COLD_EXACT_BUCKET_CAT_B_NO_COPY$
+cmd clear TestClient minecraft:axolotl_bucket 0
+expect ^Found 1 matching item\(s\) on player TestClient$
+cmd execute if entity @e[type=minecraft:iron_golem,tag=ray_next]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] UUID
+expect Raycat Probe B has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if entity @e[type=alexscaves:raycat,tag=ray_patient]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Pos
+expect Raycat Probe B has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=minecraft:iron_golem,tag=ray_next,limit=1] Health
+expect Raycat Probe B has the following entity data: (?:[1-9][0-9]?|100)(?:\.[0-9]+)?f$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] UUID
+expect Raycat Patient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Pos
+expect Raycat Patient has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d, -?[0-9]+(?:\.[0-9]+)?d\]$
+cmd data get entity @e[type=alexscaves:raycat,tag=ray_patient,limit=1] Health
+expect Raycat Patient has the following entity data: 24(?:\.0)?f$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:bucket_entity_data".Health
+expect TestClient has the following entity data: (?:[1-9]|1[0-4])(?:\.[0-9]+)?f$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_name"
+expect TestClient has the following entity data: .*Raycat Bucket A.*$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".ChargeUsed
+expect TestClient has the following entity data: (?:[1-9][0-9]?|[1-9][0-9]{2}|1000)$
+client assert_no_render_errors
+client disconnect
+stop

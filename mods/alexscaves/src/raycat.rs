@@ -2,7 +2,7 @@
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::{Content, World, WorldExtension},
+    content::{Content, World},
     effects::{self, Effects, SOUND_NEUTRAL},
     entities::{
         self, ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_NON_LIVING, Entities, EntitiesExtension,
@@ -19,9 +19,10 @@ const ID: &str = "alexscaves:raycat";
 const ABSORB: &str = "alexscaves:raycat_absorb";
 const OWNER_REACH_SQUARED: f64 = 20. * 20.;
 
-pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
-    content.require_extension(WorldExtension::Random)?;
-    entities::require()?.require_extension(EntitiesExtension::GlobalLookup)?;
+pub(crate) fn require(_content: Content) -> Result<(), InterfaceUnavailable> {
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::GlobalLookup)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
     mobs::require()?.require_extension(MobsExtension::PetsSeats)?;
     effects::require()?.require_custom_effects()?;
     mob_ai::require_stateful_goals()?;
@@ -49,8 +50,20 @@ struct Absorb {
     charge: f32,
 }
 
-fn next_delay(world: World<'_>) -> Option<u16> {
-    Some(300 + u16::try_from(world.random_int(300)?).ok()?)
+impl Absorb {
+    fn reselect(&mut self, engaged: Option<bool>, target: Option<[u8; 16]>, delay: Option<u16>) {
+        // Preserve the existing refusal for a present, ineligible actor.
+        // The released missing-target branch does not reset absorption amount.
+        if engaged == Some(false) {
+            self.charge = 0.;
+        }
+        self.target = target;
+        self.delay = delay;
+    }
+}
+
+fn next_delay(cat: Entity<'_>) -> Option<u16> {
+    Some(300 + u16::try_from(cat.combat_random_int(300)?).ok()?)
 }
 
 // Both random intervals use the Java post-decrement boundary. Keep the
@@ -176,7 +189,7 @@ impl StatefulGoal for Absorb {
             mobs.heal(cat, 1.);
         }
         if self.delay.is_none() {
-            self.delay = next_delay(world);
+            self.delay = next_delay(cat);
         }
         let Some(delay) = self.delay.as_mut() else {
             return;
@@ -195,17 +208,16 @@ impl StatefulGoal for Absorb {
                 } else if advance_charge(&mut self.charge) {
                     absorb_one(mobs, effects, cat, target);
                     self.target = None;
-                    self.delay = next_delay(world);
+                    self.delay = next_delay(cat);
                 }
                 true
             })
-        }) == Some(true);
-        if !engaged {
-            self.charge = 0.;
-            self.target = candidate(world, cat, api, mobs, effects);
-            // The original resets after scan even when it found a target, so
-            // the selected entity waits the second interval before the cue.
-            self.delay = next_delay(world);
+        });
+        if engaged != Some(true) {
+            // The released null-target branch retains the partial charge while
+            // choosing again and waiting its next own random interval.
+            let target = candidate(world, cat, api, mobs, effects);
+            self.reselect(engaged, target, next_delay(cat));
         }
     }
 }
@@ -233,5 +245,31 @@ mod tests {
         }
         assert!(advance_charge(&mut charge));
         assert_eq!(charge, 0.0);
+    }
+
+    #[test]
+    fn a_missing_target_preserves_the_partial_charge_through_reselection() {
+        let mut absorption = Absorb {
+            delay: Some(0),
+            target: Some([1; 16]),
+            charge: 1.,
+        };
+        for _ in 0..6 {
+            assert!(!advance_charge(&mut absorption.charge));
+        }
+        let remaining = absorption.charge;
+        absorption.reselect(None, None, Some(599));
+        assert_eq!(absorption.charge, remaining);
+        absorption.reselect(None, Some([2; 16]), Some(300));
+        assert_eq!(absorption.target, Some([2; 16]));
+        assert_eq!(absorption.delay, Some(300));
+        assert_eq!(absorption.charge, remaining);
+        for _ in 0..13 {
+            assert!(!advance_charge(&mut absorption.charge));
+        }
+        assert!(advance_charge(&mut absorption.charge));
+        absorption.charge = remaining;
+        absorption.reselect(Some(false), None, Some(300));
+        assert_eq!(absorption.charge, 0.);
     }
 }
