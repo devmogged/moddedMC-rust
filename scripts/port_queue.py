@@ -1,0 +1,1192 @@
+"""Machine-wide hardware-aware async job queue, parallel worker pool, and subscriber result queue."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+try:
+    import fcntl
+except ImportError:
+    import msvcrt
+    fcntl = None
+
+import port_capacity as capacity
+import port_context as context
+from port_jar import safe_path
+
+KIND_PRIORITY = {"light": 10, "native": 20, "build": 30, "stock": 40}
+TERMINAL_STATES = ("passed", "failed", "blocked", "superseded", "cancelled")
+ENV_ALLOW_PREFIXES = ("CARGO_", "RUST", "MMC_", "PUMPKIN_", "MODDEDMC_", "JAVA_", "JDK_")
+ENV_ALLOW_EXACT = {"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "CC", "CXX", "LD", "PYTHONPATH", "GRADLE_USER_HOME", "VIRTUAL_ENV", "LANG", "LC_ALL", "SYSTEMROOT", "COMSPEC", "PATHEXT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "WINDIR", "SYSTEMDRIVE"}
+ENV_DENY_SUBSTR = ("TOKEN", "SECRET", "KEY", "PASS", "AUTH", "CREDENTIAL", "COOKIE")
+LOW_DISK_MIB = 4096
+TIGHT_DISK_MIB = 8192
+HEARTBEAT_INTERVAL_S = 5.0
+HOL_RESERVE_AGE_S = 90.0
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS executions (
+    exec_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    priority INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    cmd_json TEXT NOT NULL,
+    checkout_root TEXT NOT NULL,
+    cwd TEXT NOT NULL,
+    git_head TEXT NOT NULL,
+    input_sig TEXT NOT NULL,
+    env_json TEXT NOT NULL,
+    crates_json TEXT NOT NULL,
+    plan_path TEXT,
+    plan_sha256 TEXT,
+    dep_exec_ids_json TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    slot_id INTEGER,
+    worker_pid INTEGER,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    created_at REAL NOT NULL,
+    started_at REAL,
+    heartbeat_at REAL,
+    finished_at REAL,
+    exit_code INTEGER,
+    result_json TEXT
+);
+CREATE TABLE IF NOT EXISTS submissions (
+    sub_id TEXT PRIMARY KEY,
+    exec_id TEXT NOT NULL,
+    lane TEXT NOT NULL,
+    checkout_root TEXT NOT NULL,
+    supersede_key TEXT,
+    after_sub_ids_json TEXT NOT NULL,
+    sub_status TEXT,
+    created_at REAL NOT NULL,
+    acked INTEGER NOT NULL DEFAULT 0,
+    acked_at REAL,
+    FOREIGN KEY(exec_id) REFERENCES executions(exec_id)
+);
+CREATE TABLE IF NOT EXISTS cohort_resources (
+    exec_id TEXT PRIMARY KEY REFERENCES executions(exec_id) ON DELETE CASCADE,
+    ports TEXT NOT NULL,
+    native_jobs INTEGER NOT NULL,
+    stock_tasks INTEGER NOT NULL,
+    build INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exec_dispatch ON executions(status, priority, created_at);
+CREATE INDEX IF NOT EXISTS idx_exec_fp ON executions(fingerprint, status);
+CREATE INDEX IF NOT EXISTS idx_sub_lane ON submissions(lane, acked, created_at);
+CREATE INDEX IF NOT EXISTS idx_sub_exec ON submissions(exec_id);
+CREATE INDEX IF NOT EXISTS idx_sub_supersede ON submissions(checkout_root, lane, supersede_key);
+"""
+
+
+def queue_dir(qdir=None):
+    """Resolve the machine-wide per-UID shared queue directory (never per-worktree by default)."""
+    if qdir is not None:
+        path = Path(qdir).resolve()
+    elif env_dir := os.environ.get("MMC_PORT_QUEUE_DIR", "").strip():
+        path = Path(env_dir).resolve()
+    else:
+        uid = os.getuid() if hasattr(os, "getuid") else "user"
+        path = Path(tempfile.gettempdir()) / f"moddedmc-port-queue-{uid}"
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise OSError(f"unsafe symlink queue directory: {path}")
+    if hasattr(os, "getuid") and path.stat().st_uid != os.getuid():
+        raise OSError(f"queue directory not owned by current user: {path}")
+    return path
+
+
+def connect(qdir=None):
+    conn = sqlite3.connect(str(queue_dir(qdir) / "queue.db"), timeout=30.0, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=15000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(SCHEMA)
+    return conn
+
+
+def _capture_env(base_env=None):
+    src = os.environ if base_env is None else base_env
+    out = {}
+    for k, v in src.items():
+        ku = k.upper()
+        if any(bad in ku for bad in ENV_DENY_SUBSTR):
+            continue
+        if ku in ENV_ALLOW_EXACT or ku.startswith(ENV_ALLOW_PREFIXES):
+            out[k] = v
+    return out
+
+
+def _worktree_identity(checkout_root, plan_sha256=None):
+    """Capture exact git revision and dirty working-tree input signature for a checkout."""
+    root = Path(checkout_root).resolve()
+    head = "no-git"
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(root), capture_output=True, text=True, check=False, timeout=5,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            head = proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    h = hashlib.sha256()
+    h.update(f"head:{head}\n".encode("utf-8"))
+    if plan_sha256:
+        h.update(f"plan:{plan_sha256}\n".encode("utf-8"))
+    try:
+        st = subprocess.run(
+            ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+            cwd=str(root), capture_output=True, check=False, timeout=10,
+        )
+        if st.returncode == 0:
+            entries = [e for e in st.stdout.split(b"\0") if e]
+            h.update(f"status_count:{len(entries)}\n".encode("utf-8"))
+            for raw in sorted(entries):
+                h.update(raw + b"\n")
+                rel = raw[3:].decode("utf-8", errors="replace")
+                target = root / rel
+                if target.is_file() and not target.is_symlink():
+                    try:
+                        stat = target.stat()
+                        if stat.st_size <= 2 * 1024 * 1024:
+                            h.update(hashlib.sha256(target.read_bytes()).digest())
+                        else:
+                            h.update(f"{stat.st_size}:{stat.st_mtime_ns}".encode("ascii"))
+                    except OSError:
+                        pass
+    except (OSError, subprocess.SubprocessError):
+        h.update(f"fallback:{time.time_ns()}".encode("ascii"))
+    return head, h.hexdigest()[:24]
+
+
+def _detect_fast_linker():
+    if os.name == "nt":
+        return None
+    for tool in ("mold", "lld"):
+        if shutil.which(tool):
+            return tool
+    return None
+
+
+def _read_load1():
+    try:
+        return float(Path("/proc/loadavg").read_text(encoding="ascii").split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def _machine_snapshot(qdir=None):
+    qd = queue_dir(qdir)
+    cap = capacity.snapshot(qd)
+    cap["load1"] = round(_read_load1(), 2)
+    cap["low_disk"] = cap["disk_mib"] < LOW_DISK_MIB
+    cap["tight_disk"] = cap["disk_mib"] < TIGHT_DISK_MIB
+    return cap
+
+
+def _build_slot_cap(cap):
+    if cap.get("tight_disk"):
+        return 1
+    cpus = max(1, cap["cpus"])
+    ram = cap.get("ram_mib")
+    by_cpu = max(1, cpus // 2)
+    by_ram = max(1, ram // 2560) if ram is not None else 4
+    env_cap = os.environ.get("MMC_PORT_BUILD_SLOTS", "").strip()
+    hard_cap = min(8, int(env_cap)) if env_cap.isdigit() and int(env_cap) >= 1 else 4
+    return max(1, min(hard_cap, by_cpu, by_ram))
+
+
+def _stock_slot_cap(cap):
+    if not sys.platform.startswith("linux"):
+        return 1
+    env_slots = os.environ.get("MMC_CLIENT_SLOTS", "").strip()
+    requested = int(env_slots) if env_slots.isdigit() and int(env_slots) >= 1 else capacity.width("client", cap)
+    ram = cap.get("ram_mib")
+    by_ram = max(1, ram // 4096) if ram is not None else requested
+    return max(1, min(16, requested, by_ram))
+
+
+def job_demand(kind, cap, build_slots):
+    cpus = max(1, cap["cpus"])
+    if kind == "light":
+        return dict(cpu=1, ram_mib=256, build_slot=0, stock_slot=0)
+    if kind == "native":
+        return dict(cpu=min(2, cpus), ram_mib=1024, build_slot=0, stock_slot=0)
+    if kind == "stock":
+        return dict(cpu=min(3, cpus), ram_mib=4096, build_slot=0, stock_slot=1)
+    return dict(cpu=max(1, min(cpus, max(2, cpus // max(1, build_slots)))),
+                ram_mib=2048, build_slot=1, stock_slot=0)
+
+
+def build_slot_env(qdir, slot_id, build_slots, cpus, demand_cpu, linker=None, captured_env=None):
+    """Consistent per-slot CARGO_TARGET_DIR, bounded nested parallelism, and cache-safe linker."""
+    env = dict(os.environ if captured_env is None else captured_env)
+    nested = str(max(1, demand_cpu))
+    env["CARGO_BUILD_JOBS"] = nested
+    env["RAYON_NUM_THREADS"] = nested
+    env["MMC_PORT_JOBS"] = nested
+    if build_slots > 1 and slot_id is not None:
+        base_target = Path(env.get("CARGO_TARGET_DIR") or (queue_dir(qdir) / "cargo-slots"))
+        env["CARGO_TARGET_DIR"] = str(base_target / f"pq-slot-{slot_id}")
+    if linker and os.name != "nt":
+        existing = env.get("RUSTFLAGS", "")
+        if "-fuse-ld=" not in existing:
+            env["RUSTFLAGS"] = f"{existing} -C link-arg=-fuse-ld={linker}".strip()
+        env["MMC_PORT_FAST_LINKER"] = "0"
+    return env
+
+
+def classify_command(cmd):
+    joined = " ".join(cmd)
+    if "--prepare-stock" in cmd or "verify-client" in joined:
+        return "stock"
+    names = {Path(token).name for token in cmd}
+    if "verify" in cmd and "--native" in cmd and "--crates" in cmd:
+        return "build"
+    if "--run-cohort" in cmd or "--native" in cmd:
+        return "native"
+    if names & {"verify", "pack_mod.py", "cargo", "cargo.exe"}:
+        if "fmt" in cmd and not ({"check", "clippy", "test"} & set(cmd)):
+            return "light"
+        return "build"
+    return "light"
+
+
+def _pid_alive(pid):
+    # Only the singleton worker calls this. On Windows kill(pid, 0) terminates the process.
+    if os.name == "nt" or pid is None or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _try_lock(fd):
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    else:
+        # Keep the PID readable outside the mandatory byte-range lock.
+        os.lseek(fd, 64, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except PermissionError as exc:
+            raise BlockingIOError from exc
+
+
+def _worker_alive(qdir=None):
+    lock_path = queue_dir(qdir) / "worker.lock"
+    if not lock_path.exists():
+        return None
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        _try_lock(fd)
+    except BlockingIOError:
+        try:
+            text = lock_path.read_text(encoding="ascii").strip()
+            return int(text) if text.isdigit() else -1
+        except OSError:
+            return -1
+    else:
+        return None
+    finally:
+        os.close(fd)
+
+
+def ensure_worker(qdir=None, idle_exit=600):
+    alive = _worker_alive(qdir)
+    if alive and alive > 0:
+        return alive
+    qd = queue_dir(qdir)
+    cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "worker",
+           "--queue-dir", str(qd), "--idle-exit", str(idle_exit)]
+    proc = subprocess.Popen(
+        cmd, cwd=str(context.ROOT), stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    threading.Thread(target=proc.wait, daemon=True).start()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        alive = _worker_alive(qd)
+        if alive and alive > 0:
+            return alive
+        if proc.poll() not in (None, 0):
+            break
+        time.sleep(0.025)
+    raise RuntimeError("Worker did not start. Check queue status before resubmitting.")
+
+
+def _effective_status(row):
+    return row["sub_status"] or row["exec_status"]
+
+
+def _format_submission(row):
+    status = _effective_status(row)
+    item = dict(
+        job_id=row["sub_id"], exec_id=row["exec_id"], lane=row["lane"],
+        checkout_root=row["checkout_root"], cwd=row["cwd"], git_head=row["git_head"],
+        kind=row["kind"], priority=row["priority"], status=status,
+        crates=json.loads(row["crates_json"]), slot_id=row["slot_id"],
+        acked=bool(row["acked"]), created_at=round(row["sub_created_at"], 3),
+    )
+    if row["started_at"] is not None:
+        item["queue_wait_s"] = round(max(0.0, row["started_at"] - row["exec_created_at"]), 3)
+    if row["finished_at"] is not None and row["started_at"] is not None:
+        item["elapsed_s"] = round(max(0.0, row["finished_at"] - row["started_at"]), 3)
+    if row["exit_code"] is not None:
+        item["exit_code"] = row["exit_code"]
+    if row["result_json"]:
+        try:
+            item["result"] = json.loads(row["result_json"])
+        except ValueError:
+            item["result_raw"] = row["result_json"][:1024]
+    return item
+
+
+def cohort_submission(root, path, expected=None):
+    """Pin the reviewed bytes before enqueue, including the resources nested runners will use."""
+    import importer_cohort as cohort
+
+    path = safe_path(Path(root) / path)
+    plan, digest = cohort.read_pinned_json(path, expected)
+    tasks, ports = cohort.precheck(plan, "auto")
+    native_jobs = stock_tasks = 0
+    build = False
+    for row in tasks.values():
+        if row["kind"] == "native":
+            manifest = row["manifest"]
+            data = cohort.read_json(safe_path(Path(manifest["path"])), manifest["sha256"])
+            for case in data["cases"]:
+                cohort.reserve(ports, case["port"])
+            native_jobs += row["jobs"]
+        elif row["kind"] == "stock":
+            stock_tasks += 1
+        else:
+            build = True
+    kind = "stock" if stock_tasks else "native" if native_jobs else "build"
+    cmd = [sys.executable, "-B", str(Path(root) / "scripts/port_batch.py"),
+           "--run-cohort", str(path), "--sha256", digest]
+    return dict(cmd=cmd, kind=kind, plan_path=str(path), plan_sha256=digest,
+                resources=(json.dumps(sorted(ports)), native_jobs, stock_tasks, int(build)))
+
+
+def submit_job(
+    cmd, *, root=None, cwd=None, qdir=None, lane="default", kind=None, priority=None, crates=None,
+    plan_path=None, plan_sha256=None, after=None, supersede_key=None, resources=None,
+    deduplicate=True, autostart=True, idle_exit=600, input_sig=None, env=None, max_attempts=2,
+):
+    """Non-blocking enqueue into the machine-wide queue with per-subscriber delivery & input-aware dedup."""
+    checkout = Path(root).resolve() if root is not None else context.ROOT.resolve()
+    workdir = Path(cwd).resolve() if cwd is not None else checkout
+    job_kind = kind or classify_command(cmd)
+    if job_kind not in KIND_PRIORITY:
+        raise ValueError(f"unsupported job kind: {job_kind}")
+    prio = KIND_PRIORITY[job_kind] if priority is None else int(priority)
+    crate_list = list(dict.fromkeys(crates or []))
+    after_subs = list(dict.fromkeys(after or []))
+    git_head, sig = _worktree_identity(checkout, plan_sha256=plan_sha256)
+    captured_env = _capture_env(env)
+    env_json = json.dumps(captured_env, sort_keys=True)
+    now = time.time()
+
+    conn = connect(qdir)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        dep_exec_ids = []
+        if after_subs:
+            rows = conn.execute(
+                f"SELECT sub_id, exec_id FROM submissions WHERE sub_id IN ({','.join('?' for _ in after_subs)})",
+                tuple(after_subs),
+            ).fetchall()
+            sub_to_exec = {r["sub_id"]: r["exec_id"] for r in rows}
+            missing = [s for s in after_subs if s not in sub_to_exec]
+            if missing:
+                raise ValueError(f"unknown prerequisite job_id(s): {', '.join(missing)}")
+            dep_exec_ids = sorted(set(sub_to_exec.values()))
+
+        fp_payload = json.dumps(dict(
+            kind=job_kind, cmd=cmd, checkout_root=str(checkout), cwd=str(workdir),
+            git_head=git_head, input_sig=sig, extra_inputs=input_sig, env_json=env_json,
+            crates=crate_list, plan_sha256=plan_sha256, after=sorted(after_subs),
+        ), sort_keys=True)
+        fp = hashlib.sha256(fp_payload.encode("utf-8")).hexdigest()[:24]
+
+        superseded_ids = []
+        if supersede_key:
+            stale_subs = conn.execute(
+                "SELECT s.sub_id, s.exec_id FROM submissions s "
+                "JOIN executions e ON s.exec_id = e.exec_id "
+                "WHERE s.checkout_root = ? AND s.lane = ? AND s.supersede_key = ? "
+                "AND s.sub_status IS NULL AND e.status = 'queued'",
+                (str(checkout), lane, supersede_key),
+            ).fetchall()
+            for r in stale_subs:
+                superseded_ids.append(r["sub_id"])
+                conn.execute("UPDATE submissions SET sub_status = 'superseded' WHERE sub_id = ?", (r["sub_id"],))
+                other_active = conn.execute(
+                    "SELECT COUNT(*) FROM submissions WHERE exec_id = ? AND sub_status IS NULL", (r["exec_id"],),
+                ).fetchone()[0]
+                if other_active == 0:
+                    conn.execute(
+                        "UPDATE executions SET status = 'superseded', finished_at = ?, result_json = ? "
+                        "WHERE exec_id = ? AND status = 'queued'",
+                        (now, json.dumps({"reason": "superseded by newer submission in same lane"}), r["exec_id"]),
+                    )
+
+        deduplicated = False
+        exec_id = None
+        exec_status = "queued"
+        if deduplicate:
+            existing = conn.execute(
+                "SELECT exec_id, status FROM executions "
+                "WHERE fingerprint = ? AND status IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+                (fp,),
+            ).fetchone()
+            if existing is not None:
+                exec_id = existing["exec_id"]
+                exec_status = existing["status"]
+                deduplicated = True
+
+        if exec_id is None:
+            exec_id = uuid.uuid4().hex[:12]
+            conn.execute(
+                "INSERT INTO executions (exec_id, kind, priority, status, cmd_json, checkout_root, cwd, "
+                "git_head, input_sig, env_json, crates_json, plan_path, plan_sha256, dep_exec_ids_json, "
+                "fingerprint, max_attempts, created_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (exec_id, job_kind, prio, json.dumps(cmd), str(checkout), str(workdir),
+                 git_head, sig, env_json, json.dumps(crate_list),
+                 str(plan_path) if plan_path else None, plan_sha256, json.dumps(dep_exec_ids), fp, int(max_attempts), now),
+            )
+
+            if resources is not None:
+                conn.execute("INSERT INTO cohort_resources VALUES (?, ?, ?, ?, ?)", (exec_id, *resources))
+
+        sub_id = uuid.uuid4().hex[:12]
+        conn.execute(
+            "INSERT INTO submissions (sub_id, exec_id, lane, checkout_root, supersede_key, after_sub_ids_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (sub_id, exec_id, lane, str(checkout), supersede_key, json.dumps(after_subs), now),
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+    pid = ensure_worker(qdir, idle_exit=idle_exit) if autostart else _worker_alive(qdir)
+    return dict(
+        job_id=sub_id, exec_id=exec_id, status=exec_status, lane=lane,
+        checkout_root=str(checkout), kind=job_kind, priority=prio,
+        input_sig=sig, deduplicated=deduplicated, superseded_ids=superseded_ids, daemon_pid=pid,
+    )
+
+
+def poll_results(*, qdir=None, lane=None, job_ids=None, unacked=False, ack=False, limit=25):
+    conn = connect(qdir)
+    try:
+        if ack:
+            conn.execute("BEGIN IMMEDIATE")
+        clauses, params = [], []
+        if lane:
+            clauses.append("s.lane = ?")
+            params.append(lane)
+        if job_ids:
+            clauses.append(f"s.sub_id IN ({','.join('?' for _ in job_ids)})")
+            params.extend(job_ids)
+        if unacked:
+            clauses.append("s.acked = 0 AND COALESCE(s.sub_status, e.status) IN ('passed','failed','blocked','superseded','cancelled')")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            "SELECT s.sub_id, s.exec_id, s.lane, s.checkout_root, s.sub_status, s.acked, "
+            "s.created_at AS sub_created_at, e.cwd, e.git_head, e.kind, e.priority, "
+            "e.status AS exec_status, e.crates_json, e.slot_id, e.created_at AS exec_created_at, "
+            "e.started_at, e.finished_at, e.exit_code, e.result_json "
+            f"FROM submissions s JOIN executions e ON s.exec_id = e.exec_id {where} "
+            "ORDER BY COALESCE(e.finished_at, s.created_at) DESC LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+        items = [_format_submission(r) for r in rows]
+        if ack and rows:
+            ack_ids = [r["sub_id"] for r in rows if _effective_status(r) in TERMINAL_STATES]
+            if ack_ids:
+                now = time.time()
+                conn.execute(
+                    f"UPDATE submissions SET acked = 1, acked_at = ? WHERE sub_id IN ({','.join('?' for _ in ack_ids)})",
+                    (now, *ack_ids),
+                )
+        counts = dict(conn.execute("SELECT status, COUNT(*) FROM executions GROUP BY status").fetchall())
+        if ack:
+            conn.commit()
+        return dict(counts=counts, daemon_pid=_worker_alive(qdir), jobs=items)
+    finally:
+        conn.close()
+
+
+def wait_for_jobs(*, qdir=None, job_ids=None, lane=None, any_done=False, timeout=600, poll_interval=0.2):
+    deadline = time.monotonic() + timeout
+    while True:
+        res = poll_results(qdir=qdir, lane=lane, job_ids=job_ids, unacked=any_done, limit=max(100, len(job_ids or [])))
+        jobs = res["jobs"]
+        if any_done:
+            done = [j for j in jobs if j["status"] in TERMINAL_STATES and not j["acked"]]
+            if done:
+                return dict(ok=True, completed=done, counts=res["counts"])
+        elif job_ids:
+            by_id = {j["job_id"]: j for j in jobs}
+            if all(jid in by_id and by_id[jid]["status"] in TERMINAL_STATES for jid in job_ids):
+                ordered = [by_id[jid] for jid in job_ids]
+                return dict(ok=all(j["status"] == "passed" for j in ordered), jobs=ordered, counts=res["counts"])
+        if time.monotonic() >= deadline:
+            return dict(ok=False, timed_out=True, jobs=jobs, counts=res["counts"])
+        time.sleep(poll_interval)
+
+
+def cancel_jobs(*, qdir=None, job_ids=None, lane=None):
+    conn = connect(qdir)
+    now = time.time()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        clauses, params = ["s.sub_status IS NULL", "e.status = 'queued'"], []
+        if job_ids:
+            clauses.append(f"s.sub_id IN ({','.join('?' for _ in job_ids)})")
+            params.extend(job_ids)
+        if lane:
+            clauses.append("s.lane = ?")
+            params.append(lane)
+        if len(clauses) == 2:
+            raise ValueError("pass --job-id or --lane to cancel")
+        rows = conn.execute(
+            "SELECT s.sub_id, s.exec_id FROM submissions s JOIN executions e ON s.exec_id = e.exec_id "
+            f"WHERE {' AND '.join(clauses)}", params,
+        ).fetchall()
+        cancelled = []
+        for r in rows:
+            cancelled.append(r["sub_id"])
+            conn.execute("UPDATE submissions SET sub_status = 'cancelled' WHERE sub_id = ?", (r["sub_id"],))
+            other = conn.execute(
+                "SELECT COUNT(*) FROM submissions WHERE exec_id = ? AND sub_status IS NULL", (r["exec_id"],),
+            ).fetchone()[0]
+            if other == 0:
+                conn.execute(
+                    "UPDATE executions SET status = 'cancelled', finished_at = ?, result_json = ? "
+                    "WHERE exec_id = ? AND status = 'queued'",
+                    (now, json.dumps({"reason": "cancelled by caller"}), r["exec_id"]),
+                )
+        conn.execute("COMMIT")
+        return dict(cancelled=cancelled)
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def queue_window(conn, now, seconds=7200):
+    """Separate empty-queue gaps from work waiting inside the scheduler."""
+    start = now - seconds
+    first = conn.execute("SELECT MIN(created_at) FROM executions").fetchone()[0]
+    observed = now if first is None else min(now, max(start, first))
+    events = [(now, 0, 0)]
+    failed_seconds = 0.0
+    rows = conn.execute(
+        "SELECT created_at, started_at, finished_at, status FROM executions "
+        "WHERE created_at < ? AND (finished_at IS NULL OR finished_at > ?)", (now, start))
+    for created, launched, finished, state in rows:
+        begin = max(start, created)
+        end = min(now, finished if finished is not None else now)
+        run = min(end, max(begin, launched)) if launched is not None else end
+        if run > begin:
+            events.extend(((begin, 1, 0), (run, -1, 0)))
+        if end > run:
+            events.extend(((run, 0, 1), (end, 0, -1)))
+            if state == "failed":
+                failed_seconds += end - run
+    totals = dict(empty=0, waiting_only=0, single=0, parallel=0)
+    previous, waiting, running = observed, 0, 0
+    for at, delta_wait, delta_run in sorted(events):
+        key = ("parallel" if running > 1 else "single" if running else "waiting_only" if waiting else "empty")
+        totals[key] += at - previous
+        waiting += delta_wait
+        running += delta_run
+        previous = at
+    return dict(wall_s={k: round(v, 2) for k, v in totals.items()},
+                unobserved_s=round(observed - start, 2), failed_execution_s=round(failed_seconds, 2))
+
+
+def queue_status(qdir=None):
+    cap = _machine_snapshot(qdir)
+    conn = connect(qdir)
+    try:
+        counts = dict(conn.execute("SELECT status, COUNT(*) FROM executions GROUP BY status").fetchall())
+        running = [dict(r) for r in conn.execute(
+            "SELECT exec_id, kind, checkout_root, slot_id, worker_pid, started_at FROM executions WHERE status = 'running'"
+        ).fetchall()]
+        queued = [dict(r) for r in conn.execute(
+            "SELECT exec_id, kind, priority, checkout_root, created_at FROM executions WHERE status = 'queued' ORDER BY priority ASC, created_at ASC LIMIT 20"
+        ).fetchall()]
+        return dict(
+            queue_dir=str(queue_dir(qdir)), daemon_pid=_worker_alive(qdir), hardware=cap,
+            build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
+            fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
+            last_two_hours=queue_window(conn, time.time()),
+        )
+    finally:
+        conn.close()
+
+
+def _recover_orphans(conn, my_pid):
+    now = time.time()
+    rows = conn.execute(
+        "SELECT exec_id, worker_pid, attempt, max_attempts FROM executions WHERE status = 'running'"
+    ).fetchall()
+    recovered = 0
+    for row in rows:
+        wpid = row["worker_pid"]
+        if wpid == my_pid:
+            continue
+        if wpid is not None and _pid_alive(wpid):
+            continue
+        if row["attempt"] < row["max_attempts"]:
+            conn.execute(
+                """UPDATE executions
+                   SET status = 'queued', slot_id = NULL, worker_pid = NULL,
+                       started_at = NULL, heartbeat_at = NULL
+                   WHERE exec_id = ? AND status = 'running'""",
+                (row["exec_id"],),
+            )
+        else:
+            err = json.dumps({
+                "error": "worker crashed and max_attempts exceeded",
+                "orphaned_pid": wpid,
+                "attempt": row["attempt"],
+            })
+            conn.execute(
+                """UPDATE executions
+                   SET status = 'failed', finished_at = ?, exit_code = -9, result_json = ?
+                   WHERE exec_id = ? AND status = 'running'""",
+                (now, err, row["exec_id"]),
+            )
+        recovered += 1
+    if recovered:
+        conn.commit()
+    return recovered
+
+
+def _fail_blocked_and_list_ready(conn):
+    now = time.time()
+    queued = conn.execute(
+        "SELECT e.*, r.ports, r.native_jobs, r.stock_tasks, r.build, s.after_sub_ids_json "
+        "FROM executions e LEFT JOIN cohort_resources r USING (exec_id) "
+        "JOIN submissions s ON s.sub_id = (SELECT sub_id FROM submissions "
+        "WHERE exec_id = e.exec_id AND sub_status IS NULL LIMIT 1) "
+        "WHERE e.status = 'queued' ORDER BY e.priority, e.created_at"
+    ).fetchall()
+    ready = []
+    changed = False
+    for row in queued:
+        deps = json.loads(row["after_sub_ids_json"])
+        if not deps:
+            ready.append(row)
+            continue
+        placeholders = ",".join("?" for _ in deps)
+        dep_rows = {
+            r["sub_id"]: r["status"]
+            for r in conn.execute(
+                "SELECT sub_id, COALESCE(sub_status, status) AS status FROM submissions "
+                f"JOIN executions USING (exec_id) WHERE sub_id IN ({placeholders})",
+                deps,
+            ).fetchall()
+        }
+        failed_deps = [d for d in deps if dep_rows.get(d) in (None, "failed", "blocked", "cancelled", "superseded")]
+        if failed_deps:
+            err = json.dumps({
+                "error": "prerequisite execution failed or canceled",
+                "failed_deps": failed_deps,
+            })
+            conn.execute(
+                "UPDATE executions SET status = 'blocked', finished_at = ?, exit_code = -2, result_json = ? WHERE exec_id = ? AND status = 'queued'",
+                (now, err, row["exec_id"]),
+            )
+            changed = True
+            continue
+        if all(dep_rows.get(d) == "passed" for d in deps):
+            ready.append(row)
+    if changed:
+        conn.commit()
+    return ready
+
+
+def _inline_diagnose(plan_path, checkout_root, digest=None):
+    if not plan_path:
+        return None
+    diag_cmd = [sys.executable, "-B", str(Path(checkout_root) / "scripts" / "mmc_port.py"), "diagnose", plan_path]
+    if digest:
+        diag_cmd.extend(["--sha256", digest])
+    try:
+        p = subprocess.run(diag_cmd, cwd=checkout_root, capture_output=True, text=True, timeout=30)
+        if p.returncode == 0 and p.stdout.strip():
+            return json.loads(p.stdout)
+    except Exception:
+        return None
+    return None
+
+
+def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand):
+    cmd = json.loads(exec_row["cmd_json"])
+    cwd = exec_row["cwd"] or exec_row["checkout_root"]
+    captured_env = json.loads(exec_row["env_json"] or "{}")
+    verify = len(cmd) > 3 and Path(cmd[2]).name == "mmc_port.py" and cmd[3] == "verify"
+
+    def changed():
+        return _worktree_identity(exec_row["checkout_root"])[1] != exec_row["input_sig"]
+
+    if verify and changed():
+        return 1, {"error": "checkout changed before verification, submit the current inputs"}
+    if slot_id is not None:
+        env = build_slot_env(
+            qdir, slot_id, build_slots, cap["cpus"], demand["cpu"],
+            linker=linker, captured_env=captured_env,
+        )
+    else:
+        env = dict(captured_env)
+        env["CARGO_BUILD_JOBS"] = str(max(1, demand["cpu"]))
+        env["RAYON_NUM_THREADS"] = str(max(1, demand["cpu"]))
+        env["MMC_PORT_JOBS"] = str(max(1, demand["cpu"]))
+
+    if demand.get("native_width"):
+        env["MMC_QUEUE_NATIVE_WIDTH"] = str(demand["native_width"])
+    if demand["stock_slot"]:
+        env["MMC_CLIENT_SLOTS"] = str(_stock_slot_cap(cap))
+        if exec_row["stock_tasks"]:
+            cmd.extend(["--stock-slots", str(demand["stock_slot"])])
+    t0 = time.monotonic()
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        return 127, {"error": f"failed to spawn command: {exc}", "duration_s": round(time.monotonic() - t0, 3)}
+
+    with procs_lock:
+        active_procs[exec_row["exec_id"]] = proc
+    try:
+        stdout, stderr = proc.communicate()
+        rc = proc.returncode
+    finally:
+        with procs_lock:
+            active_procs.pop(exec_row["exec_id"], None)
+
+    elapsed = round(time.monotonic() - t0, 3)
+    res = {
+        "duration_s": elapsed,
+        "slot_id": slot_id,
+        "cwd": cwd,
+        "checkout_root": exec_row["checkout_root"],
+        "stdout_tail": (stdout or "")[-4000:],
+        "stderr_tail": (stderr or "")[-4000:],
+    }
+    stripped = (stdout or "").strip()
+    if stripped.startswith("{") or stripped.startswith("["):
+        try:
+            res["parsed_json"] = json.loads(stripped)
+        except json.JSONDecodeError:
+            pass
+    if verify and rc == 0 and changed():
+        return 1, {"error": "checkout changed during verification, submit the current inputs"}
+    if rc != 0 and exec_row["plan_path"]:
+        diag = _inline_diagnose(exec_row["plan_path"], exec_row["checkout_root"], exec_row["plan_sha256"])
+        if diag is not None:
+            res["diagnosis"] = diag
+    return rc, res
+
+
+def _pick_slot(free_slots, slot_affinity, checkout_root, crates):
+    if not free_slots:
+        return None
+    crate_set = set(crates)
+    best_slot = None
+    best_score = -1
+    for s in sorted(free_slots):
+        prev = slot_affinity.get(s)
+        if prev is None:
+            score = 1
+        else:
+            prev_root, prev_crates = prev
+            overlap = len(crate_set & prev_crates) if crate_set else 0
+            score = (10 if prev_root == checkout_root else 0) + overlap * 5
+        if score > best_score:
+            best_score = score
+            best_slot = s
+    return best_slot
+
+
+def _reservation(row, cap, build_slots, available_cpu, available_stock):
+    demand = job_demand(row["kind"], cap, build_slots)
+    demand["ports"] = set(json.loads(row["ports"] or "[]"))
+    if row["build"]:
+        demand["build_slot"] = 1
+    if row["stock_tasks"]:
+        # Multiple stock tasks can overlap native work inside drain(). Keep mixed plans
+        # at one client so their inner scheduler serializes those two phases.
+        count = 1 if row["native_jobs"] or row["build"] else min(
+            row["stock_tasks"], max(1, available_stock), max(1, available_cpu // 3))
+        demand.update(cpu=min(cap["cpus"], count * 3), ram_mib=count * 4096, stock_slot=count)
+    if row["native_jobs"]:
+        width = min(row["native_jobs"], capacity.width("native", cap), max(1, available_cpu // 2))
+        demand["native_width"] = width
+        demand["cpu"] = max(demand["cpu"], min(cap["cpus"], 2 * width))
+        demand["ram_mib"] = max(demand["ram_mib"], 1024 * width)
+    return demand
+
+
+def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
+    qd = queue_dir(qdir)
+    lock_path = qd / "worker.lock"
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(str(lock_path), flags, 0o600)
+    try:
+        _try_lock(fd)
+    except BlockingIOError:
+        os.close(fd)
+        return 0
+
+    my_pid = os.getpid()
+    os.ftruncate(fd, 0)
+    os.lseek(fd, 0, os.SEEK_SET)
+    os.write(fd, f"{my_pid}\n".encode("ascii"))
+    os.fsync(fd)
+
+    stop_event = threading.Event()
+    active_procs = {}
+    procs_lock = threading.Lock()
+
+    def _terminate_children(signum, _frame):
+        stop_event.set()
+        with procs_lock:
+            procs = list(active_procs.values())
+        for p in procs:
+            try:
+                if os.name == "nt":
+                    p.terminate()
+                else:
+                    os.killpg(p.pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+    prev_sigterm = signal.getsignal(signal.SIGTERM)
+    prev_sigint = signal.getsignal(signal.SIGINT)
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, _terminate_children)
+        signal.signal(signal.SIGINT, _terminate_children)
+
+    conn = connect(qd)
+    linker = _detect_fast_linker()
+    pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4)))
+    active = {}
+    slot_affinity = {}
+    last_busy = time.monotonic()
+    last_hb = 0.0
+    cycles = 0
+
+    try:
+        _recover_orphans(conn, my_pid)
+        while not stop_event.is_set():
+            cycles += 1
+            now_m = time.monotonic()
+            now_w = time.time()
+
+            done_ids = [eid for eid, info in active.items() if info[0].done()]
+            for eid in done_ids:
+                fut, kind, demand, slot_id, croot, crates = active.pop(eid)
+                try:
+                    rc, res = fut.result()
+                except Exception as exc:
+                    rc, res = 1, {"error": f"worker exception: {exc}"}
+                status = "passed" if rc == 0 else "failed"
+                conn.execute(
+                    """UPDATE executions
+                       SET status = ?, finished_at = ?, exit_code = ?, result_json = ?
+                       WHERE exec_id = ? AND status = 'running'""",
+                    (status, time.time(), rc, json.dumps(res), eid),
+                )
+                conn.commit()
+                if slot_id is not None:
+                    slot_affinity[slot_id] = (croot, set(crates))
+                last_busy = time.monotonic()
+
+            if active and (now_m - last_hb) >= 5.0:
+                placeholders = ",".join("?" for _ in active)
+                conn.execute(
+                    f"UPDATE executions SET heartbeat_at = ? WHERE exec_id IN ({placeholders})",
+                    [now_w, *active.keys()],
+                )
+                conn.commit()
+                last_hb = now_m
+
+            ready = _fail_blocked_and_list_ready(conn)
+            cap = _machine_snapshot(qd)
+            build_slots = _build_slot_cap(cap)
+            stock_slots = _stock_slot_cap(cap)
+
+            used_cpu = sum(info[2]["cpu"] for info in active.values())
+            used_ram = sum(info[2]["ram_mib"] for info in active.values())
+            used_slots = {info[3] for info in active.values() if info[3] is not None}
+            used_stock = sum(info[2]["stock_slot"] for info in active.values())
+            used_ports = set().union(*(info[2]["ports"] for info in active.values()))
+            busy_builds = {info[4] for info in active.values() if info[2]["build_slot"]}
+
+            def _sort_key(r):
+                wait_s = max(0.0, now_w - r["created_at"])
+                eff = r["priority"] - min(35, int(wait_s // 20))
+                return (eff, r["created_at"])
+
+            ready.sort(key=_sort_key)
+            hol_reserved = False
+
+            for row in ready:
+                if stop_event.is_set():
+                    break
+                kind = row["kind"]
+                demand = _reservation(row, cap, build_slots, cap["cpus"] - used_cpu, stock_slots - used_stock)
+                if demand["ports"] & used_ports or (demand["build_slot"] and row["checkout_root"] in busy_builds):
+                    continue
+                is_heavy = kind != "light"
+                wait_s = max(0.0, now_w - row["created_at"])
+
+                if is_heavy and cap["low_disk"]:
+                    continue
+                if hol_reserved and is_heavy:
+                    continue
+                if is_heavy and active:
+                    if cap["load1"] > cap["cpus"] * 1.25 or (cap["ram_mib"] is not None and cap["ram_mib"] < demand["ram_mib"] + 1024):
+                        if wait_s >= HOL_RESERVE_AGE_S:
+                            hol_reserved = True
+                        continue
+
+                fits_cpu = (used_cpu + demand["cpu"] <= cap["cpus"]) or (not active)
+                fits_ram = cap["ram_mib"] is None or used_ram + demand["ram_mib"] <= cap["ram_mib"] or not active
+                slot_id = None
+                fits_slot = True
+                if demand["build_slot"]:
+                    free_slots = [s for s in range(build_slots) if s not in used_slots]
+                    crates = json.loads(row["crates_json"] or "[]")
+                    slot_id = _pick_slot(free_slots, slot_affinity, row["checkout_root"], crates)
+                    fits_slot = slot_id is not None
+                else:
+                    crates = json.loads(row["crates_json"] or "[]")
+                fits_stock = not demand["stock_slot"] or used_stock + demand["stock_slot"] <= stock_slots
+
+                if not (fits_cpu and fits_ram and fits_slot and fits_stock):
+                    if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
+                        hol_reserved = True
+                    continue
+
+                cur = conn.execute(
+                    """UPDATE executions
+                       SET status = 'running', slot_id = ?, worker_pid = ?,
+                           attempt = attempt + 1, started_at = ?, heartbeat_at = ?
+                       WHERE exec_id = ? AND status = 'queued'""",
+                    (slot_id, my_pid, now_w, now_w, row["exec_id"]),
+                )
+                conn.commit()
+                if cur.rowcount != 1:
+                    continue
+
+                fut = pool.submit(
+                    _execute_job, dict(row), slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand
+                )
+                active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates)
+                used_cpu += demand["cpu"]
+                used_ram += demand["ram_mib"]
+                if slot_id is not None:
+                    used_slots.add(slot_id)
+                used_stock += demand["stock_slot"]
+                used_ports.update(demand["ports"])
+                if demand["build_slot"]:
+                    busy_builds.add(row["checkout_root"])
+                last_busy = time.monotonic()
+
+            if active or ready:
+                last_busy = time.monotonic()
+            elif (time.monotonic() - last_busy) >= idle_exit:
+                # Serialize the final empty check with submit. Publish unlock before
+                # a new producer can commit, or its ticket can miss the last worker.
+                conn.execute("BEGIN IMMEDIATE")
+                if not conn.execute("SELECT 1 FROM executions WHERE status = 'queued' LIMIT 1").fetchone():
+                    os.close(fd)
+                    fd = None
+                    conn.commit()
+                    break
+                conn.commit()
+
+            if max_cycles is not None and cycles >= max_cycles and not active:
+                break
+
+            time.sleep(poll_interval)
+    finally:
+        for eid, info in list(active.items()):
+            try:
+                rc, res = info[0].result(timeout=5)
+                status = "passed" if rc == 0 else "failed"
+                conn.execute(
+                    "UPDATE executions SET status = ?, finished_at = ?, exit_code = ?, result_json = ? WHERE exec_id = ? AND status = 'running'",
+                    (status, time.time(), rc, json.dumps(res), eid),
+                )
+                conn.commit()
+            except Exception:
+                pass
+        pool.shutdown(wait=False, cancel_futures=True)
+        conn.close()
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, prev_sigterm)
+            signal.signal(signal.SIGINT, prev_sigint)
+        if fd is not None:
+            os.close(fd)
+    return 0
+
+
+def _build_command_from_args(args, checkout_root):
+    if args.cmd:
+        cmd = list(args.cmd)
+        if cmd and cmd[0] == "--":
+            cmd = cmd[1:]
+        return cmd
+    mmc = str(Path(checkout_root) / "scripts" / "mmc_port.py")
+    if args.verify:
+        cmd = [sys.executable, "-B", mmc, "verify"]
+        if args.crates:
+            cmd += ["--crates", args.crates]
+        if args.strict:
+            cmd.append("--strict")
+        elif args.fast:
+            cmd.extend(["--fast", "--fmt-check"])
+        return cmd
+    raise SystemExit("submit requires --verify, --cohort PLAN, or -- <command...>")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="mmc_port.py queue", description="Machine-wide hardware-aware async port scheduler")
+    sub = parser.add_subparsers(dest="subcmd", required=True)
+
+    def _add_common(p):
+        p.add_argument("--queue-dir", default=None, help="Override shared queue directory (default: machine-wide per-UID)")
+        p.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_sub = sub.add_parser("submit", help="Submit a job asynchronously")
+    _add_common(p_sub)
+    p_sub.add_argument("--lane", default="default")
+    p_sub.add_argument("--root", default=None, help="Git checkout root (defaults to cwd)")
+    p_sub.add_argument("--cwd", default=None, help="Working directory for the command (defaults to --root)")
+    p_sub.add_argument("--kind", choices=sorted(KIND_PRIORITY), default=None)
+    p_sub.add_argument("--priority", type=int, default=None)
+    p_sub.add_argument("--after", action="append", default=[], help="Prerequisite submission id (repeatable)")
+    p_sub.add_argument("--supersede-key", default=None)
+    p_sub.add_argument("--crates", default=None)
+    p_sub.add_argument("--plan", default=None)
+    p_sub.add_argument("--input-sig", default=None)
+    p_sub.add_argument("--max-attempts", type=int, default=2)
+    p_sub.add_argument("--verify", action="store_true")
+    p_sub.add_argument("--cohort", default=None)
+    p_sub.add_argument("--sha256", help="require the reviewed cohort file digest")
+    p_sub.add_argument("--fast", action="store_true")
+    p_sub.add_argument("--strict", action="store_true")
+    p_sub.add_argument("--no-start", action="store_true")
+    p_sub.add_argument("cmd", nargs=argparse.REMAINDER)
+
+    p_res = sub.add_parser("results", help="Fetch job results for a lane or submission ids")
+    _add_common(p_res)
+    p_res.add_argument("--lane", default=None)
+    p_res.add_argument("--job-id", action="append", default=[])
+    p_res.add_argument("--unacked", action="store_true")
+    p_res.add_argument("--ack", action="store_true")
+    p_res.add_argument("--limit", type=int, default=25)
+
+    p_wait = sub.add_parser("wait", help="Wait for one or more submissions")
+    _add_common(p_wait)
+    p_wait.add_argument("--lane", default=None)
+    p_wait.add_argument("--job-id", action="append", default=[])
+    p_wait.add_argument("--any", dest="any_done", action="store_true")
+    p_wait.add_argument("--timeout", type=float, default=600.0)
+
+    p_can = sub.add_parser("cancel", help="Cancel queued submissions")
+    _add_common(p_can)
+    p_can.add_argument("--lane", default=None)
+    p_can.add_argument("--job-id", action="append", default=[])
+
+    p_st = sub.add_parser("status", help="Show shared queue status")
+    _add_common(p_st)
+
+    p_wk = sub.add_parser("worker", help="Run the singleton background worker")
+    _add_common(p_wk)
+    p_wk.add_argument("--idle-exit", type=float, default=600.0)
+    p_wk.add_argument("--max-cycles", type=int, default=None)
+
+    args = parser.parse_args(argv)
+    if args.subcmd == "submit":
+        croot = str(Path(args.root or os.getcwd()).resolve())
+        if args.cohort:
+            if args.cmd or args.verify or args.plan or args.kind or args.fast or args.strict:
+                parser.error("--cohort derives its own command, plan and resource kind")
+            try:
+                job = cohort_submission(croot, args.cohort, args.sha256)
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                parser.error(f"invalid cohort: {exc}")
+        else:
+            if args.sha256:
+                parser.error("--sha256 requires --cohort")
+            if args.verify and (args.cmd or not args.crates or args.fast == args.strict or args.kind):
+                parser.error("--verify needs --crates and one of --fast or --strict")
+            job = dict(cmd=_build_command_from_args(args, croot), kind=args.kind, plan_path=args.plan)
+        crates = [c.strip() for c in (args.crates or "").split(",") if c.strip()]
+        out = submit_job(
+            **job, qdir=args.queue_dir, lane=args.lane, root=croot, cwd=args.cwd,
+            priority=args.priority, after=args.after, supersede_key=args.supersede_key, crates=crates,
+            input_sig=args.input_sig, max_attempts=args.max_attempts, autostart=not args.no_start,
+        )
+        print(json.dumps(out, indent=2))
+        return 0
+    if args.subcmd == "results":
+        print(json.dumps(poll_results(qdir=args.queue_dir, lane=args.lane, job_ids=args.job_id or None, unacked=args.unacked, ack=args.ack, limit=args.limit), indent=2))
+        return 0
+    if args.subcmd == "wait":
+        print(json.dumps(wait_for_jobs(qdir=args.queue_dir, job_ids=args.job_id or None, lane=args.lane, any_done=args.any_done, timeout=args.timeout), indent=2))
+        return 0
+    if args.subcmd == "cancel":
+        print(json.dumps(cancel_jobs(qdir=args.queue_dir, job_ids=args.job_id or None, lane=args.lane), indent=2))
+        return 0
+    if args.subcmd == "status":
+        print(json.dumps(queue_status(args.queue_dir), indent=2))
+        return 0
+    if args.subcmd == "worker":
+        return run_worker(qdir=args.queue_dir, idle_exit=args.idle_exit, max_cycles=args.max_cycles)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
