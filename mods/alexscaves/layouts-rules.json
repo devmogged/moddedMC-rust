@@ -61,5 +61,6 @@
   },
   "saved_banks": {
     "FURNACE_SAVED_ITEMS": "NUCLEAR_FURNACE_SLOTS"
-  }
+  },
+  "fixed_saved_banks": ["FURNACE_SAVED_ITEMS"]
 }

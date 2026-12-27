@@ -11,7 +11,7 @@ use moddedmc_api::{
     item_input::{HopperTransfer, Offer, Take},
     items::Item,
 };
-use moddedmc_processing_results::banks::SavedItemBank;
+use moddedmc_processing_results::banks::{FixedSavedItemBank, SavedItemBank};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -20,8 +20,8 @@ use crate::{
     kinetics::{Kind, Kinetics},
     processing_recipes::{Process, RecipeBook},
     release_layouts::{
-        MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT, MILLSTONE_OUTPUT_SLOTS, MILLSTONE_SAVED_INPUT,
-        MILLSTONE_SAVED_OUTPUT,
+        MILLSTONE_OUTPUT, MILLSTONE_OUTPUT_SLOTS, MILLSTONE_SAVED_INPUT_FIXED,
+        MILLSTONE_SAVED_OUTPUT_FIXED,
     },
 };
 
@@ -103,10 +103,10 @@ pub struct InventoryData {
 
 impl InventoryData {
     pub fn load<const N: usize>(self) -> [Option<Value>; N] {
-        self.load_as(SavedItemBank::handler("Items"))
+        self.load_as(SavedItemBank::handler("Items").fixed())
     }
 
-    fn load_as<const N: usize>(self, bank: SavedItemBank) -> [Option<Value>; N] {
+    fn load_as<const N: usize>(self, bank: FixedSavedItemBank<N>) -> [Option<Value>; N] {
         bank.read_rows(self.items, |fields| {
             let item = Value::Compound(fields);
             (count(&item) > 0).then_some(item)
@@ -114,19 +114,27 @@ impl InventoryData {
     }
 
     pub fn save(slots: &[Option<Value>]) -> Self {
-        Self::save_as(SavedItemBank::handler("Items"), slots)
+        Self::from_rows(
+            slots.len(),
+            SavedItemBank::handler("Items").encode_rows(slots, Self::fields),
+        )
     }
 
-    fn save_as(bank: SavedItemBank, slots: &[Option<Value>]) -> Self {
-        let items = bank
-            .encode_rows(slots, |v| match v {
-                Value::Compound(fields) => Some(fields.clone()),
-                _ => None,
-            })
-            .unwrap_or_default();
+    fn save_as<const N: usize>(bank: FixedSavedItemBank<N>, slots: &[Option<Value>; N]) -> Self {
+        Self::from_rows(N, bank.encode_rows(slots, Self::fields))
+    }
+
+    fn fields(value: &Value) -> Option<HashMap<String, Value>> {
+        match value {
+            Value::Compound(fields) => Some(fields.clone()),
+            _ => None,
+        }
+    }
+
+    fn from_rows(size: usize, rows: Option<Vec<Value>>) -> Self {
         Self {
-            size: slots.len() as i32,
-            items,
+            size: size as i32,
+            items: rows.unwrap_or_default(),
         }
     }
 }
@@ -144,13 +152,11 @@ impl Millstone {
     }
 
     pub fn load(data: MillstoneData) -> Self {
-        let [input] = data
-            .input_inventory
-            .load_as::<MILLSTONE_INPUT_SLOTS>(MILLSTONE_SAVED_INPUT);
+        let [input] = data.input_inventory.load_as(MILLSTONE_SAVED_INPUT_FIXED);
         Self {
             timer: data.timer,
             input,
-            output: data.output_inventory.load_as(MILLSTONE_SAVED_OUTPUT),
+            output: data.output_inventory.load_as(MILLSTONE_SAVED_OUTPUT_FIXED),
             pending_output: data.pending_output,
         }
     }
@@ -159,10 +165,10 @@ impl Millstone {
         MillstoneData {
             timer: self.timer,
             input_inventory: InventoryData::save_as(
-                MILLSTONE_SAVED_INPUT,
-                std::slice::from_ref(&self.input),
+                MILLSTONE_SAVED_INPUT_FIXED,
+                std::array::from_ref(&self.input),
             ),
-            output_inventory: InventoryData::save_as(MILLSTONE_SAVED_OUTPUT, &self.output),
+            output_inventory: InventoryData::save_as(MILLSTONE_SAVED_OUTPUT_FIXED, &self.output),
             pending_output: self.pending_output.clone(),
         }
     }
@@ -607,4 +613,90 @@ fn millstone_persists_rolled_overflow_without_reprocessing() {
     assert_eq!(restored.output[1].as_ref().map(count), Some(2));
     assert_eq!(restored.output[2].as_ref(), Some(&bucket));
     assert!(!restored.flush_pending(|_| 64));
+}
+
+#[cfg(test)]
+mod fixed_saved_bank_tests {
+    use super::*;
+    use crate::release_layouts::{
+        MILLSTONE_INPUT_SLOTS, MILLSTONE_SAVED_INPUT, MILLSTONE_SAVED_OUTPUT,
+    };
+
+    fn row(index: i32, marker: i32, count: i32) -> Value {
+        Value::Compound(HashMap::from([
+            ("Slot".into(), Value::Int(index)),
+            ("id".into(), Value::String("minecraft:wheat".into())),
+            ("count".into(), Value::Int(count)),
+            (
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([(
+                        "MillstoneBankCase".into(),
+                        Value::Int(marker),
+                    )])),
+                )])),
+            ),
+        ]))
+    }
+
+    #[test]
+    fn generated_millstone_banks_preserve_fixed_native_rows_and_pending_output()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let input = vec![row(0, 1, 2), row(1, 99, 1), row(0, 2, 3)];
+        let output = vec![
+            row(8, 3, 1),
+            row(9, 99, 1),
+            row(4, 4, 0),
+            Value::Int(22),
+            row(2, 5, 2),
+            row(8, 6, 1),
+        ];
+        let pending = vec![row(0, 7, 1)];
+        let decode = |fields| {
+            let item = Value::Compound(fields);
+            (count(&item) > 0).then_some(item)
+        };
+        let old_input =
+            MILLSTONE_SAVED_INPUT.read_rows::<_, MILLSTONE_INPUT_SLOTS>(input.clone(), decode);
+        let old_output =
+            MILLSTONE_SAVED_OUTPUT.read_rows::<_, MILLSTONE_OUTPUT_SLOTS>(output.clone(), decode);
+        let machine = Millstone::load(MillstoneData {
+            timer: 37,
+            input_inventory: InventoryData {
+                size: -1,
+                items: input,
+            },
+            output_inventory: InventoryData {
+                size: 99,
+                items: output,
+            },
+            pending_output: pending.clone(),
+        });
+        assert_eq!(std::array::from_ref(&machine.input), &old_input);
+        assert_eq!(machine.output, old_output);
+        assert!(machine.output[4].is_none());
+        assert_eq!(machine.pending_output, pending);
+        let expected = MillstoneData {
+            timer: 37,
+            input_inventory: InventoryData {
+                size: 1,
+                items: MILLSTONE_SAVED_INPUT
+                    .encode_rows(&old_input, InventoryData::fields)
+                    .ok_or("input rows")?,
+            },
+            output_inventory: InventoryData {
+                size: 9,
+                items: MILLSTONE_SAVED_OUTPUT
+                    .encode_rows(&old_output, InventoryData::fields)
+                    .ok_or("output rows")?,
+            },
+            pending_output: pending,
+        };
+        assert_eq!(
+            fastnbt::to_value(machine.save())?,
+            fastnbt::to_value(expected)?
+        );
+        Ok(())
+    }
 }

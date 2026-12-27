@@ -15,12 +15,16 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "verify-client",
-         "verify-art", "render-locked-json-settings", "render-locked-machine-results", "initial-modules",
+         "verify-art", "render-locked-json-settings", "render-locked-machine-results",
+         "render-locked-saved-banks",
+         "render-locked-boolean-variants", "initial-modules",
          "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
 PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview",
-            "render-locked-machine-results-preview")
+            "render-locked-machine-results-preview",
+            "render-locked-saved-banks-preview",
+            "render-locked-boolean-variants-preview")
 LINK_ERRORS = ("NoSuchMethodError", "NoSuchFieldError", "NoClassDefFoundError", "AbstractMethodError",
                "IncompatibleClassChangeError", "UnsupportedClassVersionError", "IllegalAccessError")
 LAUNCH_ERRORS = (*LINK_ERRORS, "OutOfMemoryError")
@@ -94,7 +98,9 @@ def run(main, tool):
     if mode.startswith("prepare-") and "--run" in args:
         mode += "-run"
     if mode in ("modules", "initial-modules", "render-locked-json-settings",
-                "render-locked-machine-results") and "--write" not in args:
+                "render-locked-machine-results",
+                "render-locked-saved-banks",
+                "render-locked-boolean-variants") and "--write" not in args:
         mode += "-preview"
     try:
         resources = port_capacity.snapshot(ROOT)

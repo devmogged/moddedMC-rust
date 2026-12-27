@@ -27,3 +27,9 @@ pub(crate) const DEPOT_OUTPUT_SLOTS: usize = 8;
 pub(crate) const MILLSTONE_INPUT_SLOTS: usize = 1;
 pub(crate) const MILLSTONE_OUTPUT_SLOTS: usize = 9;
 pub(crate) const PACKAGER_SLOT_LIMIT: u8 = 1;
+
+use moddedmc_processing_results::banks::FixedSavedItemBank;
+pub(crate) const MILLSTONE_SAVED_INPUT_FIXED: FixedSavedItemBank<MILLSTONE_INPUT_SLOTS> =
+    MILLSTONE_SAVED_INPUT.fixed();
+pub(crate) const MILLSTONE_SAVED_OUTPUT_FIXED: FixedSavedItemBank<MILLSTONE_OUTPUT_SLOTS> =
+    MILLSTONE_SAVED_OUTPUT.fixed();
