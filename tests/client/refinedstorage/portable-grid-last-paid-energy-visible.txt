@@ -57,15 +57,19 @@ client assert_result {"pointer":"/title","equals":"Portable Grid - 15 / 1000 FE"
 client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
 completed-clock
 client read_screen
-client read_screen
+client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/count","equals":1}
-client assert_result {"pointer":"/slots/0/item","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"1k Storage Disk"}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 completed-clock
 client read_screen
-client read_screen
+client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/49/count","equals":1}
-client assert_result {"pointer":"/slots/49/item","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/49/properties/model","equals":"refinedstorage:1k_storage_disk"}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"1k Storage Disk"}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableLastDisk:9731}}} unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond"}}] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:emerald"}}] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:block_entity_data":{id:"refinedstorage:portable_grid",stored:15L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.items[0] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{PortableLastActor:9730}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1,components:{"minecraft:custom_data":{PortableLastTool:9734}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PortableLastDiamond:9732}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{PortableLastEmerald:9733}}}] unless data entity TestClient Inventory[5] unless entity @e[type=minecraft:item,x=1020,y=147,z=1020,dx=15,dy=12,dz=15] run say RF_PORTABLE_LAST_REAL_DISK_INSTALLED
 expect \bRF_PORTABLE_LAST_REAL_DISK_INSTALLED$
 client read_screen
