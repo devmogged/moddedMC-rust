@@ -178,6 +178,8 @@ class NucleusCancellationReceipt(unittest.TestCase):
             log.replace(b"[scenario] normal-stop exit-code=0\n", b"", 1),
             log.replace(b"loaded 1 mods", b"loaded 2 mods", 1),
             log + b"moddedmc: using local unwanted.jar\n",
+            log + b"moddedmc: saints-dragons: registration failed\n",
+            log + b"moddedmc: saints-dragons failed to register\n",
         ):
             with self.subTest(changed=changed[-100:]), self.assertRaises(ValueError):
                 receipt.verify(rebased_log(valid, log, changed), changed, PACKAGE_SHA)

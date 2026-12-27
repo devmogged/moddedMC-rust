@@ -105,8 +105,8 @@ def verify_packages(log, expected):
     epochs = []
     for raw in log.decode("utf-8-sig").splitlines():
         line = ANSI.sub("", raw).strip()
-        if re.search(r"moddedmc: (?:using local |cannot read local asset JAR)|panicked|could not register|\[bot\] error",
-                     line, re.IGNORECASE):
+        if re.search(r"moddedmc: (?:using local |cannot read local asset JAR|\S+(?:: registration failed| failed to register))"
+                     r"|panicked|could not register|\[bot\] error", line, re.IGNORECASE):
             raise ValueError("forbidden native log admission/failure")
         if line.startswith("[mods] SHA256 "):
             match = re.fullmatch(r"\[mods\] SHA256 ([0-9a-fA-F]{64}) saints-dragons\.mmc", line)
