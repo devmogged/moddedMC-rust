@@ -521,7 +521,12 @@ await 8 ^\[bot\] did: hotbar 8$
 await-cmd 35 ^Test passed$ && execute if data entity tester {SelectedItemSlot:8}
 bot look-at 38.5 151.32 8.48
 await 8 ^\[bot\] did: look-at
-bot attack minecraft:minecart 38.5 151.0625 8.5
+await-cmd 45 ^Completed overworld game time 7711091: 300 tick\(s\)$ && tick query completed 7711091
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=bottle_priority_cart]
+await-cmd 35 ^Minecart has the following entity data: \[38\.5d,\s*151\.0625d,\s*8\.48668388916585d\]$ && data get entity @e[type=minecraft:minecart,tag=bottle_priority_cart,limit=1] Pos
+bot expect entity-within 10 minecraft:minecart near 38.5 151.0625 8.48668388916585 within 0.000001 count 1
+await 12 ^\[bot\] expect entity ok minecraft:minecart near 38\.5 151\.0625 8\.48668388916585 within 0\.000001 count 1 \(1 visible\)$
+bot attack minecraft:minecart 38.5 151.0625 8.48668388916585
 await 12 ^\[bot\] did: attack
 cmd tick sprint 8t
 await 60 commands\.tick\.sprint\.report
