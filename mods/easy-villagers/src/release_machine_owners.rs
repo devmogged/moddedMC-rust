@@ -15,3 +15,48 @@ pub(crate) const INVENTORY_VIEWER_ITEM_PORTS: [&str; 1] = INVENTORY_VIEWER;
 pub(crate) const IRON_FARM: [&str; 1] = ["easy_villagers:iron_farm"];
 pub(crate) const IRON_FARM_ITEM_PORTS: [&str; 1] = IRON_FARM;
 pub(crate) const TRADER: [&str; 1] = ["easy_villagers:trader"];
+
+#[rustfmt::skip]
+pub(crate) const ACTIVE_NATIVE_IDS: [&str; 7] = [
+    AUTO_TRADER[0],
+    BREEDER[0],
+    INCUBATOR[0],
+    CONVERTER[0],
+    TRADER[0],
+    FARMER[0],
+    IRON_FARM[0],
+];
+
+#[rustfmt::skip]
+pub(crate) const ALL_NATIVE_IDS: [&str; 8] = [
+    AUTO_TRADER[0],
+    TRADER[0],
+    BREEDER[0],
+    INCUBATOR[0],
+    CONVERTER[0],
+    FARMER[0],
+    IRON_FARM[0],
+    INVENTORY_VIEWER[0],
+];
+
+#[rustfmt::skip]
+pub(crate) const AUTOMATION_NATIVE_IDS: [&str; 7] = [
+    AUTO_TRADER_ITEM_PORTS[0],
+    BREEDER_ITEM_PORTS[0],
+    INCUBATOR_ITEM_PORTS[0],
+    CONVERTER_ITEM_PORTS[0],
+    FARMER_ITEM_PORTS[0],
+    IRON_FARM_ITEM_PORTS[0],
+    INVENTORY_VIEWER_ITEM_PORTS[0],
+];
+
+#[rustfmt::skip]
+pub(crate) const UTILITY_NATIVE_IDS: [&str; 7] = [
+    TRADER[0],
+    BREEDER[0],
+    INCUBATOR[0],
+    CONVERTER[0],
+    FARMER[0],
+    IRON_FARM[0],
+    INVENTORY_VIEWER[0],
+];
