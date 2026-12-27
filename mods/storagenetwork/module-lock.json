@@ -14,9 +14,9 @@
     "block_strengths": {
       "path": "src/release_block_strengths.rs",
       "rules": {
-        "block_strengths-rules.json": "233a6210e3bb9a46f546f16e6c51ab9484bcacab1bcef9a4ecc3dbb3874af45c"
+        "block_strengths-rules.json": "faccb08758d6a4bb1aa43b94e92c5cc3858de31bb3865a01b7bcdf8c1dd29852"
       },
-      "sha256": "ac997fb2e71e010e56ba4af8019ba200e453b5efa072cfad05624164ec0eff25"
+      "sha256": "03c6c678879fe2be31469648418236afc67c39f4fa58919bc25e8a920c521068"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
