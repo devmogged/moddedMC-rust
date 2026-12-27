@@ -38,6 +38,7 @@ pub(crate) fn stack_shape(item: &Value) -> bool {
 }
 
 /// Read the actual NeoForge-shaped saved bank without dropping invalid rows.
+#[cfg(test)]
 pub(crate) fn handler_rows<const N: usize>(
     saved: &HashMap<String, Value>,
     key: &str,
