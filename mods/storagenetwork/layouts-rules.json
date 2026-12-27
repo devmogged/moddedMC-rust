@@ -168,6 +168,20 @@
         "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
         "11d48f6b137afc5599a884072ad21ebe4c0fc457707e75942f97571c005d5840"
       ]
+    },
+    "RECEIVER_UPGRADE_LIMIT": {
+      "kind": "handler",
+      "owner": "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1",
+      "concrete": "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver$1",
+      "field": [
+        "com/lothrazar/storagenetwork/block/receiver/TileNetworkReceiver",
+        "upgrades",
+        "Lnet/neoforged/neoforge/items/ItemStackHandler;"
+      ],
+      "constructor": [
+        "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)V",
+        "74b6764b2154215df9bd92441a4fa0ea46f73517446936e95132d1be2cb595eb"
+      ]
     }
   }
 }

@@ -29,6 +29,13 @@ impl Kind {
         }
     }
 
+    fn slot_limits(self) -> [u8; SLOTS] {
+        [match self {
+            Self::Cradle => crate::release_layouts::CRADLE_HOLDER_LIMIT,
+            Self::Receiver => crate::release_layouts::RECEIVER_UPGRADE_LIMIT,
+        }; SLOTS]
+    }
+
     fn snapshot(self, world: World<'_>, site: Pos) -> Option<EntitySnapshot> {
         let snap = world.entity_snapshot(site)?;
         let id = match self {
@@ -135,7 +142,7 @@ impl Kind {
                 controls: &[],
                 context: &context,
             },
-            &[1; SLOTS],
+            &self.slot_limits(),
             || {
                 let current = self.snapshot(world, site)?;
                 if current.incarnation != snap.incarnation {
@@ -353,4 +360,10 @@ pub fn refresh(world: World<'_>, site: Pos, snap: &EntitySnapshot, items: cradle
 fn released_holder_widths_preserve_existing_physical_menu_positions() {
     assert_eq!(Kind::Cradle.positions(), &[3, 4, 5, 12, 13, 14, 21, 22, 23]);
     assert_eq!(Kind::Receiver.positions(), &[13]);
+}
+
+#[test]
+fn released_holder_limits_preserve_existing_menu_limits() {
+    assert_eq!(Kind::Cradle.slot_limits(), [1; SLOTS]);
+    assert_eq!(Kind::Receiver.slot_limits(), [1; SLOTS]);
 }
