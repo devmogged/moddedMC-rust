@@ -1,0 +1,226 @@
+# Pinned 2.0.2 young herbivores: exact upper column heights, distinct original canopies, genuine Survival paid hatching, same actors through a normal cold boot.
+# Required exact stock kit: alexscaves.mmc.
+seed 12345
+area 1024 148 1024 1127 162 1047
+gamerules deterministic
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1135 1055
+tick 35
+cmd execute if loaded 1024 150 1024 if loaded 1039 150 1039 if loaded 1055 150 1039 if loaded 1071 150 1039 if loaded 1087 150 1039 if loaded 1103 150 1039 if loaded 1119 150 1039 if loaded 1127 150 1047 run say YOUNG_FORAGE_ARENAS_LOADED
+expect \bYOUNG_FORAGE_ARENAS_LOADED$
+cmd fill 1024 149 1024 1127 149 1047 minecraft:smooth_stone
+cmd fill 1024 150 1024 1127 162 1047 minecraft:air
+cmd setblock 1032 149 1032 alexscaves:fern_thatch
+cmd setblock 1112 149 1032 alexscaves:fern_thatch
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150.0 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:atlatitan_egg[minecraft:custom_data={YoungForage:1701}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:relicheirus_egg[minecraft:custom_data={YoungForage:1702}]
+cmd tp TestClient 1032.5 150.0 1029.5 0 0
+client wait_position {"pos":[1032.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:0} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:atlatitan_egg",count:1,components:{"minecraft:custom_data":{YoungForage:1701}}}] if block 1032 149 1032 alexscaves:fern_thatch if block 1032 150 1032 minecraft:air unless entity @e[type=alexscaves:atlatitan] run say YOUNG_FORAGE_ATLATITAN_REAL_PAYER
+expect \bYOUNG_FORAGE_ATLATITAN_REAL_PAYER$
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if block 1032 150 1032 alexscaves:atlatitan_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:atlatitan] run say YOUNG_FORAGE_ATLATITAN_REAL_PAID
+expect \bYOUNG_FORAGE_ATLATITAN_REAL_PAID$
+cmd tp TestClient 1112.5 150.0 1029.5 0 0
+client wait_position {"pos":[1112.5,150,1029.5],"tolerance":0.25}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {SelectedItemSlot:1} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:relicheirus_egg",count:1,components:{"minecraft:custom_data":{YoungForage:1702}}}] if block 1112 149 1032 alexscaves:fern_thatch if block 1112 150 1032 minecraft:air unless entity @e[type=alexscaves:relicheirus] run say YOUNG_FORAGE_RELICHEIRUS_REAL_PAYER
+expect \bYOUNG_FORAGE_RELICHEIRUS_REAL_PAYER$
+client look_at {"pos":[1112.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1112,149,1032],"face":"up"}}
+client-step 5 use {"phase":"tap"}
+cmd execute if block 1112 150 1032 alexscaves:relicheirus_egg[hatch=0,needs_player=false] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] unless entity @e[type=minecraft:item] unless entity @e[type=alexscaves:relicheirus] run say YOUNG_FORAGE_RELICHEIRUS_REAL_PAID
+expect \bYOUNG_FORAGE_RELICHEIRUS_REAL_PAID$
+# Real ordinary incubation. No authored Age, target, food flags, or replacement baby actor.
+cmd gamemode spectator TestClient
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd gamerule minecraft:random_tick_speed 4096
+tick 80
+cmd gamerule minecraft:random_tick_speed 0
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:atlatitan,limit=1] add young_atl
+cmd execute if block 1032 150 1032 minecraft:air if entity @e[type=alexscaves:atlatitan,tag=young_atl,limit=1] if data entity @e[tag=young_atl,limit=1] {PersistenceRequired:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_ATLATITAN_HATCHED
+expect \bYOUNG_FORAGE_ATLATITAN_HATCHED$
+cmd data get entity @e[tag=young_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_atl,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd data get entity @e[tag=young_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=young_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+cmd data merge entity @e[tag=young_atl,limit=1] {NoAI:1b}
+cmd tp @e[tag=young_atl,limit=1] 1032.5 150.0 1032.5 0 0
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:relicheirus,limit=1] add young_rel
+cmd execute if block 1112 150 1032 minecraft:air if entity @e[type=alexscaves:relicheirus,tag=young_rel,limit=1] if data entity @e[tag=young_rel,limit=1] {PersistenceRequired:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_RELICHEIRUS_HATCHED
+expect \bYOUNG_FORAGE_RELICHEIRUS_HATCHED$
+cmd data get entity @e[tag=young_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_rel,limit=1] Age
+expect following entity data: -23[0-9]{3}$
+cmd data get entity @e[tag=young_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=young_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+cmd data merge entity @e[tag=young_rel,limit=1] {NoAI:1b}
+cmd tp @e[tag=young_rel,limit=1] 1112.5 150.0 1032.5 0 0
+# The high-priority young Atlatitan cell has height two: vine, air, then a real noncolliding torch barrier. A closer same-level oak leaf has height three. A lower oak leaf has height one but must not outrank the starting +3 scan; the farther taller azalea is an adult-height control.
+# Young Relicheirus gets a different height-one vine: a closer leaf at the same Y has height two because its floor cell is removed. No desired food or navigation state is authored.
+cmd setblock 1032 150 1036 minecraft:torch
+cmd setblock 1035 152 1032 minecraft:oak_leaves[persistent=true]
+cmd setblock 1028 150 1032 minecraft:oak_leaves[persistent=true]
+cmd setblock 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true]
+cmd setblock 1115 148 1032 minecraft:smooth_stone
+cmd setblock 1115 149 1032 minecraft:air
+cmd setblock 1115 150 1032 minecraft:oak_leaves[persistent=true]
+cmd setblock 1032 160 1036 minecraft:smooth_stone
+cmd fill 1032 153 1036 1032 159 1036 alexscaves:archaic_vine_plant
+cmd setblock 1032 152 1036 alexscaves:archaic_vine[age=25]
+cmd setblock 1112 159 1037 minecraft:smooth_stone
+cmd fill 1112 151 1037 1112 158 1037 alexscaves:archaic_vine_plant
+cmd setblock 1112 150 1037 alexscaves:archaic_vine[age=25]
+cmd tp TestClient 1032.5 157.0 1035.5 0 0
+client wait_position {"pos":[1032.5,157,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_atl,limit=1,x=1032.5,y=150,z=1032.5,distance=..0.3] if data entity @e[tag=young_atl,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_ATLATITAN_PHYSICAL_LANES
+expect \bYOUNG_FORAGE_ATLATITAN_PHYSICAL_LANES$
+cmd data get entity @e[tag=young_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_atl,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data merge entity @e[tag=young_atl,limit=1] {NoAI:0b}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 780 assert_sound {"id":"minecraft:block.vine.break","timeout_ms":90000}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_atl,type=alexscaves:atlatitan,limit=1] unless data entity @e[tag=young_atl,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_ATLATITAN_REAL_CHEW_NO_COPY
+expect \bYOUNG_FORAGE_ATLATITAN_REAL_CHEW_NO_COPY$
+cmd data get entity @e[tag=young_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_atl,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+cmd data get entity @e[tag=young_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data merge entity @e[tag=young_atl,limit=1] {NoAI:1b}
+cmd tp TestClient 1112.5 157.0 1035.5 0 0
+client wait_position {"pos":[1112.5,157,1035.5],"tolerance":0.25}
+client wait_chunks
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_rel,limit=1,x=1112.5,y=150,z=1032.5,distance=..0.3] if data entity @e[tag=young_rel,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_RELICHEIRUS_PHYSICAL_LANES
+expect \bYOUNG_FORAGE_RELICHEIRUS_PHYSICAL_LANES$
+cmd data get entity @e[tag=young_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_rel,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data merge entity @e[tag=young_rel,limit=1] {NoAI:0b}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client-step 1000 assert_sound {"id":"minecraft:block.vine.break","timeout_ms":90000}
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_rel,type=alexscaves:relicheirus,limit=1] unless data entity @e[tag=young_rel,limit=1] {NoAI:1b} unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_RELICHEIRUS_REAL_CHEW_NO_COPY
+expect \bYOUNG_FORAGE_RELICHEIRUS_REAL_CHEW_NO_COPY$
+cmd data get entity @e[tag=young_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_rel,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+cmd data get entity @e[tag=young_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data merge entity @e[tag=young_atl,limit=1] {NoAI:0b}
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_atl,type=alexscaves:atlatitan,limit=1] if entity @e[tag=young_rel,type=alexscaves:relicheirus,limit=1] unless data entity @e[tag=young_atl,limit=1] {NoAI:1b} unless data entity @e[tag=young_rel,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] if block 1032 150 1032 minecraft:air if block 1112 150 1032 minecraft:air unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_WARM_CUSTODY
+expect \bYOUNG_FORAGE_WARM_CUSTODY$
+cmd data get entity @e[tag=young_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_atl,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+cmd data get entity @e[tag=young_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=young_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_rel,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+cmd data get entity @e[tag=young_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 1024 1024 1135 1055
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1032 150 1032 if loaded 1032 152 1036 if loaded 1112 150 1032 if loaded 1112 150 1037 run say YOUNG_FORAGE_COLD_LOADED
+expect \bYOUNG_FORAGE_COLD_LOADED$
+cmd execute if entity @e[type=alexscaves:atlatitan]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:relicheirus]
+expect ^Test passed\. Count: 1$
+cmd execute if block 1032 152 1036 alexscaves:archaic_vine[age=25] if block 1032 151 1036 minecraft:air if block 1032 150 1036 minecraft:torch if block 1035 152 1032 minecraft:oak_leaves[persistent=true] if block 1035 151 1032 minecraft:air if block 1035 150 1032 minecraft:air if block 1035 149 1032 minecraft:smooth_stone if block 1028 150 1032 minecraft:oak_leaves[persistent=true] if block 1028 149 1032 minecraft:smooth_stone if block 1032 154 1041 minecraft:flowering_azalea_leaves[persistent=true] if block 1112 150 1037 alexscaves:archaic_vine[age=25] if block 1112 149 1037 minecraft:smooth_stone if block 1115 150 1032 minecraft:oak_leaves[persistent=true] if block 1115 149 1032 minecraft:air if block 1115 148 1032 minecraft:smooth_stone if entity @e[tag=young_atl,type=alexscaves:atlatitan,limit=1] if entity @e[tag=young_rel,type=alexscaves:relicheirus,limit=1] unless data entity @e[tag=young_atl,limit=1] {NoAI:1b} unless data entity @e[tag=young_rel,limit=1] {NoAI:1b} unless data entity TestClient Inventory[{id:"alexscaves:atlatitan_egg"}] unless data entity TestClient Inventory[{id:"alexscaves:relicheirus_egg"}] if block 1032 150 1032 minecraft:air if block 1112 150 1032 minecraft:air unless entity @e[type=minecraft:item] run say YOUNG_FORAGE_COLD_CUSTODY
+expect \bYOUNG_FORAGE_COLD_CUSTODY$
+cmd data get entity @e[tag=young_atl,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_atl,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_atl,limit=1] Health
+expect entity data: 400(?:\.0)?f$
+cmd data get entity @e[tag=young_atl,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity @e[tag=young_rel,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[tag=young_rel,limit=1] Age
+expect following entity data: -[1-9]\d+$
+cmd data get entity @e[tag=young_rel,limit=1] Health
+expect entity data: 120(?:\.0)?f$
+cmd data get entity @e[tag=young_rel,limit=1] Pos
+expect following entity data: \[.*d,.*d,.*d\]$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client assert_no_render_errors
+client disconnect
+stop

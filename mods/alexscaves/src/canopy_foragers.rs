@@ -81,8 +81,10 @@ impl Diet {
 
     fn heights(self) -> std::ops::Range<i32> {
         match (self.tall, self.baby) {
-            (true, true) => 3..i32::MAX,
-            (false, true) => 2..i32::MAX,
+            // The released young actors have *upper* bounds, not lower ones.
+            // A tagged cell at dimension minimum has measured height zero.
+            (true, true) => 0..3,
+            (false, true) => 0..2,
             (true, false) => 4..20,
             (false, false) => 4..7,
         }
@@ -95,6 +97,29 @@ impl Diet {
             (30, if self.baby { 3 } else { 6 }, 16)
         } else {
             (20, 0, 6)
+        }
+    }
+
+    fn approach_squared(self) -> f64 {
+        if self.tall {
+            // The release floors 14 * 0.15 for a young Atlatitan.
+            // This is compared with squared horizontal distance.
+            if self.baby { 2.0 } else { 14.0 }
+        } else {
+            4.0
+        }
+    }
+
+    fn offsets(self, floating: bool) -> (i32, i32) {
+        let shift = i32::from(floating);
+        if self.tall && self.baby {
+            // Released stand = floor(13 * 0.15), lock = floor(14 * 0.15) - 1.
+            // Both are one block before the optional shift under floating food.
+            (1 - shift, 1 - shift)
+        } else {
+            let reach = if self.tall { 14 } else { 4 };
+            let offset = reach - shift;
+            (offset, offset - if self.tall { 1 } else { 2 })
         }
     }
 
@@ -198,11 +223,7 @@ impl StatefulGoal for Forage {
         }
         let dx = stand[0] - view.position[0];
         let dz = stand[2] - view.position[2];
-        let approach = if diet.tall {
-            if diet.baby { 7.0 } else { 14.0 }
-        } else {
-            4.0
-        };
+        let approach = diet.approach_squared();
         if self.arrived.is_none() && dx * dx + dz * dz >= approach {
             if (now - self.began) % 20 <= 1 {
                 ai.walk_to(mob, stand, 1.0);
@@ -243,6 +264,7 @@ enum CanopyCell {
     Food,
     AirOrLog,
     Barrier,
+    Unknown,
 }
 
 fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
@@ -258,7 +280,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
         let state = world.block_state(pos)?;
         Some(*classifications.entry(state).or_insert_with(|| {
             let Some(selector) = content.describe_state(state) else {
-                return CanopyCell::Barrier;
+                return CanopyCell::Unknown;
             };
             let block = base(&selector);
             if tag.contains("block", NIBBLES, block) {
@@ -276,7 +298,7 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
             continue;
         }
         for ring in 0..radius {
-            for (dx, dz) in perimeter(ring) {
+            'candidate: for (dx, dz) in perimeter(ring) {
                 let pos = Pos {
                     x: at.x + dx,
                     y,
@@ -287,15 +309,12 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
                 }
                 let mut bottom = pos.y;
                 while bottom > min && pos.y - bottom < heights.end {
-                    if !matches!(
-                        cell_at(Pos { y: bottom, ..pos }),
-                        Some(CanopyCell::Food | CanopyCell::AirOrLog)
-                    ) {
-                        break;
-                    }
-                    bottom -= 1;
-                    if diet.baby && pos.y - bottom == heights.start {
-                        break; // released young actors have no upper limit
+                    match cell_at(Pos { y: bottom, ..pos }) {
+                        Some(CanopyCell::Food | CanopyCell::AirOrLog) => bottom -= 1,
+                        // An unavailable supporting column cannot establish a
+                        // young actor's short-height eligibility.
+                        None | Some(CanopyCell::Unknown) if diet.baby => continue 'candidate,
+                        _ => break,
                     }
                 }
                 if heights.contains(&(pos.y - bottom)) {
@@ -370,13 +389,7 @@ fn stance(
             ..tree
         },
     )?));
-    let reach = if diet.tall {
-        if diet.baby { 7 } else { 14 }
-    } else {
-        4
-    };
-    let offset = reach - i32::from(floating);
-    let fixed = offset - if diet.tall { 1 } else { 2 };
+    let (offset, fixed) = diet.offsets(floating);
     let point = |length| {
         [
             f64::from(tree.x - dx * length) + 0.5,
@@ -466,22 +479,28 @@ mod tests {
         assert!(!adult_relic.heights().contains(&7));
         assert!(adult_atl.heights().contains(&19));
         assert!(!adult_atl.heights().contains(&20));
-        assert!(
-            Diet {
-                baby: true,
-                ..adult_relic
-            }
-            .heights()
-            .contains(&2)
-        );
-        assert!(
-            !Diet {
-                baby: true,
-                ..adult_atl
-            }
-            .heights()
-            .contains(&2)
-        );
+        let baby_relic = Diet {
+            baby: true,
+            ..adult_relic
+        };
+        let baby_atl = Diet {
+            baby: true,
+            ..adult_atl
+        };
+        assert_eq!(baby_relic.heights().collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(baby_atl.heights().collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(baby_relic.search(), adult_relic.search());
+        assert_eq!(baby_atl.search(), (30, 3, 16));
+        assert_eq!(adult_atl.search(), (30, 6, 16));
+        assert_eq!(baby_atl.approach_squared(), 2.);
+        assert_eq!(baby_atl.offsets(false), (1, 1));
+        assert_eq!(baby_atl.offsets(true), (0, 0));
+        assert_eq!(baby_relic.approach_squared(), 4.);
+        assert_eq!(baby_relic.offsets(false), adult_relic.offsets(false));
+        assert_eq!(baby_relic.offsets(true), adult_relic.offsets(true));
+        assert_eq!(adult_atl.approach_squared(), 14.);
+        assert_eq!(adult_atl.offsets(false), (14, 13));
+        assert_eq!(adult_atl.offsets(true), (13, 12));
     }
 
     #[test]
