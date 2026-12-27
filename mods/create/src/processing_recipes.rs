@@ -1683,7 +1683,11 @@ mod ingredient_tests {
             |_| Some((2, 1)),
             not_called
         ));
-        assert!(!fluid_item_output_matches_host(&output, |_| None, not_called));
+        assert!(!fluid_item_output_matches_host(
+            &output,
+            |_| None,
+            not_called
+        ));
         // A recognized transient native component is not written to a saved
         // stack. Model that actual lossy roundtrip without needing a live Host.
         let transient: ResultStack = serde_json::from_value(serde_json::json!({
@@ -1701,7 +1705,9 @@ mod ingredient_tests {
         }));
         let malformed = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32,
             "components":"not a compound"});
-        assert!(!fluid_item_output_matches_host(&malformed, info, not_called));
+        assert!(!fluid_item_output_matches_host(
+            &malformed, info, not_called
+        ));
         let plain = fastnbt::nbt!({"id":"minecraft:amethyst_shard", "count":1_i32});
         assert!(fluid_item_output_matches_host(&plain, info, not_called));
         assert!(!fluid_item_output_matches_host(
