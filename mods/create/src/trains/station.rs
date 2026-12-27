@@ -1454,7 +1454,7 @@ fn ordinary_template_take(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     let before = save.read(&world, key)?;
     let Some(plan) = world
         .dimension_id()
-        .and_then(|dimension| ordinary_template_image(&before, &dimension, context.position))
+        .and_then(|dimension| ordinary_template_image(&before, dimension, context.position))
     else {
         return Some(BlockUseResult::Fail);
     };
