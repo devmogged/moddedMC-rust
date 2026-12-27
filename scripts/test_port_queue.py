@@ -129,7 +129,7 @@ else:
                 return json.loads(out)
 
             expected = dict(mode="wal", foreign_keys=1, busy_timeout=15000,
-                            tables=["cohort_resources", "executions", "submissions"])
+                            tables=["cohort_resources", "execution_launches", "executions", "submissions"])
             try:
                 fd = hold_lock()
                 # This real, separate process must fail explicitly on the
@@ -317,7 +317,7 @@ else:
                                  "status=? WHERE exec_id=?", [(0, 5, 16, "passed", first),
                                  (17, 19, 26, "failed", second), (21, 23, None, "running", third)])
                 report = port_queue.queue_window(conn, now=30, seconds=20)
-                self.assertEqual(report["wall_s"], dict(empty=1, waiting_only=2, single=14, parallel=3))
+                self.assertEqual(report["wall_s"], dict(empty=1, waiting_only=2, single=14, parallel=3, unconfirmed=0))
                 self.assertEqual(report["failed_execution_s"], 7)
                 fresh = port_queue.queue_window(conn, now=30, seconds=90)
                 self.assertEqual(fresh["unobserved_s"], 60)
@@ -501,6 +501,7 @@ else:
             try:
                 row = conn.execute("SELECT * FROM executions WHERE exec_id=?",
                                    (ticket["exec_id"],)).fetchone()
+                row = port_queue._claim_execution(conn, row, None, os.getpid(), time.time())
             finally:
                 conn.close()
             identity = (row["git_head"], row["input_sig"])
@@ -690,18 +691,123 @@ else:
                     "UPDATE executions SET status = 'running', worker_pid = 999999, attempt = 2 WHERE exec_id = ?",
                     (s_exhaust["exec_id"],),
                 )
+                conn.executemany("INSERT INTO execution_launches VALUES (?, ?, 'reserved')",
+                                 [(s_retry["exec_id"], 1), (s_exhaust["exec_id"], 2)])
                 conn.commit()
             finally:
                 conn.close()
 
-            with mock.patch.object(port_queue, "_pid_alive", return_value=False):
-                port_queue.run_worker(qdir=qdir, idle_exit=0.5, max_cycles=40, poll_interval=0.05)
+            port_queue.run_worker(qdir=qdir, idle_exit=0.5, max_cycles=40, poll_interval=0.05)
 
             r_retry = port_queue.poll_results(qdir=qdir, job_ids=[s_retry["job_id"]])["jobs"][0]
             r_exhaust = port_queue.poll_results(qdir=qdir, job_ids=[s_exhaust["job_id"]])["jobs"][0]
             self.assertEqual(r_retry["status"], "passed")
             self.assertEqual(r_exhaust["status"], "failed")
             self.assertEqual(r_exhaust["exit_code"], -9)
+
+    @_isolated_queue_git
+    def test_ambiguous_attempt_fences_dispatch_until_exact_stopped_reconciliation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "plain"
+            root.mkdir()
+            qdir = Path(directory) / "queue"
+            cmd = [sys.executable, "-c", "print('not launched')"]
+
+            def submit(lane, *, command=cmd, after=()):
+                return port_queue.submit_job(command, qdir=qdir, root=root, lane=lane,
+                                             after=after, autostart=False)
+
+            launched = submit("first")
+            shared = submit("second")
+            self.assertEqual(launched["exec_id"], shared["exec_id"])
+            legacy = submit("legacy", command=[sys.executable, "-c", "print('legacy')"])
+            reserved = submit("reserved", command=[sys.executable, "-c", "print('reserved')"])
+            dependent = submit("dependent", after=[launched["job_id"]])
+            independent = submit("independent", command=[sys.executable, "-c", "print('independent')"])
+
+            conn = port_queue.connect(qdir)
+            try:
+                def row(ticket):
+                    return conn.execute("SELECT * FROM executions WHERE exec_id = ?", (ticket["exec_id"],)).fetchone()
+
+                conn.execute("UPDATE executions SET max_attempts=3 WHERE exec_id=?", (reserved["exec_id"],))
+                conn.executemany("UPDATE executions SET created_at=5 WHERE exec_id=?",
+                                 [(launched["exec_id"],), (legacy["exec_id"],)])
+                claimed = port_queue._claim_execution(conn, row(launched), 2, 9999, 10)
+                stale = port_queue._claim_execution(conn, row(reserved), None, 9999, 10)
+                self.assertTrue(port_queue._begin_launch(qdir, claimed["exec_id"], claimed["attempt"]))
+                # A pre-upgrade worker left an old running row without any launch marker.
+                conn.execute("UPDATE executions SET status='running', worker_pid=9999, slot_id=3, "
+                             "attempt=1, started_at=10, heartbeat_at=12 WHERE exec_id=?", (legacy["exec_id"],))
+                conn.execute("UPDATE executions SET heartbeat_at=12 WHERE exec_id=?", (launched["exec_id"],))
+                self.assertEqual(port_queue._recover_orphans(conn), 3)
+                self.assertEqual(row(reserved)["status"], "queued")
+                self.assertEqual(row(launched)["slot_id"], 2)
+                self.assertEqual(row(legacy)["slot_id"], 3)
+                for ticket in (launched, legacy):
+                    result = row(ticket)
+                    self.assertEqual(result["status"], "unconfirmed")
+                    self.assertIsNone(result["finished_at"])
+                    self.assertIsNone(result["exit_code"])
+                    self.assertEqual(json.loads(result["result_json"])["outcome"], "unconfirmed")
+                self.assertEqual(port_queue.queue_window(conn, now=30, seconds=25)["wall_s"]["unconfirmed"], 18)
+                # Reclaiming a never-launched reservation cannot authorize a
+                # stale future to launch or complete the later attempt.
+                new_attempt = port_queue._claim_execution(conn, row(reserved), None, 9999, 15)
+                self.assertEqual(new_attempt["attempt"], stale["attempt"] + 1)
+                self.assertFalse(port_queue._begin_launch(qdir, stale["exec_id"], stale["attempt"]))
+                self.assertFalse(port_queue._finish_attempt(conn, stale["exec_id"], stale["attempt"], 0, {}))
+                self.assertEqual(row(reserved)["attempt"], new_attempt["attempt"])
+                self.assertEqual(row(reserved)["status"], "running")
+                # No command is launched in this test: check stale admission directly.
+                with mock.patch.object(port_queue.subprocess, "Popen") as spawn:
+                    rc, result = port_queue._execute_job(stale, None, 1, {"cpus": 2}, qdir, None, {},
+                                                        port_queue.threading.Lock(), {"cpu": 1, "stock_slot": 0})
+                    self.assertNotEqual(rc, 0)
+                    self.assertIn("no longer owns", result["error"])
+                    spawn.assert_not_called()
+                # Leave the second reserved attempt durably never-launched.
+                port_queue._recover_orphans(conn)
+            finally:
+                conn.close()
+
+            status = port_queue.queue_status(qdir)
+            self.assertEqual({item["exec_id"] for item in status["recovery_required"]},
+                             {launched["exec_id"], legacy["exec_id"]})
+            for ticket in (launched, shared):
+                job, = port_queue.poll_results(qdir=qdir, job_ids=[ticket["job_id"]], unacked=True)["jobs"]
+                self.assertEqual(job["status"], "unconfirmed")
+            pending = port_queue.wait_for_jobs(qdir=qdir, job_ids=[independent["job_id"]], timeout=0)
+            self.assertFalse(pending["ok"])
+            self.assertTrue(pending["recovery_required"])
+            with mock.patch.object(port_queue, "_execute_job") as execute:
+                port_queue.run_worker(qdir, idle_exit=0, max_cycles=1, poll_interval=0.01)
+                execute.assert_not_called()
+
+            with self.assertRaises(ValueError):
+                port_queue.reconcile_orphan(qdir=qdir, exec_id=launched["exec_id"], attempt=1)
+            with self.assertRaises(ValueError):
+                port_queue.reconcile_orphan(qdir=qdir, exec_id=launched["exec_id"], attempt=2,
+                                            confirmed_stopped=True, evidence="disposable mocked evidence")
+            first = port_queue.reconcile_orphan(qdir=qdir, exec_id=launched["exec_id"], attempt=1,
+                                                confirmed_stopped=True, evidence="disposable mocked stopped evidence")
+            self.assertEqual(first["status"], "cancelled")
+            self.assertEqual(first["outcome"], "unconfirmed")
+            self.assertTrue(first["recovery_required"])
+            port_queue.reconcile_orphan(qdir=qdir, exec_id=legacy["exec_id"], attempt=1,
+                                        confirmed_stopped=True, evidence="disposable mocked stopped evidence")
+            conn = port_queue.connect(qdir)
+            try:
+                ready = port_queue._fail_blocked_and_list_ready(conn)
+                self.assertEqual({item["exec_id"] for item in ready}, {reserved["exec_id"], independent["exec_id"]})
+            finally:
+                conn.close()
+            results = {item["job_id"]: item for item in port_queue.poll_results(qdir=qdir)["jobs"]}
+            self.assertEqual(results[launched["job_id"]]["status"], "cancelled")
+            self.assertEqual(results[shared["job_id"]]["status"], "cancelled")
+            self.assertEqual(results[dependent["job_id"]]["status"], "blocked")
+            self.assertEqual(results[independent["job_id"]]["status"], "queued")
+            self.assertEqual(results[legacy["job_id"]]["result"]["outcome"], "unconfirmed")
 
     @_isolated_queue_git
     def test_slot_env_bounds_nested_parallelism_and_low_disk_pauses_heavy(self):
