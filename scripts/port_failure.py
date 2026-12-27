@@ -1,4 +1,4 @@
-"""Explain Native assertions using only the failed claim's admitted fixture bytes."""
+"""Explain gameplay assertions using only the failed claim's admitted fixture bytes."""
 
 import hashlib
 import re
@@ -22,6 +22,10 @@ def conditions(step):
     query = step.partition(" && ")[2]
     if not query.startswith("execute "):
         return None
+    return marker_conditions(query)
+
+
+def marker_conditions(query):
     pos = len("execute ")
     guards = []
     while match := GUARD.match(query, pos):
@@ -35,6 +39,37 @@ def conditions(step):
         pos = match.end()
     marker = MARKER.fullmatch(query, pos)
     return (marker[1], guards) if marker and guards else None
+
+
+def stock_conditions(root, case, task, first):
+    """Recover a truncated console command only from the matching, pinned stock fixture."""
+    import port_clients
+
+    previous = first.get("previous") or ""
+    number = first["console"].get("line")
+    pin = (task.get("fixture_sha256") or {}).get(case)
+    if (not pin or not case or not cohort.CLIENT.fullmatch(case) or type(number) is not int or number < 1
+            or not previous.startswith("cmd execute ")):
+        return {}
+    try:
+        with safe_path(root / "tests/client" / (case + ".txt")).open("rb") as stream:
+            raw = stream.read((8 << 20) + 1)
+        if len(raw) > 8 << 20 or hashlib.sha256(raw).hexdigest() != pin:
+            return {}
+        lines = raw.decode("utf-8-sig").splitlines()
+    except (ValueError, OSError, RuntimeError):
+        return {}
+    if number > len(lines):
+        return {}
+    command = lines[number - 1].strip()
+    if (len(command) > 8192 or command[:300] != previous or not command.isprintable()
+            or port_clients._PRIVATE.search(command)):
+        return {}
+    parsed = marker_conditions(command[4:])
+    if not parsed or first.get("step") not in ("expect " + parsed[0] + "$", r"expect \b" + parsed[0] + "$"):
+        return {}
+    marker, guards = parsed
+    return guard_summary(marker, guards, {})
 
 
 def native_receipt(root, digest, spec, revision, name):
@@ -171,6 +206,14 @@ def explain(root, digest, spec, revision, first):
     step = first.get("step")
     if not isinstance(step, str):
         return {}
+    if ((first.get("previous") or "").startswith("cmd tick sprint ") and "sprint" in step
+            and any("The game is sprinting" in str(reply) for reply in replies)):
+        return dict(advice="Sprint started. Check the completion message and Bot connection before the next assertion.")
+    if "data get entity " in step and step.endswith(" UUID"):
+        try:
+            native_batch.check_uuid_assertion(step, "fixture", first.get("line", "?"))
+        except ValueError as error:
+            return dict(advice=str(error))
     if match := INVENTORY.fullmatch(step):
         # Stack::check prints the registry key for vanilla items. Custom items use their model ID.
         if f"[bot] expect inventory ok slot {match[1]} {match[2]} {match[3]}" in replies:
@@ -194,6 +237,10 @@ def explain(root, digest, spec, revision, first):
         if earlier := conditions(line.strip()):
             for clause in earlier[1]:
                 seen[clause] = i
+    return guard_summary(marker, guards, seen)
+
+
+def guard_summary(marker, guards, seen):
     checks, budget = [], 4096
     for clause in guards:
         if len(checks) == 32 or len(clause) > budget:

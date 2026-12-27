@@ -933,7 +933,8 @@ def outcome(data, code, trial=None):
             if previous and not _PRIVATE.search(previous["step"]) and previous["step"][:300].isprintable():
                 result["first"]["previous"] = previous["step"][:300]
             result["first"].update(_console_context(steps, index))
-        if not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason):
+        if (not step or "client disconnected" in str(reason) or "client reply deadline" in str(reason)
+                or "client launcher exited before readiness" in str(reason)):
             if signal := launcher_signal(trial, result["run"]):
                 result["first"]["launcher_signal"] = signal
     return result
@@ -957,7 +958,8 @@ def prior_context(trial, directory, scene, first):
         return {k: saved[k] for k in ("previous", "console", "replies", "launcher_signal") if k in saved}
     except FileNotFoundError:
         reason = str(first.get("reason"))
-        if "client disconnected" in reason or "client reply deadline" in reason:
+        if ("client disconnected" in reason or "client reply deadline" in reason
+                or "client launcher exited before readiness" in reason):
             if signal := launcher_signal(trial, directory):
                 return dict(launcher_signal=signal)
         return {}

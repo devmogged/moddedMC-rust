@@ -214,6 +214,8 @@ class AuditTest(unittest.TestCase):
     def test_connection_failure_precedes_fixture_type_and_ignores_history(self):
         first = dict(previous="client wait_chunks", step="client entity_bounds", reason="No unique tracked cod")
         self.assertEqual(audit.failure_group(first, "failed"), "entity")
+        first.update(reason="client launcher exited before readiness: exit status: 1")
+        self.assertEqual(audit.failure_group(first, "failed"), "readiness")
         first.update(reason="client reply deadline exceeded")
         self.assertEqual(audit.failure_group(first, "failed"), "reply-timeout")
         first.update(reason="client disconnected before replying")

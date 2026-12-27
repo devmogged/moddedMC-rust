@@ -32,8 +32,9 @@ Review work.json, plan.json, settings, hooks, methods, art. Update via `--agains
 
 - New worker? [Check stock inputs](../../../docs/PORT-IMPORT.md#recover-stock-inputs): `mmc_port.py stock-inputs --gradle-home HOME`.
 - Preflight: `mmc_port.py checks MOD '@key' --harness PATH --mods-directory KIT`. Resolve `blockers` or isolate valid cases by name.
-- Queue: `mmc_port.py queue submit --lane MOD --verify --crates M1,M2 --fast --preflight MOD --native NAME` or `--cohort PLAN --sha256 DIGEST`. Keep inputs fixed. Queue independent work or chain `--after ID`. Read `queue results --lane MOD --unacked --ack` and `queue status`.
-- Sync/qualify: `mmc_port.py verify --crates M1,M2 --strict`. Final: `--profile pack` and [run cohorts](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort) (`--prepare-native`/`--prepare-stock`, `--run`, `--capacity`, `--prune --dry-run`).
+- Queue independent work with fixed inputs. Use `mmc_port.py queue submit --lane MOD --verify --crates M1,M2 --fast --preflight MOD --native NAME` or chain `--after ID`.
+- [Prepare and review](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort) both plans on clean HEAD with `--profile pack`. Run `queue qualify --lane MOD --crates M1,M2 --native PLAN SHA --stock PLAN SHA`.
+- Compare worker and checkouts via `queue status`. Review `queue results --lane MOD --unacked --ack`.
 - Resume: `--run-cohort PLAN --sha256 DIGEST --status`. Failures: `mmc_port.py diagnose PLAN`. Check `--results` before `--retry-from`; isolate stock (`--batch-size 1`), then qualify.
 - Test success/refusal/conservation/persistence; use [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for visuals. Distinguish packaged/staged art; report release, artifact, checks, gaps.
 - [Audit](../../../docs/PORT-IMPORT.md#audit-importer-work): `port_batch.py --audit --hours 6` (repeat `--root`). Repeats: `diagnose LATEST --compare-with PRIOR`.

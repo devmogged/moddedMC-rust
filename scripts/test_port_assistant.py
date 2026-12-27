@@ -225,6 +225,23 @@ impl Items {
         self.assertIn("unsupported capsule operation", report["cases"][6]["issue"])
         self.assertEqual(report["cases"][4]["runner"], "scenario.ps1")
 
+    def test_entity_uuid_width_in_scenarios_and_shared_steps(self):
+        header = "mods target/mods/demo.mmc\nstart\n"
+        def assertion(n):
+            fields = ",".join([r"\s*-?\d+"] * n)
+            return rf"await-cmd 20 following entity data: \[I;{fields}\]$ && data get entity CampTerrain UUID" + "\n"
+        self.write("tests/fixtures/scenario-steps/uuid.txt", "# helper\n" + assertion(3))
+        cases = {"bad-width": assertion(3), "bad-step": "steps uuid\n", "valid": assertion(4),
+                 "unrelated": assertion(3).replace(" UUID", " Pos"),
+                 "alternative": assertion(3).replace("following", "other|following")}
+        for name, step in cases.items():
+            self.write(f"tests/scenarios/{name}.txt", header + step + "stop\n")
+        report = self.run_cli("checks", "demo", *(x for name in cases for x in ("--native", name)), exit_code=1)
+        issues = {r["name"]: r["issue"] for r in report["cases"] if r.get("issue")}
+        self.assertEqual(set(issues), {"bad-width", "bad-step"}, issues)
+        self.assertIn("bad-width.txt:3: entity UUID needs 4", issues["bad-width"])
+        self.assertIn("uuid.txt:2: entity UUID needs 4", issues["bad-step"])
+
     def test_checks_reject_unknown_standalone_bot_verb_in_parents_and_helpers(self):
         # Read the actual tracked Bot dispatcher, not a second hand-maintained
         # list. No client, server, or new Bot binary needs to be launched.
@@ -384,6 +401,29 @@ impl Items {
             self.assertEqual((page["findings"], page["details"]), (2, [miss]))
             self.assertEqual(lookup.call_count, 1)
             self.assertEqual(lookup.call_args.args[3], "oven")
+
+    def test_stock_marker_conditions_require_exact_fixture_command_and_expectation(self):
+        plan = dict(version=1, revision="f" * 40, tasks=[
+            dict(kind="stock", id="stock", after=[], port=36200, rigs=False, scenario="belt",
+                 kit={}, harness={}, rig={})])
+        key = importer_cohort.digest_obj(plan)
+        base = Path("run/importer-cohorts") / key
+        self.write(base / "plan.json", json.dumps(plan))
+        prefix = "cmd execute " + "if block 5 150 7 create:belt " * 11
+        command = prefix + "if entity @a[name=TestClient] run say Saved"
+        fixture = self.write("tests/client/belt.txt", command + "\nexpect Saved$\n")
+        first = dict(step="expect Saved$", reason="console did not match Saved$", previous=command[:300],
+                     console=dict(line=1, output_lines=0))
+        state = dict(status="failed", first=first, fixture_sha256=dict(belt=hashlib.sha256(fixture.read_bytes()).hexdigest()))
+        self.write(base / "stock/state.json", json.dumps(state))
+        entry = self.run_cli("diagnose", key)["details"][0]
+        self.assertEqual(entry["conditions"][-1]["condition"], "if entity @a[name=TestClient]")
+        fixture.write_text(command + "\nexpect Other$\n")
+        self.assertNotIn("conditions", self.run_cli("diagnose", key)["details"][0])
+        for suffix in ("if entity @a[tag=secret] run say Saved", "run say Other", "run kill @a"):
+            fixture.write_text(prefix + suffix)
+            state["fixture_sha256"]["belt"] = hashlib.sha256(fixture.read_bytes()).hexdigest()
+            self.assertEqual(port_failure.stock_conditions(self.root, "belt", state, first), {})
 
     def test_recovers_only_the_admitted_source_of_a_truncated_native_condition(self):
         revision = "f" * 40

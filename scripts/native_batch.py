@@ -187,6 +187,21 @@ def freeze(repo, rev, folder, cases, packages, profile=None, runner=RUNNER):
     return seen
 
 
+def check_uuid_assertion(line, path, number):
+    """An entity UUID is exactly four signed NBT ints. Leave general regexes to the runner."""
+    if " UUID" not in line or "await-cmd" not in line:
+        return
+    pattern, _, query = line.strip().partition(" && ")
+    if not re.fullmatch(r"(?:minecraft:)?data get entity \S+ UUID", query):
+        return
+    prefix, start, body = pattern.partition(r"following entity data: \[I;")
+    if not start or not re.fullmatch(r"await-cmd \d+(?:\.\d+)? ", prefix) or not body.endswith(r"\]$"):
+        return
+    fields = body[:-3].split(",")
+    if len(fields) != 4 and all(f.strip() in (r"\s*-?\d+", r"-?\d+") for f in fields):
+        raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects {len(fields)}")
+
+
 def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datapack_members=None):
     """Check capsule inputs with either the Git blob loader or a read-only checkout preview."""
     for row in cases:
@@ -203,12 +218,16 @@ def inspect_inputs(cases, packages, lines, stage, *, profile, infer_seeds, datap
             if not words or words[0].startswith("#"):
                 continue
             op = words[0].lower()
+            if op == "await-cmd":
+                check_uuid_assertion(line, path, number)
             if op == "steps":
                 need(len(words) == 2 and re.fullmatch(r"[a-z][a-z0-9_-]{0,79}", words[1]), f"bad steps: {line}")
                 helper = f"tests/fixtures/scenario-steps/{words[1]}.txt"
                 stage(helper)
-                for step in lines(helper):
+                for helper_number, step in enumerate(lines(helper), 1):
                     step = step.strip()
+                    if step.startswith("await-cmd "):
+                        check_uuid_assertion(step, helper, helper_number)
                     if step and not step.startswith("#"):
                         need(step.split()[0] in {"cmd", "wait", "expect", "expect-all", "await", "await-all",
                              "await-cmd", "reject", "reject-log", "botstart", "botselect", "bot"},
