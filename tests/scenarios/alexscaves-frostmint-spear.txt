@@ -1,5 +1,6 @@
 # A real paid throw impacts a solid wall. Released Frostmint keeps the wall
 # and loose items; exposure changes splash injury and push, not the absolute dose.
+mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
 # Cold still accumulates; its periodic vanilla damage is not spear-wave damage.
