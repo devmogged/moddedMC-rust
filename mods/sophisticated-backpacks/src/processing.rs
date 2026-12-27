@@ -2189,7 +2189,8 @@ mod manual_cooking_award_tests {
         let input = fastnbt::to_bytes(&fastnbt::nbt!({
             "id": COOKING_RAW_ZINC, "count": 2i32,
             "components": {"minecraft:custom_data": {"PaidZinc": 17i32}}
-        })).map_err(|_| "two marked raw zinc")?;
+        }))
+        .map_err(|_| "two marked raw zinc")?;
         let coal = marker("minecraft:coal").ok_or("coal")?;
         let ingot = marker(COOKING_ZINC_INGOT).ok_or("zinc ingot")?;
         let id = "create:blasting/zinc_ingot_from_raw_ore";
