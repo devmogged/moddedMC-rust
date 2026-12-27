@@ -76,5 +76,24 @@
       ["inventorySlotCount", "usize", 1, 144],
       ["upgradeSlotCount", "usize", 0, 10]
     ]
-  }
+  },
+  "json_groups": [
+    {
+      "name": "LootConfig",
+      "fields": [
+        "chestLootEnabled"
+      ],
+      "copy": true,
+      "deny_unknown": false
+    },
+    {
+      "name": "InceptionConfig",
+      "fields": [
+        "upgradesUseInventoriesOfBackpacksInBackpack",
+        "upgradesInContainedBackpacksAreFunctional"
+      ],
+      "copy": true,
+      "deny_unknown": false
+    }
+  ]
 }

@@ -4,5 +4,17 @@
     "addTreeBarkToStripSawingRecipes": "addTreeBarkToSawingRecipes",
     "convertCuttingBoardRecipesToDeployingRecipes": "convertCuttingBoardRecipesToDeployingRecipes",
     "convertCuttingBoardRecipesToSawingRecipes": "convertCuttingBoardRecipesToSawingRecipes"
-  }
+  },
+  "json_groups": [
+    {
+      "name": "RecipeConfig",
+      "fields": [
+        "addTreeBarkToSawingRecipes",
+        "convertCuttingBoardRecipesToSawingRecipes",
+        "convertCuttingBoardRecipesToDeployingRecipes"
+      ],
+      "copy": false,
+      "deny_unknown": false
+    }
+  ]
 }

@@ -68,3 +68,35 @@ pub(crate) const MAGNET_UPGRADE: (usize, usize, u8) = (9, 3, 3);
 // filterSlots, slotsInRow
 pub(crate) const ADVANCED_VOID_UPGRADE: (usize, usize) = (16, 4);
 pub(crate) const VOID_UPGRADE: (usize, usize) = (9, 3);
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonLootConfig {
+    pub(crate) chest_loot_enabled: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonLootConfig {
+    fn default() -> Self {
+        Self {
+            chest_loot_enabled: CHEST_LOOT_ENABLED,
+        }
+    }
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct JsonInceptionConfig {
+    pub(crate) upgrades_use_inventories_of_backpacks_in_backpack: bool,
+    pub(crate) upgrades_in_contained_backpacks_are_functional: bool,
+}
+
+#[rustfmt::skip]
+impl Default for JsonInceptionConfig {
+    fn default() -> Self {
+        Self {
+            upgrades_use_inventories_of_backpacks_in_backpack: UPGRADES_USE_INVENTORIES_OF_BACKPACKS_IN_BACKPACK,
+            upgrades_in_contained_backpacks_are_functional: UPGRADES_IN_CONTAINED_BACKPACKS_ARE_FUNCTIONAL,
+        }
+    }
+}
