@@ -1898,6 +1898,11 @@ def raw_jigsaw_metadata(structure):
         if type(padding) is not int or not 0 <= padding <= 4064:
             raise ValueError("review Jigsaw dimension padding outside safe admission")
     raw_structure_spawn_overrides(structure)
+    # Native StructureStruct does not deserialize either placement predicate
+    # field. Preserve the authored bytes but require review rather than certify
+    # a structure whose terrain condition would be silently discarded.
+    if any(structure.get(field) is not None for field in ("predicate", "predicates")):
+        raise ValueError("review unsupported Jigsaw placement predicates")
 
 
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):

@@ -1665,6 +1665,43 @@ class TestStructures(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "bad-jigsaw-meta.zip", release, report, files)
 
+    def test_explicit_jigsaw_placement_predicates_need_review(self):
+        path = "demo/worldgen/structure/town.json"
+        # Native Jigsaw has no consumer for these top-level fields. A source
+        # condition cannot be treated as honored just because its JSON parses.
+        for field, value in [
+            ("predicate", {"type": "demo:substrate", "block": "minecraft:stone"}),
+            ("predicates", [{"condition": "demo:block", "inverse": True}]),
+            ("predicate", {}),
+            ("predicates", []),
+        ]:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                rows["worldgen/structure/town.json"][field] = value
+                release = self.jar("unhandled-jigsaw-predicate.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("unsupported Jigsaw placement predicates", row["review"][path])
+                output = self.root / "unhandled-jigsaw-predicate.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
+        # No predicate and explicit nulls remain as before; do not impose
+        # a new generic unknown-field policy or normalize the staged bytes.
+        rows = data()
+        rows["worldgen/structure/town.json"].update(
+            predicate=None, predicates=None, tags="demo:descriptive_tag")
+        release = self.jar("null-jigsaw-predicates.jar", rows)
+        report, files = structures.inspect(release)
+        row, = report["sets"]
+        self.assertNotIn("review", row)
+        output = self.root / "null-jigsaw-predicates.zip"
+        structures.stage(output, release, report, files)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(archive.read("data/" + path),
+                             json.dumps(rows[path.removeprefix("demo/")]).encode())
+
     def test_structure_spawn_override_preserves_modern_legacy_and_empty_pools(self):
         rows = data()
         path = "demo/worldgen/structure/town.json"
