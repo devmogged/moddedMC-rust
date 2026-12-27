@@ -476,6 +476,7 @@ def binding_current(path):
 
 LOCKED_BINDINGS = {
     "settings": "settings",
+    "maps": "native item fuel defaults",
     "machine": "machine results",
     "models": "native pose rows",
     "layouts": "fixed saved banks",
@@ -582,6 +583,7 @@ def prepare_locked_binding(port, revision, head, target_family):
                     retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
             elif record["rules"].keys() != {rule} or record.get("resources"):
                 raise ValueError({
+                    "maps": "render-only native fuel defaults require the prior item map policy",
                     "layouts": "render-only fixed saved banks require the prior layout policy",
                     "block_defaults": "render-only native boolean variants require the prior primary block-default policy",
                     "item_stack_limits": "render-only native stack limits require the prior item stack profile",
@@ -599,6 +601,9 @@ def prepare_locked_binding(port, revision, head, target_family):
     previous_rules = observe(rule, record["rules"][rule], mutable=True)
     before = decode(previous_rules, port / rule)[0]
     provider_name = port_settings.provider.RECEIPT
+    if target_family == "maps" and (not isinstance(before, dict)
+            or before.get("namespace") not in old["mods"] or "archive" in before):
+        raise ValueError("retained item map policy differs from the protected primary")
     if settings:
         if not isinstance(before, dict) or (("provider" in before) != (provider_name in record["rules"])):
             raise ValueError("retained settings provider policy and locked sibling must agree")
@@ -626,6 +631,7 @@ def prepare_locked_binding(port, revision, head, target_family):
     old_output = observe(output, record["sha256"], mutable=True)
     render = {
         "settings": port_settings.render_locked_json_groups,
+        "maps": port_item_maps.render_locked_native_item_fuel_defaults,
         "machine": port_recipes.render_locked_machine_result_binding,
         "models": port_state_models.render_locked_native_pose_rows,
         "layouts": port_layouts.render_locked_fixed_saved_banks,
@@ -648,6 +654,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         raise ValueError(f"{port}: {label} output and lock are not the exact old or complete rendered pair")
     evidence = {
         "settings": "retained protected settings literals; binding render only",
+        "maps": "retained protected standalone item fuel operands; native defaults render only",
         "machine": "retained protected machine codec; native result binding render only",
         "models": "retained protected model pose selectors; native registration rows render only",
         "layouts": "retained protected physical width and saved bank wire; binding render only",
@@ -717,6 +724,10 @@ def render_locked_binding(entries, revision, target_family, *, write=False):
 
 def render_locked_json_settings(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "settings", write=write)
+
+
+def render_locked_native_item_fuel_defaults(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "maps", write=write)
 
 
 def render_locked_machine_results(entries, revision, *, write=False):

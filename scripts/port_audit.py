@@ -20,10 +20,12 @@ MODES = ("prepare-native", "prepare-stock", "run-cohort", "verify-actions", "ver
          "render-locked-saved-banks",
          "render-locked-boolean-variants",
          "render-locked-native-stack-limits", "initial-modules",
+         "render-locked-native-item-fuel-defaults",
          "modules", "plan", "hooks", "verify-installed", "verify",
          "verify-items", "verify-mobs", "verify-targets", "verify-blocks", "verify-worldgen",
          "verify-states", "verify-tags", "verify-filters", "verify-recipes", "batch", "suite")
 PREVIEWS = ("modules-preview", "initial-modules-preview", "render-locked-json-settings-preview",
+            "render-locked-native-item-fuel-defaults-preview",
             "render-locked-machine-results-preview",
             "render-locked-native-pose-rows-preview",
             "render-locked-saved-banks-preview",
@@ -104,6 +106,7 @@ def run(main, tool):
     if mode.startswith("prepare-") and "--run" in args:
         mode += "-run"
     if mode in ("modules", "initial-modules", "render-locked-json-settings",
+                "render-locked-native-item-fuel-defaults",
                 "render-locked-machine-results",
                 "render-locked-native-pose-rows",
                 "render-locked-saved-banks",

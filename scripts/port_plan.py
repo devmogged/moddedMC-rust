@@ -355,7 +355,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_plan=None, fa
                 if release.sha256 != entry["sha256"]:
                     raise ValueError("release changed during item map analysis")
                 maps = port_item_maps.reviewed(release, policy)
-                expected = port_item_maps.module(maps, standalone=True)
+                expected = port_item_maps.module(maps, standalone=True, native_item_fuel_defaults=(
+                    isinstance(policy, dict) and policy.get("native_item_fuel_defaults") is True))
                 row.update(registrations=sum(len(maps[k]) for k in ("compost", "block_fuels", "item_fuels")))
                 if products is not None:
                     products["map_keys"] = {(kind, key) for kind, values in maps.items() for key in values}

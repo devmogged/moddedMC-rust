@@ -2437,6 +2437,23 @@ python scripts/port_item_maps.py cache/FarmersDelight.jar --port mods/farmersdel
 
 Review the output, then use `--write` without the scenario argument to create `src/release_item_maps.rs`. Call the generated `start` and `register` functions when present, registering after all subjects. Merge `item_fuel(id)` into standalone item defaults under `minecraft:cooking_fuel` at registration. Use `fastnbt` for fuel components. Adopt the reviewed module with [`--modules --adopt maps`](#update-generated-modules-inside-a-handwritten-port) for updates. Removed or reclassified entries require review.
 
+For a reviewed standalone item fuel registration, opt in with
+`"native_item_fuel_defaults": true` to generate the exact native cooking-fuel
+component and optional carrier-default NBT encoding. A known item returns its
+existing signed Int burn time; an unknown item returns no patch, so each caller
+keeps its own ordinary fallback or required-item refusal. The caller still
+chooses the carrier and retains its other components. Block fuel and compost
+registration stay unchanged.
+
+The distinct port-only manifest mode
+`--render-locked-native-item-fuel-defaults <manifest> --prior-commit <full-protected-commit>`
+can render these wire helpers from exact protected prior item fuel operands,
+with unchanged prior rule body, Rust output prefix and locked siblings.
+Preview, write and no-change reports explicitly state `fresh_archive_verified:false`.
+No new fuel value, archive qualification or behavior is inferred. Ordinary
+generation from the verified original must reproduce the same bytes; compare
+existing native component and carrier-default semantics.
+
 Run the generated scenario against a fresh native build. It checks hopper debits, composter acceptance, guaranteed successes, furnace burn times and exclusions. A first item always raises an empty composter, so this cannot measure random success rates. The [Survival check](../tests/scenarios/farmersdelight-item-maps.txt) covers a player deposit and finishing a smelt across restart.
 
 ## Generate native items
