@@ -1,0 +1,300 @@
+"""Tests for multi-account Modal proxy, failover, delta sync, timeout kill, receipt writeback, and BackendRouter."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import modal_proxy
+import modal_worker
+import port_backends
+import port_delta
+import port_queue
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", *args], cwd=str(cwd), check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+
+
+def _make_git_repo(root: Path) -> Path:
+    repo = root / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / ".gitignore").write_text("/target/\n/cache/\n/run/\n", encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src" / "lib.rs").write_text("pub fn answer() -> i32 { 1 }\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "init")
+    return repo
+
+
+class ModalProxyAndRouterTests(unittest.TestCase):
+    def test_profile_discovery_reads_names_only_and_never_exposes_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            toml_path = Path(tmp) / ".modal.toml"
+            toml_path.write_text(
+                '[acct-a]\ntoken_id = "ak-supersecret123456"\ntoken_secret = "as-topsecret987654"\nactive = true\n\n'
+                '[acct-b]\ntoken_id = "ak-othersecret12345"\ntoken_secret = "as-othersecret98765"\n',
+                encoding="utf-8",
+            )
+            profiles = modal_proxy.discover_modal_profiles(toml_path)
+            self.assertEqual(profiles, ["acct-a", "acct-b"])
+
+            cfg = modal_proxy.load_backends_config(Path(tmp) / "missing.json", toml_path=toml_path)
+            serialized = json.dumps(cfg)
+            self.assertNotIn("ak-supersecret", serialized)
+            self.assertNotIn("as-topsecret", serialized)
+            self.assertEqual(cfg["modal"]["profiles"], ["acct-a", "acct-b"])
+            self.assertFalse(cfg["allow_local_laptop"])
+
+            redacted = modal_proxy.redact_secrets("auth failed token_secret=as-topsecret987654 ak-supersecret123456")
+            self.assertNotIn("as-topsecret", redacted)
+            self.assertNotIn("ak-supersecret", redacted)
+
+            # Explicit empty profiles list in backends.json disables Modal even when ~/.modal.toml has profiles.
+            disabled_cfg = Path(tmp) / "disabled.json"
+            disabled_cfg.write_text(json.dumps({"modal": {"profiles": []}}), encoding="utf-8")
+            loaded_disabled = modal_proxy.load_backends_config(disabled_cfg, toml_path=toml_path)
+            self.assertEqual(loaded_disabled["modal"]["profiles"], [])
+
+    def test_multi_account_selection_affinity_and_quota_failover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = _make_git_repo(base)
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            cfg["modal"]["profiles"] = ["acct1", "acct2", "acct3"]
+            cfg["modal"]["max_concurrency_per_account"] = 2
+            cfg["modal"]["soft_spend_cap_usd_per_account"] = 25.0
+
+            calls = []
+
+            def fake_invoker(profile, payload, timeout_s):
+                calls.append(profile)
+                if profile == "acct1":
+                    return {
+                        "exit_code": 1,
+                        "stderr_tail": "HTTP 402 Payment Required: monthly quota exhausted",
+                        "infra_error": True,
+                        "quota_error": True,
+                    }
+                return {
+                    "exit_code": 0,
+                    "stdout_tail": '{"ok": true}',
+                    "stderr_tail": "",
+                    "duration_s": 1.2,
+                    "parsed_json": {"ok": True},
+                    "receipts": [],
+                }
+
+            pool = modal_proxy.ModalAccountPool(config=cfg, state_dir=base / "state", invoker=fake_invoker)
+            rc, res = pool.dispatch_job(
+                cmd=[sys.executable, "-c", "print('hi')"],
+                checkout_root=repo, kind="build", crates=["create"],
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(calls, ["acct1", "acct2"])
+            self.assertEqual(res["modal_profile"], "acct2")
+            self.assertEqual(len(res["attempts"]), 2)
+            self.assertTrue(res["attempts"][0]["quota_failover"])
+
+            # acct1 is now marked quota_exhausted; next build for `create` hits acct2 (warm crate affinity).
+            st = pool.status()
+            by_prof = {a["profile"]: a for a in st["accounts"]}
+            self.assertEqual(by_prof["acct1"]["health"], "quota_exhausted")
+            self.assertEqual(by_prof["acct2"]["health"], "healthy")
+            self.assertIn("create", by_prof["acct2"]["warm_crates"])
+
+            chosen = pool.acquire_account(crates=["create"])
+            self.assertEqual(chosen, "acct2")
+            # While acct2 has in_flight=1, another concurrent job spills to acct3 (least in-flight).
+            chosen2 = pool.acquire_account(crates=["create"])
+            self.assertEqual(chosen2, "acct3")
+            pool.release_account("acct2", kind="build", ok=True, elapsed_s=0.5)
+            pool.release_account("acct3", kind="build", ok=True, elapsed_s=0.5)
+
+            # Trip remaining accounts -> ModalPoolExhaustedError.
+            pool.release_account("acct2", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
+            pool.release_account("acct3", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
+            with self.assertRaises(modal_proxy.ModalPoolExhaustedError):
+                pool.acquire_account()
+
+            # Resetting an account restores healthy dispatch.
+            pool.reset_account("acct1", clear_spend=True)
+            self.assertEqual(pool.acquire_account(), "acct1")
+
+    def test_dirty_worktree_delta_roundtrip_receipt_writeback_and_secret_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = _make_git_repo(base)
+
+            # Create dirty tracked edit, valid untracked fixture, and excluded secret/build files.
+            (repo / "src" / "lib.rs").write_text("pub fn answer() -> i32 { 42 }\n", encoding="utf-8")
+            (repo / "new_helper.py").write_text("VALUE = 99\n", encoding="utf-8")
+            (repo / ".env.local").write_text("SECRET_TOKEN=do-not-sync\n", encoding="utf-8")
+            (repo / "private.jar").write_bytes(b"PK\x03\x04fakejar")
+            (repo / "target").mkdir()
+            (repo / "target" / "huge.bin").write_bytes(b"0" * 1024)
+
+            delta = port_delta.pack_delta(repo)
+            untracked_paths = [e["path"] for e in delta["untracked"]]
+            self.assertIn("new_helper.py", untracked_paths)
+            self.assertNotIn(".env.local", untracked_paths)
+            self.assertNotIn("private.jar", untracked_paths)
+            self.assertNotIn("target/huge.bin", untracked_paths)
+
+            # Execute remotely against a local bare mirror simulating modal_worker.
+            mirror_dir = base / "mirror"
+            cargo_dir = base / "cargo-vol"
+            stock_dir = base / "stock-vol"
+
+            remote_script = (
+                "import json, pathlib, new_helper; "
+                "txt = pathlib.Path('src/lib.rs').read_text(); "
+                "assert '42' in txt and new_helper.VALUE == 99; "
+                "assert not pathlib.Path('.env.local').exists(); "
+                "out = pathlib.Path('run/importer-cohorts/' + 'a' * 64); "
+                "out.mkdir(parents=True, exist_ok=True); "
+                "(out / 'result.json').write_text(json.dumps({'status': 'passed', 'answer': 42})); "
+                "print(json.dumps({'verified': True, 'val': new_helper.VALUE}))"
+            )
+            payload = {
+                "cmd": [sys.executable, "-c", remote_script],
+                "rel_cwd": ".",
+                "kind": "native",
+                "crates": ["demo"],
+                "env": {},
+                "timeout_s": 30,
+                "repo_url": str(repo),
+                "delta": delta,
+            }
+            resp = modal_worker.execute_remote_job(
+                payload,
+                repo_mirror_dir=mirror_dir,
+                cargo_cache_dir=cargo_dir,
+                stock_assets_dir=stock_dir,
+            )
+            self.assertEqual(resp["exit_code"], 0, resp)
+            self.assertFalse(resp["timed_out"])
+            self.assertEqual(resp["parsed_json"], {"verified": True, "val": 99})
+            self.assertEqual(len(resp["receipts"]), 1)
+
+            # Write back receipts to the local checkout and verify exact file path & contents.
+            written = port_delta.writeback_receipts(repo, resp["receipts"])
+            expected_rel = f"run/importer-cohorts/{'a' * 64}/result.json"
+            self.assertEqual(written, [expected_rel])
+            local_rcpt = json.loads((repo / expected_rel).read_text(encoding="utf-8"))
+            self.assertEqual(local_rcpt, {"status": "passed", "answer": 42})
+
+            # Reject receipt writeback attempting path traversal or writing outside run/.
+            with self.assertRaisesRegex(ValueError, "outside allowed receipt paths"):
+                port_delta.writeback_receipts(repo, [{"path": "src/lib.rs", "sha256": "0" * 64, "data_b64": ""}])
+
+    def test_hard_timeout_kills_hung_remote_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            t0 = time.monotonic()
+            rc, _, _, timed_out = modal_worker.run_bounded_command(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                cwd=cwd, env=dict(os.environ), timeout_s=0.4,
+            )
+            elapsed = time.monotonic() - t0
+            self.assertEqual(rc, 124)
+            self.assertTrue(timed_out)
+            self.assertLess(elapsed, 5.0)
+
+    def test_backend_router_laptop_disabled_default_and_colab_spillover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cfg = modal_proxy.default_backends_config(base / "none.toml")
+            cfg["_config_present"] = True
+            cfg["allow_local_laptop"] = False
+            cfg["prefer_local_on_colab"] = True
+            cfg["modal"]["profiles"] = ["acct1", "acct2"]
+
+            router = port_backends.BackendRouter(local_runner=lambda *a, **k: (0, {}), qdir=base / "q", config=cfg)
+
+            # 1. On laptop: light -> local; heavy -> Modal (never laptop).
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=True):
+                self.assertEqual(router.choose("light", local_slots_free=True).name, "local")
+                self.assertEqual(router.choose("build", local_slots_free=True).name, "modal")
+                self.assertEqual(router.choose("native", local_slots_free=True).name, "modal")
+                self.assertEqual(router.choose("stock", local_slots_free=True).name, "modal")
+
+                # If all Modal accounts are exhausted and laptop is disabled -> fails closed cleanly.
+                router.modal.pool.release_account("acct1", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
+                router.modal.pool.release_account("acct2", kind="build", ok=False, elapsed_s=0.1, quota_error=True)
+                with self.assertRaisesRegex(port_backends.BackendUnavailableError, "laptop heavy compute is disabled"):
+                    router.choose("build", local_slots_free=True)
+
+            # Reset accounts for Colab routing tests.
+            router.modal.pool.reset_account("acct1")
+            router.modal.pool.reset_account("acct2")
+
+            # 2. On Colab: free local slots -> local first; when local slots full -> spill to Modal!
+            with mock.patch.object(modal_proxy, "is_laptop_host", return_value=False):
+                self.assertEqual(router.choose("light", local_slots_free=False).name, "local")
+                self.assertEqual(router.choose("build", local_slots_free=True).name, "local")
+                self.assertEqual(router.choose("build", local_slots_free=False).name, "modal")
+                self.assertEqual(router.choose("stock", local_slots_free=False).name, "modal")
+
+    def test_port_queue_end_to_end_routes_heavy_jobs_to_modal_and_light_locally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = _make_git_repo(base)
+            qdir = base / "q"
+            cfg_path = base / "backends.json"
+            cfg_path.write_text(json.dumps({
+                "allow_local_laptop": False,
+                "prefer_local_on_colab": False,
+                "modal": {
+                    "profiles": ["acct1", "acct2"],
+                    "max_concurrency_per_account": 4,
+                    "soft_spend_cap_usd_per_account": 30.0,
+                    "repo_url": str(repo),
+                },
+            }), encoding="utf-8")
+
+            dispatched_profiles = []
+
+            def fake_invoke(self_pool, profile, payload, timeout_s):
+                dispatched_profiles.append(profile)
+                return modal_worker.execute_remote_job(
+                    payload,
+                    repo_mirror_dir=base / "mirror" / profile,
+                    cargo_cache_dir=base / "cargo" / profile,
+                    stock_assets_dir=base / "stock" / profile,
+                )
+
+            with (mock.patch.dict(os.environ, {"MMC_BACKENDS_CONFIG": str(cfg_path), "MMC_HOST_ROLE": "laptop"}),
+                  mock.patch.object(modal_proxy.ModalAccountPool, "_default_invoke", new=fake_invoke)):
+                sub_light = port_queue.submit_job(
+                    [sys.executable, "-c", "print('local-light')"],
+                    root=repo, qdir=qdir, lane="create", kind="light", autostart=False,
+                )
+                sub_heavy = port_queue.submit_job(
+                    [sys.executable, "-c", "import json; print(json.dumps({'ran': 'remote'}))"],
+                    root=repo, qdir=qdir, lane="create", kind="build", crates=["create"], autostart=False,
+                )
+                port_queue.run_worker(qdir, idle_exit=0, max_cycles=80, poll_interval=0.02)
+                jobs = {j["job_id"]: j for j in port_queue.poll_results(qdir=qdir)["jobs"]}
+
+            self.assertEqual(jobs[sub_light["job_id"]]["status"], "passed")
+            self.assertEqual(jobs[sub_light["job_id"]]["result"]["backend"], "local")
+            self.assertEqual(jobs[sub_heavy["job_id"]]["status"], "passed")
+            self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["backend"], "modal")
+            self.assertEqual(jobs[sub_heavy["job_id"]]["result"]["parsed_json"], {"ran": "remote"})
+            self.assertEqual(len(dispatched_profiles), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

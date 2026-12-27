@@ -173,9 +173,10 @@ def load_backends_config(config_path: Path | None = None, *, toml_path: Path | N
     else:
         cfg["_config_present"] = False
 
-    # Validate profile names and strip any accidental non-string entries.
+    # Honor an explicit `"profiles": []` in backends.json; only auto-discover when omitted/None.
+    explicit_profiles = path.is_file() and isinstance(user.get("modal"), dict) and "profiles" in user["modal"]
     raw_profiles = cfg["modal"].get("profiles")
-    if not raw_profiles:
+    if raw_profiles is None or (not raw_profiles and not explicit_profiles):
         raw_profiles = discover_modal_profiles(toml_path)
     profiles = [
         p for p in raw_profiles

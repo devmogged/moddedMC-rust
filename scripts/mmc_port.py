@@ -748,6 +748,9 @@ def main(argv=None):
     if raw_argv[:1] == ["sweep"]:
         import port_sweep
         return port_sweep.main(raw_argv[1:])
+    if raw_argv[:1] == ["modal"]:
+        import modal_proxy
+        return modal_proxy.main(raw_argv[1:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(required=True)
     for name, function, summary in (

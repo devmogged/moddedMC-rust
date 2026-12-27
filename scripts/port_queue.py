@@ -1180,6 +1180,8 @@ def queue_utilization(conn, qdir, now, window_report, seconds=7200):
 
 
 def queue_status(qdir=None):
+    import port_backends
+
     cap = _machine_snapshot(qdir)
     conn = connect(qdir)
     try:
@@ -1204,13 +1206,14 @@ def queue_status(qdir=None):
                                   "current" if digest == local else "different"))
         window = queue_window(conn, now)
         utilization = queue_utilization(conn, qdir, now, window)
+        backends = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qdir).summary()
         return dict(
             worker_version=_worker_version(conn, pid), recent_checkouts=checkouts,
             recovery_required=fences, recovery_guidance=RECOVERY_GUIDANCE if fences else None,
             queue_dir=str(queue_dir(qdir)), daemon_pid=pid, hardware=cap,
             build_slots=_build_slot_cap(cap), stock_slots=_stock_slot_cap(cap),
             fast_linker=_detect_fast_linker(), counts=counts, running=running, queued=queued,
-            last_two_hours=window, utilization=utilization,
+            last_two_hours=window, utilization=utilization, backends=backends,
         )
     finally:
         conn.close()
@@ -1538,7 +1541,7 @@ def _gameplay_evidence(row):
                 scope="Cohort evidence for review. Check coverage and required gates before marking a mechanic.")
 
 
-def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
+def _execute_local_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
     cmd = json.loads(exec_row["cmd_json"])
     cwd = exec_row["cwd"] or exec_row["checkout_root"]
     captured_env = json.loads(exec_row["env_json"] or "{}")
@@ -1652,6 +1655,20 @@ def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs
     return rc, res
 
 
+def _execute_job(exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event=None):
+    """Execute a claimed job through the selected BackendExecutor (defaults to LocalExecutor)."""
+    executor = demand.get("_executor") if isinstance(demand, dict) else None
+    if executor is not None:
+        return executor.execute(
+            exec_row, slot_id=slot_id, build_slots=build_slots, cap=cap, qdir=qdir,
+            linker=linker, active_procs=active_procs, procs_lock=procs_lock,
+            demand=demand, stop_event=stop_event,
+        )
+    return _execute_local_job(
+        exec_row, slot_id, build_slots, cap, qdir, linker, active_procs, procs_lock, demand, stop_event,
+    )
+
+
 def _pick_slot(free_slots, slot_affinity, checkout_root, crates):
     if not free_slots:
         return None
@@ -1746,11 +1763,15 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
         signal.signal(signal.SIGTERM, _terminate_children)
         signal.signal(signal.SIGINT, _terminate_children)
 
+    import port_backends
+
     conn = connect(qd)
     conn.execute("INSERT OR REPLACE INTO worker_version VALUES (1, ?, ?, ?)",
                  (my_pid, str(context.ROOT), _tool_version(context.ROOT) or "unknown"))
     linker = _detect_fast_linker()
-    pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4)))
+    router = port_backends.BackendRouter(local_runner=_execute_local_job, qdir=qd)
+    remote_cap = len(router.modal.pool.profiles) * int(router.modal.pool.modal_cfg.get("max_concurrency_per_account", 4))
+    pool = ThreadPoolExecutor(max_workers=max(4, (os.cpu_count() or 4) + min(16, remote_cap)))
     active = {}
     slot_affinity = {}
     last_busy = time.monotonic()
@@ -1818,20 +1839,19 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                     break
                 kind = row["kind"]
                 demand = _reservation(row, cap, build_slots, cap["cpus"] - used_cpu, stock_slots - used_stock)
-                if demand["ports"] & used_ports or (demand["build_slot"] and row["checkout_root"] in busy_builds):
-                    continue
+                crates = json.loads(row["crates_json"] or "[]")
                 is_heavy = kind != "light"
                 wait_s = max(0.0, now_w - row["created_at"])
 
+                local_conflict = bool(demand["ports"] & used_ports) or bool(demand["build_slot"] and row["checkout_root"] in busy_builds)
+                local_pressure = False
                 if is_heavy and cap["low_disk"]:
-                    continue
+                    local_pressure = True
                 if hol_reserved and is_heavy:
-                    continue
+                    local_pressure = True
                 if is_heavy and active:
                     if cap["load1"] > cap["cpus"] * 1.25 or (cap["ram_mib"] is not None and cap["ram_mib"] < demand["ram_mib"] + 1024):
-                        if wait_s >= HOL_RESERVE_AGE_S:
-                            hol_reserved = True
-                        continue
+                        local_pressure = True
 
                 fits_cpu = (used_cpu + demand["cpu"] <= cap["cpus"]) or (not active)
                 fits_ram = cap["ram_mib"] is None or used_ram + demand["ram_mib"] <= cap["ram_mib"] or not active
@@ -1839,34 +1859,47 @@ def run_worker(qdir=None, idle_exit=600, max_cycles=None, poll_interval=0.15):
                 fits_slot = True
                 if demand["build_slot"]:
                     free_slots = [s for s in range(build_slots) if s not in used_slots]
-                    crates = json.loads(row["crates_json"] or "[]")
                     slot_id = _pick_slot(free_slots, slot_affinity, row["checkout_root"], crates)
                     fits_slot = slot_id is not None
-                else:
-                    crates = json.loads(row["crates_json"] or "[]")
                 fits_stock = not demand["stock_slot"] or used_stock + demand["stock_slot"] <= stock_slots
+                local_fits = (not local_conflict) and (not local_pressure) and fits_cpu and fits_ram and fits_slot and fits_stock
 
-                if not (fits_cpu and fits_ram and fits_slot and fits_stock):
+                try:
+                    executor = router.choose(kind, local_slots_free=local_fits)
+                except port_backends.BackendUnavailableError:
+                    # Remote accounts currently saturated or laptop heavy compute disabled.
                     if is_heavy and wait_s >= HOL_RESERVE_AGE_S:
                         hol_reserved = True
                     continue
 
-                claimed = _claim_execution(conn, row, slot_id, my_pid, now_w)
+                if executor.name == "local":
+                    if not local_fits:
+                        if is_heavy and wait_s >= HOL_RESERVE_AGE_S and not local_conflict and not cap["low_disk"]:
+                            hol_reserved = True
+                        continue
+                    exec_slot = slot_id
+                    exec_demand = dict(demand, _executor=executor)
+                else:
+                    # Remote spillover does not consume local CPU, RAM, ports, or build slots.
+                    exec_slot = None
+                    exec_demand = dict(cpu=0, ram_mib=0, build_slot=0, stock_slot=0, ports=set(), _executor=executor)
+
+                claimed = _claim_execution(conn, row, exec_slot, my_pid, now_w)
                 if claimed is None:
                     continue
 
                 fut = pool.submit(
-                    _execute_job, claimed, slot_id, build_slots, cap, qd, linker, active_procs, procs_lock, demand,
-                    stop_event
+                    _execute_job, claimed, exec_slot, build_slots, cap, qd, linker, active_procs, procs_lock, exec_demand,
+                    stop_event,
                 )
-                active[row["exec_id"]] = (fut, kind, demand, slot_id, row["checkout_root"], crates, claimed["attempt"])
-                used_cpu += demand["cpu"]
-                used_ram += demand["ram_mib"]
-                if slot_id is not None:
-                    used_slots.add(slot_id)
-                used_stock += demand["stock_slot"]
-                used_ports.update(demand["ports"])
-                if demand["build_slot"]:
+                active[row["exec_id"]] = (fut, kind, exec_demand, exec_slot, row["checkout_root"], crates, claimed["attempt"])
+                used_cpu += exec_demand["cpu"]
+                used_ram += exec_demand["ram_mib"]
+                if exec_slot is not None:
+                    used_slots.add(exec_slot)
+                used_stock += exec_demand["stock_slot"]
+                used_ports.update(exec_demand["ports"])
+                if exec_demand["build_slot"]:
                     busy_builds.add(row["checkout_root"])
                 last_busy = time.monotonic()
 
