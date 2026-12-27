@@ -3704,6 +3704,18 @@ carrier's own potion-drinking tick from taking over the authored hand.
 It applies again on load. Native Witches and other logical kinds keep their
 existing behavior. Older hosts fail the extension size check.
 
+The optional `MobLifecycleV1FallDamageReduction` extension appends
+`set_fall_damage_reduction(reg, kind, reduction)` at byte 184 (192 bytes
+on 64-bit hosts). Use `mobs::require_fall_damage_reduction()?.configure(reg,
+kind, reduction)` after staging the logical kind. A reduction of 1 through
+64 is accepted once for that kind; unknown or unstaged kinds, duplicate
+configuration and other values fail registration. The immutable native
+profile defaults to zero and applies only to the already calculated
+physical fall integer before the native positive-damage, sound and harm
+branch. Explicit damage with the raw FALL source and other native actors
+keep their existing behavior. The profile applies again when a saved
+logical mob loads. Older hosts fail the extension size check.
+
 Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)
