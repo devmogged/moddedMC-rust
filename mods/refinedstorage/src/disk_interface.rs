@@ -5,7 +5,7 @@ use crate::{
     fluid_storage::{self, Resource},
     indicator,
     item_exchange::{Change, ExternalSlots},
-    network::Network,
+    network::{self, Network, Role},
     player_storage,
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -15,6 +15,7 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::{self, BatchCredit, MixedItemBatch},
     content::{EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
@@ -34,8 +35,8 @@ enum InputResult<T = ()> {
     Blocked,
     Pending,
     Transfer(Stack, T),
-    /// The selected complete owned multi-row extraction proved its source
-    /// exhausted (or this cartridge full) in the same paid work image.
+    /// The selected complete multi-row work proved its source exhausted
+    /// (or this cartridge full) in the same paid work image.
     TransferComplete(Stack, T),
 }
 
@@ -336,6 +337,53 @@ type PreparedPair = (Stack, (EntitySnapshot, Vec<u8>), u64);
 enum TargetEdit<'w> {
     SavedCell(Pos, EntitySnapshot, Vec<u8>),
     NativeSlot(Change<'w>),
+    NativeBatch(NativeStackBatch),
+}
+
+struct NativeStackCredit {
+    slot: u32,
+    expected: Vec<u8>,
+    offered: Vec<u8>,
+}
+
+struct NativeStackBatch {
+    service: MixedItemBatch,
+    endpoint: Endpoint,
+    state: u32,
+    contact: (Pos, EntitySnapshot),
+    controller: (Pos, EntitySnapshot),
+    occupied: Vec<(u32, Stack)>,
+    credits: Vec<NativeStackCredit>,
+}
+
+impl NativeStackBatch {
+    fn commit(&self, api: Runtime, world: World<'_>, owner: Participant<'_>) -> bool {
+        // Re-read the same complete native page immediately before the
+        // existing credit journal. Selected slots are fenced by that journal;
+        // ordinary fixed serial topology is the bounded admission scope.
+        let Some((state, current)) = barrel_stack_page(api, world, self.endpoint) else {
+            return false;
+        };
+        if state != self.state || current.len() != self.occupied.len()
+            || current.iter().zip(&self.occupied).any(|((slot, item), (old_slot, old))| {
+                slot != old_slot || item.count != old.count || !item.same_item(old)
+            })
+        {
+            return false;
+        }
+        let credits: Vec<_> = self.credits.iter().map(|credit| BatchCredit {
+            slot: credit.slot,
+            expected: &credit.expected,
+            offered: &credit.offered,
+        }).collect();
+        // The actual contact touches the sided Barrel; the unchanged contact
+        // and Controller plus the changed disk owner share the existing journal.
+        self.service.credit(world, self.endpoint.pos, self.endpoint.face, self.state, false, &credits, &[
+            owner,
+            Participant { position: self.contact.0, expected: &self.contact.1, replacement: &self.contact.1.nbt },
+            Participant { position: self.controller.0, expected: &self.controller.1, replacement: &self.controller.1.nbt },
+        ])
+    }
 }
 
 fn transfer_result<'w>(target: &Target, pair: PreparedPair) -> InputResult<TargetEdit<'w>> {
@@ -630,6 +678,176 @@ fn classify_barrel<'w>(
     }
     let slots = ExternalSlots::open(api, world, endpoint)?;
     classify_barrel_slots(&slots, external, stack, disk, state)
+}
+
+const ORDINARY_BARREL_SLOTS: u32 = 27;
+
+type NativeStackRoute = ((Pos, EntitySnapshot), (Pos, EntitySnapshot), External);
+
+fn native_stack_route(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    net: &Network,
+    endpoint: Endpoint,
+) -> Option<NativeStackRoute> {
+    let [(contact, face)] = net.external.as_slice() else {
+        return None;
+    };
+    let direct = |pos| (0..6).any(|side| network::neighbor(net.controller, side) == Some(pos));
+    if net.nodes.len() != 3 || !net.drives.is_empty() || !net.storage_blocks.is_empty()
+        || !net.bridges.is_empty() || !net.transmitters.is_empty()
+        || !direct(site) || !direct(*contact) || transfer::endpoint(*contact, *face)? != endpoint
+    {
+        return None;
+    }
+    let machine = world.entity_snapshot(site)?;
+    if crate::blocks::node(api.content, machine.state)?.role != Role::DiskInterface {
+        return None;
+    }
+    let before = world.entity_snapshot(*contact)?;
+    let node = crate::blocks::node(api.content, before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    let root = world.entity_snapshot(net.controller)?;
+    if node.role != Role::External || node.face != *face || !policy.can_insert
+        || policy.redstone != storage_policy::Redstone::Ignore
+        || crate::blocks::node(api.content, root.state)?.role != Role::Controller
+    {
+        return None;
+    }
+    Some(((*contact, before), (net.controller, root), policy))
+}
+
+/// One complete ordinary native page. Missing, truncated or loot-bearing
+/// providers cannot authorize the new all-row batch.
+fn barrel_stack_page(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<(u32, Vec<(u32, Stack)>)> {
+    let mut live = [moddedmc_api::content::UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut live)
+        || api.content.describe_state(live[0])?.split('[').next()? != "minecraft:barrel"
+        || !containers::require_catalogue_bucket().ok()?.can_inspect_native(world, endpoint.pos, live[0])
+    {
+        return None;
+    }
+    let container = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    if container.slots()? != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let page = container.page(0, ORDINARY_BARREL_SLOTS)?;
+    if page.next != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let mut occupied = page.stacks.into_iter().map(|(slot, raw)| {
+        (slot < ORDINARY_BARREL_SLOTS).then_some((slot, Stack::parse(&raw)?))
+    }).collect::<Option<Vec<_>>>()?;
+    occupied.sort_unstable_by_key(|(slot, _)| *slot);
+    // With every physical slot occupied, the chosen pre-existing exact
+    // matching stacks are the only possible destinations irrespective of
+    // the platform's empty-slot or resource iteration ordering.
+    if occupied.len() != ORDINARY_BARREL_SLOTS as usize
+        || occupied.windows(2).any(|rows| rows[0].0 == rows[1].0)
+    {
+        return None;
+    }
+    Some((live[0], occupied))
+}
+
+/// One already matching physical slot has room for this entire row, with
+/// no competing partial slot or malformed matching capacity.
+fn unique_native_stack_room<'a>(
+    occupied: &'a [(u32, Stack)],
+    sample: &Stack,
+    amount: u32,
+) -> Option<&'a (u32, Stack)> {
+    if amount == 0 || amount > 64 {
+        return None;
+    }
+    let mut available = None;
+    for entry in occupied.iter().filter(|(_, item)| item.same_item(sample)) {
+        if entry.1.count > 64 {
+            return None;
+        }
+        if entry.1.count < 64 {
+            if available.is_some() || amount > 64 - entry.1.count {
+                return None;
+            }
+            available = Some(entry);
+        }
+    }
+    available
+}
+
+/// Admit one exact already matching physical stack per resource. This avoids
+/// claiming unverified assignment of competing empty slots or partial merges.
+fn native_stack_credit(
+    api: Runtime,
+    slots: &ExternalSlots<'_>,
+    (endpoint, state): (Endpoint, u32),
+    occupied: &[(u32, Stack)],
+    external: &External,
+    entry: &disk::Record,
+) -> Option<NativeStackCredit> {
+    let amount = u32::try_from(entry.count).ok()?;
+    if !external.permits_item(&entry.sample, true) || api.stacks.info(&entry.sample.raw)?.max_count != 64 {
+        return None;
+    }
+    let (slot, old) = unique_native_stack_room(occupied, &entry.sample, amount)?;
+    let (_, moved, change) = slots.plan(*slot, external, &entry.sample, amount, true, false)?;
+    let Change::Slot { endpoint: target, state: observed, slot: selected, expected, raw, insert: true, .. } = change else {
+        return None;
+    };
+    let prior = Stack::parse(&expected)?;
+    let offered = Stack::parse(&raw)?;
+    if target != endpoint || observed != state || selected != *slot || moved != amount
+        || !prior.same_item(old) || prior.count != old.count || !offered.same_item(&entry.sample) || offered.count != amount
+    {
+        return None;
+    }
+    Some(NativeStackCredit { slot: selected, expected, offered: raw })
+}
+
+/// All eligible physical disk rows fit this one ordinary provider, with no
+/// contention for their matching slots. Preserve existing partial paths.
+fn classify_native_stack_insert<'w>(
+    api: Runtime,
+    world: World<'w>,
+    (site, net): (Pos, &Network),
+    endpoint: Endpoint,
+    stack: &Stack,
+    disk: &disk::Disk,
+    state: &Interface,
+) -> Option<InputResult<TargetEdit<'w>>> {
+    if state.extract || disk.tier.fluid() || disk.tier.unlimited() || state.policy.rate() != 64 {
+        return None;
+    }
+    let service = containers::require_mixed_item_batch().ok()?;
+    let (contact, controller, external) = native_stack_route(api, world, site, net, endpoint)?;
+    let rows = stack_work_rows(&disk.items, transfer_quota(disk, &state.policy), 64, |item| state.policy.allows(item))?;
+    let (native_state, occupied) = barrel_stack_page(api, world, endpoint)?;
+    let slots = ExternalSlots::open_readonly(api, world, endpoint)?;
+    if slots.size != ORDINARY_BARREL_SLOTS {
+        return None;
+    }
+    let mut cartridge = disk.clone();
+    let mut credits = Vec::<NativeStackCredit>::new();
+    for entry in rows {
+        let credit = native_stack_credit(api, &slots, (endpoint, native_state), &occupied, &external, entry)?;
+        let amount = u32::try_from(entry.count).ok()?;
+        if credits.iter().any(|prior| prior.slot == credit.slot) || cartridge.withdraw(&entry.sample, amount) != amount {
+            return None;
+        }
+        credits.push(credit);
+    }
+    if !cartridge_ready(&cartridge, state) {
+        return None;
+    }
+    let replacement = disk::replace_cartridge_contents(stack, &cartridge)?;
+    Some(InputResult::TransferComplete(replacement, TargetEdit::NativeBatch(NativeStackBatch {
+        service, endpoint, state: native_state, contact, controller, occupied, credits,
+    })))
 }
 
 fn classify_barrel_slots<'w>(
@@ -957,6 +1175,9 @@ pub(super) fn work(
                 }
                 if let Some((endpoint, policy)) = sole_external {
                     if targets.is_empty() {
+                        if let Some(planned) = classify_native_stack_insert(api, world, (site, net), endpoint, stack, disk, state) {
+                            return planned;
+                        }
                         let planned = if disk.tier.fluid() {
                             classify_external_fluid(world, stack, disk, state, endpoint, policy)
                         } else {
@@ -1003,6 +1224,9 @@ pub(super) fn work(
     match edit {
         Some(TargetEdit::NativeSlot(change)) => {
             change.commit(api, world, owner);
+        }
+        Some(TargetEdit::NativeBatch(batch)) => {
+            batch.commit(api, world, owner);
         }
         Some(TargetEdit::SavedCell(target, target_before, target_bytes)) => {
             // Neither replacement is published if either participant changed.
@@ -1306,6 +1530,36 @@ mod completion_tests {
             disk::Record { sample: iron, count: 1 },
         ];
         assert!(stack_work_rows(&duplicate, 64, 64, |_| true).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn native_stack_room_requires_one_exact_matching_partial_slot()
+    -> Result<(), &'static str> {
+        let marked = |mark: i32, count| {
+            Stack::parse(&fastnbt::to_bytes(&Compound::from([
+                ("id".into(), Value::String("minecraft:diamond".into())),
+                ("count".into(), Value::Int(count)),
+                ("components".into(), Value::Compound(Compound::from([
+                    ("minecraft:custom_data".into(), Value::Compound(Compound::from([
+                        ("mark".into(), Value::Int(mark)),
+                    ]))),
+                ]))),
+            ])).ok()?)
+        };
+        let sample = marked(7, 1).ok_or("sample")?;
+        let matching = marked(7, 29).ok_or("matching slot")?;
+        let other_mark = marked(8, 2).ok_or("other mark")?;
+        let full = marked(7, 64).ok_or("full")?;
+        let rows = [(0, other_mark), (1, matching.clone()), (2, full)];
+        assert_eq!(unique_native_stack_room(&rows, &sample, 35).map(|row| row.0), Some(1));
+        assert!(unique_native_stack_room(&rows, &sample, 36).is_none());
+        assert!(unique_native_stack_room(&rows, &sample, 0).is_none());
+        assert!(unique_native_stack_room(&rows, &sample, 65).is_none());
+        let competing = [(1, matching.clone()), (3, matching)];
+        assert!(unique_native_stack_room(&competing, &sample, 1).is_none());
+        let malformed = [(1, marked(7, 65).ok_or("malformed")?)];
+        assert!(unique_native_stack_room(&malformed, &sample, 1).is_none());
         Ok(())
     }
 
