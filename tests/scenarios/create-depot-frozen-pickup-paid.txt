@@ -72,14 +72,17 @@ await 8 \[bot\] teleported to .*2458\.5.*2449\.5
 await-cmd 20 DepotPickupPlainCold$ && execute if loaded 2452 100 2452 if loaded 2458 102 2452 if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] unless data entity tester Inventory[1] unless data block 2452 100 2452 HeldItem.Item unless data block 2452 100 2452 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPlainCold
 await-cmd 8 following entity data: \[I;.*\]$ && data get entity tester UUID
 await-cmd 8 The game time is \d+ tick\(s\)$ && time query gametime
+# The frozen cold custody receipt is complete. Hydrate the real saved kinetic block after existing unfreeze before changing its speed.
+await-cmd 20 ^Test passed$ && execute if loaded 2457 102 2452 if block 2457 102 2452 create:creative_motor[facing=east]
+cmd tick unfreeze
+await 8 The game is running normally
+await-cmd 20 ^create:creative_motor\[facing=east\] at 2457 102 2452 Speed=.* Stress= && kinetics 2457 102 2452
 cmd kinetics 2457 102 2452 128
 await 15 ^create:creative_motor.*2457 102 2452 Speed=128
 cmd item replace entity tester hotbar.1 with minecraft:recovery_compass[minecraft:custom_data={DepotPickup:950}] 1
 bot hotbar 1
 await 8 ^\[bot\] did: hotbar 1$
 await-cmd 20 DepotPickupPressPayer$ && execute if entity @a[name=tester,gamemode=survival] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{DepotPickup:949}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{DepotPickup:950}}}] unless data entity tester Inventory[2] unless data block 2458 100 2452 HeldItem.Item unless data block 2458 100 2452 OutputBuffer.Items[0] unless data entity tester Inventory[{id:"minecraft:paper",components:{"minecraft:custom_data":{DepotPickup:951}}}] unless data entity tester Inventory[{id:"minecraft:brick",components:{"minecraft:custom_data":{DepotPickup:952}}}] unless entity @e[type=minecraft:item,x=2448,y=100,z=2448,dx=15,dy=7,dz=15] run say DepotPickupPressPayer
-cmd tick unfreeze
-await 8 The game is running normally
 bot look-at 2458.5 100.8125 2452.5
 await 8 ^\[bot\] did: look-at
 bot use 2458 100 2452 up main 0.5 0.8125 0.5
