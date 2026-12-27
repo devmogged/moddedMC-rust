@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 import zipfile
 from collections import Counter, defaultdict
@@ -199,6 +200,13 @@ def block_declarations(methods):
             yield ns, path, factory, paired, field if field in unique else None
 
 
+def _donor_properties(block, state):
+    # Match pumpkin-codegen's block defaults and the TOOL_REQUIRED bit in BlockState.
+    sound = state.get("sound_type", block.get("sound_type"))
+    flags = block["block_flags"] | state["state_flags"]
+    return sound, bool(flags & (1 << 2))
+
+
 @cache
 def templates(*, materials_only=False):
     data = Path(__file__).resolve().parents[1] / "engine/pumpkin/assets/blocks.json"
@@ -209,24 +217,23 @@ def templates(*, materials_only=False):
     for block in raw["blocks"]:
         state = next(s for s in block["states"] if s["id"] == block["default_state_id"])
         name = "minecraft:" + block["name"]
-        sound = raw["sound_types"][state["sound_type"]]["name"]
-        sounds.setdefault(sound, name)
+        sound, tool = _donor_properties(block, state)
+        if sound is not None:
+            key = raw["sound_types"][sound]["name"].removeprefix("minecraft:").upper()
+            sounds.setdefault(key, name)
         pillar = block["properties"] == axes and len(block["states"]) == 3
         # A registered machine keeps its own geometry. A material donor need
         # not be a cube, but all of its states must agree on the projected flags.
         if materials_only:
-            if any((v["sound_type"], v["state_flags"] & (1 << 2)) !=
-                   (state["sound_type"], state["state_flags"] & (1 << 2)) for v in block["states"]):
+            if any(_donor_properties(block, v) != (sound, tool) for v in block["states"]):
                 continue
-        elif block["properties"] and not pillar:
+        elif block.get("block_entity_type") is not None or (block["properties"] and not pillar):
             continue
-        if not materials_only and any(s.get("block_entity_type") is not None or s["collision_shapes"] != [cube]
-               or s["outline_shapes"] != [cube] for s in block["states"]):
+        elif any(s["collision_shapes"] != [cube] or s["outline_shapes"] != [cube] for s in block["states"]):
             continue
         blocks[block["name"].upper()] = {
             "template": name, "hardness": block["hardness"], "resistance": block["blast_resistance"],
-            # TOOL_REQUIRED in pumpkin-data/src/block_state.rs.
-            "tool": bool(state["state_flags"] & (1 << 2)), "sound": name,
+            "tool": tool, "sound": name,
         }
         if materials_only:
             blocks[block["name"].upper()]["donor_map_color"] = block["map_color"]
@@ -2338,15 +2345,108 @@ class ReleasedBlockDefaults:
         return result
 
 
+def native_boolean_variant_rules(policy):
+    """Only bind the existing complete boolean fields in the owner's exact order."""
+    if "native_boolean_variants" not in policy:
+        return {}
+    names = policy["native_boolean_variants"]
+    bindings = policy.get("bindings", {})
+    if (not isinstance(names, dict) or not 1 <= len(names) <= 16 or not isinstance(bindings, dict)
+            or any(not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key)
+                   or key not in bindings or not isinstance(mode, str)
+                   or mode not in ("rows", "rows_and_selector") for key, mode in names.items())):
+        raise ValueError("invalid native boolean variant selection")
+    result = {}
+    for key, mode in sorted(names.items()):
+        rule = bindings[key]
+        props = rule.get("properties") if isinstance(rule, dict) else None
+        if (not isinstance(rule, dict) or rule.get("boolean_constants") is not True
+                or not isinstance(props, list) or not 1 <= len(props) <= 4
+                or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name)
+                       for name in props) or len(set(props)) != len(props)):
+            raise ValueError(f"{key}: native variants need existing complete boolean defaults")
+        result[key] = (tuple(props), mode)
+    return result
+
+
+def native_boolean_variant_lines(rules, selected):
+    """Generate the old native Cartesian order; do not grant a placement or state transition."""
+    lines = []
+    for key, (props, mode) in rules.items():
+        values = selected.get(key)
+        if (not isinstance(values, dict) or set(values) != set(props)
+                or any(value not in ("true", "false") for value in values.values())):
+            raise ValueError(f"{key}: missing complete proved boolean defaults")
+        defaults = [values[name] == "true" for name in props]
+        constants = [f"{key}_{name}".upper() for name in props]
+        name = key.upper() + "_NATIVE_VARIANTS"
+        size = len(props)
+        lines.extend(("", f"pub(crate) const {name}: [([bool; {size}], &str); {1 << size}] = ["))
+        for row in product(*((value, not value) for value in defaults)):
+            operands = ", ".join(constant if bit == default else "!" + constant
+                                 for constant, bit, default in zip(constants, row, defaults, strict=True))
+            selector = ",".join(f"{name}={str(bit).lower()}" for name, bit in zip(props, row, strict=True))
+            # Emit compact tuples only within the standard small-expression
+            # width; longer rows keep the same stable multiline array shape.
+            line = f"    ([{operands}], {json.dumps(selector)}),"
+            if len(line) <= 60:
+                lines.append(line)
+            else:
+                lines.extend(("    (", f"        [{operands}],", f"        {json.dumps(selector)},", "    ),"))
+        lines.append("];")
+        if mode == "rows_and_selector":
+            lines.extend(("", f"pub(crate) fn {key}_native_selector(values: [bool; {size}]) -> &'static str {{"))
+            terms = [f"usize::from(values[{i}] != {constant})" for i, constant in enumerate(constants)]
+            terms = [f"({term} << {size - i - 1})" if i + 1 < size else term
+                     for i, term in enumerate(terms)]
+            expression = " | ".join(terms)
+            if len(terms) == 1 or len(f"    let index = {expression};") <= 100:
+                lines.append(f"    let index = {expression};")
+            else:
+                lines.append(f"    let index = {terms[0]}")
+                lines.extend(f"        | {term}" + (";" if i == len(terms) - 1 else "")
+                             for i, term in enumerate(terms[1:], 1))
+            lines.extend((f"    {name}[index].1", "}"))
+    return lines
+
+
+def render_locked_boolean_variants(raw, before, after):
+    """Append native registration rows from the exact protected prior bool constants."""
+    if (not isinstance(before, dict) or not isinstance(after, dict)
+            or "archive" in before or "native_boolean_variants" in before
+            or {key: value for key, value in after.items() if key != "native_boolean_variants"} != before):
+        raise ValueError("retained native variants may only add the binding selection")
+    rules = native_boolean_variant_rules(after)
+    if not rules:
+        raise ValueError("retained native variants need a new selection")
+    text = raw.decode("utf-8")
+    header = "//! Generated from released block state registration by scripts/port_blocks.py. Do not edit.\n"
+    if (not text.startswith(header) or not text.endswith("\n") or "\r" in text
+            or "_NATIVE_VARIANTS" in text or "_native_selector(" in text):
+        raise ValueError("retained block-default output must be the original unbound generation")
+    selected = {}
+    for key, (props, _) in rules.items():
+        values = {}
+        for prop in props:
+            name = f"{key}_{prop}".upper()
+            matches = re.findall(rf"^pub\(crate\) const {name}: bool = (true|false);$", text, re.MULTILINE)
+            if len(matches) != 1 or text.count(f"const {name}: ") != 1:
+                raise ValueError(f"{key}.{prop}: retained boolean declaration differs")
+            values[prop] = matches[0]
+        selected[key] = values
+    return raw + ("\n".join(native_boolean_variant_lines(rules, selected)) + "\n").encode()
+
+
 def block_defaults_module(jar, policy, expected):
     """Emit exact complete source defaults. Native state transitions remain caller-owned."""
     from port_factory_receivers import ClassIndex, OWNER
     from port_factory_block_entities import fabric_callback, rust_string_array_lines
     from port_hooks import reviewed_gameplay_archive
-    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
+    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive", "native_boolean_variants"}
             or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
         raise ValueError("invalid block-default selection")
     bindings, domains, enums = (policy.get(key, {}) for key in ("bindings", "domains", "enums"))
+    native_variants = native_boolean_variant_rules(policy)
     count = len(bindings) + len(domains) + len(enums)
     if not 1 <= count <= 48 or len(bindings.keys() | domains.keys() | enums.keys()) != count:
         raise ValueError("invalid or overlapping block-default and domain selections")
@@ -2450,6 +2550,7 @@ def block_defaults_module(jar, policy, expected):
                     for key in sorted(bindings) if selected[key].get("boolean_constants")
                     for name, value in selected[key]["properties"].items()]
     emitted = [key for key, _ in boolean_rows] + [key.upper() for key in domains.keys() | enums.keys()]
+    emitted.extend(key.upper() + "_NATIVE_VARIANTS" for key in native_variants)
     if len(emitted) != len(set(emitted)):
         raise ValueError("overlapping generated block-default constant names")
     if boolean_rows:
@@ -2465,6 +2566,8 @@ def block_defaults_module(jar, policy, expected):
         for key in sorted(enums):
             entries = list(selected[key]["variants"].values())
             lines.extend(rust_string_array_lines(key.upper(), entries))
+    lines.extend(native_boolean_variant_lines(
+        native_variants, {key: selected[key]["properties"] for key in native_variants}))
     return ("\n".join(lines) + "\n").encode(), selected
 
 
@@ -2731,6 +2834,174 @@ def placement_oriented(methods, method, ops, enum):
                       ("GETSTATIC","java/util/Locale","ROOT","Ljava/util/Locale;"),
                       ("INVOKEVIRTUAL","java/lang/String","toLowerCase","(Ljava/util/Locale;)Ljava/lang/String;")]:bad()
     return (down[1],up[1]),cycle
+
+BLOCK_SHAPES = "src/release_block_shapes.rs"
+_SHAPE_VOXEL = "Lnet/minecraft/world/phys/shapes/VoxelShape;"
+_SHAPE_BOX_CALL = "(DDDDDD)" + _SHAPE_VOXEL
+_SHAPE_GETTER = (
+    "(Lnet/minecraft/world/level/block/state/BlockState;"
+    "Lnet/minecraft/world/level/BlockGetter;"
+    "Lnet/minecraft/core/BlockPos;"
+    "Lnet/minecraft/world/phys/shapes/CollisionContext;)" + _SHAPE_VOXEL
+)
+_SHAPE_BOX_NAMES = {"box", "m_49796_"}
+_SHAPE_GETTER_NAMES = {"getShape", "m_5940_"}
+
+
+def _shape_method_digest(code, expected):
+    return hashlib.sha256(json.dumps(code, separators=(",", ":")).encode()).hexdigest() == expected
+
+
+def _shape_block_lineage(index, methods, owner, unshadowed_method=None):
+    """A local class really inherits the selected vanilla Block method."""
+    seen = set()
+    # The existing reviewed vanilla Block/DirectionalBlock profile may
+    # terminate the consumer ancestry. Literal factory inheritance is
+    # narrower: it must reach the actual vanilla Block declaration.
+    terminals = _DEFAULT_EMPTY_BUILDERS if unshadowed_method is None else {BLOCK}
+    for _ in range(12):
+        if owner in terminals:
+            if any(("class", terminal + ".class") in index.hashes or terminal in index.versioned
+                   for terminal in {BLOCK, owner}):
+                raise ValueError("release shadows vanilla shape owner")
+            return
+        if owner in seen:
+            break
+        seen.add(owner)
+        index.require({owner})
+        if unshadowed_method and (owner, unshadowed_method, _SHAPE_BOX_CALL) in methods:
+            raise ValueError("local class shadows vanilla shape factory")
+        rows = list(owner_method_items(methods, owner, "<type>"))
+        if len(rows) != 1:
+            break
+        owner = rows[0][0][2]
+    raise ValueError("unproved shape Block ancestry")
+
+
+def _shape_box_factory(index, methods, field_owner, call):
+    """Only a vanilla box or a same-class complete literal-operand passthrough."""
+    if call[0] != "INVOKESTATIC" or call[-1] != _SHAPE_BOX_CALL:
+        raise ValueError("unproved static shape factory")
+    owner, method = call[1:3]
+    if method in _SHAPE_BOX_NAMES:
+        _shape_block_lineage(index, methods, owner, method)
+        return call[1:]
+    if owner != field_owner:
+        raise ValueError("unproved external shape helper")
+    body = methods.get((owner, method, _SHAPE_BOX_CALL), [])
+    expected = [("STATIC",), *(("LOAD", str(i)) for i in range(0, 12, 2))]
+    if (len(body) != len(expected) + 2 or body[:len(expected)] != expected
+            or body[-1] != ("ARETURN",) or len(body[-2]) != 4
+            or body[-2][0] != "INVOKESTATIC" or body[-2][2] not in _SHAPE_BOX_NAMES
+            or body[-2][3] != _SHAPE_BOX_CALL):
+        raise ValueError("shape helper does not forward all original operands")
+    _shape_block_lineage(index, methods, body[-2][1], body[-2][2])
+    return body[-2][1:]
+
+
+def _shape_literal(index, methods, rule):
+    owner, field = rule["field"]
+    index.require({owner})
+    named = [op for op in methods.get((owner, "<fields>", "-"), ())
+             if len(op) == 3 and op[1] == field]
+    if named != [("STATIC", field, _SHAPE_VOXEL)]:
+        raise ValueError("shape is not a unique static final field")
+    store = ("PUTSTATIC", owner, field, _SHAPE_VOXEL)
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    if not _shape_method_digest(code, rule["initializer"]):
+        raise ValueError("review changed static shape initializer")
+    body, edges, predecessors = _default_cfg(code, "STATIC")
+    if (body.count(store) != 1 or sum(ops.count(store) for _, ops in owner_method_items(methods, owner)) != 1):
+        raise ValueError("shape initializer is absent or repeated")
+    end = body.index(store)
+    start = end - 7
+    if (start < 0 or body[end - 1] != ("INVOKESTATIC", *rule["factory"], _SHAPE_BOX_CALL)
+            or not _default_unconditional(body, edges, predecessors, start, end)):
+        raise ValueError("unproved static block shape initializer")
+    operands = body[start:end - 1]
+    if len(operands) != 6 or any(len(op) != 2 or op[0] != "DOUBLE" for op in operands):
+        raise ValueError("computed or nonliteral box coordinate")
+    values = [float(op[1]) for op in operands]
+    if (not all(math.isfinite(value) and 0 <= value <= 16 for value in values)
+            or any(low >= high for low, high in zip(values[:3], values[3:]))
+            or any(low / 16 >= high / 16 for low, high in zip(values[:3], values[3:]))):
+        raise ValueError("invalid bounded block shape")
+    if rule["encoding"] == "pixels" and not all(value.is_integer() for value in values):
+        raise ValueError("fractional box cannot become an integral ShapeBox")
+    final_factory = _shape_box_factory(index, methods, owner, body[end - 1])
+
+    consumer_owner, name, digest = rule["consumer"]
+    _shape_block_lineage(index, methods, consumer_owner)
+    selected = methods.get((consumer_owner, name, _SHAPE_GETTER), [])
+    if (not _shape_method_digest(selected, digest) or selected[:1] != [("INSTANCE",)]
+            or not 2 <= len(selected) <= 4096 or any("?" in op for op in selected)):
+        raise ValueError("review changed released shape consumer")
+    consumer = selected[1:]
+    route = _saved_control(consumer, value_returns=True, typed_switches=True)
+    reachable = _saved_reachable(route, 0)
+    if any(target <= pc for pc in reachable for target in route[pc]):
+        raise ValueError("loop in released shape consumer")
+    get = ("GETSTATIC", owner, field, _SHAPE_VOXEL)
+    sites = [i for i, op in enumerate(consumer) if op == get]
+    if not sites or any(site not in reachable for site in sites):
+        raise ValueError("released shape consumer does not return the selected field")
+    for site in sites:
+        pc = site + 1
+        while pc in reachable and consumer[pc][0] == "GOTO":
+            pc, = route[pc]
+        if pc not in reachable or consumer[pc] != ("ARETURN",):
+            raise ValueError("released shape field is not returned unchanged")
+    return dict(field=rule["field"], initializer=rule["initializer"], factory=rule["factory"],
+                vanilla_factory=list(final_factory), consumer=rule["consumer"],
+                coordinates=values, encoding=rule["encoding"])
+
+
+def block_shapes_module(jar, policy, expected):
+    """Read fixed pixel boxes only, not a shape selector or collision algorithm."""
+    from port_factory_receivers import ClassIndex, OWNER
+
+    if (not isinstance(policy, dict) or policy.keys() != {"bindings"}
+            or not isinstance(policy["bindings"], dict) or not 1 <= len(policy["bindings"]) <= 48):
+        raise ValueError("invalid fixed block shape bindings")
+    for key, rule in policy["bindings"].items():
+        if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key)
+                or not isinstance(rule, dict)
+                or rule.keys() != {"field", "initializer", "factory", "consumer", "encoding"}
+                or not isinstance(rule["field"], list) or len(rule["field"]) != 2
+                or not isinstance(rule["factory"], list) or len(rule["factory"]) != 2
+                or not isinstance(rule["consumer"], list) or len(rule["consumer"]) != 3
+                or not all(isinstance(part, str) for part in (*rule["field"], *rule["factory"],
+                                                              *rule["consumer"], rule["initializer"]))
+                or not all(OWNER.fullmatch(part) for part in (rule["field"][0], rule["factory"][0], rule["consumer"][0]))
+                or not re.fullmatch(_JAVA_NAME, rule["field"][1])
+                or not re.fullmatch(_JAVA_NAME, rule["factory"][1])
+                or rule["consumer"][1] not in _SHAPE_GETTER_NAMES
+                or not all(re.fullmatch(r"[0-9a-f]{64}", part) for part in (rule["initializer"], rule["consumer"][2]))
+                or not isinstance(rule["encoding"], str) or rule["encoding"] not in {"pixels", "collision"}):
+            raise ValueError("invalid fixed block shape binding")
+    release = Release.members(jar)
+    if release.sha256 != expected:
+        raise ValueError("changed block shape release")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"},
+                           max_classes=64, max_member=MAX_MEMBER)
+        methods = index.tables["--typed-tables"]
+        selected = {name: _shape_literal(index, methods, rule)
+                    for name, rule in sorted(policy["bindings"].items())}
+    kinds = {"ShapeBox" if row["encoding"] == "pixels" else "CollisionBox" for row in selected.values()}
+    joined = ", ".join(sorted(kinds))
+    imports = joined if len(kinds) == 1 else "{" + joined + "}"
+    lines = ["// Generated from released literal block boxes by scripts/port_blocks.py.",
+             "use moddedmc_api::content::" + imports + ";", ""]
+    for key, row in selected.items():
+        pixels = row["encoding"] == "pixels"
+        kind = "ShapeBox" if pixels else "CollisionBox"
+        values = [str(int(value)) if pixels else repr(value / 16.0) for value in row["coordinates"]]
+        lines.extend([f"pub(crate) const {key.upper()}: {kind} = {kind} {{",
+                      "    min: [" + ", ".join(values[:3]) + "],",
+                      "    max: [" + ", ".join(values[3:]) + "],", "};"])
+    return ("\n".join(lines) + "\n").encode(), selected
+
 
 def placement_main():
     import argparse

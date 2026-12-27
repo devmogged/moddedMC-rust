@@ -1,5 +1,7 @@
 # Exercise both sides of the natural spawner with host-vanilla-spawn-fixture.
 mods target/fixtures/host_vanilla_spawn_fixture.dll
+# Keep surrounding caves from filling the hostile mob cap before the test floor is sampled.
+datapack tests/fixtures/survival-raid-flat-world flat-world
 start
 cmd gamerule minecraft:spawn_mobs false
 cmd difficulty normal
@@ -14,10 +16,11 @@ await 20 \[bot\] joined as tester
 cmd gamemode survival tester
 cmd effect give tester minecraft:resistance 180 4 true
 cmd tp tester 1048.5 -36 1048.5
+await 25 \[bot\] teleported to .*1048\.5.*-36.*1048\.5
 wait 2
 cmd gamerule minecraft:spawn_mobs true
 cmd tick sprint 700t
-await 40 abi vanilla spawn reason=0 passed=true
+await-all 40 abi vanilla spawn reason=0 passed=true && abi logical spawn reason=0 passed=true
 await-cmd 40 following entity data: \[B;\s*2b\]$ && data get entity @e[type=minecraft:zombie,nbt={data:{moddedmc:{mob:"host-vanilla-spawn-fixture:mob"}}},limit=1] data.moddedmc.state
 cmd gamerule minecraft:spawn_mobs false
 reject (?i)panicked|trapped|failed to register|\[bot\] error

@@ -148,11 +148,120 @@ pub(super) fn inventory(kinetics: &Kinetics, pos: Pos, block: CrafterBlock) -> O
         plane_block(kinetics, member, block.facing).is_some()
             && controller(kinetics, member) == Some(root)
     });
+    sort_inventory(block, &mut slots);
+    Some(slots)
+}
+
+fn sort_inventory(block: CrafterBlock, slots: &mut [Pos]) {
     slots.sort_unstable_by_key(|&member| {
         let [x, y] = block.grid_position(member);
         (std::cmp::Reverse(y), x)
     });
-    Some(slots)
+}
+
+pub(super) enum ManualGroup {
+    Legacy,
+    Invalid,
+    Exact(Vec<Pos>),
+}
+
+/// A paid manual insertion cannot silently prune a missing member or trust a
+/// stale controller. Keep the ordinary automated inventory's old behavior;
+/// the bounded native journal must own the full actual connected group.
+pub(super) fn manual_inventory(kinetics: &Kinetics, pos: Pos, block: CrafterBlock) -> ManualGroup {
+    let Some((root, mut slots)) = group(kinetics, pos) else {
+        return ManualGroup::Invalid;
+    };
+    if slots.len() == 1 || slots.len() > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
+        return ManualGroup::Legacy;
+    }
+    let mut distinct = slots.iter().copied().collect::<HashSet<_>>();
+    if slots.len() < 2
+        || distinct.len() != slots.len()
+        || !distinct.contains(&root)
+        || reachable(&mut distinct, root, block).len() != slots.len()
+    {
+        return ManualGroup::Invalid;
+    }
+    let mut stopped = true;
+    for &member in &slots {
+        let Some(be) = kinetics.get(member) else {
+            return ManualGroup::Invalid;
+        };
+        let Some(crafter) = be.crafter.as_ref() else {
+            return ManualGroup::Invalid;
+        };
+        let Some(input) = crafter.data.input.as_ref() else {
+            return ManualGroup::Invalid;
+        };
+        let reciprocal = if member == root {
+            input.controller && input.data.len() == slots.len()
+        } else {
+            !input.controller && input.data.len() == 1
+        };
+        if plane_block(kinetics, member, block.facing).is_none()
+            || controller(kinetics, member) != Some(root)
+            || !reciprocal
+        {
+            return ManualGroup::Invalid;
+        }
+        stopped &= be.get_speed() == 0.0 && crafter.data.phase == super::Phase::Idle;
+    }
+    if !stopped {
+        return ManualGroup::Legacy;
+    }
+    sort_inventory(block, &mut slots);
+    ManualGroup::Exact(slots)
+}
+
+#[test]
+fn connected_manual_inventory_order_is_top_then_front_left_to_right() {
+    let grid = [
+        Pos { x: 2, y: 4, z: 2 },
+        Pos { x: 3, y: 5, z: 2 },
+        Pos { x: 3, y: 4, z: 2 },
+        Pos { x: 2, y: 5, z: 2 },
+    ];
+    for (facing, positions, expected) in [
+        (2, grid, [grid[1], grid[3], grid[2], grid[0]]),
+        (3, grid, [grid[3], grid[1], grid[0], grid[2]]),
+        (
+            4,
+            grid.map(|p| Pos {
+                x: p.z,
+                y: p.y,
+                z: p.x,
+            }),
+            [grid[3], grid[1], grid[0], grid[2]].map(|p| Pos {
+                x: p.z,
+                y: p.y,
+                z: p.x,
+            }),
+        ),
+        (
+            5,
+            grid.map(|p| Pos {
+                x: p.z,
+                y: p.y,
+                z: p.x,
+            }),
+            [grid[1], grid[3], grid[2], grid[0]].map(|p| Pos {
+                x: p.z,
+                y: p.y,
+                z: p.x,
+            }),
+        ),
+    ] {
+        let mut actual = positions;
+        sort_inventory(
+            CrafterBlock {
+                facing,
+                pointing: super::Pointing::Up,
+            },
+            &mut actual,
+        );
+        assert_eq!(actual, expected);
+    }
 }
 
 pub(super) fn wrench_edge(

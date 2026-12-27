@@ -294,6 +294,18 @@ fn native_target_change(
         target_reason::RETALIATION | target_reason::ALLY_RETALIATION
     ) || !crate::abyssal_waves::is_deep_one(mob)
     {
+        if crate::mob_catalog::logical_entity_id(mob) == crate::gummy_bear::ID {
+            // An ordinary unpossessed logical Gummy is not a vanilla Polar Bear
+            // family member. Do not admit a native carrier's ally alarm.
+            if reason == target_reason::ALLY_RETALIATION
+                && !crate::licowitch::has_possession_marker(mob)
+            {
+                return false;
+            }
+            if reason == target_reason::RETALIATION {
+                return crate::gummy_bear::combat::accepts_retaliation(mob, candidate);
+            }
+        }
         return true;
     }
     !friendly_to(world, mob, candidate)

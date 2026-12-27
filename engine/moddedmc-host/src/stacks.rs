@@ -2085,10 +2085,10 @@ unsafe extern "C" fn mining_progress(
     if !neutral && !stack.are_equal(&player.inventory().held_item()) {
         return f32::NAN;
     }
-    if state.hardness < 0.0 {
+    if block.hardness < 0.0 {
         return 0.0;
     }
-    if state.hardness == 0.0 {
+    if block.hardness == 0.0 {
         return 1.0;
     }
     if !neutral {
@@ -2104,7 +2104,7 @@ unsafe extern "C" fn mining_progress(
     } else {
         100.0
     };
-    speed / state.hardness / divisor
+    speed / block.hardness / divisor
 }
 
 unsafe extern "C" fn mending_repair(raw: Str, max_damage: i32, out: Sink) -> i32 {

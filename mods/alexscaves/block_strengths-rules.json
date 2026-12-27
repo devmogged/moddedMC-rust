@@ -1,0 +1,19 @@
+{
+  "namespace": "alexscaves",
+  "classes": {
+    "com/github/alexmodguy/alexscaves/server/block/CavePaintingBlock": "64908ef168fc122d3af68f1f3dc687eab001ca164ff5db02b475823d43e3e423"
+  },
+  "bindings": {
+    "painting": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/CavePaintingBlock",
+      "method": "<init>",
+      "descriptor": "()V",
+      "parent": "net/minecraft/world/level/block/DirectionalBlock",
+      "emit": [
+        "hardness",
+        "resistance"
+      ],
+      "consumers": []
+    }
+  }
+}

@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import platform
+import posixpath
 import re
 import stat
 import subprocess
@@ -99,6 +100,249 @@ def resolve_target_dir(root: Path, manifest_path: Path | None) -> Path:
     if manifest_path is not None:
         return (manifest_path.parent / "target").resolve()
     return (root / "target").resolve()
+
+
+# This is intentionally a narrow source-graft preflight, not Rust compilation or
+# dependency resolution. Only direct, simple quoted include_bytes!/include_str!
+# paths into tests/fixtures are admitted. Report other macro arguments separately.
+_FIXTURE_TOKENS = re.compile(
+    r'//|/\*|\b(?:br|cr|r)(?P<hashes>#{0,255})"|'
+    r"'(?:\\(?:u\{[0-9A-Fa-f_]+\}|x[0-9A-Fa-f]{2}|.)|[^'\\\n])'|"
+    r'"|\b(?P<include>include_(?:bytes|str))\s*!'
+)
+_FIXTURE_ARG = re.compile(r'\s*\(\s*"([a-zA-Z0-9_./-]+)"\s*,?\s*\)')
+
+
+def literal_fixture_sites(text: str, source: str) -> tuple[list[dict], list[dict]]:
+    """Recognize direct literal fixture paths outside comments and strings."""
+    sites, unsupported = [], []
+    block_boundary = re.compile(r"/\*|\*/")
+    i = 0
+    while token := _FIXTURE_TOKENS.search(text, i):
+        value = token.group()
+        i = token.end()
+        if value == "//":
+            i = text.find("\n", i)
+            if i == -1:
+                break
+        elif value == "/*":
+            depth = 1
+            while depth:
+                boundary = block_boundary.search(text, i)
+                if boundary is None:
+                    raise ValueError(f"unterminated comment in {source}")
+                depth += 1 if boundary.group() == "/*" else -1
+                i = boundary.end()
+        elif token.group("hashes") is not None:
+            end = '"' + token.group("hashes")
+            close = text.find(end, i)
+            if close == -1:
+                raise ValueError(f"unterminated raw string in {source}")
+            i = close + len(end)
+        elif value == '"':
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            if i >= len(text):
+                raise ValueError(f"unterminated string in {source}")
+            i += 1
+        elif token.group("include") is not None:
+            site = dict(source=source, line=text.count("\n", 0, token.start()) + 1,
+                        macro=token.group("include"))
+            argument = _FIXTURE_ARG.match(text, i)
+            if argument is None:
+                unsupported.append(site)
+                continue
+            i = argument.end()
+            literal = argument.group(1)
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(source), literal))
+            if target.startswith("tests/fixtures/"):
+                if literal != posixpath.relpath(target, posixpath.dirname(source)):
+                    raise ValueError(f"noncanonical fixture literal at {source}:{site['line']}: {literal}")
+                sites.append(dict(site, path=target))
+    return sites, unsupported
+
+
+def check_declared_generated_rust(root, selected, entries, tree, tracked_bytes, modules):
+    """Check only existing tracked locks, Rust outputs and their declared raw rule digests."""
+    outputs, rules, receipts = {}, {}, []
+
+    def pin(value, where):
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+            raise ValueError(f"invalid generated module lock digest: {where}")
+        return value
+
+    for crate in selected:
+        prefix = f"mods/{crate}/"
+        port = root / prefix
+        lock_path = prefix + modules.LOCK
+        if lock_path not in entries:
+            # An optional local/untracked lock is not a selected HEAD declaration.
+            receipts.append(dict(crate=crate, status="not_tracked"))
+            continue
+        raw = tracked_bytes(lock_path, entries, where="selected module lock")
+        lock = modules.decode_module_lock(port, raw)
+        checked, excluded, crate_rules = 0, [], set()
+        for family, record in sorted(lock["modules"].items()):
+            relative = modules.RUST.get(family, "")
+            if not relative.startswith("src/") or not relative.endswith(".rs"):
+                excluded.append(family)
+                continue
+            path = prefix + relative
+            if not isinstance(record, dict) or record.get("path") != relative:
+                raise ValueError(f"invalid locked generated Rust path: {lock_path} ({family})")
+            if path not in entries:
+                raise ValueError(f"missing tracked generated Rust declared by {lock_path}: {path}")
+            if path in outputs:
+                raise ValueError(f"duplicate locked generated Rust path: {path}")
+            outputs[path] = pin(record.get("sha256"), path)
+            declared = record.get("rules")
+            known = {item.name for item in modules.policies(port, family)}
+            if not isinstance(declared, dict) or not declared.keys() <= known:
+                raise ValueError(f"invalid raw rule declarations: {lock_path} ({family})")
+            for name, expected in declared.items():
+                rule = prefix + name
+                expected = pin(expected, rule)
+                if rule in rules and rules[rule] != expected:
+                    raise ValueError(f"conflicting locked raw rule digests: {rule}")
+                rules[rule] = expected
+                crate_rules.add(rule)
+            checked += 1
+        receipts.append(dict(crate=crate, status="checked", lock=lock_path, blob=entries[lock_path][2],
+                             rust_modules=checked, raw_rules=len(crate_rules), non_rust_excluded=excluded))
+
+    members = tree(sorted(rules))
+    for rule, expected in sorted(rules.items()):
+        raw = tracked_bytes(rule, members, where="declared generated module rule")
+        if modules.port_sync.digest(raw) != expected:
+            raise ValueError(f"generated module lock raw rule digest mismatch: {rule}")
+    return outputs, receipts
+
+
+def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
+    """Check recognized fixtures and declared generated Rust/rules at selected tracked HEAD."""
+    import port_modules
+
+    root = root.resolve(strict=True)
+    selected = sorted({name.strip() for raw in crates for name in raw.split(",") if name.strip()})
+    if not selected or any(not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in selected):
+        raise ValueError("fixture preflight requires explicit local mod crates")
+    if len(selected) > 32:
+        raise ValueError("fixture preflight supports at most 32 selected crates")
+
+    def git(*args: str) -> bytes:
+        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, check=True,
+                             capture_output=True, timeout=60).stdout
+        if len(raw) > 16 * 1024 * 1024:
+            raise ValueError("fixture preflight Git receipt exceeds bound")
+        return raw
+
+    def head() -> str:
+        return git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+
+    if Path(git("rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve() != root:
+        raise ValueError("fixture preflight does not match the selected Git worktree")
+    revision = head()
+    object_format = git("rev-parse", "--show-object-format").decode("ascii").strip()
+    if object_format not in ("sha1", "sha256") or not re.fullmatch(
+            r"[a-f0-9]{40}" if object_format == "sha1" else r"[a-f0-9]{64}", revision):
+        raise ValueError("fixture preflight requires an exact Git commit/object format")
+
+    def tree(paths: list[str]) -> dict:
+        if not paths:
+            return {}
+        records = {}
+        for offset in range(0, len(paths), 48):
+            batch = paths[offset:offset + 48]
+            for record in git("ls-tree", "-rz", "--full-tree", revision, "--", *batch).split(b"\0"):
+                if not record:
+                    continue
+                meta, name = record.split(b"\t", 1)
+                mode, kind, oid = meta.decode("ascii").split()
+                path = name.decode("utf-8")
+                if path in records:
+                    raise ValueError(f"duplicate fixture preflight Git path: {path}")
+                records[path] = (mode, kind, oid)
+        return records
+
+    total = 0
+
+    def tracked_bytes(path: str, entries: dict, *, where: str) -> bytes:
+        nonlocal total
+        if not re.fullmatch(r"[a-zA-Z0-9_./-]+", path) or any(
+                part in ("", ".", "..") for part in path.split("/")):
+            raise ValueError(f"invalid fixture preflight path: {path}")
+        mode, kind, oid = entries.get(path, ("", "", ""))
+        if mode not in ("100644", "100755") or kind != "blob":
+            raise ValueError(f"untracked or nonregular fixture preflight path: {path} ({where})")
+        file = root / path
+        try:
+            for parent in file.parents:
+                if parent == root:
+                    break
+                if not stat.S_ISDIR(parent.lstat().st_mode):
+                    raise ValueError(f"linked or special fixture preflight directory: {parent} ({where})")
+            before = file.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 8 * 1024 * 1024:
+                raise ValueError(f"linked, special or oversized fixture preflight file: {path} ({where})")
+            with file.open("rb") as stream:
+                raw = stream.read(8 * 1024 * 1024 + 1)
+            after = file.lstat()
+        except FileNotFoundError as error:
+            raise ValueError(f"missing fixture preflight path: {path} ({where})") from error
+        def identity(st):
+            return st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns
+
+        if identity(before) != identity(after) or len(raw) != before.st_size:
+            raise ValueError(f"fixture preflight file changed while reading: {path} ({where})")
+        actual = hashlib.new(object_format, f"blob {len(raw)}\0".encode("ascii") + raw).hexdigest()
+        if actual != oid:
+            raise ValueError(f"fixture preflight bytes differ from selected HEAD: {path} ({where})")
+        total += len(raw)
+        if total > 64 * 1024 * 1024:
+            raise ValueError("fixture preflight selected bytes exceed bound")
+        return raw
+
+    prefixes = [f"mods/{crate}/{name}" for crate in selected
+                for name in ("Cargo.toml", "build.rs", "src", "tests", "examples", "benches",
+                             port_modules.LOCK)]
+    entries = tree(prefixes)
+    sources = sorted(path for path in entries if path.endswith(".rs"))
+    if len(sources) > 4096:
+        raise ValueError("fixture preflight selected sources exceed bound")
+    for crate in selected:
+        manifest = f"mods/{crate}/Cargo.toml"
+        tracked_bytes(manifest, entries, where=crate)
+        if not any(path.startswith(f"mods/{crate}/") for path in sources):
+            raise ValueError(f"no tracked Rust source for {crate}")
+
+    locked_outputs, module_locks = check_declared_generated_rust(
+        root, selected, entries, tree, tracked_bytes, port_modules)
+    sites, unsupported = [], []
+    for source in sources:
+        raw = tracked_bytes(source, entries, where="selected Rust source")
+        if source in locked_outputs and port_modules.port_sync.digest(raw) != locked_outputs[source]:
+            raise ValueError(f"generated module lock Rust digest mismatch: {source}")
+        found, skipped = literal_fixture_sites(raw.decode("utf-8"), source)
+        sites.extend(found)
+        unsupported.extend(skipped)
+    if len(sites) + len(unsupported) > 4096:
+        raise ValueError("fixture preflight macro sites exceed bound")
+    by_path = {}
+    for site in sites:
+        by_path.setdefault(site["path"], []).append(site)
+    members = tree(sorted(by_path))
+    fixtures = []
+    for path, references in sorted(by_path.items()):
+        first = references[0]
+        raw = tracked_bytes(path, members, where=f"{first['source']}:{first['line']}")
+        fixtures.append(dict(path=path, blob=members[path][2], sha256=hashlib.sha256(raw).hexdigest(),
+                             bytes=len(raw), sites=references))
+    if head() != revision:
+        raise ValueError("fixture preflight HEAD changed during inspection")
+    return dict(revision=revision, crates=selected, source_files=len(sources), fixtures=fixtures,
+                unsupported_macros=unsupported, scope="direct literal test fixture includes",
+                module_locks=module_locks,
+                module_lock_scope="declared Rust and raw rule lock digests (LF-normalized; no resources)")
 
 
 # Only the observed shared app `pack` SDK collision is covered here. A local
@@ -561,6 +805,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     mode.add_argument("--guard-shared-sdk-cache", action="store_true",
                       help="check external shared pack SDK source inside the existing sole writer; no build/pack")
+    parser.add_argument("--check-test-fixture-includes", action="store_true",
+                        help="with -c, check tracked test fixture includes and declared Rust/rule locks; no pack")
     parser.add_argument("-o", "--out-dir", type=Path, help="Output directory (default: target/mods)")
     parser.add_argument(
         "--profile",
@@ -577,6 +823,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     profile = "release" if args.release else resolve_default_profile(args.profile)
+    if args.check_test_fixture_includes:
+        if (not args.crate or args.out_dir or args.profile is not None or args.release
+                or args.dependencies or args.features or args.manifest_path or args.no_build
+                or args.deflate is not None):
+            parser.error("--check-test-fixture-includes only accepts explicit mod crates (-c)")
+        try:
+            receipt = check_test_fixture_includes(ROOT, args.crate)
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            parser.exit(2, f"test fixture preflight: {error}\n")
+        print(json.dumps(receipt, sort_keys=True))
+        return 0
     if args.guard_shared_sdk_cache:
         if (args.out_dir or args.release or args.dependencies or args.features
                 or args.manifest_path or args.no_build or args.deflate is not None):

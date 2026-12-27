@@ -1,0 +1,755 @@
+# packages: create-new-age.mmc create.mmc createaddition.mmc
+# Paid exact and selected-component recipes on the actual three native machine codecs.
+# All twelve inputs are placed through Survival Depot use before any machine or motor is placed.
+# Six deterministic marked products and six untouched refusals; finite energy readbacks and two cold actor reboots.
+seed 20261227
+area 0 149 0 15 157 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+world-file ../fixtures/create-typed-three-machine-paid/pack.mcmeta datapacks/machine-components-paid/pack.mcmeta
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/press_strict.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/press_strict.json
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/press_selected.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/press_selected.json
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/tesla_strict.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/tesla_strict.json
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/tesla_selected.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/tesla_selected.json
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/energiser_strict.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/energiser_strict.json
+world-file ../fixtures/create-typed-three-machine-paid/data/typed_machine_paid/recipe/energiser_selected.json datapacks/machine-components-paid/data/typed_machine_paid/recipe/energiser_selected.json
+start
+cmd datapack enable "file/machine-components-paid" last
+cmd datapack list enabled
+expect \[file/machine-components-paid\]
+restart
+cmd datapack list enabled
+expect \[file/machine-components-paid\]
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+client join
+client wait_resource_pack
+client wait_chunks
+cmd execute if loaded 0 150 0 if loaded 15 157 0 if loaded 0 150 15 if loaded 15 157 15 run say TypedMachineInitialArena
+expect TypedMachineInitialArena$
+cmd fill 0 150 0 15 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 15 157 15 minecraft:air
+cmd tp TestClient 8.5 151 8.5 0 35
+client wait_position {"pos":[8.5,151,8.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+# Same physical payer UUID (paid); compare the actual raw response across actor boots.
+cmd data get entity TestClient UUID
+expect entity data: \[I;
+cmd setblock 3 151 3 create:depot
+cmd setblock 8 151 3 create:depot
+cmd setblock 13 151 3 create:depot
+cmd setblock 3 151 6 create:depot
+cmd setblock 8 151 6 create:depot
+cmd setblock 13 151 6 create:depot
+cmd setblock 3 151 9 create:depot
+cmd setblock 8 151 9 create:depot
+cmd setblock 13 151 9 create:depot
+cmd setblock 3 151 12 create:depot
+cmd setblock 8 151 12 create:depot
+cmd setblock 13 151 12 create:depot
+tick 12
+cmd tp TestClient 3.5 151 1.5 0 35
+client wait_position {"pos":[3.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 3 151 3 create:depot unless data block 3 151 3 HeldItem.Item unless data block 3 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictAcceptedEmptyFundingHand
+expect TypedMachinePressStrictAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7101}] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101}}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictAcceptedHand
+expect TypedMachinePressStrictAcceptedHand$
+client look_at {"pos":[3.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 3 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101}}} unless data block 3 151 3 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictAcceptedPaidPreimage
+expect TypedMachinePressStrictAcceptedPaidPreimage$
+cmd data get block 3 151 3 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 8.5 151 1.5 0 35
+client wait_position {"pos":[8.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 8 151 3 create:depot unless data block 8 151 3 HeldItem.Item unless data block 8 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictAcceptedEmptyFundingHand
+expect TypedMachineTeslaStrictAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7201}] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201}}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictAcceptedHand
+expect TypedMachineTeslaStrictAcceptedHand$
+client look_at {"pos":[8.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 8 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201}}} unless data block 8 151 3 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictAcceptedPaidPreimage
+expect TypedMachineTeslaStrictAcceptedPaidPreimage$
+cmd data get block 8 151 3 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 13.5 151 1.5 0 35
+client wait_position {"pos":[13.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 13 151 3 create:depot unless data block 13 151 3 HeldItem.Item unless data block 13 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictAcceptedEmptyFundingHand
+expect TypedMachineEnergiserStrictAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7301}] 2
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301}}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictAcceptedHand
+expect TypedMachineEnergiserStrictAcceptedHand$
+client look_at {"pos":[13.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 13 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301}}} unless data block 13 151 3 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictAcceptedPaidPreimage
+expect TypedMachineEnergiserStrictAcceptedPaidPreimage$
+cmd data get block 13 151 3 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 3.5 151 4.5 0 35
+client wait_position {"pos":[3.5,151,4.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 3 151 6 create:depot unless data block 3 151 6 HeldItem.Item unless data block 3 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictRejectedEmptyFundingHand
+expect TypedMachinePressStrictRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7101},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictRejectedHand
+expect TypedMachinePressStrictRejectedHand$
+client look_at {"pos":[3.5,151.78,6.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,6],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictRejectedPaidPreimage
+expect TypedMachinePressStrictRejectedPaidPreimage$
+cmd data get block 3 151 6 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 8.5 151 4.5 0 35
+client wait_position {"pos":[8.5,151,4.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 8 151 6 create:depot unless data block 8 151 6 HeldItem.Item unless data block 8 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictRejectedEmptyFundingHand
+expect TypedMachineTeslaStrictRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7201},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictRejectedHand
+expect TypedMachineTeslaStrictRejectedHand$
+client look_at {"pos":[8.5,151.78,6.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,6],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictRejectedPaidPreimage
+expect TypedMachineTeslaStrictRejectedPaidPreimage$
+cmd data get block 8 151 6 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 13.5 151 4.5 0 35
+client wait_position {"pos":[13.5,151,4.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 13 151 6 create:depot unless data block 13 151 6 HeldItem.Item unless data block 13 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictRejectedEmptyFundingHand
+expect TypedMachineEnergiserStrictRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7301},minecraft:enchantment_glint_override=true] 2
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictRejectedHand
+expect TypedMachineEnergiserStrictRejectedHand$
+client look_at {"pos":[13.5,151.78,6.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,6],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictRejectedPaidPreimage
+expect TypedMachineEnergiserStrictRejectedPaidPreimage$
+cmd data get block 13 151 6 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 3.5 151 7.5 0 35
+client wait_position {"pos":[3.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 3 151 9 create:depot unless data block 3 151 9 HeldItem.Item unless data block 3 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedAcceptedEmptyFundingHand
+expect TypedMachinePressSelectedAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7102},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7102},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedAcceptedHand
+expect TypedMachinePressSelectedAcceptedHand$
+client look_at {"pos":[3.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 3 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7102},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 9 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedAcceptedPaidPreimage
+expect TypedMachinePressSelectedAcceptedPaidPreimage$
+cmd data get block 3 151 9 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 8.5 151 7.5 0 35
+client wait_position {"pos":[8.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 8 151 9 create:depot unless data block 8 151 9 HeldItem.Item unless data block 8 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedAcceptedEmptyFundingHand
+expect TypedMachineTeslaSelectedAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7202},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7202},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedAcceptedHand
+expect TypedMachineTeslaSelectedAcceptedHand$
+client look_at {"pos":[8.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 8 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7202},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 9 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedAcceptedPaidPreimage
+expect TypedMachineTeslaSelectedAcceptedPaidPreimage$
+cmd data get block 8 151 9 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 13.5 151 7.5 0 35
+client wait_position {"pos":[13.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 13 151 9 create:depot unless data block 13 151 9 HeldItem.Item unless data block 13 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedAcceptedEmptyFundingHand
+expect TypedMachineEnergiserSelectedAcceptedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7302},minecraft:enchantment_glint_override=true] 2
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7302},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedAcceptedHand
+expect TypedMachineEnergiserSelectedAcceptedHand$
+client look_at {"pos":[13.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 13 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7302},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 9 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedAcceptedPaidPreimage
+expect TypedMachineEnergiserSelectedAcceptedPaidPreimage$
+cmd data get block 13 151 9 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 3.5 151 10.5 0 35
+client wait_position {"pos":[3.5,151,10.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 3 151 12 create:depot unless data block 3 151 12 HeldItem.Item unless data block 3 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedRejectedEmptyFundingHand
+expect TypedMachinePressSelectedRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7103},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedRejectedHand
+expect TypedMachinePressSelectedRejectedHand$
+client look_at {"pos":[3.5,151.78,12.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,12],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedRejectedPaidPreimage
+expect TypedMachinePressSelectedRejectedPaidPreimage$
+cmd data get block 3 151 12 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 8.5 151 10.5 0 35
+client wait_position {"pos":[8.5,151,10.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 8 151 12 create:depot unless data block 8 151 12 HeldItem.Item unless data block 8 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedRejectedEmptyFundingHand
+expect TypedMachineTeslaSelectedRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7203},minecraft:enchantment_glint_override=true] 1
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedRejectedHand
+expect TypedMachineTeslaSelectedRejectedHand$
+client look_at {"pos":[8.5,151.78,12.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,12],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedRejectedPaidPreimage
+expect TypedMachineTeslaSelectedRejectedPaidPreimage$
+cmd data get block 8 151 12 HeldItem.Item
+expect block data: \{
+cmd tp TestClient 13.5 151 10.5 0 35
+client wait_position {"pos":[13.5,151,10.5],"tolerance":0.2}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] if block 13 151 12 create:depot unless data block 13 151 12 HeldItem.Item unless data block 13 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedRejectedEmptyFundingHand
+expect TypedMachineEnergiserSelectedRejectedEmptyFundingHand$
+cmd item replace entity TestClient hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={TypedMachineInput:7303},minecraft:enchantment_glint_override=true] 2
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}}]} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedRejectedHand
+expect TypedMachineEnergiserSelectedRejectedHand$
+client look_at {"pos":[13.5,151.78,12.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,12],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedRejectedPaidPreimage
+expect TypedMachineEnergiserSelectedRejectedPaidPreimage$
+cmd data get block 13 151 12 HeldItem.Item
+expect block data: \{
+# Verify each paid preimage again before any machine or motor is placed. No output or input write follows except explicit energy funding.
+cmd execute if block 3 151 3 create:depot if data block 3 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101}}} unless data block 3 151 3 OutputBuffer.Items[0] if block 3 153 3 minecraft:air if block 8 151 3 create:depot if data block 8 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201}}} unless data block 8 151 3 OutputBuffer.Items[0] if block 8 153 3 minecraft:air if block 13 151 3 create:depot if data block 13 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301}}} unless data block 13 151 3 OutputBuffer.Items[0] if block 13 153 3 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineAllPaidBeforePowerStrictAccepted
+expect TypedMachineAllPaidBeforePowerStrictAccepted$
+cmd execute if block 3 151 6 create:depot if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] if block 3 153 6 minecraft:air if block 8 151 6 create:depot if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] if block 8 153 6 minecraft:air if block 13 151 6 create:depot if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] if block 13 153 6 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineAllPaidBeforePowerStrictRejected
+expect TypedMachineAllPaidBeforePowerStrictRejected$
+cmd execute if block 3 151 9 create:depot if data block 3 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7102},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 9 OutputBuffer.Items[0] if block 3 153 9 minecraft:air if block 8 151 9 create:depot if data block 8 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7202},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 9 OutputBuffer.Items[0] if block 8 153 9 minecraft:air if block 13 151 9 create:depot if data block 13 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7302},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 9 OutputBuffer.Items[0] if block 13 153 9 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineAllPaidBeforePowerSelectedAccepted
+expect TypedMachineAllPaidBeforePowerSelectedAccepted$
+cmd execute if block 3 151 12 create:depot if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] if block 3 153 12 minecraft:air if block 8 151 12 create:depot if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] if block 8 153 12 minecraft:air if block 13 151 12 create:depot if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] if block 13 153 12 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineAllPaidBeforePowerSelectedRejected
+expect TypedMachineAllPaidBeforePowerSelectedRejected$
+cmd setblock 3 153 3 create:mechanical_press[facing=east]
+cmd setblock 2 153 3 create:creative_motor[facing=east]
+cmd setblock 8 153 3 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 13 153 3 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 153 3 create:creative_motor[facing=east]
+cmd setblock 3 153 6 create:mechanical_press[facing=east]
+cmd setblock 2 153 6 create:creative_motor[facing=east]
+cmd setblock 8 153 6 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 13 153 6 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 153 6 create:creative_motor[facing=east]
+cmd setblock 3 153 9 create:mechanical_press[facing=east]
+cmd setblock 2 153 9 create:creative_motor[facing=east]
+cmd setblock 8 153 9 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 13 153 9 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 153 9 create:creative_motor[facing=east]
+cmd setblock 3 153 12 create:mechanical_press[facing=east]
+cmd setblock 2 153 12 create:creative_motor[facing=east]
+cmd setblock 8 153 12 createaddition:tesla_coil[facing=up,powered=false]
+cmd setblock 13 153 12 create_new_age:reinforced_energiser[facing=east]
+cmd setblock 12 153 12 create:creative_motor[facing=east]
+tick 12
+cmd kinetics 2 153 3 128
+cmd kinetics 12 153 3 128
+cmd kinetics 2 153 6 128
+cmd kinetics 12 153 6 128
+cmd kinetics 2 153 9 128
+cmd kinetics 12 153 9 128
+cmd kinetics 2 153 12 128
+cmd kinetics 12 153 12 128
+tick 2
+cmd kinetics 2 153 3
+expect ^create:creative_motor\[facing=east\] at 2 153 3 Speed=128(?:\.0)?\s
+cmd kinetics 3 153 3
+expect ^create:mechanical_press.*3 153 3 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd kinetics 12 153 3
+expect ^create:creative_motor\[facing=east\] at 12 153 3 Speed=128(?:\.0)?\s
+cmd new_age_state 13 153 3
+expect new_age_kinetics 13 153 3 rpm=-?128(?:\.0)? .*overstressed=false
+cmd kinetics 2 153 6
+expect ^create:creative_motor\[facing=east\] at 2 153 6 Speed=128(?:\.0)?\s
+cmd kinetics 3 153 6
+expect ^create:mechanical_press.*3 153 6 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd kinetics 12 153 6
+expect ^create:creative_motor\[facing=east\] at 12 153 6 Speed=128(?:\.0)?\s
+cmd new_age_state 13 153 6
+expect new_age_kinetics 13 153 6 rpm=-?128(?:\.0)? .*overstressed=false
+cmd kinetics 2 153 9
+expect ^create:creative_motor\[facing=east\] at 2 153 9 Speed=128(?:\.0)?\s
+cmd kinetics 3 153 9
+expect ^create:mechanical_press.*3 153 9 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd kinetics 12 153 9
+expect ^create:creative_motor\[facing=east\] at 12 153 9 Speed=128(?:\.0)?\s
+cmd new_age_state 13 153 9
+expect new_age_kinetics 13 153 9 rpm=-?128(?:\.0)? .*overstressed=false
+cmd kinetics 2 153 12
+expect ^create:creative_motor\[facing=east\] at 2 153 12 Speed=128(?:\.0)?\s
+cmd kinetics 3 153 12
+expect ^create:mechanical_press.*3 153 12 Speed=-?128(?:\.0)?(?:[\s,]|$)
+cmd kinetics 12 153 12
+expect ^create:creative_motor\[facing=east\] at 12 153 12 Speed=128(?:\.0)?\s
+cmd new_age_state 13 153 12
+expect new_age_kinetics 13 153 12 rpm=-?128(?:\.0)? .*overstressed=false
+# Only the stored FE fixture funding is authored at this boundary. The physical inputs already belong to their Depots. The actual processor must decide whether to debit that FE.
+cmd data merge block 8 153 3 {energy:501}
+cmd data merge block 13 153 3 {Energy:501L}
+cmd data merge block 8 153 6 {energy:501}
+cmd data merge block 13 153 6 {Energy:501L}
+cmd data merge block 8 153 9 {energy:501}
+cmd data merge block 13 153 9 {Energy:501L}
+cmd data merge block 8 153 12 {energy:501}
+cmd data merge block 13 153 12 {Energy:501L}
+cmd execute if data block 8 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201}}} if data block 8 153 3 {energy:501} unless data block 8 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictAcceptedEnergyPreimage
+expect TypedMachineTeslaStrictAcceptedEnergyPreimage$
+cmd data get block 8 153 3 energy
+expect block data: 501$
+cmd execute if data block 13 151 3 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301}}} if data block 13 153 3 {Energy:501L} unless data block 13 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictAcceptedEnergyPreimage
+expect TypedMachineEnergiserStrictAcceptedEnergyPreimage$
+cmd data get block 13 153 3 Energy
+expect block data: 501L$
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} if data block 8 153 6 {energy:501} unless data block 8 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictRejectedEnergyPreimage
+expect TypedMachineTeslaStrictRejectedEnergyPreimage$
+cmd data get block 8 153 6 energy
+expect block data: 501$
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} if data block 13 153 6 {Energy:501L} unless data block 13 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictRejectedEnergyPreimage
+expect TypedMachineEnergiserStrictRejectedEnergyPreimage$
+cmd data get block 13 153 6 Energy
+expect block data: 501L$
+cmd execute if data block 8 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7202},"minecraft:enchantment_glint_override":1b}} if data block 8 153 9 {energy:501} unless data block 8 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedAcceptedEnergyPreimage
+expect TypedMachineTeslaSelectedAcceptedEnergyPreimage$
+cmd data get block 8 153 9 energy
+expect block data: 501$
+cmd execute if data block 13 151 9 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7302},"minecraft:enchantment_glint_override":1b}} if data block 13 153 9 {Energy:501L} unless data block 13 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedAcceptedEnergyPreimage
+expect TypedMachineEnergiserSelectedAcceptedEnergyPreimage$
+cmd data get block 13 153 9 Energy
+expect block data: 501L$
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} if data block 8 153 12 {energy:501} unless data block 8 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedRejectedEnergyPreimage
+expect TypedMachineTeslaSelectedRejectedEnergyPreimage$
+cmd data get block 8 153 12 energy
+expect block data: 501$
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} if data block 13 153 12 {Energy:501L} unless data block 13 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedRejectedEnergyPreimage
+expect TypedMachineEnergiserSelectedRejectedEnergyPreimage$
+cmd data get block 13 153 12 Energy
+expect block data: 501L$
+# Read the actual clock before and after a bounded 120-tick window. Do not attribute earlier Press setup ticks to that window.
+cmd time query gametime
+expect The game time is \d+ tick
+tick 120
+cmd time query gametime
+expect The game time is \d+ tick
+cmd execute if data block 3 151 3 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 3 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:paper"}] run say TypedMachineWarmPressStrictAccepted
+expect TypedMachineWarmPressStrictAccepted$
+cmd data get block 3 151 3 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 3 HeldItem.Item{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 8 151 3 OutputBuffer.Items[0] if data block 8 153 3 {energy:401} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] run say TypedMachineWarmTeslaStrictAccepted
+expect TypedMachineWarmTeslaStrictAccepted$
+cmd data get block 8 151 3 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 3 energy
+expect block data: 401$
+cmd execute if data block 13 151 3 HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 13 151 3 OutputBuffer.Items[0] if data block 13 153 3 {Energy:301L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] run say TypedMachineWarmEnergiserStrictAccepted
+expect TypedMachineWarmEnergiserStrictAccepted$
+cmd data get block 13 151 3 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 3 Energy
+expect block data: 301L$
+cmd execute if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmPressStrictRejected
+expect TypedMachineWarmPressStrictRejected$
+cmd data get block 3 151 6 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] if data block 8 153 6 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmTeslaStrictRejected
+expect TypedMachineWarmTeslaStrictRejected$
+cmd data get block 8 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 6 energy
+expect block data: 501$
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] if data block 13 153 6 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmEnergiserStrictRejected
+expect TypedMachineWarmEnergiserStrictRejected$
+cmd data get block 13 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 6 Energy
+expect block data: 501L$
+cmd execute if data block 3 151 9 HeldItem.Item{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 3 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:clay_ball"}] run say TypedMachineWarmPressSelectedAccepted
+expect TypedMachineWarmPressSelectedAccepted$
+cmd data get block 3 151 9 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 9 HeldItem.Item{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 8 151 9 OutputBuffer.Items[0] if data block 8 153 9 {energy:361} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:quartz"}] run say TypedMachineWarmTeslaSelectedAccepted
+expect TypedMachineWarmTeslaSelectedAccepted$
+cmd data get block 8 151 9 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 9 energy
+expect block data: 361$
+cmd execute if data block 13 151 9 HeldItem.Item{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 13 151 9 OutputBuffer.Items[0] if data block 13 153 9 {Energy:201L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:prismarine_shard"}] run say TypedMachineWarmEnergiserSelectedAccepted
+expect TypedMachineWarmEnergiserSelectedAccepted$
+cmd data get block 13 151 9 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 9 Energy
+expect block data: 201L$
+cmd execute if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmPressSelectedRejected
+expect TypedMachineWarmPressSelectedRejected$
+cmd data get block 3 151 12 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] if data block 8 153 12 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmTeslaSelectedRejected
+expect TypedMachineWarmTeslaSelectedRejected$
+cmd data get block 8 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 12 energy
+expect block data: 501$
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] if data block 13 153 12 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineWarmEnergiserSelectedRejected
+expect TypedMachineWarmEnergiserSelectedRejected$
+cmd data get block 13 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 12 Energy
+expect block data: 501L$
+tick 2
+client disconnect
+restart
+cmd datapack list enabled
+expect \[file/machine-components-paid\]
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 8.5 151 8.5 0 35
+client wait_position {"pos":[8.5,151,8.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if loaded 0 150 0 if loaded 15 157 0 if loaded 0 150 15 if loaded 15 157 15 run say TypedMachineColdOneArena
+expect TypedMachineColdOneArena$
+# Same physical payer UUID (cold one); compare the actual raw response across actor boots.
+cmd data get entity TestClient UUID
+expect entity data: \[I;
+cmd execute if data block 3 151 3 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 3 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:paper"}] run say TypedMachineColdOnePressStrictAccepted
+expect TypedMachineColdOnePressStrictAccepted$
+cmd data get block 3 151 3 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 3 HeldItem.Item{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 8 151 3 OutputBuffer.Items[0] if data block 8 153 3 {energy:401} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] run say TypedMachineColdOneTeslaStrictAccepted
+expect TypedMachineColdOneTeslaStrictAccepted$
+cmd data get block 8 151 3 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 3 energy
+expect block data: 401$
+cmd execute if data block 13 151 3 HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 13 151 3 OutputBuffer.Items[0] if data block 13 153 3 {Energy:301L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] run say TypedMachineColdOneEnergiserStrictAccepted
+expect TypedMachineColdOneEnergiserStrictAccepted$
+cmd data get block 13 151 3 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 3 Energy
+expect block data: 301L$
+cmd execute if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOnePressStrictRejected
+expect TypedMachineColdOnePressStrictRejected$
+cmd data get block 3 151 6 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] if data block 8 153 6 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOneTeslaStrictRejected
+expect TypedMachineColdOneTeslaStrictRejected$
+cmd data get block 8 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 6 energy
+expect block data: 501$
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] if data block 13 153 6 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOneEnergiserStrictRejected
+expect TypedMachineColdOneEnergiserStrictRejected$
+cmd data get block 13 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 6 Energy
+expect block data: 501L$
+cmd execute if data block 3 151 9 HeldItem.Item{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 3 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:clay_ball"}] run say TypedMachineColdOnePressSelectedAccepted
+expect TypedMachineColdOnePressSelectedAccepted$
+cmd data get block 3 151 9 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 9 HeldItem.Item{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 8 151 9 OutputBuffer.Items[0] if data block 8 153 9 {energy:361} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:quartz"}] run say TypedMachineColdOneTeslaSelectedAccepted
+expect TypedMachineColdOneTeslaSelectedAccepted$
+cmd data get block 8 151 9 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 9 energy
+expect block data: 361$
+cmd execute if data block 13 151 9 HeldItem.Item{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless data block 13 151 9 OutputBuffer.Items[0] if data block 13 153 9 {Energy:201L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:prismarine_shard"}] run say TypedMachineColdOneEnergiserSelectedAccepted
+expect TypedMachineColdOneEnergiserSelectedAccepted$
+cmd data get block 13 151 9 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 9 Energy
+expect block data: 201L$
+cmd execute if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOnePressSelectedRejected
+expect TypedMachineColdOnePressSelectedRejected$
+cmd data get block 3 151 12 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] if data block 8 153 12 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOneTeslaSelectedRejected
+expect TypedMachineColdOneTeslaSelectedRejected$
+cmd data get block 8 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 12 energy
+expect block data: 501$
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] if data block 13 153 12 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineColdOneEnergiserSelectedRejected
+expect TypedMachineColdOneEnergiserSelectedRejected$
+cmd data get block 13 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 12 Energy
+expect block data: 501L$
+# Collect exactly the six successful products using the original Survival actor and an empty selected hotbar 8. All six refusal stacks remain in their original real Depots for the final cold witness.
+cmd tp TestClient 3.5 151 1.5 0 35
+client wait_position {"pos":[3.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:paper"}] if data block 3 151 3 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressStrictAcceptedCollectEmptyHand
+expect TypedMachinePressStrictAcceptedCollectEmptyHand$
+client look_at {"pos":[3.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachinePressStrictAcceptedPhysicalPickup
+expect TypedMachinePressStrictAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 3 151 3 HeldItem.Item unless data block 3 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedPressStrictAccepted
+expect TypedMachineCollectedPressStrictAccepted$
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd tp TestClient 8.5 151 1.5 0 35
+client wait_position {"pos":[8.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:iron_nugget"}] if data block 8 151 3 HeldItem.Item{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaStrictAcceptedCollectEmptyHand
+expect TypedMachineTeslaStrictAcceptedCollectEmptyHand$
+client look_at {"pos":[8.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineTeslaStrictAcceptedPhysicalPickup
+expect TypedMachineTeslaStrictAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 8 151 3 HeldItem.Item unless data block 8 151 3 OutputBuffer.Items[0] if data block 8 153 3 {energy:401} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedTeslaStrictAccepted
+expect TypedMachineCollectedTeslaStrictAccepted$
+cmd clear TestClient minecraft:iron_nugget 0
+expect Found 1 matching item
+cmd tp TestClient 13.5 151 1.5 0 35
+client wait_position {"pos":[13.5,151,1.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:amethyst_shard"}] if data block 13 151 3 HeldItem.Item{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserStrictAcceptedCollectEmptyHand
+expect TypedMachineEnergiserStrictAcceptedCollectEmptyHand$
+client look_at {"pos":[13.5,151.78,3.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,3],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineEnergiserStrictAcceptedPhysicalPickup
+expect TypedMachineEnergiserStrictAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 13 151 3 HeldItem.Item unless data block 13 151 3 OutputBuffer.Items[0] if data block 13 153 3 {Energy:301L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedEnergiserStrictAccepted
+expect TypedMachineCollectedEnergiserStrictAccepted$
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 2 matching item
+cmd tp TestClient 3.5 151 7.5 0 35
+client wait_position {"pos":[3.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:clay_ball"}] if data block 3 151 9 HeldItem.Item{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachinePressSelectedAcceptedCollectEmptyHand
+expect TypedMachinePressSelectedAcceptedCollectEmptyHand$
+client look_at {"pos":[3.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[3,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachinePressSelectedAcceptedPhysicalPickup
+expect TypedMachinePressSelectedAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 3 151 9 HeldItem.Item unless data block 3 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedPressSelectedAccepted
+expect TypedMachineCollectedPressSelectedAccepted$
+cmd clear TestClient minecraft:clay_ball 0
+expect Found 1 matching item
+cmd tp TestClient 8.5 151 7.5 0 35
+client wait_position {"pos":[8.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:quartz"}] if data block 8 151 9 HeldItem.Item{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineTeslaSelectedAcceptedCollectEmptyHand
+expect TypedMachineTeslaSelectedAcceptedCollectEmptyHand$
+client look_at {"pos":[8.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[8,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineTeslaSelectedAcceptedPhysicalPickup
+expect TypedMachineTeslaSelectedAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 8 151 9 HeldItem.Item unless data block 8 151 9 OutputBuffer.Items[0] if data block 8 153 9 {energy:361} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedTeslaSelectedAccepted
+expect TypedMachineCollectedTeslaSelectedAccepted$
+cmd clear TestClient minecraft:quartz 0
+expect Found 1 matching item
+cmd tp TestClient 13.5 151 7.5 0 35
+client wait_position {"pos":[13.5,151,7.5],"tolerance":0.2}
+client hotbar_select {"slot":8}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient {SelectedItemSlot:8} unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{id:"minecraft:prismarine_shard"}] if data block 13 151 9 HeldItem.Item{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineEnergiserSelectedAcceptedCollectEmptyHand
+expect TypedMachineEnergiserSelectedAcceptedCollectEmptyHand$
+client look_at {"pos":[13.5,151.78,9.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[13,151,9],"face":"up"}}
+client-step 8 use {"ticks":1}
+client wait_ticks {"ticks":3}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineEnergiserSelectedAcceptedPhysicalPickup
+expect TypedMachineEnergiserSelectedAcceptedPhysicalPickup$
+tick 2
+cmd execute unless data block 13 151 9 HeldItem.Item unless data block 13 151 9 OutputBuffer.Items[0] if data block 13 153 9 {Energy:201L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineCollectedEnergiserSelectedAccepted
+expect TypedMachineCollectedEnergiserSelectedAccepted$
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 2 matching item
+cmd execute if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdPressStrictRejected
+expect TypedMachineBeforeFinalColdPressStrictRejected$
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] if data block 8 153 6 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdTeslaStrictRejected
+expect TypedMachineBeforeFinalColdTeslaStrictRejected$
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] if data block 13 153 6 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdEnergiserStrictRejected
+expect TypedMachineBeforeFinalColdEnergiserStrictRejected$
+cmd execute if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdPressSelectedRejected
+expect TypedMachineBeforeFinalColdPressSelectedRejected$
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] if data block 8 153 12 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdTeslaSelectedRejected
+expect TypedMachineBeforeFinalColdTeslaSelectedRejected$
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] if data block 13 153 12 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineBeforeFinalColdEnergiserSelectedRejected
+expect TypedMachineBeforeFinalColdEnergiserSelectedRejected$
+client disconnect
+restart
+cmd datapack list enabled
+expect \[file/machine-components-paid\]
+cmd forceload add 0 0 15 15
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 8.5 151 8.5 0 35
+client wait_position {"pos":[8.5,151,8.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if loaded 0 150 0 if loaded 15 157 0 if loaded 0 150 15 if loaded 15 157 15 run say TypedMachineColdTwoArena
+expect TypedMachineColdTwoArena$
+# Same physical payer UUID (cold two); compare the actual raw response across actor boots.
+cmd data get entity TestClient UUID
+expect entity data: \[I;
+cmd execute unless data block 3 151 3 HeldItem.Item unless data block 3 151 3 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7111},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdPressStrictAccepted
+expect TypedMachineFinalColdPressStrictAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:paper"}]
+expect entity data: \{
+cmd clear TestClient minecraft:paper 0
+expect Found 1 matching item
+cmd execute unless data block 8 151 3 HeldItem.Item unless data block 8 151 3 OutputBuffer.Items[0] if data block 8 153 3 {energy:401} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:iron_nugget",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7211},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdTeslaStrictAccepted
+expect TypedMachineFinalColdTeslaStrictAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:iron_nugget"}]
+expect entity data: \{
+cmd data get block 8 153 3 energy
+expect block data: 401$
+cmd clear TestClient minecraft:iron_nugget 0
+expect Found 1 matching item
+cmd execute unless data block 13 151 3 HeldItem.Item unless data block 13 151 3 OutputBuffer.Items[0] if data block 13 153 3 {Energy:301L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7311},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdEnergiserStrictAccepted
+expect TypedMachineFinalColdEnergiserStrictAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:amethyst_shard"}]
+expect entity data: \{
+cmd data get block 13 153 3 Energy
+expect block data: 301L$
+cmd clear TestClient minecraft:amethyst_shard 0
+expect Found 2 matching item
+cmd execute if data block 3 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7101},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 6 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdPressStrictRejected
+expect TypedMachineFinalColdPressStrictRejected$
+cmd data get block 3 151 6 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7201},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 6 OutputBuffer.Items[0] if data block 8 153 6 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdTeslaStrictRejected
+expect TypedMachineFinalColdTeslaStrictRejected$
+cmd data get block 8 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 6 energy
+expect block data: 501$
+cmd execute if data block 13 151 6 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7301},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 6 OutputBuffer.Items[0] if data block 13 153 6 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdEnergiserStrictRejected
+expect TypedMachineFinalColdEnergiserStrictRejected$
+cmd data get block 13 151 6 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 6 Energy
+expect block data: 501L$
+cmd execute unless data block 3 151 9 HeldItem.Item unless data block 3 151 9 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:clay_ball",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7112},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdPressSelectedAccepted
+expect TypedMachineFinalColdPressSelectedAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:clay_ball"}]
+expect entity data: \{
+cmd clear TestClient minecraft:clay_ball 0
+expect Found 1 matching item
+cmd execute unless data block 8 151 9 HeldItem.Item unless data block 8 151 9 OutputBuffer.Items[0] if data block 8 153 9 {energy:361} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:quartz",count:1,components:{"minecraft:custom_data":{TypedMachineOutput:7212},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdTeslaSelectedAccepted
+expect TypedMachineFinalColdTeslaSelectedAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:quartz"}]
+expect entity data: \{
+cmd data get block 8 153 9 energy
+expect block data: 361$
+cmd clear TestClient minecraft:quartz 0
+expect Found 1 matching item
+cmd execute unless data block 13 151 9 HeldItem.Item unless data block 13 151 9 OutputBuffer.Items[0] if data block 13 153 9 {Energy:201L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] if data entity TestClient Inventory[{id:"minecraft:prismarine_shard",count:2,components:{"minecraft:custom_data":{TypedMachineOutput:7312},"minecraft:enchantment_glint_override":0b,"!minecraft:rarity":{}}}] run say TypedMachineFinalColdEnergiserSelectedAccepted
+expect TypedMachineFinalColdEnergiserSelectedAccepted$
+cmd data get entity TestClient Inventory[{id:"minecraft:prismarine_shard"}]
+expect entity data: \{
+cmd data get block 13 153 9 Energy
+expect block data: 201L$
+cmd clear TestClient minecraft:prismarine_shard 0
+expect Found 2 matching item
+cmd execute if data block 3 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7103},"minecraft:enchantment_glint_override":1b}} unless data block 3 151 12 OutputBuffer.Items[0] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdPressSelectedRejected
+expect TypedMachineFinalColdPressSelectedRejected$
+cmd data get block 3 151 12 HeldItem.Item
+expect block data: \{
+cmd execute if data block 8 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:1,components:{"minecraft:custom_data":{TypedMachineInput:7203},"minecraft:enchantment_glint_override":1b}} unless data block 8 151 12 OutputBuffer.Items[0] if data block 8 153 12 {energy:501} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdTeslaSelectedRejected
+expect TypedMachineFinalColdTeslaSelectedRejected$
+cmd data get block 8 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 8 153 12 energy
+expect block data: 501$
+cmd execute if data block 13 151 12 HeldItem.Item{id:"minecraft:recovery_compass",count:2,components:{"minecraft:custom_data":{TypedMachineInput:7303},"minecraft:enchantment_glint_override":1b}} unless data block 13 151 12 OutputBuffer.Items[0] if data block 13 153 12 {Energy:501L} unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] run say TypedMachineFinalColdEnergiserSelectedRejected
+expect TypedMachineFinalColdEnergiserSelectedRejected$
+cmd data get block 13 151 12 HeldItem.Item
+expect block data: \{
+cmd data get block 13 153 12 Energy
+expect block data: 501L$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:recovery_compass"}] unless entity @e[type=minecraft:item,x=0,y=150,z=0,dx=15,dy=7,dz=15] run say TypedMachineFinalNoInputOrGroundDuplicate
+expect TypedMachineFinalNoInputOrGroundDuplicate$
+client assert_no_render_errors
+client disconnect
+stop

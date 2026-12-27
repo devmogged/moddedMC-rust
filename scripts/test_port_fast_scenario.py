@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fast_scenario
+from port_test_fixture import executable_stub
 import port_trial
 
 
@@ -38,6 +39,101 @@ class TestFastScenario(unittest.TestCase):
             fast_scenario.validate_scenarios([a, b])
         self.assertIn("scenario-steps/guest.txt:2: botselect guest", str(error.exception))
         self.assertIn("b.txt:2: unknown bot-await", str(error.exception))
+
+    def test_preflight_refuses_literal_item_replace_success_missing_item_name(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Four actual first-red transport cases. The ordinary response in each
+        # was "Replaced a slot on tester with [Mechanical Belt]".
+        cases = (
+            ("spout", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={SpoutCustody:970}] 1"),
+            ("chain", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainChain:980}] 1"),
+            ("depot", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainDepot:990}] 1"),
+            ("ground", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainGround:1001}] 1"),
+        )
+
+        def write(name, step):
+            path = root / (name + ".txt")
+            path.write_text("start\nbotstart tester\n" + step + "\nstop\n", encoding="utf-8")
+            return path
+
+        for name, line in cases:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: item replace entity success includes"):
+                fast_scenario.read_strict_scenario(write(name, line))
+        _, bad = cases[0]
+        with self.assertRaisesRegex(ValueError, "item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("anchored", bad.replace(
+                "30 Replaced", "30 ^Replaced")))
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-replace.txt").write_text("# actual reply\n" + bad + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-replace\.txt:2: item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("included", "steps bad-replace"))
+
+        # Do not classify unrelated commands, selectors, different literal
+        # targets, arbitrary regexes, or valid unanchored/complete matchers.
+        variants = (
+            bad.replace("tester$", r"tester with \[Mechanical Belt\]$"),
+            bad.replace("tester$", "tester"),
+            bad.replace("tester$", "other$"),
+            bad.replace("tester$", r"tester.*$"),
+            bad.replace("entity tester", "entity @s"),
+            bad.replace("entity tester", "entity other"),
+            bad.partition(" && ")[0] + " && say Replaced a slot on tester",
+        )
+        for i, line in enumerate(variants):
+            with self.subTest(allowed=i):
+                steps, _ = fast_scenario.read_strict_scenario(write(f"allowed-{i}", line))
+                self.assertIn(line, steps)
+
+
+    def test_preflight_rejects_observed_actorless_initial_sprint_report(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Three actual initial setup reds, before any bot could receive the
+        # player-only report. The console replied "The game is sprinting".
+        cases = (
+            ("station", "cmd tick sprint 20t", r"await 45 commands\.tick\.sprint\.report", 7401001),
+            ("atlatitan", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 952001),
+            ("relicheirus", "cmd tick sprint 35t",
+             r"await 150 (?:commands\.tick\.sprint\.report|Sprint completed with )", 951001),
+        )
+
+        def write(name, lines):
+            path = root / (name + ".txt")
+            path.write_text("\n".join(("start frozen", *lines, "stop", "")), encoding="utf-8")
+            return path
+
+        for name, command, report, receipt in cases:
+            completed = rf"await-cmd 45 ^Completed overworld game time {receipt}: [0-9]+ tick\(s\)$ && tick query completed {receipt}"
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: actorless sprint completion report is player-only"):
+                fast_scenario.read_strict_scenario(write(name, (command, report, completed, "botstart tester")))
+            # The synchronous ACK is not the completed clock, which remains a
+            # separate typed assertion. A connected bot can receive the report.
+            for variant, steps in (
+                    ("ack", (command, "await 45 ^The game is sprinting$", completed, "botstart tester")),
+                    ("online", ("botstart tester", command, report, completed)),
+                    ("other-command", ("cmd say commands.tick.sprint.report", report)),
+                    ("other-pattern", (command, "await 45 (?:The game is sprinting|Sprint completed with )", completed)),
+                    ("other-sprint-form", ("cmd tick query", report)),
+                    ("partial-pattern", (command, "await 45 sprint", completed))):
+                with self.subTest(name=name, variant=variant):
+                    parsed, _ = fast_scenario.read_strict_scenario(write(name + "-" + variant, steps))
+                    self.assertEqual(parsed, ["start frozen", *steps, "stop"])
+
+        _, command, report, _ = cases[0]
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-sprint.txt").write_text("# actual response\n" + report + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-sprint\.txt:2: actorless sprint completion report is player-only"):
+            fast_scenario.read_strict_scenario(write("included", (command, "steps bad-sprint")))
 
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
@@ -76,7 +172,7 @@ class TestFastScenario(unittest.TestCase):
                 "    elif c == 'stop': break\n",
                 encoding="utf-8",
             )
-            os.chmod(mock_srv, 0o755)
+            mock_srv = executable_stub(mock_srv)
             scen = td_path / "sample.txt"
             scen.write_text("start\nawait-cmd 3 PONG_OK && ping\nprobe actors count\nexpect \\[probe\\] actors=19$\nreject BAD\nstop\n", encoding="utf-8")
             res = fast_scenario.run_scenario(scen, server_exe=mock_srv, bot_exe=mock_srv, quiet=True)
@@ -475,7 +571,7 @@ class TestFastScenario(unittest.TestCase):
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n",
                 encoding="utf-8",
             )
-            os.chmod(stub, 0o755)
+            stub = executable_stub(stub)
             recipe = root / "explicit.txt"
             recipe.write_text(f"mods {legacy}\nstart\nawait 5 ^STAGED:legacy\\.jar,sample\\.mmc$\nstop\n", encoding="utf-8")
             run = root / "run"
@@ -506,8 +602,7 @@ class TestFastScenario(unittest.TestCase):
                 "        print('ok: unrelated', flush=True)\n"
                 "        if not seen: print('[bot] did: ' + cmd, flush=True)\n"
                 "        seen = True\n", encoding="utf-8")
-            for path in (server, bot):
-                path.chmod(0o755)
+            server, bot = executable_stub(server), executable_stub(bot)
             scenario = root / "repeat.txt"
             scenario.write_text(f"start\nbotstart tester\nbot {cmd}\nbot {cmd}\nbot quit\nstop\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
@@ -558,7 +653,7 @@ class TestFastScenario(unittest.TestCase):
                 "print('moddedmc: loaded 1 mods in 5ms', flush=True)\n"
                 "print('Started server; took 5ms', flush=True)\n"
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n", encoding="utf-8")
-            server.chmod(0o755)
+            script, server = server, executable_stub(server)
             scenario = root / "two-boots.txt"
             scenario.write_text("start\nstop\nstart\nstop\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
@@ -572,7 +667,7 @@ class TestFastScenario(unittest.TestCase):
                 scenario, server_exe=server, bot_exe=server, mods=[package], strict_proof=True,
                 required_mmc_count=2, run_dir_override=root / "bad", quiet=True)
             self.assertFalse(result.passed)
-            server.write_text(server.read_text(encoding="utf-8") +
+            script.write_text(script.read_text(encoding="utf-8") +
                               "print('moddedmc: create: registration failed', flush=True)\n", encoding="utf-8")
             result = fast_scenario.run_scenario(
                 scenario, server_exe=server, bot_exe=server, mods=[package], strict_proof=True,
@@ -598,7 +693,7 @@ class TestFastScenario(unittest.TestCase):
                 "print('Started server; took 5ms', flush=True)\n"
                 "for line in sys.stdin:\n    if line.strip() == 'stop': break\n",
                 encoding="utf-8")
-            server.chmod(0o755)
+            script, server = server, executable_stub(server)
             scenario = root / "selected.txt"
             for i, declaration in enumerate(("", "mods target/mods/create.mmc\n",
                                              "mods target/mods/create.mmc target/mods/createaddition.mmc\n")):
@@ -616,7 +711,7 @@ class TestFastScenario(unittest.TestCase):
             self.assertFalse(result.passed)
             self.assertFalse((root / "missing").exists())
             scenario.write_text("start\nstop\n", encoding="utf-8")
-            server.write_text(server.read_text(encoding="utf-8") + "Path('mods/extra.mmc').write_bytes(b'late')\n",
+            script.write_text(script.read_text(encoding="utf-8") + "Path('mods/extra.mmc').write_bytes(b'late')\n",
                               encoding="utf-8")
             result = fast_scenario.run_scenario(
                 scenario, server_exe=server, bot_exe=server, mods_dir=kit, strict_proof=True, run_dir_override=root / "extra", quiet=True)
@@ -841,7 +936,7 @@ class TestFastScenarioCacheAndShutdown(unittest.TestCase):
                 f"        break\n",
                 encoding="utf-8",
             )
-            stub.chmod(0o755)
+            stub = executable_stub(stub)
             sc = root / "s.txt"
             sc.write_text("start\nexpect Started server\nstop\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"MMC_FAST_SCENARIO_CACHE_DIR": str(cache_dir),

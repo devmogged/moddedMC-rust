@@ -10,7 +10,7 @@ import java.net.Proxy;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Map;
-import net.minecraft.server.packs.DownloadQueue;
+import net.minecraft.client.resources.server.DownloadQueue;
 import net.minecraft.util.HttpUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

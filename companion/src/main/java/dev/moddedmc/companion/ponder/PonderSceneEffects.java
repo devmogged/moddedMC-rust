@@ -97,7 +97,7 @@ final class PonderSceneEffects {
     }
 
     private static RenderType renderType(SingleQuadParticle.Layer layer) {
-        var setup = RenderSetup.builder(layer.pipeline()).withTexture("Sampler0", layer.textureAtlasLocation())
+        var setup = RenderSetup.builder(layer.pipelineProvider()).withTexture("Sampler0", layer.textureAtlasLocation())
                 .useLightmap();
         if (layer.translucent()) setup.sortOnUpload();
         return RenderTypeAccessor.moddedmc$create("moddedmc_ponder_particle", setup.createRenderSetup());
@@ -204,9 +204,8 @@ final class PonderSceneEffects {
     private @Nullable Particle createParticle(Emitter emitter) {
         var engine = Minecraft.getInstance().particleEngine;
         var resources = ((ParticleResourcesAccessor) engine).moddedmc$particleResources();
-        int id = BuiltInRegistries.PARTICLE_TYPE.getId(emitter.type());
         @SuppressWarnings("unchecked") // The vanilla registry links each provider to its option type.
-        var provider = (ParticleProvider<SimpleParticleType>) resources.getProviders().get(id);
+        var provider = (ParticleProvider<SimpleParticleType>) resources.getProvider(emitter.type());
         if (provider == null) return null;
         var pos = emitter.position();
         var velocity = emitter.velocity();
@@ -259,8 +258,7 @@ final class PonderSceneEffects {
         SceneLevel(PonderPlayback playback, ClientLevel connected,
                    ClientPacketListener connection) {
             super(connection, new ClientLevelData(Difficulty.NORMAL, false, true), connected.dimension(),
-                    connected.dimensionTypeRegistration(), 0, 0, Minecraft.getInstance().levelExtractor,
-                    false, 0, connected.getSeaLevel());
+                    connected.dimensionTypeRegistration(), 0, 0, Minecraft.getInstance().levelExtractor, connected.getSeaLevel());
             this.playback = playback;
         }
 

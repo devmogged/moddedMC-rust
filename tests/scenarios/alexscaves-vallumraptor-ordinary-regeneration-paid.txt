@@ -1,0 +1,170 @@
+# Vallumraptor ordinary released lifetime regeneration. No hidden or elder profile claim. Real marked paid logical egg and ordinary Cow egg publish at the same frozen clock without gameplay ticks. Real marked Survival wounds, exact +99/+1 passive healing boundaries and unchanged Cow, normal cold custody.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 \bRAPTOR_REGEN_ARENA_LOADED$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 run say RAPTOR_REGEN_ARENA_LOADED
+cmd fill 1024 149 1024 1055 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1055 156 1039 minecraft:air
+botstart regen_striker
+await 25 \[bot\] joined as regen_striker
+bot physics manual
+cmd gamemode spectator regen_striker
+cmd tp regen_striker 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+cmd gamemode survival regen_striker
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
+await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
+cmd item replace entity regen_striker hotbar.0 with alexscaves:spawn_egg_vallumraptor[minecraft:custom_data={RegenMark:1931}]
+cmd item replace entity regen_striker hotbar.1 with minecraft:cow_spawn_egg[minecraft:custom_data={RegenMark:1932}]
+cmd item replace entity regen_striker hotbar.5 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RegenMark:1933}]
+cmd item replace entity regen_striker hotbar.6 with minecraft:wooden_sword[minecraft:damage=7,minecraft:custom_data={RegenMark:1934}]
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp regen_striker 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_1_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:0b,id:"alexscaves:spawn_egg_vallumraptor",count:1,components:{"minecraft:custom_data":{RegenMark:1931}}}] unless entity @e[type=alexscaves:vallumraptor,tag=!regen_known] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_1_PREIMAGE
+bot look-at 1032.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 8 ^\[bot\] did: use 1032 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor,tag=!regen_known]
+cmd tag @e[type=alexscaves:vallumraptor,tag=!regen_known,limit=1] add regen_vallum
+cmd tag @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Pos
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Age
+await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_1_PAID_FROZEN$ && execute unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] if entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_1_PAID_FROZEN
+cmd data merge entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp regen_striker 1048.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1029\.5
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_2_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:1b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:cow,tag=!regen_known] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_2_PREIMAGE
+bot look-at 1048.5 149.99 1032.5
+await 8 ^\[bot\] did: look-at 1048\.5 149\.99 1032\.5$
+bot use 1048 149 1032 up
+await 8 ^\[bot\] did: use 1048 149 1032 up$
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,tag=!regen_known]
+cmd tag @e[type=minecraft:cow,tag=!regen_known,limit=1] add regen_control
+cmd tag @e[type=minecraft:cow,tag=regen_control,limit=1] add regen_known
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Pos
+await-cmd 20 entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Age
+await-cmd 20 \bRAPTOR_REGEN_REAL_EGG_2_PAID_FROZEN$ && execute unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] if entity @e[type=minecraft:cow,tag=regen_control,limit=1] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_REAL_EGG_2_PAID_FROZEN
+cmd data merge entity @e[type=minecraft:cow,tag=regen_control,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp regen_striker 1032.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1032\.5.*1029\.5
+bot hotbar 5
+await 8 ^\[bot\] did: hotbar 5$
+await-cmd 20 \bRAPTOR_REGEN_VALLUM_HURT_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker {fall_distance:0d} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RegenMark:1933}}}] if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {NoAI:1b} unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_VALLUM_HURT_PREIMAGE
+bot expect entity-within 15 minecraft:wolf near 1032.5 150 1032.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:wolf near 1032\.5 150 1032\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:wolf near 1032\.5 150 1032\.5 within 0\.3 count 1$
+bot look-at 1032.5 150.8 1032.5
+await 8 ^\[bot\] did: look-at 1032\.5 150\.8 1032\.5$
+bot attack minecraft:wolf 1032.5 150 1032.5
+await 8 ^\[bot\] did: attack minecraft:wolf 1032\.5 150 1032\.5$
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
+await-cmd 20 entity data: 24(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] last_hurt_by_mob
+await-cmd 20 \bRAPTOR_REGEN_VALLUM_HURT_PAID_FROZEN$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:24f,NoAI:1b} unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_VALLUM_HURT_PAID_FROZEN
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+cmd tick sprint 99t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 entity data: 24(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 \bRAPTOR_REGEN_FIRST_99_UNCHANGED$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:24f} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:10f} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] run say RAPTOR_REGEN_FIRST_99_UNCHANGED
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 entity data: 26(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
+await-cmd 20 entity data: 10(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 \bRAPTOR_REGEN_FIRST_100_PLUS_TWO$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:26f} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:10f} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] run say RAPTOR_REGEN_FIRST_100_PLUS_TWO
+cmd tp regen_striker 1048.5 150 1029.5 0 0
+await 15 \[bot\] teleported to .*1048\.5.*1029\.5
+bot hotbar 6
+await 8 ^\[bot\] did: hotbar 6$
+await-cmd 20 \bRAPTOR_REGEN_CONTROL_HURT_PREIMAGE$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker {fall_distance:0d} if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":7,"minecraft:custom_data":{RegenMark:1934}}}] if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {NoAI:1b} unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_CONTROL_HURT_PREIMAGE
+bot expect entity-within 15 minecraft:cow near 1048.5 150 1032.5 within 0.3 count 1
+await 20 ^\[bot\] expect entity ok minecraft:cow near 1048\.5 150 1032\.5 within 0\.3 count 1 \(1 visible\)$
+await 8 ^\[bot\] did: expect entity-within 15 minecraft:cow near 1048\.5 150 1032\.5 within 0\.3 count 1$
+bot look-at 1048.5 150.8 1032.5
+await 8 ^\[bot\] did: look-at 1048\.5 150\.8 1032\.5$
+bot attack minecraft:cow 1048.5 150 1032.5
+await 8 ^\[bot\] did: attack minecraft:cow 1048\.5 150 1032\.5$
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] UUID
+await-cmd 20 entity data: 6(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] last_hurt_by_mob
+await-cmd 20 \bRAPTOR_REGEN_CONTROL_HURT_PAID_FROZEN$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f,NoAI:1b} unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_CONTROL_HURT_PAID_FROZEN
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 99t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 entity data: 26(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 entity data: 6(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 \bRAPTOR_REGEN_SECOND_99_UNCHANGED$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:26f} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] run say RAPTOR_REGEN_SECOND_99_UNCHANGED
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 entity data: 6(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Pos
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
+await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
+await-cmd 20 \bRAPTOR_REGEN_SECOND_100_CAPPED_CONTROL_WOUNDED$ && execute if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:28f} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_SECOND_100_CAPPED_CONTROL_WOUNDED
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024 1055 1039
+botstart regen_striker
+await 25 \[bot\] joined as regen_striker
+bot physics manual
+await-cmd 20 \bRAPTOR_REGEN_COLD_LOADED$ && execute if loaded 1024 150 1024 if loaded 1040 150 1024 run say RAPTOR_REGEN_COLD_LOADED
+await-cmd 20 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Pos
+await-cmd 20 entity data: 28(?:\.0)?f$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] Age
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] UUID
+await-cmd 20 following entity data: \[.*d,.*d,.*d\]$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Pos
+await-cmd 20 entity data: 6(?:\.0)?f$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Health
+await-cmd 20 following entity data: 0$ && data get entity @e[type=minecraft:cow,tag=regen_control,limit=1] Age
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity regen_striker UUID
+await-cmd 20 entity data: 20(?:\.0)?f$ && data get entity regen_striker Health
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:vallumraptor]
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow]
+await-cmd 20 \bRAPTOR_REGEN_COLD_SAME_ACTORS_PAID_NO_COPY$ && execute if entity @a[name=regen_striker,gamemode=survival,limit=1] if data entity @e[type=alexscaves:vallumraptor,tag=regen_vallum,limit=1] {Health:28f,NoAI:1b} if data entity @e[type=minecraft:cow,tag=regen_control,limit=1] {Health:6f,NoAI:1b} if data entity regen_striker Inventory[{Slot:5b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1933}}}] if data entity regen_striker Inventory[{Slot:6b,id:"minecraft:wooden_sword",count:1,components:{"minecraft:damage":8,"minecraft:custom_data":{RegenMark:1934}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1931}}}] unless data entity regen_striker Inventory[{components:{"minecraft:custom_data":{RegenMark:1932}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1931}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1932}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1933}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{RegenMark:1934}}}}] run say RAPTOR_REGEN_COLD_SAME_ACTORS_PAID_NO_COPY
+bot quit
+stop

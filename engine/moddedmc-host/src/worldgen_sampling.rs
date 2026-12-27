@@ -46,7 +46,7 @@ fn compute_terrain_state(id: BlockStateId) -> TerrainState {
         replaceable: block.is_air() || block.replaceable(),
         solid_render: id.is_solid_render(),
         can_occlude: id.can_occlude(),
-        unbreakable: block.hardness == -1.0,
+        unbreakable: id.to_block().hardness == -1.0,
         water_source: Fluid::of_block_state(id).id == Fluid::WATER.id
             && Fluid::fluid_state_of(id).1.is_source,
     }

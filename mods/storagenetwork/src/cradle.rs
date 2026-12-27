@@ -14,7 +14,10 @@ use moddedmc_api::{
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
-pub const ID: &str = "storagenetwork:cradle";
+pub const ID: &str = {
+    let [id] = crate::release_machine_owners::CRADLE;
+    id
+};
 pub fn require() -> Result<(), InterfaceUnavailable> {
     stacks::require()?.require_extension(StacksExtension::Match)?;
     stacks::require_displays()?;

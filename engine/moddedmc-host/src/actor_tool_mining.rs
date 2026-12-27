@@ -46,17 +46,17 @@ unsafe extern "C" fn inspect(
     let Some(expected) = world.get_block_state_id_if_loaded(&content::block_pos(position)) else {
         return false;
     };
-    let state = expected.to_state();
-    if state.is_air() || state.hardness < 0.0 {
+    let (block, state) = pumpkin_data::BlockState::from_id_with_block(expected);
+    if state.is_air() || block.hardness < 0.0 {
         return false;
     }
     let sound = state.get_sound_type();
     let inspected = ActorToolMiningView {
         state: expected.as_u32(),
-        hardness: state.hardness,
+        hardness: block.hardness,
         sound_volume: sound.volume,
         sound_pitch: sound.pitch,
-        speed: owner.actor_tool_mining_speed(mover, &tool, expected.to_block()),
+        speed: owner.actor_tool_mining_speed(mover, &tool, block),
     };
     // SAFETY: the caller supplied nonnull space for this initialized view.
     unsafe { view.write(inspected) };
@@ -100,7 +100,7 @@ unsafe extern "C" fn mine(
     {
         return false;
     }
-    if expected.to_state().hardness > 0.0 && owner.gamemode.load() != GameMode::Creative {
+    if expected.to_block().hardness > 0.0 && owner.gamemode.load() != GameMode::Creative {
         let wear = tool
             .get_data_component::<ToolImpl>()
             .and_then(|tool| i32::try_from(tool.damage_per_block).ok())

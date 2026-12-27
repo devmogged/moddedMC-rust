@@ -6,7 +6,7 @@ use moddedmc_api::{
     content::{Block, BlockMaterial, Content, Placement, State},
 };
 
-use crate::{RUNTIME, station, utility};
+use crate::{RUNTIME, release_machine_owners::ALL_NATIVE_IDS, station};
 
 // The four explicit states are ordered by player yaw. The last entry keeps
 // the persistent ID of the unfaced station used in older worlds.
@@ -31,7 +31,7 @@ pub fn lookup(state: u32) -> Option<StationBlock> {
     LOOKUP
         .get_or_init(|| {
             let mut states = HashMap::new();
-            for id in std::iter::once(station::BLOCK).chain(utility::BLOCKS) {
+            for id in ALL_NATIVE_IDS {
                 for &(properties, facing, _) in &STATES[..4] {
                     if let Some(state) = content.state(&format!("{id}[{properties}]")) {
                         states.insert(state, StationBlock { id, facing });
@@ -46,9 +46,7 @@ pub fn lookup(state: u32) -> Option<StationBlock> {
             // A selector without properties resolves to the new default
             // state, so look up an old station by its saved selector.
             let bare = content.describe_state(state)?;
-            let id = std::iter::once(station::BLOCK)
-                .chain(utility::BLOCKS)
-                .find(|&id| id == bare)?;
+            let id = ALL_NATIVE_IDS.into_iter().find(|&id| id == bare)?;
             Some(StationBlock {
                 id,
                 facing: STATES[0].1,

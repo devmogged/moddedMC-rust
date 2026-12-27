@@ -11,7 +11,13 @@
     "PROCESS_KABEL",
     "RECEIVER",
     "COLLECTOR",
-    "EXCHANGE"
+    "EXCHANGE",
+    "CRADLE",
+    "INVENTORY",
+    "REQUEST_EXPANDED",
+    "REQUEST",
+    "KABEL",
+    "DRAWER"
   ],
   "registration": "deferred",
   "capabilities": [
@@ -29,5 +35,15 @@
         "registerCapabilities"
       ]
     }
-  ]
+  ],
+  "native_registration_unions": {
+    "HOPPER_NATIVE_IDS": [
+      "REQUEST",
+      "REQUEST_EXPANDED",
+      "INVENTORY",
+      "MASTER",
+      "COLLECTOR_ITEM_PORTS",
+      "EXCHANGE_ITEM_PORTS"
+    ]
+  }
 }
