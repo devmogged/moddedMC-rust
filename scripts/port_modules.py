@@ -477,6 +477,7 @@ def binding_current(path):
 LOCKED_BINDINGS = {
     "settings": "settings",
     "machine": "machine results",
+    "models": "native pose rows",
     "layouts": "fixed saved banks",
     "block_defaults": "native boolean variants",
     "item_stack_limits": "native stack limits",
@@ -489,6 +490,7 @@ def prepare_locked_binding(port, revision, head, target_family):
         raise ValueError("unsupported retained native binding family")
     settings = target_family == "settings"
     machine = target_family == "machine"
+    poses = target_family == "models"
     label = LOCKED_BINDINGS[target_family]
     prior, inputs = {}, {}
 
@@ -568,6 +570,16 @@ def prepare_locked_binding(port, revision, head, target_family):
                     if relative in mutable or not relative.startswith("resources/data/"):
                         raise ValueError("retained machine resource overlaps or escapes its data path")
                     retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
+            elif poses:
+                if record["rules"].keys() != {rule}:
+                    raise ValueError("render-only native pose rows require the primary model policy")
+                previous = observe(rule, record["rules"][rule], mutable=True)
+                for relative, sha in record.get("resources", {}).items():
+                    if relative in mutable or not re.fullmatch(
+                            r"resources/assets/[a-z0-9_.-]+/moddedmc/(?:block_model_fallbacks\.json|multipart_native\.json|item_definitions/[a-z0-9_.-]+\.json)",
+                            relative):
+                        raise ValueError("unsupported retained model resource path")
+                    retained_binding_resource(family, relative, observe(relative), sha, {rule: previous})
             elif record["rules"].keys() != {rule} or record.get("resources"):
                 raise ValueError({
                     "layouts": "render-only fixed saved banks require the prior layout policy",
@@ -615,6 +627,7 @@ def prepare_locked_binding(port, revision, head, target_family):
     render = {
         "settings": port_settings.render_locked_json_groups,
         "machine": port_recipes.render_locked_machine_result_binding,
+        "models": port_state_models.render_locked_native_pose_rows,
         "layouts": port_layouts.render_locked_fixed_saved_banks,
         "block_defaults": port_blocks.render_locked_boolean_variants,
         "item_stack_limits": port_item_profiles.render_locked_native_stack_limit_binding,
@@ -636,6 +649,7 @@ def prepare_locked_binding(port, revision, head, target_family):
     evidence = {
         "settings": "retained protected settings literals; binding render only",
         "machine": "retained protected machine codec; native result binding render only",
+        "models": "retained protected model pose selectors; native registration rows render only",
         "layouts": "retained protected physical width and saved bank wire; binding render only",
         "block_defaults": "retained protected complete boolean defaults; native state order binding render only",
         "item_stack_limits": "retained protected item stack operands; native ID binding render only",
@@ -651,6 +665,8 @@ def prepare_locked_binding(port, revision, head, target_family):
         row["retained_settings_provider_receipt_sha256"] = record["rules"][provider_name]
     if machine:
         row["retained_machine_resources"] = dict(record.get("resources", {}))
+    if poses:
+        row["retained_model_resources"] = dict(record.get("resources", {}))
     return row, inputs, prior, files
 
 
@@ -705,6 +721,10 @@ def render_locked_json_settings(entries, revision, *, write=False):
 
 def render_locked_machine_results(entries, revision, *, write=False):
     return render_locked_binding(entries, revision, "machine", write=write)
+
+
+def render_locked_native_pose_rows(entries, revision, *, write=False):
+    return render_locked_binding(entries, revision, "models", write=write)
 
 
 def render_locked_saved_banks(entries, revision, *, write=False):
