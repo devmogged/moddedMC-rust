@@ -69,9 +69,9 @@
         "resources/data/createaddition/recipe/mixing/netherrack.json": "b961f38e94aecaa1cef6b41716ac0835444aa6f1cdc7577dd734463b2230bf6c"
       },
       "rules": {
-        "machine-rules.json": "e5163a1d6a7359dd0a093fcdd5d035b19e8e1c8e170a57a61fec8cdd432ac4d9"
+        "machine-rules.json": "dafc07fd27d2d3c24d105b9cbc76f4c02ac5a7ab6127032fe9bff278817bd5e3"
       },
-      "sha256": "9dd39c38b8ad8774055e75e0dc8d1a41c75dc7091fa707c9a1628c0e83f5f253"
+      "sha256": "8467e1c360b2caa847043710261a4aa4dcae81db318631a96b649d5bfbc8687c"
     },
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
