@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum SortMode {
-    Name,
     #[default]
+    Name,
     Count,
     Mod,
     Tags,
@@ -328,6 +328,30 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_sort_preference_is_name_but_explicit_modes_roundtrip() -> Result<(), serde_json::Error> {
+        assert_eq!(Settings::default().sort_mode, SortMode::Name);
+        assert_eq!(
+            serde_json::from_str::<Settings>("{}")?.sort_mode,
+            SortMode::Name
+        );
+        for (literal, mode) in [
+            ("name", SortMode::Name),
+            ("mod", SortMode::Mod),
+            ("count", SortMode::Count),
+            ("tags", SortMode::Tags),
+        ] {
+            let json = serde_json::json!({"sort_mode": literal, "another_player_can_open": false});
+            let settings: Settings = serde_json::from_value(json)?;
+            assert_eq!(settings.sort_mode, mode);
+            assert!(!settings.another_player_can_open);
+            let saved = serde_json::to_value(&settings)?;
+            assert_eq!(saved["sort_mode"], literal);
+            assert_eq!(serde_json::from_value::<Settings>(saved)?, settings);
+        }
+        Ok(())
+    }
 
     #[test]
     fn worn_sharing_setting_preserves_an_explicit_opt_out() {

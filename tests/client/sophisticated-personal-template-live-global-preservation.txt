@@ -251,6 +251,16 @@ client read_screen
 client assert_result {"pointer":"/slots/53/count","equals":1}
 client assert_result {"pointer":"/slots/53/item","equals":"minecraft:lime_dye"}
 client read_screen {"include_item_properties":true}
+# Explicit source preference separate from slot categories.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Name - click to change"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Mod - click to change"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Count - click to change"}
 client-step 16 slot_click {"slot":2,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
@@ -323,6 +333,57 @@ client assert_result {"pointer":"/slots/5/item","equals":"minecraft:gold_ingot"}
 client read_screen
 client assert_result {"pointer":"/slots/87/count","equals":0}
 client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+# Fresh target has never changed sort mode. Real label and physical Name sort must beat quantity order.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/52/properties/name","equals":"Sort by Name"}
+client-step 16 slot_click {"slot":52,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:apple"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gold_ingot"}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":0}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":0}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3901}}}] if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless entity @e[type=minecraft:item] run say PRESET_BP_DEFAULT_NAME_PAID
+expect \bPRESET_BP_DEFAULT_NAME_PAID$
+# Return the same physical cargo to the original template preimage slots, with the actual cursor witnessed.
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:apple"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":4,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:apple"}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":7}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client-step 16 slot_click {"slot":5,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client read_screen
+client assert_result {"pointer":"/slots/5/count","equals":7}
+client assert_result {"pointer":"/slots/5/item","equals":"minecraft:gold_ingot"}
 client-step 16 slot_click {"slot":50,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client read_screen
@@ -338,6 +399,16 @@ client assert_result {"pointer":"/slots/53/properties/name","equals":"Keep this 
 client-step 16 slot_click {"slot":45,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+# Explicit target preference: Name → Mod → Count before original Count → Tags → Name controls.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Name - click to change"}
+client-step 16 slot_click {"slot":49,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Mod - click to change"}
+client-step 16 slot_click {"slot":49,"button":0}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Count - click to change"}
@@ -661,6 +732,16 @@ client assert_result {"pointer":"/slots/53/item","equals":"minecraft:lime_dye"}
 client read_screen
 client assert_result {"pointer":"/slots/3/count","equals":1}
 client assert_result {"pointer":"/slots/3/item","equals":"minecraft:iron_ingot"}
+# Cold source retains explicit Count (separate from the original Name target).
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/name","equals":"Sort by Count - click to change"}
+client read_screen
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:lime_stained_glass_pane"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3900}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3901}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PresetMark:3910}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PresetMark:3911}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PresetMark:3920}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{PresetMark:3921}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PresetMark:3922}}}] unless data entity TestClient Inventory[{Slot:7b}] unless data entity TestClient Inventory[{Slot:8b}] unless data entity TestClient Inventory[{Slot:102b}] unless data block 1027 300 1030 Items[{Slot:1b}] unless data block 1031 300 1030 Items[{Slot:0b}] unless entity @e[type=minecraft:item] run say PRESET_FINAL_NO_COPY
 expect \bPRESET_FINAL_NO_COPY$

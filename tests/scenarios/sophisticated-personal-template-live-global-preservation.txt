@@ -253,6 +253,25 @@ bot expect inventory-within 12 menu-after 90
 await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
 bot expect inventory-within 12 slot 53 minecraft:lime_dye 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:lime_dye 1$
+# Explicit source preference: new Name → Mod → Count, independent of slot categories.
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
 bot menu-mark
 await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 2 left
@@ -325,6 +344,49 @@ bot expect inventory-within 12 slot 5 minecraft:gold_ingot 7
 await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:gold_ingot 7$
 bot expect inventory-within 12 slot 87 minecraft:air 0
 await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+# Fresh target has never changed sort mode. Real sort Name must beat quantity ordering (apple1 before gold7).
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 52 left
+await 15 ^\[bot\] did: inventory-click 52 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:apple 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:apple 1$
+bot expect inventory-within 12 slot 1 minecraft:gold_ingot 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:gold_ingot 7$
+bot expect inventory-within 12 slot 4 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:air 0$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+await-cmd 25 \bPRESET_BP_DEFAULT_NAME_PAID$ && execute if data entity PresetKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3901}}}] if data entity PresetKeeper Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" unless data entity PresetKeeper Inventory[{Slot:5b}] unless data entity PresetKeeper Inventory[{Slot:6b}] unless entity @e[type=minecraft:item] run say PRESET_BP_DEFAULT_NAME_PAID
+# Return the same physical cargo to the original template preimage slots, with the actual cursor witnessed.
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:apple 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:apple 1$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot inventory-click 4 left
+await 15 ^\[bot\] did: inventory-click 4 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 4 minecraft:apple 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 4 minecraft:apple 1$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:gold_ingot 7
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:gold_ingot 7$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot inventory-click 5 left
+await 15 ^\[bot\] did: inventory-click 5 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 5 minecraft:gold_ingot 7
+await 15 ^\[bot\] did: expect inventory-within 12 slot 5 minecraft:gold_ingot 7$
 bot menu-mark
 await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 50 left
@@ -353,6 +415,25 @@ bot inventory-click 51 left
 await 15 ^\[bot\] did: inventory-click 51 left$
 bot expect inventory-within 12 menu-after 90
 await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+# Explicit target preference: Name → Mod → Count before the original Count → Tags → Name controls.
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 49 left
+await 15 ^\[bot\] did: inventory-click 49 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
 bot menu-mark
 await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
 bot inventory-click 49 left
@@ -753,6 +834,23 @@ bot expect inventory-within 12 slot 53 minecraft:lime_dye 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 53 minecraft:lime_dye 1$
 bot expect inventory-within 12 slot 3 minecraft:iron_ingot 1
 await 15 ^\[bot\] did: expect inventory-within 12 slot 3 minecraft:iron_ingot 1$
+# Cold source retains explicit Count; Native sees actual controls, stock asserts label.
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot menu-mark
+await 12 ^\[bot\] menu mark ok window \d+ generation \d+$
+bot inventory-click 51 left
+await 15 ^\[bot\] did: inventory-click 51 left$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 49 minecraft:comparator 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 49 minecraft:comparator 1$
+bot expect inventory-within 12 slot 2 minecraft:lime_stained_glass_pane 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:lime_stained_glass_pane 1$
 bot inventory-close
 await 12 ^\[bot\] did: inventory-close$
 await-cmd 25 \bPRESET_FINAL_NO_COPY$ && execute if data entity PresetKeeper Inventory[{Slot:0b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3900}}}] if data entity PresetKeeper Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{PresetMark:3901}}}] if data entity PresetKeeper Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PresetMark:3910}}}] if data entity PresetKeeper Inventory[{Slot:3b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{PresetMark:3911}}}] if data entity PresetKeeper Inventory[{Slot:4b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{PresetMark:3920}}}] if data entity PresetKeeper Inventory[{Slot:5b,id:"minecraft:apple",count:1,components:{"minecraft:custom_data":{PresetMark:3921}}}] if data entity PresetKeeper Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PresetMark:3922}}}] unless data entity PresetKeeper Inventory[{Slot:7b}] unless data entity PresetKeeper Inventory[{Slot:8b}] unless data entity PresetKeeper Inventory[{Slot:102b}] unless data block 1027 300 1030 Items[{Slot:1b}] unless data block 1031 300 1030 Items[{Slot:0b}] unless entity @e[type=minecraft:item] run say PRESET_FINAL_NO_COPY
