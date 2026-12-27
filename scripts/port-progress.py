@@ -22,7 +22,9 @@ import datetime
 import hashlib
 import io
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
 import tarfile
@@ -430,6 +432,66 @@ def original(jar, ns):
     return keys - NON_REGISTRY_TRANSLATIONS.get(ns, set())
 
 
+def _linked_inventory_stat(info):
+    return (stat.S_ISLNK(info.st_mode)
+            or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT))
+
+
+def _inventory_path(path, *, directory, label):
+    """Validate a static local path from its ancestors before any source read."""
+    absolute = path.absolute()
+    if ".." in absolute.parts:
+        raise ValueError(f"linked or indirect {label}: {path}")
+    for candidate in (*reversed(absolute.parents), absolute):
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            return None
+        if _linked_inventory_stat(info):
+            raise ValueError(f"linked or indirect {label}: {candidate}")
+        if candidate != absolute or directory:
+            if not stat.S_ISDIR(info.st_mode):
+                raise ValueError(f"not a directory in {label}: {candidate}")
+        elif not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"not a regular file in {label}: {candidate}")
+    return path
+
+
+def _inventory_files(directory, suffix, *, label, skip_unsafe_files=False):
+    """Walk the owned tree without enumerating linked directories or reading special files."""
+    if _inventory_path(directory, directory=True, label=label) is None:
+        return
+    stack = [directory]
+    while stack:
+        current = stack.pop()
+        info = current.lstat()
+        if _linked_inventory_stat(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"linked or indirect {label}: {current}")
+        with os.scandir(current) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                selected = entry.name.endswith(suffix)
+                if _linked_inventory_stat(info):
+                    # A link is not a declaration or a subtree to inventory.
+                    # Retain the existing recipe-file exclusion policy.
+                    if selected and not skip_unsafe_files:
+                        raise ValueError(f"linked or indirect {label}: {entry.path}")
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    stack.append(Path(entry.path))
+                elif selected:
+                    if stat.S_ISREG(info.st_mode):
+                        yield Path(entry.path)
+                    elif not skip_unsafe_files:
+                        raise ValueError(f"not a regular file in {label}: {entry.path}")
+
+
+def _generated_source(path):
+    if _inventory_path(path, directory=False, label="source inventory") is None:
+        raise FileNotFoundError(path)
+    return path.read_text(encoding="utf-8")
+
+
 def _recipe_names(root, namespace):
     """Match the archive's namespace and complete recipe-file tail."""
     if (not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9_.-]+", namespace)
@@ -439,19 +501,16 @@ def _recipe_names(root, namespace):
     recipes = set()
     for folder in ("recipe", "recipes"):
         directory = data / folder
-        if (directory.resolve() != directory.absolute()
-                or any(p.is_symlink() for p in (directory, *directory.parents))):
-            raise ValueError("linked or indirect recipe inventory")
-        for path in directory.rglob("*.json"):
-            if not path.is_symlink() and path.is_file():
-                recipes.add(path.relative_to(directory).as_posix()[:-5])
+        for path in _inventory_files(directory, ".json", label="recipe inventory", skip_unsafe_files=True):
+            recipes.add(path.relative_to(directory).as_posix()[:-5])
     return recipes
 
 
 def port_has(crate, mods=Path("mods"), *, namespace):
     """Whether the crate names an id in Rust or has that namespace's recipe file."""
     root = mods / crate
-    sources = [p.read_text(encoding="utf-8", errors="ignore") for p in root.rglob("*.rs")]
+    sources = [p.read_text(encoding="utf-8", errors="ignore")
+               for p in _inventory_files(root, ".rs", label="source inventory")]
     src = "\n".join(sources)
     recipes = _recipe_names(root, namespace)
     tokens = set(re.findall(r"[a-z0-9_]+", src))
@@ -461,22 +520,22 @@ def port_has(crate, mods=Path("mods"), *, namespace):
     generated_items = set()
     if crate == "create":
         # decor::register derives both partials from each registered palette slab.
-        slabs = (root / "src/decor_slab_data.rs").read_text(encoding="utf-8")
+        slabs = _generated_source(root / "src/decor_slab_data.rs")
         bases = re.findall(r'^\s*\("([a-z0-9_]+)_slab",', slabs, re.M)
         generated_blocks.update(f"{base}_{shape}" for base in bases for shape in ("stairs", "wall"))
     if crate == "railways":
         # palettes::register crosses these tuples and leaves the default color unprefixed.
-        palette = (root / "src/palettes.rs").read_text(encoding="utf-8")
+        palette = _generated_source(root / "src/palettes.rs")
         colors = palette.split("const COLORS:", 1)[1].split("];", 1)[0]
         styles = palette.split("const STYLES:", 1)[1].split("];", 1)[0]
-        boilers = (root / "src/boilers.rs").read_text(encoding="utf-8")
+        boilers = _generated_source(root / "src/boilers.rs")
         boiler_styles = boilers.split("const BOILERS:", 1)[1].split("];", 1)[0]
         locometal_styles = re.findall(r'\(\s*"([a-z0-9_]+)"', styles + boiler_styles)
         for color, label in re.findall(r'\(\s*"([a-z0-9_]+)",\s*"([^"]*)"', colors):
             for style in locometal_styles:
                 generated_blocks.add(f"{color}_{style}" if label else style)
         # The ordinary track loop registers both finished rails and their assembly intermediates.
-        materials = (root / "src/materials.rs").read_text(encoding="utf-8")
+        materials = _generated_source(root / "src/materials.rs")
         tracks = materials.split("const TRACKS:", 1)[1].split("];", 1)[0]
         for material in re.findall(r'\(\s*"([a-z0-9_]+)"', tracks):
             suffixes = ("_narrow", "_wide") if material == "create_andesite" else ("", "_narrow", "_wide")
@@ -485,12 +544,12 @@ def port_has(crate, mods=Path("mods"), *, namespace):
                 generated_items.add(f"track_incomplete_{material}{suffix}")
     if crate == "quark":
         # foliage::register constructs each sapling ID before passing it to register_pot.
-        foliage = (root / "src/foliage.rs").read_text(encoding="utf-8")
+        foliage = _generated_source(root / "src/foliage.rs")
         trees = foliage.split("const TREES:", 1)[1].split("];", 1)[0]
         names = re.findall(r'(?:path:\s*|blossom\()"([a-z_]+)"', trees)
         generated_blocks.update(f"potted_{name}_sapling" for name in names)
     # JSON catalogs the crate embeds with include_str!, such as {"id": "cataclysm:abyss_eye"}.
-    embedded = {m.split(":")[-1] for p in root.glob("src/**/*.json")
+    embedded = {m.split(":")[-1] for p in _inventory_files(root / "src", ".json", label="embedded source inventory")}
                 for m in re.findall(r'"id"\s*:\s*"([a-z0-9_:]+)"', p.read_text(encoding="utf-8", errors="ignore"))}
     tokens |= embedded
     ids |= embedded
