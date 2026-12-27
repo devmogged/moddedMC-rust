@@ -427,6 +427,64 @@ expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713
 completed-clock
 cmd time query gametime
 expect ^The game time is [0-9]+ tick\(s\)$
+# Keep the same forced chunk and actual live ordinary entities through a warm reconnect, before the original cold boot.
+cmd save-all flush
+expect ^Saved the game$
+client disconnect
+cmd execute unless entity @a[name=TestClient] if loaded 4 149 4 if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run say QUARK_STOOL_RECONNECT_OFFLINE
+expect \bQUARK_STOOL_RECONNECT_OFFLINE$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
+expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
+expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
+expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
+expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
+expect following entity data: \{.*\}$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client wait_position {"pos":[13.5,150,12.5],"tolerance":0.03}
+cmd execute if loaded 4 149 4 if entity @a[name=TestClient,gamemode=survival] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run say QUARK_STOOL_RECONNECT_AFTER
+expect \bQUARK_STOOL_RECONNECT_AFTER$
+cmd execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
+expect following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$
+cmd data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
+expect following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
+expect following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
+expect following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$
+cmd data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
+expect following entity data: \{.*\}$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
 client disconnect
 restart
 cmd forceload add 0 0 15 15

@@ -322,6 +322,51 @@ await-cmd 25 following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*
 await-cmd 25 following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
 await-cmd 45 ^Completed overworld game time 9761025: [0-9]+ tick\(s\)$ && tick query completed 9761025
 await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+# Keep the same forced chunk and actual live ordinary entities through a warm reconnect, before the original cold boot.
+await-cmd 25 ^Saved the game$ && save-all flush
+bot quit
+await-cmd 25 \bQUARK_STOOL_RECONNECT_OFFLINE$ && execute unless entity @a[name=quarkstool] if loaded 4 149 4 if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run say QUARK_STOOL_RECONNECT_OFFLINE
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
+probe QUARK_STOOL_RECONNECT_OFFLINE-count execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] QUARK_STOOL_RECONNECT_OFFLINE-count=1$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+await-cmd 25 following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
+await-cmd 25 following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
+probe QUARK_STOOL_RECONNECT_OFFLINE-identity execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] QUARK_STOOL_RECONNECT_OFFLINE-identity=1$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+await-cmd 25 following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
+await-cmd 25 following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
+await-cmd 45 ^Completed overworld game time 9761051: [0-9]+ tick\(s\)$ && tick query completed 9761051
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+botstart quarkstool
+await 30 \[bot\] joined as quarkstool
+bot physics manual
+await 10 ^\[bot\] did: physics manual$
+bot expect pos 13.5 150 12.5 within 0.03
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 25 \bQUARK_STOOL_RECONNECT_AFTER$ && execute if loaded 4 149 4 if entity @a[name=quarkstool,gamemode=survival] if data entity quarkstool Inventory[{Slot:4b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}] if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] run say QUARK_STOOL_RECONNECT_AFTER
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living]
+probe QUARK_STOOL_RECONNECT_AFTER-count execute if entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1]
+expect ^\[probe\] QUARK_STOOL_RECONNECT_AFTER-count=1$
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,nbt={Item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{QuarkStoolProof:9761105}}}}]
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] UUID
+await-cmd 25 following entity data: (?:151\.375911741[0-9]*|151\.375911742[0-9]*|151\.375911743[0-9]*|151\.375911744[0-9]*|151\.375911745[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Pos[1]
+await-cmd 25 following entity data: -(?:0\.143542929[0-9]*|0\.143542930[0-9]*|0\.143542930*|0\.143542931[0-9]*|0\.143542932[0-9]*|0\.143542933[0-9]*)d$ && data get entity @e[type=minecraft:armor_stand,tag=quark_stool_living,limit=1] Motion[1]
+probe QUARK_STOOL_RECONNECT_AFTER-identity execute if entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1]
+expect ^\[probe\] QUARK_STOOL_RECONNECT_AFTER-identity=1$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] UUID
+await-cmd 25 following entity data: (?:151\.028539922[0-9]*|151\.028539923[0-9]*|151\.028539924[0-9]*|151\.028539925[0-9]*|151\.028539926[0-9]*)d$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Pos[1]
+await-cmd 25 following entity data: (?:0\.109713318[0-9]*|0\.109713319[0-9]*|0\.109713320[0-9]*|0\.109713320*|0\.109713321[0-9]*|0\.109713322[0-9]*)d$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Motion[1]
+await-cmd 25 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=quark_stool_nonliving,limit=1] Item
+probe QUARK_STOOL_RECONNECT_AFTER-payer execute if entity @a[name=quarkstool]
+expect ^\[probe\] QUARK_STOOL_RECONNECT_AFTER-payer=1$
+await-cmd 25 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity quarkstool UUID
+await-cmd 25 following entity data: \[\{.*\}\]$ && data get entity quarkstool Inventory
+await-cmd 45 ^Completed overworld game time 9761052: [0-9]+ tick\(s\)$ && tick query completed 9761052
+await-cmd 25 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 bot quit
 stop
 start frozen
