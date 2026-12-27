@@ -105,6 +105,17 @@ class LayoutTest(JavaFixture):
                 port_layouts.saved_bank({**both, read: unproven}, rule)
 
     def test_fixed_saved_banks_retain_real_width_wire_and_protected_siblings(self):
+        # Import locally: unittest discovery must not collect the packer's TestCase here.
+        from test_port_fast_tooling import PackModTests
+
+        def exercise(root):
+            # JavaFixture and the nested importer must share the isolated work tree.
+            with patch.object(self, "root", root):
+                self._exercise_fixed_saved_banks()
+
+        PackModTests()._with_isolated_git_fixture(exercise)
+
+    def _exercise_fixed_saved_banks(self):
         l = port_layouts
         classes = {
             "net/minecraft/nbt/Tag": "public class Tag { public static final int TAG_COMPOUND = 10; }",
