@@ -273,18 +273,21 @@ await 20 \[bot\] teleported to .*
 bot expect pos 2.5 150 12.5 within 0.01
 await 15 ^\[bot\] expect pos ok .*$
 await-cmd 30 FeedRung has the following entity data: \[-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d,\s*-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?d\]$ && data get entity FeedRung Pos
-cmd effect give FeedRung minecraft:hunger 60 255 true
+await-cmd 30 \bCFEED_A_FINITE_HUNGER_BASELINE$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:20,foodSaturationLevel:5.0f,foodExhaustionLevel:0.0f,Health:20.0f,Pos:[2.5d,150d,12.5d]} unless data entity FeedRung active_effects[{id:"minecraft:hunger"}] run say CFEED_A_FINITE_HUNGER_BASELINE
+cmd effect give FeedRung minecraft:hunger 2 149 true
 await-cmd 45 ^Completed overworld game time 6601003: [0-9]+ tick\(s\)$ && tick query completed 6601003
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 cmd tick sprint 24t
 await 45 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 6601004: [0-9]+ tick\(s\)$ && tick query completed 6601004
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
-cmd effect clear FeedRung minecraft:hunger
+await-cmd 30 \bCFEED_A_FINITE_HUNGER_SETTLED$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:18,foodSaturationLevel:0.0f,foodExhaustionLevel:2.0f,Health:20.0f,Pos:[2.5d,150d,12.5d]} unless data entity FeedRung active_effects[{id:"minecraft:hunger"}] run say CFEED_A_FINITE_HUNGER_SETTLED
+await-cmd 45 ^Completed overworld game time 6601015: [0-9]+ tick\(s\)$ && tick query completed 6601015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 FeedRung has the following entity data: 18$ && data get entity FeedRung foodLevel
 await-cmd 30 FeedRung has the following entity data: 0(?:\.0+)?f$ && data get entity FeedRung foodSaturationLevel
 await-cmd 30 FeedRung has the following entity data: 20(?:\.0+)?f$ && data get entity FeedRung Health
-await-cmd 30 FeedRung has the following entity data: [0-4](?:\.[0-9]+)?f$ && data get entity FeedRung foodExhaustionLevel
+await-cmd 30 FeedRung has the following entity data: 2(?:\.0+)?f$ && data get entity FeedRung foodExhaustionLevel
 await-cmd 30 \bCFEED_A_EXACT_HUNGRY_OUTSIDE$ && execute if entity @a[name=FeedRung,gamemode=survival,limit=1] if data entity FeedRung {foodLevel:18,foodSaturationLevel:0.0f,Pos:[2.5d,150d,12.5d]} if data block 4 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6601}}}] if data block 4 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6603}}}] unless data block 4 150 4 UpgradeItems[2] if data block 4 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 9 150 4 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_feeding_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6604}}}] if data block 9 150 4 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FeedRung:6602}}}] unless data block 9 150 4 UpgradeItems[2] if data block 9 150 4 {"sophisticatedstorage:compression_bank_size":5b,"sophisticatedstorage:compression_physical_v1":1b} if data block 4 150 4 Items[{Slot:0b,id:"minecraft:melon",count:1}] unless data block 4 150 4 Items[1] if data block 9 150 4 Items[{Slot:0b,id:"minecraft:iron_block",count:1}] if data block 9 150 4 Items[{Slot:6b,id:"minecraft:mushroom_stew",count:1,components:{"minecraft:custom_data":{FeedRung:6605}}}] unless data block 9 150 4 Items[2] if data entity FeedRung Inventory[{Slot:10b,id:"sophisticatedstorage:stack_upgrade_tier_1",count:1,components:{"minecraft:custom_data":{FeedRung:6609}}}] unless data entity FeedRung Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity FeedRung active_effects[{id:"minecraft:hunger"}] run say CFEED_A_EXACT_HUNGRY_OUTSIDE
 await-cmd 30 \b4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
 await-cmd 30 \b9, 150, 4 has the following block data: \{.*\}$ && data get block 9 150 4
