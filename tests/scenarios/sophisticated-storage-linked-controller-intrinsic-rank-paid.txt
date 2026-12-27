@@ -1,0 +1,464 @@
+# -Seed 27041
+# Linked ordinary single-cell Compression zero denomination outranks a separate paid Input Filter; real attached alias, remote primary, hand and Hopper, cold custody.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 20 \bLCR_LOADED$ && execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_LOADED
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 156 15 minecraft:air
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 10 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+cmd setworldspawn 5 150 2
+botstart LinkRank
+await 30 \[bot\] joined as LinkRank
+cmd gamemode survival LinkRank
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkRank UUID
+await-cmd 20 \bLCR_EMPTY$ && execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 10 150 5 sophisticatedstorage:copper_barrel unless data block 4 150 5 Items[0] unless data block 10 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 UpgradeItems[0] unless data block 6 150 5 UpgradeItems[0] unless data entity LinkRank Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_EMPTY
+cmd item replace entity LinkRank hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={LinkedRank:4810}] 1
+cmd item replace entity LinkRank hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={LinkedRank:4811}] 1
+cmd item replace entity LinkRank hotbar.2 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+cmd item replace entity LinkRank hotbar.3 with minecraft:ice 1
+cmd item replace entity LinkRank hotbar.4 with minecraft:packed_ice 1
+cmd item replace entity LinkRank hotbar.5 with minecraft:diamond[minecraft:custom_data={LinkedRank:4815}] 3
+cmd item replace entity LinkRank hotbar.6 with minecraft:packed_ice 1
+cmd item replace entity LinkRank hotbar.7 with minecraft:packed_ice[minecraft:custom_data={LinkedRank:4817}] 1
+cmd item replace entity LinkRank hotbar.8 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedRank:4818}] 1
+await-cmd 20 \bLCR_REAL_FUNDS$ && execute if data entity LinkRank Inventory[{Slot:0b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{LinkedRank:4810}}}] if data entity LinkRank Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity LinkRank Inventory[{Slot:2b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812}}}] if data entity LinkRank Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_REAL_FUNDS
+cmd tp LinkRank 10.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+await-cmd 20 \bLCR_COMPRESSION_PAID$ && execute if data block 10 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data block 10 150 5 {"sophisticatedstorage:compression_bank_size":5b} unless data entity LinkRank Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_COMPRESSION_PAID
+cmd tp LinkRank 6.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot use 6 150 5 north
+await 15 ^\[bot\] did: use 6 150 5 north$
+await-cmd 20 \bLCR_FILTER_PAID$ && execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity LinkRank Inventory[{Slot:2b}] unless data block 6 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_FILTER_PAID
+cmd tp LinkRank 10.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 84 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 84 minecraft:ice 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ice 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 86 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 86 minecraft:diamond 3$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_REAL_ZERO_RUNG$ && execute if data block 10 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data block 10 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] if data block 10 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data block 10 150 5 Items[{Slot:0b}] unless data block 10 150 5 Items[{Slot:1b}] unless data block 10 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."4" unless data entity LinkRank Inventory[{Slot:3b}] unless data entity LinkRank Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_REAL_ZERO_RUNG
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+await-cmd 20 \bLCR_LINK_PRIMARY_PAID$ && execute if data block 10 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_LINK_PRIMARY_PAID
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+await-cmd 20 \bLCR_LINK_ALIAS_PAID$ && execute if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_LINK_ALIAS_PAID
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+cmd tp LinkRank 5.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot place 5 149 5 up
+await 15 ^\[bot\] did: place 5 149 5 up$
+await-cmd 20 \bLCR_CONTROLLER_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity LinkRank Inventory[{Slot:0b}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_CONTROLLER_PAID
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_ALIAS_ZERO_READY$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_ALIAS_ZERO_READY
+cmd tp LinkRank 5.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+bot use 5 150 5 north
+await 15 ^\[bot\] did: use 5 150 5 north$
+await-cmd 20 \bLCR_MARKED_REFUSED$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say LCR_MARKED_REFUSED
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp LinkRank 5.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+cmd tick freeze
+await 10 The game is frozen
+await-cmd 20 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 20t
+await 20 commands\.tick\.sprint\.report
+await-cmd 20 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick unfreeze
+await 10 The game is running normally
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot use 5 150 5 north
+await 15 ^\[bot\] did: use 5 150 5 north$
+await-cmd 20 \bLCR_HAND_RANK_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity LinkRank Inventory[{Slot:4b}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_RANK_PAID
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_HAND_ALIAS_VIEW_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity LinkRank Inventory[{Slot:4b}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_ALIAS_VIEW_PAID
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+await 15 LinkRank left the game
+stop
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 20 \bLCR_HAND_COLD_LOADED$ && execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_HAND_COLD_LOADED
+botstart LinkRank
+await 30 \[bot\] joined as LinkRank
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkRank UUID
+await-cmd 20 \bLCR_HAND_COLD_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity LinkRank Inventory[{Slot:4b}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_COLD_PAID
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+cmd tp LinkRank 10.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 85 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 85 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 85 left
+await 15 ^\[bot\] did: inventory-click 85 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_HAND_REMOTE_RETURN$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_REMOTE_RETURN
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tp LinkRank 5.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd setblock 6 151 5 minecraft:redstone_block
+await-cmd 20 \bLCR_HOPPER_DISABLED$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=false] unless data block 5 151 5 Items[0] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say LCR_HOPPER_DISABLED
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 5 151 5 north
+await 15 ^\[bot\] did: use 5 151 5 north$
+bot expect inventory-within 12 menu-after 41
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 41$
+bot expect inventory-within 12 slot 38 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 38 minecraft:packed_ice 1$
+bot inventory-click 38 left
+await 15 ^\[bot\] did: inventory-click 38 left$
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 0 left
+await 15 ^\[bot\] did: inventory-click 0 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_HOPPER_OFFER_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=false] if data block 5 151 5 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 5 151 5 Items[1] unless data entity LinkRank Inventory[{Slot:6b}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] run say LCR_HOPPER_OFFER_PAID
+cmd tick freeze
+await 10 The game is frozen
+cmd setblock 6 151 5 minecraft:air
+await-cmd 20 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick sprint 40t
+await 20 commands\.tick\.sprint\.report
+await-cmd 20 ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$ && time query gametime
+cmd tick unfreeze
+await 10 The game is running normally
+await-cmd 20 \bLCR_HOPPER_RANK_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] unless data entity LinkRank Inventory[{Slot:6b}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_RANK_PAID
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+await 15 LinkRank left the game
+stop
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd forceload add 0 0 15 15
+await-cmd 20 \bLCR_HOPPER_COLD_LOADED$ && execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_HOPPER_COLD_LOADED
+botstart LinkRank
+await 30 \[bot\] joined as LinkRank
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkRank UUID
+await-cmd 20 \bLCR_HOPPER_COLD_PAID$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] unless data entity LinkRank Inventory[{Slot:6b}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_COLD_PAID
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+cmd tp LinkRank 10.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 1 minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:packed_ice 1$
+bot expect inventory-within 12 slot 2 minecraft:ice 10
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 10$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot expect inventory-within 12 slot 87 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 87 minecraft:air 0$
+bot inventory-click 1 left
+await 15 ^\[bot\] did: inventory-click 1 left$
+bot expect inventory-within 12 cursor minecraft:packed_ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:packed_ice 1$
+bot inventory-click 87 left
+await 15 ^\[bot\] did: inventory-click 87 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:ice 1$
+bot inventory-click 2 left
+await 15 ^\[bot\] did: inventory-click 2 left$
+bot expect inventory-within 12 cursor minecraft:ice 1
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:ice 1$
+bot inventory-click 84 left
+await 15 ^\[bot\] did: inventory-click 84 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:diamond 3$
+bot inventory-click 6 left
+await 15 ^\[bot\] did: inventory-click 6 left$
+bot expect inventory-within 12 cursor minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:diamond 3$
+bot inventory-click 86 left
+await 15 ^\[bot\] did: inventory-click 86 left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_HOPPER_REMOTE_RETURN$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity LinkRank Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_REMOTE_RETURN
+cmd tp LinkRank 4.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 4 150 5 north
+await 15 ^\[bot\] did: use 4 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 sophisticatedstorage:compression_upgrade 1$
+bot inventory-click 45 shift-left
+await 15 ^\[bot\] did: inventory-click 45 shift-left$
+bot expect inventory-within 12 cursor minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 cursor minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_FINAL_WRAPPER_AND_NO_COPY$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity LinkRank Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data entity LinkRank Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}] unless data entity LinkRank Inventory[{id:"sophisticatedstorage:controller"}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_FINAL_WRAPPER_AND_NO_COPY
+await-cmd 20 ^Test passed$ && execute unless data entity LinkRank Inventory[{Slot:2b}]
+cmd tp LinkRank 10.5 150 2.5 0 25
+await 15 \[bot\] teleported to .*
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot menu-mark closed
+await 15 ^\[bot\] did: menu-mark closed$
+bot use 10 150 5 north
+await 15 ^\[bot\] did: use 10 150 5 north$
+bot expect inventory-within 12 menu-after 90
+await 15 ^\[bot\] did: expect inventory-within 12 menu-after 90$
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 0 minecraft:air 0$
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 1 minecraft:air 0$
+bot expect inventory-within 12 slot 2 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 2 minecraft:air 0$
+bot expect inventory-within 12 slot 6 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 6 minecraft:air 0$
+bot expect inventory-within 12 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 12 slot 45 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+await-cmd 20 \bLCR_FINAL_REMOTE_EMPTY$ && execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity LinkRank Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity LinkRank Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity LinkRank Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity LinkRank Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity LinkRank Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data entity LinkRank Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}] unless data entity LinkRank Inventory[{id:"sophisticatedstorage:controller"}] if data entity LinkRank Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_FINAL_REMOTE_EMPTY
+await-cmd 20 ^Found 3 matching item && clear LinkRank minecraft:packed_ice 0
+await-cmd 20 ^Found 1 matching item && clear LinkRank minecraft:ice 0
+await-cmd 20 ^Found 3 matching item && clear LinkRank minecraft:diamond 0
+await-cmd 20 ^Found 1 matching item && clear LinkRank sophisticatedstorage:compression_upgrade 0
+await-cmd 20 ^Found 1 matching item && clear LinkRank sophisticatedcore:ender_linker 0
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+await-cmd 20 (?i)following block data: -?[0-9]+l$ && data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+await-cmd 20 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity LinkRank UUID
+reject-log (?i)panicked|failed to commit|failed.*recovery|\[bot\] error:
+bot quit
+await 15 LinkRank left the game
+stop
