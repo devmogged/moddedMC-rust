@@ -343,25 +343,43 @@ fn position(pos: Pos) -> [f64; 3] {
     ]
 }
 
-fn update(world: World<'_>, pos: Pos, facing: usize, pan: Option<&Skillet>) {
+/// Keep a dry empty pan active only while its saved cooking progress needs settling.
+fn needs_tick(pan: Option<&Skillet>, wet: bool) -> bool {
+    pan.is_some_and(|pan| pan.ingredient().is_some() || (!wet && pan.progress > 0))
+}
+
+fn empty_progress_after_tick(progress: u32, total: u32, wet: bool, heated: bool) -> u32 {
+    if wet {
+        progress
+    } else if heated {
+        0
+    } else {
+        progress.saturating_sub(2).min(total)
+    }
+}
+
+fn track(dim: &'static str, pos: Pos, needs_tick: bool) {
+    let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    if needs_tick {
+        active.entry(dim).or_default().insert(pos);
+        HAS_ACTIVE.store(true, Ordering::Release);
+    } else {
+        if let Some(positions) = active.get_mut(dim) {
+            positions.remove(&pos);
+        }
+        HAS_ACTIVE.store(
+            active.values().any(|positions| !positions.is_empty()),
+            Ordering::Release,
+        );
+    }
+}
+
+fn update(world: World<'_>, pos: Pos, facing: usize, wet: bool, pan: Option<&Skillet>) {
     let Some((dim, host)) = world.dimension_id().zip(HOST.get()) else {
         return;
     };
     let ingredient = pan.and_then(Skillet::ingredient);
-    {
-        let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        let positions = active.entry(dim).or_default();
-        if ingredient.is_some() {
-            positions.insert(pos);
-            HAS_ACTIVE.store(true, Ordering::Release);
-        } else {
-            positions.remove(&pos);
-            HAS_ACTIVE.store(
-                active.values().any(|positions| !positions.is_empty()),
-                Ordering::Release,
-            );
-        }
-    }
+    track(dim, pos, needs_tick(pan, wet));
     let mut displays = DISPLAY_IDS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(old) = displays.remove(&(dim, pos)) {
         host.displays.remove(world, old);
@@ -396,13 +414,13 @@ pub(super) fn tick(world: World<'_>, events: &[ContentEvent]) {
             STATE_CHANGED | MOVED_STATE_CHANGED | LOADED | UNLOADED
         ) && (current.is_some() || variant(event.previous).is_some())
         {
-            if let Some((facing, _, _)) = current
+            if let Some((facing, _, wet)) = current
                 && event.reason != UNLOADED
             {
                 let pan = world.entity(pos).and_then(|nbt| Skillet::read(&nbt));
-                update(world, pos, facing, pan.as_ref());
+                update(world, pos, facing, wet != 0, pan.as_ref());
             } else {
-                update(world, pos, 0, None);
+                update(world, pos, 0, false, None);
             }
         }
         if event.reason == NEIGHBOR_CHANGED
@@ -448,7 +466,9 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
     let previous = skillet.progress;
     let ticks = crate::pot::heat_ticks(world, pos);
     let mut dropped = None;
-    if wet == 1 {
+    if skillet.ingredient().is_none() {
+        skillet.progress = empty_progress_after_tick(previous, skillet.total, wet != 0, ticks > 0);
+    } else if wet == 1 {
         dropped = skillet
             .inventory
             .items
@@ -482,8 +502,13 @@ fn cook(world: World<'_>, pos: Pos) -> Option<()> {
         host.stacks
             .spawn(world, position(pos), speed, &stack.bytes()?);
         if skillet.ingredient().is_none() {
-            update(world, pos, facing, None);
+            update(world, pos, facing, wet != 0, Some(&skillet));
         }
+    } else if !needs_tick(Some(&skillet), wet != 0)
+        && let Some(dim) = world.dimension_id()
+    {
+        // Only bookkeeping changes here. A residual timer does not recreate the display.
+        track(dim, pos, false);
     }
     if ticks > 0 && wet == 0 && skillet.ingredient().is_some() {
         let random = &mut rand::rng();
@@ -576,7 +601,7 @@ fn interact(event: &UseBlock<'_>, facing: usize, wet: usize) -> Option<BlockUseR
             if !commit_hand(event, &[], &stored.stack.bytes()?, &snapshot, &pan)? {
                 return Some(BlockUseResult::Fail);
             }
-            update(event.world, event.position, facing, None);
+            update(event.world, event.position, facing, wet != 0, Some(&pan));
         }
         return Some(BlockUseResult::Success);
     };
@@ -621,7 +646,8 @@ fn set_ingredient(host: &Host, pan: &mut Skillet, stack: Stack, campfire_time: u
 }
 
 fn show_ingredient(host: &Host, world: World<'_>, pos: Pos, facing: usize, pan: &Skillet) {
-    update(world, pos, facing, Some(pan));
+    // Both callers already rejected waterlogged placement.
+    update(world, pos, facing, false, Some(pan));
     if crate::pot::heated(world, pos) {
         host.effects.play_sound(
             world,
@@ -987,4 +1013,65 @@ pub(super) fn item_use(
         ItemUseStagePhase::Tick => unreachable!("handled above"),
     }
     Some(ItemUseResult::Handled)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pan(progress: u32, ingredient: bool) -> Skillet {
+        let mut inventory = inventory();
+        if ingredient {
+            inventory.items.push(SavedItem {
+                slot: 0,
+                stack: Stack::plain("minecraft:beef"),
+            });
+        }
+        Skillet {
+            inventory,
+            progress,
+            total: 120,
+            item: None,
+            fields: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn empty_skillet_progress_resets_when_heated_and_cools_when_cold() {
+        assert_eq!(empty_progress_after_tick(31, 120, false, true), 0);
+        assert_eq!(empty_progress_after_tick(31, 120, false, false), 29);
+        assert_eq!(empty_progress_after_tick(1, 120, false, false), 0);
+        assert_eq!(empty_progress_after_tick(0, 120, false, false), 0);
+        assert_eq!(empty_progress_after_tick(0, 120, false, true), 0);
+        assert_eq!(empty_progress_after_tick(160, 120, false, false), 120);
+    }
+
+    #[test]
+    fn waterlogged_empty_progress_stays_frozen_until_dry() {
+        assert_eq!(empty_progress_after_tick(31, 120, true, true), 31);
+        assert_eq!(empty_progress_after_tick(31, 120, true, false), 31);
+        let mut skillet = pan(31, false);
+        assert!(!needs_tick(Some(&skillet), true));
+        assert!(needs_tick(Some(&skillet), false));
+        skillet.progress = empty_progress_after_tick(skillet.progress, skillet.total, false, true);
+        assert!(!needs_tick(Some(&skillet), false));
+    }
+
+    #[test]
+    fn only_ingredients_and_dry_residual_timers_need_ticks_after_loading() {
+        assert!(!needs_tick(None, false));
+        assert!(!needs_tick(None, true));
+        let empty = pan(0, false);
+        assert!(!needs_tick(Some(&empty), false));
+        assert!(!needs_tick(Some(&empty), true));
+        let occupied = pan(0, true);
+        assert!(needs_tick(Some(&occupied), false));
+        assert!(needs_tick(Some(&occupied), true));
+
+        let loaded = Skillet::read(&pan(7, false).bytes().unwrap()).unwrap();
+        assert!(loaded.ingredient().is_none());
+        assert_eq!((loaded.progress, loaded.total), (7, 120));
+        assert!(needs_tick(Some(&loaded), false));
+        assert!(!needs_tick(Some(&loaded), true));
+    }
 }
