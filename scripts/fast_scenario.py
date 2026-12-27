@@ -382,7 +382,9 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             raise ValueError("strict fast operation outside a running server; use scenario.ps1")
         if verb in {"expect", "expect-all", "await", "await-all", "await-cmd", "reject", "reject-log"}:
             try:
-                parse_assertion(verb, arg)
+                _, _, command, patterns, _ = parse_assertion(verb, arg)
+                if verb == "await-cmd" and (issue := item_replace_feedback_issue(command, patterns[0])):
+                    raise ValueError(issue)
             except ValueError as error:
                 raise ValueError(f"{source}:{n}: {error}") from error
         elif verb == "probe":
@@ -413,6 +415,21 @@ def validate_scenarios(paths):
             errors.append(f"{path}: {exc}")
     if errors:
         raise ValueError("\n".join(errors))
+
+
+def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None:
+    """One impossible literal assertion, not a general command or display-name parser."""
+    # Owner item.rs COMMANDS_ITEM_ENTITY_SET_SUCCESS_SINGLE always supplies
+    # the target display name and a bracketed item name. Its en_us_java.json
+    # translation is "Replaced a slot on %s with %s".
+    match = re.fullmatch(r"\^?Replaced a slot on ([A-Za-z0-9_]{1,16})\$", pattern)
+    if match is None or command is None:
+        return None
+    words = command.split(None, 6)
+    if (len(words) == 7 and words[:3] == ["item", "replace", "entity"]
+            and words[3] == match[1] and words[5] == "with"):
+        return "item replace entity success includes ' with [item name]'; matcher ends at the player name"
+    return None
 
 
 def parse_assertion(verb: str, arg: str):

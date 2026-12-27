@@ -33,6 +33,57 @@ class ClientTrials(unittest.TestCase):
         check('client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}',
               "client disconnect", "restart", "client reconnect")
 
+    def test_preflight_refuses_adjacent_literal_item_replace_success_missing_item_name(self):
+        scene = self.tests / "item-replace.txt"
+        # These seven adjacent command/reply pairs occurred in the prior
+        # authored Chain and Ground stock bodies (not seven stock run failures).
+        commands = (
+            "cmd item replace entity TestClient hotbar.0 with "
+            "create:belt_connector[minecraft:custom_data={DrainChain:980}] 1",
+            "cmd item replace entity TestClient hotbar.2 with "
+            "create:item_drain[minecraft:custom_data={DrainChain:983}] 1",
+            "cmd item replace entity TestClient hotbar.1 with "
+            "minecraft:honey_bottle[minecraft:custom_data={DrainChain:981}] 1",
+            "cmd item replace entity TestClient hotbar.3 with "
+            "minecraft:amethyst_shard[minecraft:custom_data={DrainChain:982}] 1",
+            "cmd item replace entity TestClient hotbar.0 with "
+            "create:belt_connector[minecraft:custom_data={DrainGround:1001}] 1",
+            "cmd item replace entity TestClient hotbar.2 with "
+            "create:item_drain[minecraft:custom_data={DrainGround:1003}] 1",
+            "cmd item replace entity TestClient hotbar.3 with "
+            "minecraft:amethyst_shard[minecraft:custom_data={DrainGround:1002}] 1",
+        )
+        bad = "expect Replaced a slot on TestClient$"
+
+        def check(*steps):
+            scene.write_text("\n".join(["start", "client join", *steps, "stop"]), encoding="utf-8")
+            return importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
+
+        for command in commands:
+            with self.subTest(command=command), self.assertRaisesRegex(
+                    ValueError, r"item-replace\.txt:3->4: item replace entity success includes"):
+                check(command, bad)
+        with self.assertRaisesRegex(ValueError, r"item-replace\.txt:3->6: item replace entity success includes"):
+            check(commands[0], "# logical adjacency", "", bad)
+        with self.assertRaisesRegex(ValueError, "item replace entity success includes"):
+            check(commands[0], bad.replace("Replaced", "^Replaced"))
+
+        for steps in (
+            (commands[0], r"expect Replaced a slot on TestClient with \[Mechanical Belt\]$"),
+            (commands[0], bad.removesuffix("$")),
+            (commands[0], bad.replace("TestClient$", "other$")),
+            (commands[0], bad.replace("TestClient$", r"TestClient.*$")),
+            (commands[0].replace("entity TestClient", "entity @s"), bad),
+            (commands[0].replace("entity TestClient", "entity other"), bad),
+            ("cmd say Replaced a slot on TestClient", bad),
+            (commands[0], "cmd say Replaced a slot on TestClient", bad),
+            (commands[0], "client wait_chunks", bad),
+            ("# no previous command", bad),
+        ):
+            with self.subTest(steps=steps):
+                check(*steps)
+
+
     def test_preflight_flags_bare_integer_tp_wait_position_contradictions_with_exact_fixes(self):
         def check(lines, name="drain"):
             port_clients.check_client_actions(lines, name)

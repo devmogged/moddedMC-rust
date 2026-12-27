@@ -40,6 +40,58 @@ class TestFastScenario(unittest.TestCase):
         self.assertIn("scenario-steps/guest.txt:2: botselect guest", str(error.exception))
         self.assertIn("b.txt:2: unknown bot-await", str(error.exception))
 
+    def test_preflight_refuses_literal_item_replace_success_missing_item_name(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # Four actual first-red transport cases. The ordinary response in each
+        # was "Replaced a slot on tester with [Mechanical Belt]".
+        cases = (
+            ("spout", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={SpoutCustody:970}] 1"),
+            ("chain", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainChain:980}] 1"),
+            ("depot", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainDepot:990}] 1"),
+            ("ground", "await-cmd 30 Replaced a slot on tester$ && item replace entity tester hotbar.0 with "
+             "create:belt_connector[minecraft:custom_data={DrainGround:1001}] 1"),
+        )
+
+        def write(name, step):
+            path = root / (name + ".txt")
+            path.write_text("start\nbotstart tester\n" + step + "\nstop\n", encoding="utf-8")
+            return path
+
+        for name, line in cases:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, rf"{name}\.txt:3: item replace entity success includes"):
+                fast_scenario.read_strict_scenario(write(name, line))
+        _, bad = cases[0]
+        with self.assertRaisesRegex(ValueError, "item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("anchored", bad.replace(
+                "30 Replaced", "30 ^Replaced")))
+        helpers = root / "tests/fixtures/scenario-steps"
+        helpers.mkdir(parents=True)
+        (helpers / "bad-replace.txt").write_text("# actual reply\n" + bad + "\n", encoding="utf-8")
+        with patch.object(fast_scenario, "ROOT", root), self.assertRaisesRegex(
+                ValueError, r"scenario-steps/bad-replace\.txt:2: item replace entity success includes"):
+            fast_scenario.read_strict_scenario(write("included", "steps bad-replace"))
+
+        # Do not classify unrelated commands, selectors, different literal
+        # targets, arbitrary regexes, or valid unanchored/complete matchers.
+        variants = (
+            bad.replace("tester$", r"tester with \[Mechanical Belt\]$"),
+            bad.replace("tester$", "tester"),
+            bad.replace("tester$", "other$"),
+            bad.replace("tester$", r"tester.*$"),
+            bad.replace("entity tester", "entity @s"),
+            bad.replace("entity tester", "entity other"),
+            bad.partition(" && ")[0] + " && say Replaced a slot on tester",
+        )
+        for i, line in enumerate(variants):
+            with self.subTest(allowed=i):
+                steps, _ = fast_scenario.read_strict_scenario(write(f"allowed-{i}", line))
+                self.assertIn(line, steps)
+
+
     def test_line_stream_wakeup(self):
         stream = fast_scenario.LineStream()
         t0 = time.monotonic()
