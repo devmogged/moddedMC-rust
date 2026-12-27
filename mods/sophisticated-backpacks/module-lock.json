@@ -35,9 +35,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "7a171155e09f0e60935913b35f2c22c7bee4bb915002a0f439e0b69cc0cd7b9f"
+        "settings-rules.json": "613a5f8790bd2dd254c27db5c8a257728c34ea83ab3d3798f4b135b9ffac5ca8"
       },
-      "sha256": "27cdfea29cc50c880ce60e8ef8c80ace6d353dc1b3d63566bb2f5777c02cb5cd"
+      "sha256": "0fcc6b7097ce4f396cd543dfa943a6c9cf04977593f376dd365e9f13574c4c9a"
     },
     "startup_id_lists": {
       "path": "src/release_startup_id_lists.rs",
