@@ -482,10 +482,8 @@ fn current_filtered_output_link(
             .entity_snapshot(link.endpoint.cable)
             .is_some_and(|snapshot| {
                 state_is(snapshot.state, BLOCK)
-                    && crate::filter::transaction_replacement(
-                        &snapshot, BLOCK, policy, policy,
-                    )
-                    .is_some()
+                    && crate::filter::transaction_replacement(&snapshot, BLOCK, policy, policy)
+                        .is_some()
             })
 }
 
@@ -925,8 +923,7 @@ fn deliver_escrow(
             ProcessPhase::Importing => policy.process.output_face,
         };
         let machine = Endpoint { face, ..cable };
-        let Some(link) =
-            ordinary_alternate_link(store, net, cable, machine, policy.process.phase)
+        let Some(link) = ordinary_alternate_link(store, net, cable, machine, policy.process.phase)
         else {
             return 0;
         };
