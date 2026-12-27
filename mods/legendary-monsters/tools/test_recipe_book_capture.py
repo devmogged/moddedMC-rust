@@ -120,9 +120,61 @@ class BookWindowTests(unittest.TestCase):
             with self.subTest(command=wrong_command), self.assertRaises(ValueError):
                 reader.verify_windows(full + grant, wrong_command, REGISTRY)
 
+    def test_exact_startup_display_matches_each_supported_packet_registry(self):
+        current = {"version": 778, "clientbound": {"play": {
+            "recipe_book_add": 76, "recipe_book_remove": 77, "system_chat": 125}}}
+
+        def windows(registry, display):
+            ids = registry["clientbound"]["play"]
+            add = frame(ids["recipe_book_add"], B)
+            remove = frame(ids["recipe_book_remove"], bytes([1, 0x91, 0x01]))
+
+            def marker(name):
+                return frame(ids["system_chat"], b"synthetic component " +
+                             reader.MARKER_PREFIX + name.encode())
+
+            ready, give, take, regive, missing = map(marker, reader.MARKERS)
+            command = ready + add + give + remove + take + add + regive + missing
+            grant_body = bytes([1, (display & 0x7f) | 0x80, display >> 7,
+                                1, 8, 7, 2, 0])
+            grant = frame(ids["recipe_book_add"], grant_body)
+            full_body = (bytes([3, 0, 1, 99, 0]) + grant_body[1:-2] + bytes([0])
+                         + B[1:-2] + bytes([0, 1]))
+            full = frame(ids["recipe_book_add"], full_body)
+            return full, grant, command
+
+        for registry, exact, other in ((REGISTRY, 228, 233), (current, 233, 228)):
+            with self.subTest(version=registry["version"]):
+                full, grant, command = windows(registry, exact)
+                self.assertEqual(reader.verify(command, registry, segmented=True), 145)
+                for startup in (full + grant, grant + full):
+                    self.assertEqual(reader.verify_windows(startup, command, registry), 145)
+                wrong_full, wrong_grant, wrong_command = windows(registry, other)
+                with self.assertRaisesRegex(ValueError, "unexpected startup recipe grant"):
+                    reader.verify_windows(wrong_full + wrong_grant, wrong_command, registry)
+
+    def test_explicit_current_scenarios_keep_historical_steps(self):
+        root = MODULE.parents[3]
+        header = "# Explicit Java 26.4.1 fixture (packet-registry version 778, engine 86539027); select only with matching host/bot." + "\n"
+        for name in ("stonecutting-book-packets", "mixed-recipe-book-placement"):
+            historical = (root / "tests/scenarios" /
+                          f"legendary-monsters-{name}.txt").read_text(encoding="utf-8")
+            current = (root / "tests/fixtures/legendary-recipe-book-26.4.1" /
+                       f"{name}.txt").read_text(encoding="utf-8")
+            with self.subTest(scenario=name):
+                self.assertTrue(current.startswith(header))
+                self.assertEqual(historical.count("display 228 type 1"), 1)
+                self.assertEqual(current.count("display 233 type 1"), 1)
+                body = current[len(header):].replace(
+                    "display 233 type 1", "display 228 type 1")
+                body = body.replace("exact 26.4.1 display 233", "exact 26.3 display 228")
+                self.assertEqual(body, historical)
+
     def test_requires_matching_registry(self):
-        with self.assertRaises(ValueError):
-            reader.verify(ADD + REMOVE + ADD, dict(REGISTRY, version=778))
+        for version in (776, 779, None, "778"):
+            with self.subTest(version=version), self.assertRaisesRegex(
+                    ValueError, "supports only packet-registry versions"):
+                reader.verify(ADD + REMOVE + ADD, dict(REGISTRY, version=version))
 
 
 if __name__ == "__main__":
