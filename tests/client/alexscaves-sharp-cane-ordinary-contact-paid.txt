@@ -1,0 +1,628 @@
+# Sharp Cane I/II paid native ordinary direct land contact, genuine anvil debit, one-shot and transient cold reset. No Far/Straight, favored scan, worm/vehicle, renderer or natural enchant acquisition claim.
+mods target/mods/alexscaves.mmc
+seed 12345
+area 1024 149 1024 1087 156 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1087 1039
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say SHARP_ALL_SETUP_CHUNKS_LOADED
+expect \bSHARP_ALL_SETUP_CHUNKS_LOADED$
+cmd fill 1024 149 1024 1087 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 156 1039 minecraft:air
+cmd setblock 1030 150 1028 minecraft:anvil[facing=north]
+cmd setblock 1034 150 1028 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+cmd tp TestClient 1030.5 150 1026.5 0 0
+client wait_position {"pos":[1030.5,150,1026.5],"tolerance":0.01}
+client wait_chunks
+cmd experience set TestClient 20 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956101}] 1
+cmd item replace entity TestClient hotbar.1 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956102}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:enchanted_book[minecraft:custom_data={SharpPaid:956111},minecraft:stored_enchantments={"alexscaves:sharp_cane":1}] 1
+cmd item replace entity TestClient hotbar.3 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956103}] 1
+cmd item replace entity TestClient hotbar.4 with minecraft:enchanted_book[minecraft:custom_data={SharpPaid:956112},minecraft:stored_enchantments={"alexscaves:sharp_cane":2}] 1
+cmd item replace entity TestClient hotbar.5 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956121}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956122}] 1
+cmd item replace entity TestClient hotbar.7 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956123}] 1
+cmd item replace entity TestClient hotbar.8 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956124}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{SharpPaid:956111},"minecraft:stored_enchantments":{"alexscaves:sharp_cane":1}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{SharpPaid:956112},"minecraft:stored_enchantments":{"alexscaves:sharp_cane":2}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956121}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956122}}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956123}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956124}}}] unless data entity TestClient Inventory[{components:{"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{components:{"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] run say SHARP_REAL_MARKED_FUNDS_AND_PAYER
+expect \bSHARP_REAL_MARKED_FUNDS_AND_PAYER$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd experience query TestClient levels
+expect TestClient has 20 experience levels$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,150.55,1028.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1030,150,1028],"face":"north"}}
+client-step 4 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/31/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/32/count","equals":1}
+client assert_result {"pointer":"/slots/32/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 4 slot_click {"slot":31,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/31/count","equals":0}
+client-step 4 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 4 slot_click {"slot":32,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/32/count","equals":0}
+client-step 4 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:candy_cane_hook"}
+cmd experience query TestClient levels
+expect TestClient has 20 experience levels$
+client-step 4 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 4 slot_click {"slot":31,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/31/count","equals":1}
+client assert_result {"pointer":"/slots/31/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/31/properties/model","equals":"alexscaves:candy_cane_hook"}
+client-step 4 close_screen {}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956111}}}] unless data entity TestClient Inventory[{Slot:2b}] if entity @a[name=TestClient,gamemode=survival,limit=1] run say SHARP_L1_REAL_ANVIL_BOOK_LEVELS_PAID
+expect \bSHARP_L1_REAL_ANVIL_BOOK_LEVELS_PAID$
+cmd experience query TestClient levels
+expect TestClient has 19 experience levels$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1034.5 150 1026.5 0 0
+client wait_position {"pos":[1034.5,150,1026.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1034.5,150.55,1028.01]}
+client assert_pick {"expected":{"type":"block","block_pos":[1034,150,1028],"face":"north"}}
+client-step 4 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/33/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/34/count","equals":1}
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 4 slot_click {"slot":33,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/33/count","equals":0}
+client-step 4 slot_click {"slot":0,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 4 slot_click {"slot":34,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/34/count","equals":0}
+client-step 4 slot_click {"slot":1,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:enchanted_book"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/2/properties/model","equals":"alexscaves:candy_cane_hook"}
+cmd experience query TestClient levels
+expect TestClient has 19 experience levels$
+client-step 4 slot_click {"slot":2,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/properties/model","equals":"alexscaves:candy_cane_hook"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client-step 4 slot_click {"slot":33,"button":0}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen","include_item_properties":true}
+client assert_result {"pointer":"/slots/33/count","equals":1}
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/33/properties/model","equals":"alexscaves:candy_cane_hook"}
+client-step 4 close_screen {}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956112}}}] unless data entity TestClient Inventory[{Slot:4b}] if entity @a[name=TestClient,gamemode=survival,limit=1] run say SHARP_L2_REAL_ANVIL_BOOK_LEVELS_PAID
+expect \bSHARP_L2_REAL_ANVIL_BOOK_LEVELS_PAID$
+cmd experience query TestClient levels
+expect TestClient has 17 experience levels$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.5 150 1032.5 0 0
+client wait_position {"pos":[1032.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":5}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956121}}}] if block 1032 149 1034 minecraft:smooth_stone if block 1032 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_1_PAID_EGG_PREIMAGE
+expect \bSHARP_COW_1_PAID_EGG_PREIMAGE$
+client look_at {"pos":[1032.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1034],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_plain]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_plain
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956121}}}] if entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1031,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_1_ACTUAL_MARK_SPENT_LIVE
+expect \bSHARP_COW_1_ACTUAL_MARK_SPENT_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.5 150 1032.5 0 0
+client wait_position {"pos":[1048.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":6}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956122}}}] if block 1048 149 1034 minecraft:smooth_stone if block 1048 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_2_PAID_EGG_PREIMAGE
+expect \bSHARP_COW_2_PAID_EGG_PREIMAGE$
+client look_at {"pos":[1048.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1048,149,1034],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_one]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_one
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956122}}}] if entity @e[type=minecraft:cow,tag=sharp_one,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1047,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_2_ACTUAL_MARK_SPENT_LIVE
+expect \bSHARP_COW_2_ACTUAL_MARK_SPENT_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.5 150 1032.5 0 0
+client wait_position {"pos":[1064.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":7}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956123}}}] if block 1064 149 1034 minecraft:smooth_stone if block 1064 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_3_PAID_EGG_PREIMAGE
+expect \bSHARP_COW_3_PAID_EGG_PREIMAGE$
+client look_at {"pos":[1064.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1064,149,1034],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_two]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_two
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956123}}}] if entity @e[type=minecraft:cow,tag=sharp_two,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1063,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_3_ACTUAL_MARK_SPENT_LIVE
+expect \bSHARP_COW_3_ACTUAL_MARK_SPENT_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1080.5 150 1032.5 0 0
+client wait_position {"pos":[1080.5,150,1032.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":8}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956124}}}] if block 1080 149 1034 minecraft:smooth_stone if block 1080 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_4_PAID_EGG_PREIMAGE
+expect \bSHARP_COW_4_PAID_EGG_PREIMAGE$
+client look_at {"pos":[1080.5,149.99,1034.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1080,149,1034],"face":"up"}}
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_cold]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_cold
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956124}}}] if entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1079,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_4_ACTUAL_MARK_SPENT_LIVE
+expect \bSHARP_COW_4_ACTUAL_MARK_SPENT_LIVE$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1032.95 150 1029.5 0 8
+client wait_position {"pos":[1032.95,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient {SelectedItemSlot:0} if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_PLAIN_MARKED_HELD_BEFORE_LAUNCH
+expect \bSHARP_PLAIN_MARKED_HELD_BEFORE_LAUNCH$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[1032\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_plain_hook
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,x=1031,y=150,z=1030,dx=2,dy=3,dz=2] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_PLAIN_REAL_LAUNCH_NO_WEAR_OR_HIT
+expect \bSHARP_PLAIN_REAL_LAUNCH_NO_WEAR_OR_HIT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_plain_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_plain,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,distance=..0.75] run say SHARP_PLAIN_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+expect \bSHARP_PLAIN_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_plain_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_plain,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,distance=..0.75] run say SHARP_PLAIN_CONTACT_DOES_NOT_REPEAT
+expect \bSHARP_PLAIN_CONTACT_DOES_NOT_REPEAT$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_PLAIN_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+expect \bSHARP_PLAIN_ONE_PAID_REEL_NO_DUPLICATED_HOOK$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1048.95 150 1029.5 0 8
+client wait_position {"pos":[1048.95,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient {SelectedItemSlot:1} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_ONE_MARKED_HELD_BEFORE_LAUNCH
+expect \bSHARP_ONE_MARKED_HELD_BEFORE_LAUNCH$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[1048\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_one_hook
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:1b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,x=1047,y=150,z=1030,dx=2,dy=3,dz=2] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_ONE_REAL_LAUNCH_NO_WEAR_OR_HIT
+expect \bSHARP_ONE_REAL_LAUNCH_NO_WEAR_OR_HIT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_one_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_one,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,distance=..0.75] run say SHARP_ONE_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+expect \bSHARP_ONE_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_one_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_one,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,distance=..0.75] run say SHARP_ONE_CONTACT_DOES_NOT_REPEAT
+expect \bSHARP_ONE_CONTACT_DOES_NOT_REPEAT$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_ONE_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+expect \bSHARP_ONE_ONE_PAID_REEL_NO_DUPLICATED_HOOK$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1064.95 150 1029.5 0 8
+client wait_position {"pos":[1064.95,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_TWO_MARKED_HELD_BEFORE_LAUNCH
+expect \bSHARP_TWO_MARKED_HELD_BEFORE_LAUNCH$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[1064\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_two_hook
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,x=1063,y=150,z=1030,dx=2,dy=3,dz=2] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_TWO_REAL_LAUNCH_NO_WEAR_OR_HIT
+expect \bSHARP_TWO_REAL_LAUNCH_NO_WEAR_OR_HIT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_two_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_two,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,distance=..0.75] run say SHARP_TWO_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+expect \bSHARP_TWO_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_two_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_two,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,distance=..0.75] run say SHARP_TWO_CONTACT_DOES_NOT_REPEAT
+expect \bSHARP_TWO_CONTACT_DOES_NOT_REPEAT$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_TWO_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+expect \bSHARP_TWO_ONE_PAID_REEL_NO_DUPLICATED_HOOK$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd tp TestClient 1080.95 150 1029.5 0 8
+client wait_position {"pos":[1080.95,150,1029.5],"tolerance":0.01}
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity TestClient {SelectedItemSlot:3} if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_COLD_MARKED_HELD_BEFORE_LAUNCH
+expect \bSHARP_COLD_MARKED_HELD_BEFORE_LAUNCH$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[1080\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$
+cmd data get entity TestClient Rotation
+expect TestClient has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_cold_hook
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,x=1079,y=150,z=1030,dx=2,dy=3,dz=2] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_COLD_REAL_LAUNCH_NO_WEAR_OR_HIT
+expect \bSHARP_COLD_REAL_LAUNCH_NO_WEAR_OR_HIT$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd save-all flush
+expect ^Saved the game$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say SHARP_COLD_SAME_ARENA_LOADED_AFTER_BOOT
+expect \bSHARP_COLD_SAME_ARENA_LOADED_AFTER_BOOT$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Pos
+expect TestClient has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,x=1079,y=150,z=1030,dx=2,dy=3,dz=3] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID if data entity TestClient {SelectedItemSlot:3} if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] run say SHARP_COLD_SAME_ACTIVE_LINK_BEFORE_CONTACT
+expect \bSHARP_COLD_SAME_ACTIVE_LINK_BEFORE_CONTACT$
+tick 12
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_cold,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,distance=..0.75] run say SHARP_COLD_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+expect \bSHARP_COLD_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+cmd data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+expect Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+tick 20
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_cold,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,distance=..0.75] run say SHARP_COLD_CONTACT_DOES_NOT_REPEAT
+expect \bSHARP_COLD_CONTACT_DOES_NOT_REPEAT$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+client-step 1 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+tick 30
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":2}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_COLD_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+expect \bSHARP_COLD_ONE_PAID_REEL_NO_DUPLICATED_HOOK$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+expect Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1},"minecraft:damage":1}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":2}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956112}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956121}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956122}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956123}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{SharpPaid:956124}}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f} if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_FINAL_ALL_MARKED_TOOLS_AND_EXACT_COW_RESULTS
+expect \bSHARP_FINAL_ALL_MARKED_TOOLS_AND_EXACT_COW_RESULTS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[\{.*\}\]$
+cmd experience query TestClient levels
+expect TestClient has 17 experience levels$
+completed-clock
+cmd time query gametime
+expect The game time is \d+ tick\(s\)$
+client disconnect
+stop

@@ -1,0 +1,604 @@
+# Sharp Cane I/II paid native ordinary direct land contact, genuine anvil debit, one-shot and transient cold reset. No Far/Straight, favored scan, worm/vehicle, renderer or natural enchant acquisition claim.
+mods target/mods/alexscaves.mmc
+start
+await 30 registered content item alexscaves:candy_cane_hook
+cmd tick freeze
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1087 1039
+await-cmd 30 \bSHARP_ALL_SETUP_CHUNKS_LOADED$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say SHARP_ALL_SETUP_CHUNKS_LOADED
+cmd fill 1024 149 1024 1087 149 1039 minecraft:smooth_stone
+cmd fill 1024 150 1024 1087 156 1039 minecraft:air
+cmd setblock 1030 150 1028 minecraft:anvil[facing=north]
+cmd setblock 1034 150 1028 minecraft:anvil[facing=north]
+botstart hook_keeper
+await 30 \[bot\] joined as hook_keeper
+bot physics manual
+cmd gamemode survival hook_keeper
+cmd tp hook_keeper 1030.5 150 1026.5 0 0
+await 25 \[bot\] teleported to .*1030\.5.*150.*1026\.5
+bot expect block-within 30 1030 149 1026 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1030 149 1026 smooth_stone$
+cmd experience set hook_keeper 20 levels
+cmd item replace entity hook_keeper hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956101}] 1
+cmd item replace entity hook_keeper hotbar.1 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956102}] 1
+cmd item replace entity hook_keeper hotbar.2 with minecraft:enchanted_book[minecraft:custom_data={SharpPaid:956111},minecraft:stored_enchantments={"alexscaves:sharp_cane":1}] 1
+cmd item replace entity hook_keeper hotbar.3 with alexscaves:candy_cane_hook[minecraft:custom_data={SharpPaid:956103}] 1
+cmd item replace entity hook_keeper hotbar.4 with minecraft:enchanted_book[minecraft:custom_data={SharpPaid:956112},minecraft:stored_enchantments={"alexscaves:sharp_cane":2}] 1
+cmd item replace entity hook_keeper hotbar.5 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956121}] 1
+cmd item replace entity hook_keeper hotbar.6 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956122}] 1
+cmd item replace entity hook_keeper hotbar.7 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956123}] 1
+cmd item replace entity hook_keeper hotbar.8 with minecraft:cow_spawn_egg[minecraft:custom_data={SharpPaid:956124}] 1
+await-cmd 30 \bSHARP_REAL_MARKED_FUNDS_AND_PAYER$ && execute if entity @a[name=hook_keeper,gamemode=survival,limit=1] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102}}}] if data entity hook_keeper Inventory[{Slot:2b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{SharpPaid:956111},"minecraft:stored_enchantments":{"alexscaves:sharp_cane":1}}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103}}}] if data entity hook_keeper Inventory[{Slot:4b,id:"minecraft:enchanted_book",count:1,components:{"minecraft:custom_data":{SharpPaid:956112},"minecraft:stored_enchantments":{"alexscaves:sharp_cane":2}}}] if data entity hook_keeper Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956121}}}] if data entity hook_keeper Inventory[{Slot:6b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956122}}}] if data entity hook_keeper Inventory[{Slot:7b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956123}}}] if data entity hook_keeper Inventory[{Slot:8b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956124}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] run say SHARP_REAL_MARKED_FUNDS_AND_PAYER
+await-cmd 30 hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 hook_keeper has 20 experience levels$ && experience query hook_keeper levels
+await-cmd 45 ^Completed overworld game time 956001: [0-9]+ tick\(s\)$ && tick query completed 956001
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot look-at 1030.5 150.55 1028.01
+await 15 ^\[bot\] did: look-at 1030\.5 150\.55 1028\.01$
+bot use 1030 150 1028 north
+await 20 ^\[bot\] did: use 1030 150 1028 north$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956002: [0-9]+ tick\(s\)$ && tick query completed 956002
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 menu-after 39
+await 17 ^\[bot\] expect inventory ok menu 39 after generation \d+: window [1-9]\d* generation \d+$
+bot expect inventory-within 15 slot 31 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 31 alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 32 minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok slot 32 (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 31 left
+await 20 ^\[bot\] did: inventory-click 31 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956003: [0-9]+ tick\(s\)$ && tick query completed 956003
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok cursor alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 31 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 31 (?:minecraft:)?air 0$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956004: [0-9]+ tick\(s\)$ && tick query completed 956004
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 0 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 0 alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 32 left
+await 20 ^\[bot\] did: inventory-click 32 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956005: [0-9]+ tick\(s\)$ && tick query completed 956005
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 slot 32 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 32 (?:minecraft:)?air 0$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956006: [0-9]+ tick\(s\)$ && tick query completed 956006
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 1 minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 2 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 2 alexscaves:candy_cane_hook 1$
+await-cmd 30 hook_keeper has 20 experience levels$ && experience query hook_keeper levels
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956007: [0-9]+ tick\(s\)$ && tick query completed 956007
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok cursor alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 0 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 1 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 2 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot inventory-click 31 left
+await 20 ^\[bot\] did: inventory-click 31 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956008: [0-9]+ tick\(s\)$ && tick query completed 956008
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 31 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 31 alexscaves:candy_cane_hook 1$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956009: [0-9]+ tick\(s\)$ && tick query completed 956009
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_L1_REAL_ANVIL_BOOK_LEVELS_PAID$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956111}}}] unless data entity hook_keeper Inventory[{Slot:2b}] if entity @a[name=hook_keeper,gamemode=survival,limit=1] run say SHARP_L1_REAL_ANVIL_BOOK_LEVELS_PAID
+await-cmd 30 hook_keeper has 19 experience levels$ && experience query hook_keeper levels
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956010: [0-9]+ tick\(s\)$ && tick query completed 956010
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1034.5 150 1026.5 0 0
+await 25 \[bot\] teleported to .*1034\.5.*150.*1026\.5
+bot expect block-within 30 1034 149 1026 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1034 149 1026 smooth_stone$
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot look-at 1034.5 150.55 1028.01
+await 15 ^\[bot\] did: look-at 1034\.5 150\.55 1028\.01$
+bot use 1034 150 1028 north
+await 20 ^\[bot\] did: use 1034 150 1028 north$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956011: [0-9]+ tick\(s\)$ && tick query completed 956011
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 menu-after 39
+await 17 ^\[bot\] expect inventory ok menu 39 after generation \d+: window [1-9]\d* generation \d+$
+bot expect inventory-within 15 slot 33 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 33 alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 34 minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok slot 34 (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 33 left
+await 20 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956012: [0-9]+ tick\(s\)$ && tick query completed 956012
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok cursor alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 33 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 33 (?:minecraft:)?air 0$
+bot inventory-click 0 left
+await 20 ^\[bot\] did: inventory-click 0 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956013: [0-9]+ tick\(s\)$ && tick query completed 956013
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 0 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 0 alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot inventory-click 34 left
+await 20 ^\[bot\] did: inventory-click 34 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956014: [0-9]+ tick\(s\)$ && tick query completed 956014
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 slot 34 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 34 (?:minecraft:)?air 0$
+bot inventory-click 1 left
+await 20 ^\[bot\] did: inventory-click 1 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956015: [0-9]+ tick\(s\)$ && tick query completed 956015
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 slot 1 minecraft:enchanted_book 1
+await 17 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?enchanted_book 1$
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 2 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 2 alexscaves:candy_cane_hook 1$
+await-cmd 30 hook_keeper has 19 experience levels$ && experience query hook_keeper levels
+bot inventory-click 2 left
+await 20 ^\[bot\] did: inventory-click 2 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956016: [0-9]+ tick\(s\)$ && tick query completed 956016
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok cursor alexscaves:candy_cane_hook 1$
+bot expect inventory-within 15 slot 0 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 0 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 1 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 1 (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 2 minecraft:air 0
+await 17 ^\[bot\] expect inventory ok slot 2 (?:minecraft:)?air 0$
+bot inventory-click 33 left
+await 20 ^\[bot\] did: inventory-click 33 left$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956017: [0-9]+ tick\(s\)$ && tick query completed 956017
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect inventory-within 15 cursor minecraft:air 0
+await 17 ^\[bot\] expect inventory ok cursor (?:minecraft:)?air 0$
+bot expect inventory-within 15 slot 33 alexscaves:candy_cane_hook 1
+await 17 ^\[bot\] expect inventory ok slot 33 alexscaves:candy_cane_hook 1$
+bot inventory-close
+await 20 ^\[bot\] did: inventory-close$
+cmd tick sprint 4t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956018: [0-9]+ tick\(s\)$ && tick query completed 956018
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_L2_REAL_ANVIL_BOOK_LEVELS_PAID$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956112}}}] unless data entity hook_keeper Inventory[{Slot:4b}] if entity @a[name=hook_keeper,gamemode=survival,limit=1] run say SHARP_L2_REAL_ANVIL_BOOK_LEVELS_PAID
+await-cmd 30 hook_keeper has 17 experience levels$ && experience query hook_keeper levels
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956019: [0-9]+ tick\(s\)$ && tick query completed 956019
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1032.5 150 1032.5 0 0
+await 25 \[bot\] teleported to .*1032\.5.*150.*1032\.5
+bot expect block-within 30 1032 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1032 149 1032 smooth_stone$
+bot hotbar 5
+await 15 ^\[bot\] did: hotbar 5$
+await-cmd 30 \bSHARP_COW_1_PAID_EGG_PREIMAGE$ && execute if data entity hook_keeper Inventory[{Slot:5b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956121}}}] if block 1032 149 1034 minecraft:smooth_stone if block 1032 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_1_PAID_EGG_PREIMAGE
+bot look-at 1032.5 149.99 1034.5
+await 15 ^\[bot\] did: look-at 1032\.5 149\.99 1034\.5$
+bot use 1032 149 1034 up
+await 20 ^\[bot\] did: use 1032 149 1034 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956020: [0-9]+ tick\(s\)$ && tick query completed 956020
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_plain]
+cmd tag @e[type=minecraft:cow,x=1031,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_plain
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bSHARP_COW_1_ACTUAL_MARK_SPENT_LIVE$ && execute unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956121}}}] if entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1031,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_1_ACTUAL_MARK_SPENT_LIVE
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+await-cmd 45 ^Completed overworld game time 956021: [0-9]+ tick\(s\)$ && tick query completed 956021
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1048.5 150 1032.5 0 0
+await 25 \[bot\] teleported to .*1048\.5.*150.*1032\.5
+bot expect block-within 30 1048 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1048 149 1032 smooth_stone$
+bot hotbar 6
+await 15 ^\[bot\] did: hotbar 6$
+await-cmd 30 \bSHARP_COW_2_PAID_EGG_PREIMAGE$ && execute if data entity hook_keeper Inventory[{Slot:6b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956122}}}] if block 1048 149 1034 minecraft:smooth_stone if block 1048 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_2_PAID_EGG_PREIMAGE
+bot look-at 1048.5 149.99 1034.5
+await 15 ^\[bot\] did: look-at 1048\.5 149\.99 1034\.5$
+bot use 1048 149 1034 up
+await 20 ^\[bot\] did: use 1048 149 1034 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956022: [0-9]+ tick\(s\)$ && tick query completed 956022
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_one]
+cmd tag @e[type=minecraft:cow,x=1047,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_one
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bSHARP_COW_2_ACTUAL_MARK_SPENT_LIVE$ && execute unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956122}}}] if entity @e[type=minecraft:cow,tag=sharp_one,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1047,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_2_ACTUAL_MARK_SPENT_LIVE
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+await-cmd 45 ^Completed overworld game time 956023: [0-9]+ tick\(s\)$ && tick query completed 956023
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1064.5 150 1032.5 0 0
+await 25 \[bot\] teleported to .*1064\.5.*150.*1032\.5
+bot expect block-within 30 1064 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1064 149 1032 smooth_stone$
+bot hotbar 7
+await 15 ^\[bot\] did: hotbar 7$
+await-cmd 30 \bSHARP_COW_3_PAID_EGG_PREIMAGE$ && execute if data entity hook_keeper Inventory[{Slot:7b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956123}}}] if block 1064 149 1034 minecraft:smooth_stone if block 1064 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_3_PAID_EGG_PREIMAGE
+bot look-at 1064.5 149.99 1034.5
+await 15 ^\[bot\] did: look-at 1064\.5 149\.99 1034\.5$
+bot use 1064 149 1034 up
+await 20 ^\[bot\] did: use 1064 149 1034 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956024: [0-9]+ tick\(s\)$ && tick query completed 956024
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_two]
+cmd tag @e[type=minecraft:cow,x=1063,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_two
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bSHARP_COW_3_ACTUAL_MARK_SPENT_LIVE$ && execute unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956123}}}] if entity @e[type=minecraft:cow,tag=sharp_two,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1063,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_3_ACTUAL_MARK_SPENT_LIVE
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+await-cmd 45 ^Completed overworld game time 956025: [0-9]+ tick\(s\)$ && tick query completed 956025
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1080.5 150 1032.5 0 0
+await 25 \[bot\] teleported to .*1080\.5.*150.*1032\.5
+bot expect block-within 30 1080 149 1032 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1080 149 1032 smooth_stone$
+bot hotbar 8
+await 15 ^\[bot\] did: hotbar 8$
+await-cmd 30 \bSHARP_COW_4_PAID_EGG_PREIMAGE$ && execute if data entity hook_keeper Inventory[{Slot:8b,id:"minecraft:cow_spawn_egg",count:1,components:{"minecraft:custom_data":{SharpPaid:956124}}}] if block 1080 149 1034 minecraft:smooth_stone if block 1080 150 1034 minecraft:air unless entity @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_4_PAID_EGG_PREIMAGE
+bot look-at 1080.5 149.99 1034.5
+await 15 ^\[bot\] did: look-at 1080\.5 149\.99 1034\.5$
+bot use 1080 149 1034 up
+await 20 ^\[bot\] did: use 1080 149 1034 up$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956026: [0-9]+ tick\(s\)$ && tick query completed 956026
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3,tag=!sharp_cold]
+cmd tag @e[type=minecraft:cow,x=1079,y=150,z=1033,dx=2,dy=3,dz=3,limit=1] add sharp_cold
+cmd data merge entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 \bSHARP_COW_4_ACTUAL_MARK_SPENT_LIVE$ && execute unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956124}}}] if entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=minecraft:item,x=1079,y=149,z=1033,dx=2,dy=3,dz=3] run say SHARP_COW_4_ACTUAL_MARK_SPENT_LIVE
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+await-cmd 45 ^Completed overworld game time 956027: [0-9]+ tick\(s\)$ && tick query completed 956027
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1032.95 150 1029.5 0 8
+await 25 \[bot\] teleported to .*1032\.95.*150.*1029\.5
+bot expect block-within 30 1032 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1032 149 1029 smooth_stone$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bSHARP_PLAIN_MARKED_HELD_BEFORE_LAUNCH$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper {SelectedItemSlot:0} if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_PLAIN_MARKED_HELD_BEFORE_LAUNCH
+await-cmd 30 hook_keeper has the following entity data: \[1032\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$ && data get entity hook_keeper Pos
+await-cmd 30 hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956028: [0-9]+ tick\(s\)$ && tick query completed 956028
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_plain_hook
+await-cmd 30 \bSHARP_PLAIN_REAL_LAUNCH_NO_WEAR_OR_HIT$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper Inventory[{Slot:0b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,x=1031,y=150,z=1030,dx=2,dy=3,dz=2] if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_PLAIN_REAL_LAUNCH_NO_WEAR_OR_HIT
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_plain_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,limit=1]
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956029: [0-9]+ tick\(s\)$ && tick query completed 956029
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956030: [0-9]+ tick\(s\)$ && tick query completed 956030
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_PLAIN_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_plain,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,distance=..0.75] run say SHARP_PLAIN_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_plain_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,limit=1]
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956031: [0-9]+ tick\(s\)$ && tick query completed 956031
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_PLAIN_CONTACT_DOES_NOT_REPEAT$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101}}}] unless data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_plain,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_plain_hook,distance=..0.75] run say SHARP_PLAIN_CONTACT_DOES_NOT_REPEAT
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956032: [0-9]+ tick\(s\)$ && tick query completed 956032
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956033: [0-9]+ tick\(s\)$ && tick query completed 956033
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_PLAIN_ONE_PAID_REEL_NO_DUPLICATED_HOOK$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_PLAIN_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_plain"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_plain,limit=1]
+await-cmd 45 ^Completed overworld game time 956034: [0-9]+ tick\(s\)$ && tick query completed 956034
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1048.95 150 1029.5 0 8
+await 25 \[bot\] teleported to .*1048\.95.*150.*1029\.5
+bot expect block-within 30 1048 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1048 149 1029 smooth_stone$
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+await-cmd 30 \bSHARP_ONE_MARKED_HELD_BEFORE_LAUNCH$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper {SelectedItemSlot:1} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_ONE_MARKED_HELD_BEFORE_LAUNCH
+await-cmd 30 hook_keeper has the following entity data: \[1048\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$ && data get entity hook_keeper Pos
+await-cmd 30 hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956035: [0-9]+ tick\(s\)$ && tick query completed 956035
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_one_hook
+await-cmd 30 \bSHARP_ONE_REAL_LAUNCH_NO_WEAR_OR_HIT$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper Inventory[{Slot:1b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,x=1047,y=150,z=1030,dx=2,dy=3,dz=2] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_ONE_REAL_LAUNCH_NO_WEAR_OR_HIT
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_one_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,limit=1]
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956036: [0-9]+ tick\(s\)$ && tick query completed 956036
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956037: [0-9]+ tick\(s\)$ && tick query completed 956037
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_ONE_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_one,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,distance=..0.75] run say SHARP_ONE_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_one_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,limit=1]
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956038: [0-9]+ tick\(s\)$ && tick query completed 956038
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_ONE_CONTACT_DOES_NOT_REPEAT$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1}}}] unless data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_one,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_one_hook,distance=..0.75] run say SHARP_ONE_CONTACT_DOES_NOT_REPEAT
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956039: [0-9]+ tick\(s\)$ && tick query completed 956039
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956040: [0-9]+ tick\(s\)$ && tick query completed 956040
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_ONE_ONE_PAID_REEL_NO_DUPLICATED_HOOK$ && execute if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_ONE_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_one"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_one,limit=1]
+await-cmd 45 ^Completed overworld game time 956041: [0-9]+ tick\(s\)$ && tick query completed 956041
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1064.95 150 1029.5 0 8
+await 25 \[bot\] teleported to .*1064\.95.*150.*1029\.5
+bot expect block-within 30 1064 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1064 149 1029 smooth_stone$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bSHARP_TWO_MARKED_HELD_BEFORE_LAUNCH$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper {SelectedItemSlot:3} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_TWO_MARKED_HELD_BEFORE_LAUNCH
+await-cmd 30 hook_keeper has the following entity data: \[1064\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$ && data get entity hook_keeper Pos
+await-cmd 30 hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956042: [0-9]+ tick\(s\)$ && tick query completed 956042
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_two_hook
+await-cmd 30 \bSHARP_TWO_REAL_LAUNCH_NO_WEAR_OR_HIT$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity hook_keeper Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,x=1063,y=150,z=1030,dx=2,dy=3,dz=2] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_TWO_REAL_LAUNCH_NO_WEAR_OR_HIT
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_two_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,limit=1]
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956043: [0-9]+ tick\(s\)$ && tick query completed 956043
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956044: [0-9]+ tick\(s\)$ && tick query completed 956044
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_TWO_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_two,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,distance=..0.75] run say SHARP_TWO_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_two_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,limit=1]
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956045: [0-9]+ tick\(s\)$ && tick query completed 956045
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_TWO_CONTACT_DOES_NOT_REPEAT$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2}}}] unless data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:damage" if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_two,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_two_hook,distance=..0.75] run say SHARP_TWO_CONTACT_DOES_NOT_REPEAT
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956046: [0-9]+ tick\(s\)$ && tick query completed 956046
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956047: [0-9]+ tick\(s\)$ && tick query completed 956047
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_TWO_ONE_PAID_REEL_NO_DUPLICATED_HOOK$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_TWO_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_two"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_two,limit=1]
+await-cmd 45 ^Completed overworld game time 956048: [0-9]+ tick\(s\)$ && tick query completed 956048
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp hook_keeper 1080.95 150 1029.5 0 8
+await 25 \[bot\] teleported to .*1080\.95.*150.*1029\.5
+bot expect block-within 30 1080 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1080 149 1029 smooth_stone$
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bSHARP_COLD_MARKED_HELD_BEFORE_LAUNCH$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity hook_keeper {SelectedItemSlot:3} if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,NoAI:1b,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] run say SHARP_COLD_MARKED_HELD_BEFORE_LAUNCH
+await-cmd 30 hook_keeper has the following entity data: \[1080\.95d,\s*150(?:\.0+)?d,\s*1029\.5d\]$ && data get entity hook_keeper Pos
+await-cmd 30 hook_keeper has the following entity data: \[-?0(?:\.0+)?f,\s*8(?:\.0+)?f\]$ && data get entity hook_keeper Rotation
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956049: [0-9]+ tick\(s\)$ && tick query completed 956049
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+cmd tag @e[type=alexscaves:candy_cane_hook,limit=1] add sharp_cold_hook
+await-cmd 30 \bSHARP_COLD_REAL_LAUNCH_NO_WEAR_OR_HIT$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,x=1079,y=150,z=1030,dx=2,dy=3,dz=2] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID run say SHARP_COLD_REAL_LAUNCH_NO_WEAR_OR_HIT
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 45 ^Completed overworld game time 956050: [0-9]+ tick\(s\)$ && tick query completed 956050
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd save-all flush
+await 45 ^Saved the game$
+bot quit
+stop
+start
+await 30 registered content item alexscaves:candy_cane_hook
+cmd tick freeze
+botstart hook_keeper
+await 30 \[bot\] joined as hook_keeper
+bot physics manual
+await-cmd 30 \bSHARP_COLD_SAME_ARENA_LOADED_AFTER_BOOT$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1080 149 1032 run say SHARP_COLD_SAME_ARENA_LOADED_AFTER_BOOT
+bot expect block-within 30 1080 149 1029 minecraft:smooth_stone
+await 35 ^\[bot\] expect block ok 1080 149 1029 smooth_stone$
+await-cmd 45 ^Completed overworld game time 956051: [0-9]+ tick\(s\)$ && tick query completed 956051
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 30 hook_keeper has the following entity data: \[-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d,\s*-?[0-9.eE+]+d\]$ && data get entity hook_keeper Pos
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bSHARP_COLD_SAME_ACTIVE_LINK_BEFORE_CONTACT$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,x=1079,y=150,z=1030,dx=2,dy=3,dz=3] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook"}].components."minecraft:custom_data".LastLaunchedHookUUID if data entity hook_keeper {SelectedItemSlot:3} if data entity hook_keeper Inventory[{Slot:3b,components:{"minecraft:custom_data":{Reeling:0b}}}] run say SHARP_COLD_SAME_ACTIVE_LINK_BEFORE_CONTACT
+cmd tick sprint 12t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956052: [0-9]+ tick\(s\)$ && tick query completed 956052
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_COLD_REAL_DIRECT_CONTACT_EXPECTED_HEALTH$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_cold,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,distance=..0.75] run say SHARP_COLD_REAL_DIRECT_CONTACT_EXPECTED_HEALTH
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+await-cmd 30 Interaction has the following entity data: \{.*\bTags: \["sharp_cold_hook"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,limit=1]
+cmd tick sprint 20t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956053: [0-9]+ tick\(s\)$ && tick query completed 956053
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_COLD_CONTACT_DOES_NOT_REPEAT$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":1}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] last_hurt_by_player at @e[type=minecraft:cow,tag=sharp_cold,limit=1] if entity @e[type=alexscaves:candy_cane_hook,tag=sharp_cold_hook,distance=..0.75] run say SHARP_COLD_CONTACT_DOES_NOT_REPEAT
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+bot use-item main
+await 20 ^\[bot\] did: use-item main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956054: [0-9]+ tick\(s\)$ && tick query completed 956054
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 30t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await-cmd 45 ^Completed overworld game time 956055: [0-9]+ tick\(s\)$ && tick query completed 956055
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_COLD_ONE_PAID_REEL_NO_DUPLICATED_HOOK$ && execute if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":2}}] if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f,DeathTime:0s} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_COLD_ONE_PAID_REEL_NO_DUPLICATED_HOOK
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 Cow has the following entity data: \{.*\bTags: \["sharp_cold"\],.*\bUUID: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\].*\}$ && data get entity @e[type=minecraft:cow,tag=sharp_cold,limit=1]
+await-cmd 45 ^Completed overworld game time 956056: [0-9]+ tick\(s\)$ && tick query completed 956056
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bSHARP_FINAL_ALL_MARKED_TOOLS_AND_EXACT_COW_RESULTS$ && execute if data entity hook_keeper Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956101},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:1b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956102},"minecraft:enchantments":{"alexscaves:sharp_cane":1},"minecraft:damage":1}}] if data entity hook_keeper Inventory[{Slot:3b,id:"alexscaves:candy_cane_hook",count:1,components:{"minecraft:custom_data":{SharpPaid:956103},"minecraft:enchantments":{"alexscaves:sharp_cane":2},"minecraft:damage":2}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956111}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956112}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956121}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956122}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956123}}}] unless data entity hook_keeper Inventory[{components:{"minecraft:custom_data":{SharpPaid:956124}}}] if data entity @e[type=minecraft:cow,tag=sharp_plain,limit=1] {Health:10f} if data entity @e[type=minecraft:cow,tag=sharp_one,limit=1] {Health:7f} if data entity @e[type=minecraft:cow,tag=sharp_two,limit=1] {Health:4f} if data entity @e[type=minecraft:cow,tag=sharp_cold,limit=1] {Health:10f} unless entity @e[type=alexscaves:candy_cane_hook] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:candy_cane_hook"}}] run say SHARP_FINAL_ALL_MARKED_TOOLS_AND_EXACT_COW_RESULTS
+await-cmd 30 hook_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity hook_keeper UUID
+await-cmd 30 hook_keeper has the following entity data: \[\{.*\}\]$ && data get entity hook_keeper Inventory
+await-cmd 30 hook_keeper has 17 experience levels$ && experience query hook_keeper levels
+await-cmd 45 ^Completed overworld game time 956057: [0-9]+ tick\(s\)$ && tick query completed 956057
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
