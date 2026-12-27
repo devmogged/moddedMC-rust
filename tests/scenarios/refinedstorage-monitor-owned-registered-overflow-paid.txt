@@ -238,8 +238,12 @@ await-cmd 20 \bRF_MONITOR_OWNED_LOWER_LAVA_PAID_DROP$ && execute unless data blo
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}}]
 await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}},limit=1] UUID
+# The fresh paid throw has the ordinary native delay and movement; wait for the real same ground drop, not an arbitrary wall delay.
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket",count:1},OnGround:1b,PickupDelay:0s}]
+await-cmd 12 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket",count:1},OnGround:1b,PickupDelay:0s},limit=1] UUID
 cmd item replace entity tester hotbar.6 with minecraft:air
 cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"minecraft:lava_bucket"}},sort=nearest,limit=1]
+await 14 \[bot\] teleported to Vector3
 wait 1
 await-cmd 12 Found 1 matching item && clear tester minecraft:lava_bucket 0
 cmd tp tester 0.5 150 -3.5 0 25
