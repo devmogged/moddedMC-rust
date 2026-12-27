@@ -834,13 +834,35 @@ else:
                 # Mock unexpected failure before and after launch permission.
                 safe = reserve([sys.executable, "-c", "print('before')"])
                 ambiguous = reserve([sys.executable, "-c", "print('after')"])
-                self.assertTrue(port_queue._begin_launch(qdir, ambiguous["exec_id"], ambiguous["attempt"]))
+                stopped = reserve([sys.executable, "-c", "print('stopped')"])
                 future = mock.Mock()
                 future.result.side_effect = OSError("no observed terminal process result")
-                for row in (safe, ambiguous):
-                    port_queue._settle_future(conn, row["exec_id"], row["attempt"], future)
+                port_queue._settle_future(conn, safe["exec_id"], safe["attempt"], future)
+                demand = {"cpu": 1, "stock_slot": 0}
+
+                def execute(row, stop=None):
+                    return port_queue._execute_job(row, None, 1, {"cpus": 2}, qdir, None, {},
+                                                   port_queue.threading.Lock(), demand, stop)
+
+                # Generic Popen constructor errors can be raised after an OS
+                # child exists. Do not turn the committed launch permission
+                # back into a never-launched reservation from that exception.
+                future.result.side_effect = lambda: execute(ambiguous)
+                with mock.patch.object(port_queue.subprocess, "Popen", side_effect=OSError("mock constructor I/O")) as spawn:
+                    port_queue._settle_future(conn, ambiguous["exec_id"], ambiguous["attempt"], future)
+                    spawn.assert_called_once()
+                stop = mock.Mock()
+                stop.is_set.side_effect = [False, True]
+                future.result.side_effect = lambda: execute(stopped, stop)
+                with mock.patch.object(port_queue.subprocess, "Popen") as spawn:
+                    port_queue._settle_future(conn, stopped["exec_id"], stopped["attempt"], future)
+                    spawn.assert_not_called()
+                phase = conn.execute("SELECT phase FROM execution_launches WHERE exec_id=? AND attempt=?",
+                                     (stopped["exec_id"], stopped["attempt"])).fetchone()[0]
+                self.assertEqual(phase, "reported_unlaunched")
                 states = dict(conn.execute("SELECT exec_id, status FROM executions"))
                 self.assertEqual(states[safe["exec_id"]], "failed")
+                self.assertEqual(states[stopped["exec_id"]], "failed")
                 self.assertEqual(states[ambiguous["exec_id"]], "unconfirmed")
                 self.assertEqual(len(port_queue._recovery_fences(conn)), 1)
                 # A fenced idle exit rechecks under a transaction. Once
