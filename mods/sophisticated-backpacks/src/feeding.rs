@@ -380,14 +380,6 @@ fn insert_remainder(
     true
 }
 
-fn in_range(body: moddedmc_api::abi::EntityBody, block: [i32; 3]) -> bool {
-    // The source queries intersecting player bounding boxes, not feet positions.
-    (0..3).all(|axis| {
-        let b = f64::from(block[axis]);
-        body.max[axis] > b - 3.0 && body.min[axis] < b + 4.0
-    })
-}
-
 pub(super) fn tick_placed(world: World<'_>, now: u64) {
     let Some(host) = HOST.get() else { return };
     let Some(dimension) = world.dimension_id() else {
@@ -464,7 +456,9 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                 for &player in &players {
                     if host.entities.with_entity(world, player, |entity| {
                         entity.as_player().is_some()
-                            && entity.body().is_some_and(|body| in_range(body, position))
+                            && entity.body().is_some_and(|body| {
+                                sophisticated_consumable_data::placed_feeding_in_range(body, position)
+                            })
                             && feed(
                                 world,
                                 entity,

@@ -28,7 +28,6 @@ pub(crate) const BASIC: &str = "sophisticatedstorage:feeding_upgrade";
 pub(crate) const ADVANCED: &str = "sophisticatedstorage:advanced_feeding_upgrade";
 pub(crate) const LEVEL: &str = "hunger_level";
 pub(crate) const HURT: &str = "feed_immediately_when_hurt";
-const RANGE: f64 = 3.0;
 const COOLDOWN: u64 = 100;
 const STILL_HUNGRY: u64 = 10;
 type Schedule = HashMap<usize, HashMap<Pos, Vec<Option<u64>>>>;
@@ -41,6 +40,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     interaction::require_durable_consumable()?;
     stacks::require_inspection()?;
     mobs::require()?;
+    entities::require()?.require_extension(entities::EntitiesExtension::Movement)?;
     Ok(())
 }
 
@@ -198,13 +198,10 @@ pub(crate) fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
 }
 
 fn feed(world: World<'_>, pos: Pos, upgrade_slot: usize, entity: Entity<'_>) -> Option<bool> {
-    let player = entity.as_player()?;
-    let loc = player.position();
-    if ![loc.x, loc.y, loc.z]
-        .into_iter()
-        .zip([pos.x, pos.y, pos.z])
-        .all(|(p, b)| p >= f64::from(b) - RANGE && p < f64::from(b) + 1.0 + RANGE)
-    {
+    entity.as_player()?;
+    if !entity.body().is_some_and(|body| {
+        sophisticated_consumable_data::placed_feeding_in_range(body, [pos.x, pos.y, pos.z])
+    }) {
         return Some(false);
     }
     let mobs = mobs::require().ok()?;
