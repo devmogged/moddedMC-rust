@@ -1,0 +1,61 @@
+{
+  "namespace": "storagenetwork",
+  "classes": {
+    "com/lothrazar/storagenetwork/block/cable/BlockCable": "cfee1f1d5565429e891e311f0c06235f474e287a031716722f85ff4ee8f8c20d",
+    "com/lothrazar/storagenetwork/block/cable/export/BlockCableExport": "342e9fa199c64c3df3ee123804542796b37de250167cc00fcb20cb7e0fb97760",
+    "com/lothrazar/storagenetwork/block/cable/input/BlockCableIO": "5c33a193c7fe818c9d0e087bb77a2e0cfc245a373861adcc99e273a554593495",
+    "com/lothrazar/storagenetwork/block/cable/inputfilter/BlockCableImportFilter": "8e4033044861df58b878960ce1a97305d9582190b7e13ace4848eee06ad930b3",
+    "com/lothrazar/storagenetwork/block/cable/link/BlockCableLink": "39d02854a29d7dffa975950249c3e40cccde476341770d205995a75b38a2ad1d",
+    "com/lothrazar/storagenetwork/block/cable/linkfilter/BlockCableFilter": "0fe77008825b3446de7a93a82e38f42ca60f0dd131d0f99ccc0c8366d126e546",
+    "com/lothrazar/storagenetwork/block/cable/processing/BlockCableProcess": "9e02531c12b2a1f92b8f2f4f45bce2bed9412f2773b9d8c73d6e5f16a964ccd0"
+  },
+  "bindings": {
+    "cable": {
+      "owner": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+      "method": "<init>",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+      "parent": "com/lothrazar/library/block/EntityBlockFlib",
+      "emit": [
+        "hardness"
+      ],
+      "consumers": [
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/export/BlockCableExport",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/input/BlockCableIO",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/inputfilter/BlockCableImportFilter",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/link/BlockCableLink",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/linkfilter/BlockCableFilter",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        },
+        {
+          "owner": "com/lothrazar/storagenetwork/block/cable/processing/BlockCableProcess",
+          "parent": "com/lothrazar/storagenetwork/block/cable/BlockCable",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;)V",
+          "identifier": "forward"
+        }
+      ]
+    }
+  }
+}

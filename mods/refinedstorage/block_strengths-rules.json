@@ -1,0 +1,46 @@
+{
+  "namespace": "refinedstorage",
+  "classes": {
+    "com/refinedmods/refinedstorage/common/autocrafting/autocraftermanager/AutocrafterManagerBlock": "8496698241e8dca04fbd300cb424165037738b37a7edb91a77fc591f9be426b6",
+    "com/refinedmods/refinedstorage/common/content/BlockProperties": "1eea288ae96adc9d33b7f0afa8339fbc50afb9b314d1fac1125c4d39ffc02d10",
+    "com/refinedmods/refinedstorage/common/networking/RelayBlock": "ba2decd175e45eef2467d92e1467b6dbf53ba1cc129463b11949ca8b8238db10",
+    "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock": "65989da2852005d018231a1da58db4fec8add9133237abe1dbbedab6dcb469aa"
+  },
+  "bindings": {
+    "stone": {
+      "owner": "com/refinedmods/refinedstorage/common/content/BlockProperties",
+      "method": "stone",
+      "descriptor": "(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;",
+      "parent": null,
+      "emit": [
+        "hardness"
+      ],
+      "consumers": [
+        {
+          "owner": "com/refinedmods/refinedstorage/common/autocrafting/autocraftermanager/AutocrafterManagerBlock",
+          "parent": "com/refinedmods/refinedstorage/common/support/AbstractActiveColoredDirectionalBlock",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;Lnet/minecraft/world/item/DyeColor;Lnet/minecraft/network/chat/MutableComponent;)V",
+          "identifier": "parameter"
+        },
+        {
+          "owner": "com/refinedmods/refinedstorage/common/networking/RelayBlock",
+          "parent": "com/refinedmods/refinedstorage/common/support/AbstractActiveColoredDirectionalBlock",
+          "descriptor": "(Lnet/minecraft/resources/Identifier;Lnet/minecraft/world/item/DyeColor;Lnet/minecraft/network/chat/MutableComponent;)V",
+          "identifier": "parameter"
+        },
+        {
+          "owner": "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridBlock",
+          "parent": "com/refinedmods/refinedstorage/common/support/AbstractDirectionalBlock",
+          "descriptor": "(Lcom/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridType;Lcom/refinedmods/refinedstorage/common/content/BlockEntityProvider;)V",
+          "identifier": {
+            "enum": "com/refinedmods/refinedstorage/common/storage/portablegrid/PortableGridType",
+            "field": "NORMAL",
+            "ids": "com/refinedmods/refinedstorage/common/content/ContentIds",
+            "normal": "PORTABLE_GRID",
+            "other": "CREATIVE_PORTABLE_GRID"
+          }
+        }
+      ]
+    }
+  }
+}

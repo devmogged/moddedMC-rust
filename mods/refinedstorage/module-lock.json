@@ -11,12 +11,33 @@
       },
       "sha256": "9b01c531cac87af4b622b9eca9498958aecb5724adf42263fd47ce264385efc2"
     },
+    "block_shapes": {
+      "path": "src/release_block_shapes.rs",
+      "rules": {
+        "block_shapes-rules.json": "5e8e44e2269b10d0900828c98c380d897dfcb38cfbc7e754c755fbe2c643b44d"
+      },
+      "sha256": "b2732dfb26a289c3f08582c85a2ab3b316d31fd0bd75e5f9a27a63b7ff915ac2"
+    },
+    "block_strengths": {
+      "path": "src/release_block_strengths.rs",
+      "rules": {
+        "block_strengths-rules.json": "64dd9ff45d7a9330d0aba3caa4117ad3757e2fceb55f7673335fc6537351241e"
+      },
+      "sha256": "fd710efabcde58ac03faef94c89cc1d37aa3a7178ac0ed017cc1d94e3fe10f97"
+    },
     "finish": {
       "path": "src/release_finishers.rs",
       "rules": {
         "finish-rules.json": "bcf4bc63f11d2465dcc4cf554df61a5dc057a0a776fc068ddf45d300c505da1b"
       },
       "sha256": "5dd3fef8cdbb20e52ba89cba674558ba91c6e4dbf6f05a8d32c98bacc96d6030"
+    },
+    "item_stack_limits": {
+      "path": "src/release_item_stack_limits.rs",
+      "rules": {
+        "item_stack_limits-rules.json": "901c44e1d52de5c6f722c2470c51d9fcbd72544386d79ee4c012c0f95ccce3e0"
+      },
+      "sha256": "1bd6304469ffa70d0e8a70a09e965da6c352a059f9cfc4d90757099657f3f183"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
