@@ -71,11 +71,13 @@ await 12 ^\[bot\] did: inventory-click 86 left$
 bot expect inventory-within 10 cursor minecraft:clay 1
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:clay 1$
 bot menu-mark
-await 12 ^\[bot\] did: menu-mark$
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
 bot inventory-click 0 left
 await 12 ^\[bot\] did: inventory-click 0 left$
-bot expect inventory-within 10 menu-after 90
-await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 0 minecraft:clay 1
+await 12 ^\[bot\] did: expect inventory-within 10 slot 0 minecraft:clay 1$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
 bot expect inventory-within 10 cursor minecraft:clay 1
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:clay 1$
 bot inventory-click 86 left
@@ -87,11 +89,13 @@ await 12 ^\[bot\] did: inventory-click 87 left$
 bot expect inventory-within 10 cursor minecraft:clay_ball 4
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:clay_ball 4$
 bot menu-mark
-await 12 ^\[bot\] did: menu-mark$
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
 bot inventory-click 9 left
 await 12 ^\[bot\] did: inventory-click 9 left$
-bot expect inventory-within 10 menu-after 90
-await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 slot 9 minecraft:clay_ball 4
+await 12 ^\[bot\] did: expect inventory-within 10 slot 9 minecraft:clay_ball 4$
+bot menu-mark
+await-all 12 ^\[bot\] menu mark ok window [0-9]+ generation [0-9]+$ && ^\[bot\] did: menu-mark$
 bot expect inventory-within 10 cursor minecraft:clay_ball 4
 await 12 ^\[bot\] did: expect inventory-within 10 cursor minecraft:clay_ball 4$
 bot inventory-click 87 left
