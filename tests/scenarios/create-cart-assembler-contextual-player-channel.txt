@@ -100,8 +100,8 @@ await-cmd 15 following entity data: \[4\.5d, 150(?:\.0)?d, 2\.5d\]$ && data get 
 await-cmd 15 following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$ && data get entity tester Rotation
 await-cmd 12 ^Completed overworld game time 1301101: \d+ tick\(s\)$ && tick query completed 1301101
 await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
-bot drop-stack
-await 8 ^\[bot\] did: drop-stack$
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
 await-cmd 20 \bCartContextnsLoosePaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:item,x=4,y=151,z=2,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1301}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextnsLoosePaid
 await-cmd 12 ^Completed overworld game time 1301102: \d+ tick\(s\)$ && tick query completed 1301102
 await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
@@ -244,8 +244,8 @@ await-cmd 15 following entity data: \[9\.5d, 150(?:\.0)?d, 9\.5d\]$ && data get 
 await-cmd 15 following entity data: \[-?0(?:\.0)?f, 90(?:\.0)?f\]$ && data get entity tester Rotation
 await-cmd 12 ^Completed overworld game time 1301103: \d+ tick\(s\)$ && tick query completed 1301103
 await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
-bot drop-stack
-await 8 ^\[bot\] did: drop-stack$
+bot drop-item
+await 8 ^\[bot\] did: drop-item$
 await-cmd 20 \bCartContextewLoosePaid$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CartCollision:1300}}}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[1] if entity @e[type=minecraft:item,x=9,y=151,z=9,dx=0.9,dy=0.7,dz=0.9,nbt={Item:{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{CartCollision:1302}}}}] if block 4 151 4 create:cart_assembler[shape=north_south,rail_type=regular,powered=false,waterlogged=false] if block 11 151 9 create:cart_assembler[shape=east_west,rail_type=regular,powered=false,waterlogged=false] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:cart_assembler"}},x=0,y=149,z=0,dx=20,dy=8,dz=15] run say CartContextewLoosePaid
 await-cmd 12 ^Completed overworld game time 1301104: \d+ tick\(s\)$ && tick query completed 1301104
 await-cmd 15 The game time is \d+ tick\(s\)$ && time query gametime
