@@ -131,7 +131,14 @@ impl StatefulGoal for Flee {
         let (Some(now), Some(view)) = (world.game_time(), moth.view()) else {
             return false;
         };
-        if moth.vehicle().is_some() || (now % 10 != 0 && moth.world_random_int(20) != Some(0)) {
+        if moth.vehicle().is_some() {
+            return false;
+        }
+        // Released canUse draws the entity's random even on the tenth tick.
+        let Some(draw) = moth.combat_random_int(20) else {
+            return false;
+        };
+        if draw != 0 && now % 10 != 0 {
             return false;
         }
         let at = feet(view.position);
@@ -158,10 +165,14 @@ impl StatefulGoal for Flee {
             .waypoint
             .is_none_or(|p| super::distance_sq(p, view.position) < WAYPOINT_DISTANCE_SQUARED)
         {
-            self.waypoint =
-                (0..15).find_map(|_| ai.random_ground_away(moth, 32, 15, ball.center()));
-        }
-        if let Some(target) = self.waypoint {
+            // A failed refresh leaves the previous retreat position; the released
+            // sampling branch never calls moveTo in the same goal tick.
+            if let Some(target) =
+                (0..15).find_map(|_| ai.random_ground_away(moth, 32, 15, ball.center()))
+            {
+                self.waypoint = Some(target);
+            }
+        } else if let Some(target) = self.waypoint {
             ai.walk_to(moth, target, 1.);
         }
     }
