@@ -70,6 +70,100 @@ def _make_six_worktrees(base_dir):
 
 
 class PortQueueV2Tests(unittest.TestCase):
+    def test_fresh_wal_mode_is_serialized_across_processes_and_warm_connect_is_not(self):
+        with tempfile.TemporaryDirectory(prefix="pq_wal_init_") as tmp:
+            root = Path(tmp)
+            qdir = port_queue.queue_dir(root / "queue")
+            lock_path = qdir / port_queue._WAL_INIT_LOCK
+            script = """
+import json
+from pathlib import Path
+import sys
+
+import port_queue
+
+if sys.argv[3] == "blocked":
+    port_queue._WAL_INIT_TIMEOUT_S = 0.1
+Path(sys.argv[2]).write_text("ready")
+try:
+    conn = port_queue.connect(sys.argv[1])
+except TimeoutError as exc:
+    print(json.dumps({"error": str(exc)}))
+else:
+    try:
+        print(json.dumps({
+            "mode": conn.execute("PRAGMA journal_mode").fetchone()[0],
+            "foreign_keys": conn.execute("PRAGMA foreign_keys").fetchone()[0],
+            "busy_timeout": conn.execute("PRAGMA busy_timeout").fetchone()[0],
+            "tables": [row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")],
+        }))
+    finally:
+        conn.close()
+"""
+            children = []
+            fd = None
+
+            def hold_lock():
+                lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+                try:
+                    port_queue._try_lock(lock)
+                except BaseException:
+                    os.close(lock)
+                    raise
+                return lock
+
+            def start(name):
+                ready = root / f"{name}.ready"
+                proc = subprocess.Popen(
+                    [sys.executable, "-B", "-c", script, str(qdir), str(ready), name],
+                    cwd=str(Path(port_queue.__file__).parent), stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                )
+                children.append(proc)
+                return proc, ready
+
+            def finish(proc):
+                out, err = proc.communicate(timeout=15)
+                self.assertEqual(proc.returncode, 0, err)
+                return json.loads(out)
+
+            expected = dict(mode="wal", foreign_keys=1, busy_timeout=15000,
+                            tables=["cohort_resources", "executions", "submissions"])
+            try:
+                fd = hold_lock()
+                # This real, separate process must fail explicitly on the
+                # initialization deadline, not publish or silently use DELETE.
+                blocked, _ = start("blocked")
+                self.assertEqual(finish(blocked), {
+                    "error": "queue WAL initialization lock did not become available",
+                })
+                fresh = [start(f"fresh-{i}") for i in range(6)]
+                deadline = time.monotonic() + 10
+                while not all(ready.exists() for _, ready in fresh) and time.monotonic() < deadline:
+                    time.sleep(0.025)
+                self.assertTrue(all(ready.exists() for _, ready in fresh))
+                self.assertTrue(all(proc.poll() is None for proc, _ in fresh))
+                os.close(fd)
+                fd = None
+                for proc, _ in fresh:
+                    self.assertEqual(finish(proc), expected)
+                # The durable WAL mode is established. Even an occupied
+                # initialization lock must not serialize ordinary connections.
+                fd = hold_lock()
+                warm, _ = start("warm")
+                self.assertEqual(finish(warm), expected)
+            finally:
+                if fd is not None:
+                    os.close(fd)
+                for proc in children:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.communicate(timeout=5)
+                    else:
+                        proc.stdout.close()
+                        proc.stderr.close()
+
     @_isolated_queue_git
     def test_six_simultaneous_worktree_producers_share_one_scheduler(self):
         with tempfile.TemporaryDirectory(prefix="pq_6wt_") as tmp:
