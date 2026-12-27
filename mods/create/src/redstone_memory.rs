@@ -62,13 +62,22 @@ impl Control {
     fn all(kind: Kind) -> impl Iterator<Item = Self> {
         let faces = if kind == Kind::Lamp { 0..1 } else { 2..6 };
         let flags = if kind == Kind::Toggle { 0..4 } else { 0..8 };
+        let (initial_powered, initial_powering, initial_extra) = if kind == Kind::Lamp {
+            (
+                crate::release_block_defaults::ROSE_QUARTZ_LAMP_POWERED,
+                crate::release_block_defaults::ROSE_QUARTZ_LAMP_POWERING,
+                crate::release_block_defaults::ROSE_QUARTZ_LAMP_ACTIVATE,
+            )
+        } else {
+            (false, false, false)
+        };
         faces.flat_map(move |facing| {
             flags.clone().map(move |bits| Self {
                 kind,
                 facing,
-                powered: bits & 1 != 0,
-                powering: bits & 2 != 0,
-                extra: bits & 4 != 0,
+                powered: (bits & 1 != 0) ^ initial_powered,
+                powering: (bits & 2 != 0) ^ initial_powering,
+                extra: (bits & 4 != 0) ^ initial_extra,
             })
         })
     }
@@ -547,4 +556,37 @@ pub(crate) fn wrench(context: &UseOnBlock<'_>, states: &StateIds) -> Option<UseR
         context.world.update_neighbors(pos);
     });
     Some(UseResult::Success)
+}
+
+#[cfg(test)]
+mod released_default_tests {
+    use super::*;
+
+    #[test]
+    fn released_lamp_defaults_preserve_all_memory_state_order() {
+        for (kind, faces, flags) in [
+            (Kind::Lamp, 0_u8..1, 0_u8..8),
+            (Kind::Latch, 2..6, 0..8),
+            (Kind::Toggle, 2..6, 0..4),
+        ] {
+            let expected: Vec<_> = faces
+                .flat_map(|facing| {
+                    flags.clone().map(move |bits| Control {
+                        kind,
+                        facing,
+                        powered: bits & 1 != 0,
+                        powering: bits & 2 != 0,
+                        extra: bits & 4 != 0,
+                    })
+                })
+                .map(Control::properties)
+                .collect();
+            assert_eq!(
+                Control::all(kind)
+                    .map(Control::properties)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
 }

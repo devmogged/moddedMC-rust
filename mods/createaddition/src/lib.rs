@@ -18,6 +18,7 @@ mod item_charge;
 mod liquid_burner;
 mod machines;
 mod portable_energy;
+mod release_block_defaults;
 mod release_comparators;
 mod release_damage_keys;
 mod release_display_parts;

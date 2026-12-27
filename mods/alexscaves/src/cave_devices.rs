@@ -498,14 +498,19 @@ impl Device {
                 }
             }
             Form::Active => {
-                add(path, "active=false".to_owned(), 0, 0, false);
-                add(
-                    "active_nuclear_furnace",
-                    "active=true".to_owned(),
-                    0,
-                    0,
-                    false,
-                );
+                let initial = if path == "nuclear_furnace_component" {
+                    crate::release_block_defaults::NUCLEAR_FURNACE_COMPONENT_ACTIVE
+                } else {
+                    false
+                };
+                for active in [initial, !initial] {
+                    let model = if active {
+                        "active_nuclear_furnace"
+                    } else {
+                        path
+                    };
+                    add(model, format!("active={active}"), 0, 0, false);
+                }
             }
             Form::Open => {
                 add("drain_closed", "open=false".to_owned(), 0, 0, false);
@@ -851,6 +856,10 @@ mod released_default_tests {
     fn released_devices_keep_existing_state_order() {
         for (path, expected) in [
             ("gobthumper", &["waterlogged=false", "waterlogged=true"][..]),
+            (
+                "nuclear_furnace_component",
+                &["active=false", "active=true"][..],
+            ),
             (
                 "nuclear_siren",
                 &[

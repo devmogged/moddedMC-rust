@@ -8,6 +8,17 @@
         "waterlogged"
       ],
       "boolean_constants": true
+    },
+    "rose_quartz_lamp": {
+      "owner": "com/simibubi/create/content/redstone/RoseQuartzLampBlock",
+      "super": "net/minecraft/world/level/block/Block",
+      "constructor": "(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V",
+      "properties": [
+        "powered",
+        "powering",
+        "activate"
+      ],
+      "boolean_constants": true
     }
   },
   "enums": {

@@ -56,6 +56,29 @@ impl Spec {
         CONTENT.get()?.state(&format!("{ID}[{}]", self.props()))
     }
 }
+fn released_default_spec() -> Option<Spec> {
+    static DEFAULT: OnceLock<Option<Spec>> = OnceLock::new();
+    *DEFAULT.get_or_init(|| {
+        let selector = crate::release_block_defaults::properties("tesla_coil")?;
+        let mut matching = (0..6)
+            .flat_map(|face| [false, true].map(move |powered| Spec { face, powered }))
+            .filter(|spec| spec.props() == selector);
+        let initial = matching.next()?;
+        matching.next().is_none().then_some(initial)
+    })
+}
+
+fn registration_specs() -> Option<Vec<Spec>> {
+    let initial = released_default_spec()?;
+    let mut rows = Vec::with_capacity(12);
+    for face in std::iter::once(initial.face).chain((0..6).filter(|&face| face != initial.face)) {
+        for powered in [initial.powered, !initial.powered] {
+            rows.push(Spec { face, powered });
+        }
+    }
+    Some(rows)
+}
+
 fn states() -> &'static HashMap<u32, Spec> {
     STATES.get_or_init(|| {
         let mut map = HashMap::new();
@@ -76,7 +99,7 @@ pub(crate) fn handles_state(state: u32) -> bool {
 pub(crate) fn place(p: Placement<'_>) -> Option<u32> {
     Spec {
         face: if p.sneak { p.face ^ 1 } else { p.face },
-        powered: false,
+        powered: released_default_spec()?.powered,
     }
     .state()
 }
@@ -115,13 +138,7 @@ pub fn register(
 ) -> Result<(), RegistrationError> {
     crate::charging::register()?;
     let c = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
-    let mut rows = Vec::new();
-    // Released default state is north, unpowered.
-    for face in [2, 0, 1, 3, 4, 5] {
-        for powered in [false, true] {
-            rows.push(Spec { face, powered });
-        }
-    }
+    let rows = registration_specs().ok_or(RegistrationError::InvalidDefinition)?;
     let props: Vec<_> = rows.iter().map(|s| s.props()).collect();
     let shapes: Vec<_> = rows
         .iter()
@@ -610,6 +627,25 @@ fn live_coil(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_tesla_default_preserves_existing_state_order() -> Result<(), &'static str> {
+        let rows = registration_specs().ok_or("unresolved released Tesla state")?;
+        let expected: Vec<_> = [2, 0, 1, 3, 4, 5]
+            .into_iter()
+            .flat_map(|face| [false, true].map(move |powered| Spec { face, powered }))
+            .map(Spec::props)
+            .collect();
+        assert_eq!(
+            rows.into_iter().map(Spec::props).collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            released_default_spec().map(Spec::props).as_deref(),
+            Some("facing=north,powered=false")
+        );
+        Ok(())
+    }
 
     #[test]
     fn projection_refuses_empty_changed_state_and_reincarnated_coil() {

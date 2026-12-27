@@ -1,0 +1,13 @@
+{
+  "bindings": {
+    "tesla_coil": {
+      "owner": "com/mrh0/createaddition/blocks/tesla_coil/TeslaCoilBlock",
+      "super": "net/minecraft/world/level/block/Block",
+      "constructor": "(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V",
+      "properties": [
+        "facing",
+        "powered"
+      ]
+    }
+  }
+}

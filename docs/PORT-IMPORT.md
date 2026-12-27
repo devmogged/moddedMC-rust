@@ -364,6 +364,17 @@ written. Adopt each reviewed port separately using the existing command.
 Existing locked generators still use the normal update, `--against` and
 `--regenerate` paths below.
 
+For an already locked `block_defaults` module, append a new complete reviewed
+constructor-state binding and use
+`--modules --extend-block-defaults <prior-full-commit>` against the exact
+current primary archive. The existing
+guard reproduces the old tracked rules, generated module and every old selected
+proof before allowing the new binding. A new port family still uses the initial
+writer followed by separate adoption. Native code may consume all-boolean
+constants or an exact complete selector for a mixed direction/boolean state;
+preserve the old registration order, placement overrides and state transitions.
+This is default-state data, not a new gameplay qualification.
+
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.

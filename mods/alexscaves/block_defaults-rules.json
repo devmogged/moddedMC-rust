@@ -28,6 +28,15 @@
         "waterlogged"
       ],
       "boolean_constants": true
+    },
+    "nuclear_furnace_component": {
+      "owner": "com/github/alexmodguy/alexscaves/server/block/NuclearFurnaceComponentBlock",
+      "super": "net/minecraft/world/level/block/Block",
+      "constructor": "()V",
+      "properties": [
+        "active"
+      ],
+      "boolean_constants": true
     }
   },
   "domains": {
