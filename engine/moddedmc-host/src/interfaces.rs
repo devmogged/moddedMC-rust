@@ -1423,17 +1423,16 @@ fn query_region(
         let region = Vector2::new(x, z);
         // A failed open can retain unloaded writes. Metadata observes those
         // writes; the legacy read still reports unknown until disk is readable.
-        completion.status = Some(if metadata {
-            level
-                .region_chunk_info(region)
-                .await
-                .map(|slot| terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
-        } else {
-            level
-                .region_chunk_statuses(region)
-                .await
-                .map(|slot| status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known)))
-        });
+        completion.status =
+            Some(if metadata {
+                level.region_chunk_info(region).await.map(|slot| {
+                    terrain_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known))
+                })
+            } else {
+                level.region_chunk_statuses(region).await.map(|slot| {
+                    status_byte(slot.map_or(RegionSlot::Unknown, RegionSlot::from_known))
+                })
+            });
         drop(completion);
     });
     drop(gate);
@@ -3169,7 +3168,10 @@ mod region_tests {
     #[test]
     fn metadata_does_not_change_legacy_status_bytes() {
         assert_eq!(status_byte(RegionSlot::Unknown), abi::REGION_STATUS_UNKNOWN);
-        assert_eq!(terrain_byte(RegionSlot::Unknown), abi::REGION_STATUS_UNKNOWN);
+        assert_eq!(
+            terrain_byte(RegionSlot::Unknown),
+            abi::REGION_STATUS_UNKNOWN
+        );
         assert_eq!(
             status_byte(RegionSlot::from_known(None)),
             abi::REGION_STATUS_EMPTY
