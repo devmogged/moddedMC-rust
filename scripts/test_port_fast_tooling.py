@@ -63,6 +63,12 @@ class PackModTests(unittest.TestCase):
                 pack_mod.resolve_dependencies("demo", ["demo"], root)
 
     def test_tracked_test_fixture_include_preflight(self):
+        self._with_isolated_git_fixture(self._exercise_tracked_test_fixture_include_preflight)
+
+    def test_tracked_generated_module_lock_preflight(self):
+        self._with_isolated_git_fixture(self._exercise_tracked_generated_module_lock_preflight)
+
+    def _with_isolated_git_fixture(self, exercise):
         import subprocess
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -121,7 +127,7 @@ class PackModTests(unittest.TestCase):
                         # Apply the same isolation to the real preflight's Git
                         # subprocesses and to the fixture's mutating commands.
                         with mock.patch.dict(os.environ, isolated_git_env(), clear=True):
-                            self._exercise_tracked_test_fixture_include_preflight(root)
+                            exercise(root)
                 finally:
                     self.assertEqual(caller_state(), before)
 
@@ -213,6 +219,99 @@ class PackModTests(unittest.TestCase):
             receipt = pack_mod.check_test_fixture_includes(root, ["alpha"])
             self.assertEqual(receipt["revision"], original)
             self.assertEqual([row["path"] for row in receipt["fixtures"]], ["tests/fixtures/real.json"])
+
+    def _exercise_tracked_generated_module_lock_preflight(self, root):
+        import subprocess
+        from port_modules import LOCK, RUST, OUTPUTS, port_sync
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True).stdout
+
+        def write(path, data):
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            return target
+
+        def member(crate, family, rules):
+            prefix = f"mods/{crate}/"
+            relative = RUST[family]
+            source = write(prefix + relative, b"pub(crate) const RELEASED: u8 =\n    1;\n")
+            declared = {}
+            for name, value in rules.items():
+                write(prefix + name, value)
+                declared[name] = port_sync.digest(value)
+            return source, dict(path=relative, sha256=port_sync.digest(source.read_bytes()),
+                                rules=declared, resources={"resources/projected.json": "0" * 64})
+
+        def lock(crate, rows):
+            data = dict(format=1, package=crate, mods=[crate], sha256="1" * 64, modules=rows)
+            write(f"mods/{crate}/{LOCK}", json.dumps(data).encode())
+
+        git("init")
+        git("config", "user.name", "Fixture Test")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "core.autocrlf", "false")
+        for crate in ("alpha", "beta", "gamma"):
+            write(f"mods/{crate}/Cargo.toml", ('[package]\nname="' + crate + '"\n').encode())
+            write(f"mods/{crate}/src/lib.rs", b"// selected source\n")
+        # Exact current machine, settings and provider record shape. A resource
+        # projection and a non-Rust family are intentionally not admitted here.
+        alpha_source, machine = member("alpha", "machine", {"machine-rules.json": b"{}\r\n"})
+        _, settings = member("gamma", "settings", {
+            "settings-rules.json": b"{}\n", "settings-provider.json": b"{}\n"})
+        alpha_rule = root / "mods/alpha/machine-rules.json"
+        lock("alpha", {"machine": machine,
+                       "colors": dict(path=OUTPUTS["colors"], sha256="2" * 64, rules={})})
+        lock("gamma", {"settings": settings})
+        git("add", ".")
+        git("commit", "-m", "exact selected Rust and declared raw policy locks")
+        original = git("rev-parse", "HEAD").decode("ascii").strip()
+        # An untracked optional lock is not a declaration in the selected commit.
+        write(f"mods/beta/{LOCK}", b"not a lock")
+        receipt = pack_mod.check_test_fixture_includes(root, ["gamma,alpha", "beta"])
+        rows = receipt["module_locks"]
+        self.assertEqual([(row["crate"], row["status"]) for row in rows],
+                         [("alpha", "checked"), ("beta", "not_tracked"), ("gamma", "checked")])
+        self.assertEqual((rows[0]["rust_modules"], rows[0]["raw_rules"]), (1, 1))
+        self.assertEqual(rows[0]["non_rust_excluded"], ["colors"])
+        self.assertEqual((rows[2]["rust_modules"], rows[2]["raw_rules"]), (1, 2))
+        self.assertIn("no resources", receipt["module_lock_scope"])
+
+        def change(path, data, message):
+            path.write_bytes(data)
+            git("add", str(path.relative_to(root)))
+            git("commit", "-m", message)
+
+        def restore():
+            git("checkout", "--detach", original)
+
+        # The actual failure class: a newly committed formatted generated file
+        # still has its previous digest in the selected tracked lock.
+        change(alpha_source, b"pub(crate) const RELEASED: u8 = 1;\n", "stale generated")
+        with self.assertRaisesRegex(ValueError, "generated module lock Rust digest mismatch.*release_"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        change(alpha_rule, b"{\"changed\": true}\n", "stale rule")
+        with self.assertRaisesRegex(ValueError, "generated module lock raw rule digest mismatch.*machine-rules"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        git("rm", "--cached", str(alpha_rule.relative_to(root)))
+        git("commit", "-m", "declared rule not tracked")
+        self.assertTrue(alpha_rule.is_file())
+        with self.assertRaisesRegex(ValueError, "untracked or nonregular.*machine-rules"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        alpha_rule.unlink()
+        restore()
+        git("rm", str(alpha_source.relative_to(root)))
+        git("commit", "-m", "declared Rust output missing")
+        with self.assertRaisesRegex(ValueError, "missing tracked generated Rust declared"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
+        restore()
+        # A tracked missing lock is not the optional beta case.
+        (root / f"mods/alpha/{LOCK}").unlink()
+        with self.assertRaisesRegex(ValueError, "missing fixture preflight path.*module-lock"):
+            pack_mod.check_test_fixture_includes(root, ["alpha"])
 
     def test_released_machine_recipe_fixture_include_sites(self):
         # Three existing independent mod consumers of the direct literal pattern.

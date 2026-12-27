@@ -162,8 +162,66 @@ def literal_fixture_sites(text: str, source: str) -> tuple[list[dict], list[dict
     return sites, unsupported
 
 
+def check_declared_generated_rust(root, selected, entries, tree, tracked_bytes, modules):
+    """Check only existing tracked locks, Rust outputs and their declared raw rule digests."""
+    outputs, rules, receipts = {}, {}, []
+
+    def pin(value, where):
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+            raise ValueError(f"invalid generated module lock digest: {where}")
+        return value
+
+    for crate in selected:
+        prefix = f"mods/{crate}/"
+        port = root / prefix
+        lock_path = prefix + modules.LOCK
+        if lock_path not in entries:
+            # An optional local/untracked lock is not a selected HEAD declaration.
+            receipts.append(dict(crate=crate, status="not_tracked"))
+            continue
+        raw = tracked_bytes(lock_path, entries, where="selected module lock")
+        lock = modules.decode_module_lock(port, raw)
+        checked, excluded, crate_rules = 0, [], set()
+        for family, record in sorted(lock["modules"].items()):
+            relative = modules.RUST.get(family, "")
+            if not relative.startswith("src/") or not relative.endswith(".rs"):
+                excluded.append(family)
+                continue
+            path = prefix + relative
+            if not isinstance(record, dict) or record.get("path") != relative:
+                raise ValueError(f"invalid locked generated Rust path: {lock_path} ({family})")
+            if path not in entries:
+                raise ValueError(f"missing tracked generated Rust declared by {lock_path}: {path}")
+            if path in outputs:
+                raise ValueError(f"duplicate locked generated Rust path: {path}")
+            outputs[path] = pin(record.get("sha256"), path)
+            declared = record.get("rules")
+            known = {item.name for item in modules.policies(port, family)}
+            if not isinstance(declared, dict) or not declared.keys() <= known:
+                raise ValueError(f"invalid raw rule declarations: {lock_path} ({family})")
+            for name, expected in declared.items():
+                rule = prefix + name
+                expected = pin(expected, rule)
+                if rule in rules and rules[rule] != expected:
+                    raise ValueError(f"conflicting locked raw rule digests: {rule}")
+                rules[rule] = expected
+                crate_rules.add(rule)
+            checked += 1
+        receipts.append(dict(crate=crate, status="checked", lock=lock_path, blob=entries[lock_path][2],
+                             rust_modules=checked, raw_rules=len(crate_rules), non_rust_excluded=excluded))
+
+    members = tree(sorted(rules))
+    for rule, expected in sorted(rules.items()):
+        raw = tracked_bytes(rule, members, where="declared generated module rule")
+        if modules.port_sync.digest(raw) != expected:
+            raise ValueError(f"generated module lock raw rule digest mismatch: {rule}")
+    return outputs, receipts
+
+
 def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
-    """Check the recognized fixture closure of selected tracked Rust source at HEAD."""
+    """Check recognized fixtures and declared generated Rust/rules at selected tracked HEAD."""
+    import port_modules
+
     root = root.resolve(strict=True)
     selected = sorted({name.strip() for raw in crates for name in raw.split(",") if name.strip()})
     if not selected or any(not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name) for name in selected):
@@ -245,7 +303,8 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
         return raw
 
     prefixes = [f"mods/{crate}/{name}" for crate in selected
-                for name in ("Cargo.toml", "build.rs", "src", "tests", "examples", "benches")]
+                for name in ("Cargo.toml", "build.rs", "src", "tests", "examples", "benches",
+                             port_modules.LOCK)]
     entries = tree(prefixes)
     sources = sorted(path for path in entries if path.endswith(".rs"))
     if len(sources) > 4096:
@@ -256,10 +315,14 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
         if not any(path.startswith(f"mods/{crate}/") for path in sources):
             raise ValueError(f"no tracked Rust source for {crate}")
 
+    locked_outputs, module_locks = check_declared_generated_rust(
+        root, selected, entries, tree, tracked_bytes, port_modules)
     sites, unsupported = [], []
     for source in sources:
-        found, skipped = literal_fixture_sites(
-            tracked_bytes(source, entries, where="selected Rust source").decode("utf-8"), source)
+        raw = tracked_bytes(source, entries, where="selected Rust source")
+        if source in locked_outputs and port_modules.port_sync.digest(raw) != locked_outputs[source]:
+            raise ValueError(f"generated module lock Rust digest mismatch: {source}")
+        found, skipped = literal_fixture_sites(raw.decode("utf-8"), source)
         sites.extend(found)
         unsupported.extend(skipped)
     if len(sites) + len(unsupported) > 4096:
@@ -277,7 +340,9 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
     if head() != revision:
         raise ValueError("fixture preflight HEAD changed during inspection")
     return dict(revision=revision, crates=selected, source_files=len(sources), fixtures=fixtures,
-                unsupported_macros=unsupported, scope="direct literal test fixture includes")
+                unsupported_macros=unsupported, scope="direct literal test fixture includes",
+                module_locks=module_locks,
+                module_lock_scope="declared Rust and raw rule lock digests (LF-normalized; no resources)")
 
 
 # Only the observed shared app `pack` SDK collision is covered here. A local
@@ -741,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--guard-shared-sdk-cache", action="store_true",
                       help="check external shared pack SDK source inside the existing sole writer; no build/pack")
     parser.add_argument("--check-test-fixture-includes", action="store_true",
-                        help="with -c, check direct tracked test fixture includes before scoped Cargo; no pack")
+                        help="with -c, check tracked test fixture includes and declared Rust/rule locks; no pack")
     parser.add_argument("-o", "--out-dir", type=Path, help="Output directory (default: target/mods)")
     parser.add_argument(
         "--profile",
