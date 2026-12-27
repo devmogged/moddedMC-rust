@@ -1,0 +1,619 @@
+# packages: sophisticated-storage.mmc sophisticated-backpacks.mmc
+# Linked ordinary single-cell Compression zero denomination outranks a separate paid Input Filter; real attached alias, remote primary, hand and Hopper, cold custody.
+seed 27041
+area 0 148 0 15 157 15
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+completed-clock
+cmd forceload add 0 0 15 15
+cmd execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_LOADED
+expect \bLCR_LOADED$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 156 15 minecraft:air
+cmd setblock 4 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 6 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 10 150 5 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 5 150 6 sophisticatedstorage:copper_barrel[facing=south]
+cmd setworldspawn 5 150 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd gamemode survival TestClient
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 4 150 5 sophisticatedstorage:copper_barrel if block 10 150 5 sophisticatedstorage:copper_barrel unless data block 4 150 5 Items[0] unless data block 10 150 5 Items[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 UpgradeItems[0] unless data block 6 150 5 UpgradeItems[0] unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_EMPTY
+expect \bLCR_EMPTY$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={LinkedRank:4810}] 1
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={LinkedRank:4811}] 1
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:ice 1
+cmd item replace entity TestClient hotbar.4 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={LinkedRank:4815}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:packed_ice 1
+cmd item replace entity TestClient hotbar.7 with minecraft:packed_ice[minecraft:custom_data={LinkedRank:4817}] 1
+cmd item replace entity TestClient hotbar.8 with sophisticatedcore:ender_linker[minecraft:custom_data={LinkedRank:4818}] 1
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:controller",count:1,components:{"minecraft:custom_data":{LinkedRank:4810}}}] if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_REAL_FUNDS
+expect \bLCR_REAL_FUNDS$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if data block 10 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data block 10 150 5 {"sophisticatedstorage:compression_bank_size":5b} unless data entity TestClient Inventory[{Slot:1b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_COMPRESSION_PAID
+expect \bLCR_COMPRESSION_PAID$
+cmd tp TestClient 6.5 150 2.5 0 25
+client wait_position {"pos":[6.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":2}
+client look_at {"pos":[6.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[6,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data entity TestClient Inventory[{Slot:2b}] unless data block 6 150 5 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_FILTER_PAID
+expect \bLCR_FILTER_PAID$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/84/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/86/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/86/count","equals":3}
+client-step 18 slot_click {"slot":86,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":6,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if data block 10 150 5 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data block 10 150 5 Items[{Slot:2b,id:"minecraft:ice",count:1}] if data block 10 150 5 Items[{Slot:6b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data block 10 150 5 Items[{Slot:0b}] unless data block 10 150 5 Items[{Slot:1b}] unless data block 10 150 5 "sophisticatedstorage:memorySlots"."0" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."1" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."2" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."3" unless data block 10 150 5 "sophisticatedstorage:memorySlots"."4" unless data entity TestClient Inventory[{Slot:3b}] unless data entity TestClient Inventory[{Slot:5b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_REAL_ZERO_RUNG
+expect \bLCR_REAL_ZERO_RUNG$
+client hotbar_select {"slot":8}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if data block 10 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_LINK_PRIMARY_PAID
+expect \bLCR_LINK_PRIMARY_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] run say LCR_LINK_ALIAS_PAID
+expect \bLCR_LINK_ALIAS_PAID$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,149,5],"face":"up"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_CONTROLLER_PAID
+expect \bLCR_CONTROLLER_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_ALIAS_ZERO_READY
+expect \bLCR_ALIAS_ZERO_READY$
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":7}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say LCR_MARKED_REFUSED
+expect \bLCR_MARKED_REFUSED$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 20
+completed-clock
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+client hotbar_select {"slot":4}
+client look_at {"pos":[5.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_RANK_PAID
+expect \bLCR_HAND_RANK_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_ALIAS_VIEW_PAID
+expect \bLCR_HAND_ALIAS_VIEW_PAID$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 0 0 15 15
+cmd execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_HAND_COLD_LOADED
+expect \bLCR_HAND_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_COLD_PAID
+expect \bLCR_HAND_COLD_PAID$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/85/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/85/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":85,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HAND_REMOTE_RETURN
+expect \bLCR_HAND_REMOTE_RETURN$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd tp TestClient 5.5 150 2.5 0 25
+client wait_position {"pos":[5.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+cmd setblock 5 151 5 minecraft:hopper[facing=down]
+cmd setblock 6 151 5 minecraft:redstone_block
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=false] unless data block 5 151 5 Items[0] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] run say LCR_HOPPER_DISABLED
+expect \bLCR_HOPPER_DISABLED$
+client look_at {"pos":[5.5,151.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[5,151,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.HopperScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/38/count","equals":1}
+client-step 18 slot_click {"slot":38,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":0,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=false] if data block 5 151 5 Items[{Slot:0b,id:"minecraft:packed_ice",count:1}] unless data block 5 151 5 Items[1] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] run say LCR_HOPPER_OFFER_PAID
+expect \bLCR_HOPPER_OFFER_PAID$
+completed-clock
+cmd setblock 6 151 5 minecraft:air
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+tick 40
+completed-clock
+cmd time query gametime
+expect ^(?:The game time is [0-9]+ tick\(s\)|The time is [0-9]+)$
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_RANK_PAID
+expect \bLCR_HOPPER_RANK_PAID$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+client assert_no_render_errors
+client disconnect
+restart
+completed-clock
+cmd forceload add 0 0 15 15
+cmd execute if loaded 4 150 5 if loaded 10 150 5 run say LCR_HOPPER_COLD_LOADED
+expect \bLCR_HOPPER_COLD_LOADED$
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+completed-clock
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if block 5 151 5 minecraft:hopper[facing=down,enabled=true] unless data block 5 151 5 Items[0] unless data entity TestClient Inventory[{Slot:6b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_COLD_PAID
+expect \bLCR_HOPPER_COLD_PAID$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":10}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client read_screen
+client assert_result {"pointer":"/slots/87/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/87/count","equals":0}
+client-step 18 slot_click {"slot":1,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":87,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 18 slot_click {"slot":2,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:ice"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":84,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/6/count","equals":3}
+client-step 18 slot_click {"slot":6,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 18 slot_click {"slot":86,"button":0}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_HOPPER_REMOTE_RETURN
+expect \bLCR_HOPPER_REMOTE_RETURN$
+cmd tp TestClient 4.5 150 2.5 0 25
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[4,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/properties/name","equals":"Compression Upgrade"}
+client-step 18 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:controller"}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_FINAL_WRAPPER_AND_NO_COPY
+expect \bLCR_FINAL_WRAPPER_AND_NO_COPY$
+cmd execute unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+cmd tp TestClient 10.5 150 2.5 0 25
+client wait_position {"pos":[10.5,150,2.5],"tolerance":0.2}
+client wait_chunks
+completed-clock
+client hotbar_select {"slot":2}
+client look_at {"pos":[10.5,150.55,5.02]}
+client assert_pick {"expected":{"type":"block","block_pos":[10,150,5],"face":"north"}}
+client-step 18 use {"ticks":1}
+completed-clock
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/6/count","equals":0}
+client read_screen
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client close_screen
+completed-clock
+cmd execute if block 5 150 5 sophisticatedstorage:controller if data block 4 150 5 "sophisticatedstorage:adjacent_controller" if data block 6 150 5 "sophisticatedstorage:adjacent_controller" if data block 5 150 6 "sophisticatedstorage:adjacent_controller" unless data block 10 150 5 "sophisticatedstorage:adjacent_controller" if data block 10 150 5 "sophisticatedstorage:shared_bank" if data block 4 150 5 "sophisticatedstorage:shared_bank" unless data block 10 150 5 Items[0] unless data block 4 150 5 Items[0] unless data block 10 150 5 UpgradeItems[0] unless data block 4 150 5 UpgradeItems[0] unless data block 10 150 5 "sophisticatedstorage:compression_bank_size" unless data block 4 150 5 "sophisticatedstorage:compression_bank_size" if data block 6 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4812,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] unless data block 6 150 5 Items[0] unless data block 5 150 6 Items[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=10,dz=15] if data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{LinkedRank:4811}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:packed_ice",count:1,components:{"minecraft:custom_data":{LinkedRank:4817}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:ice",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{LinkedRank:4815}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:controller"}] if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{LinkedRank:4818}}}].components."minecraft:custom_data"."moddedmc:data" run say LCR_FINAL_REMOTE_EMPTY
+expect \bLCR_FINAL_REMOTE_EMPTY$
+cmd clear TestClient minecraft:packed_ice 0
+expect ^Found 3 matching item
+cmd clear TestClient minecraft:ice 0
+expect ^Found 1 matching item
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 3 matching item
+cmd clear TestClient sophisticatedstorage:compression_upgrade 0
+expect ^Found 1 matching item
+cmd clear TestClient sophisticatedcore:ender_linker 0
+expect ^Found 1 matching item
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 4 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Group
+expect (?i)following block data: -?[0-9]+l$
+cmd data get block 10 150 5 "sophisticatedstorage:shared_bank".Member
+expect (?i)following block data: -?[0-9]+l$
+cmd data get entity TestClient UUID
+expect following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client assert_no_render_errors
+client disconnect
+stop
