@@ -35,6 +35,11 @@ MAX_CAPPED_CHAIN = 16
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Native exclusion checks use unchecked signed chunk +/- radius arithmetic
+# and visit an inclusive square per referenced set. Keep a conservative
+# importer review limit (not a claim about the current upstream codec).
+# Radius zero retains the previously admitted same-chunk native behavior.
+MAX_STRUCTURE_EXCLUSION_RADIUS = 16
 VANILLA = ASSETS / "datapack/data"
 PROCESSORS = {"rule", "block_rot", "block_age", "block_ignore", "gravity", "protected_blocks", "blackstone_replace",
               "jigsaw_replacement", "lava_submerged_block", "capped", "nop"}
@@ -1937,8 +1942,11 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread separation")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
-            if native_i32(zone.get("chunk_count"), "structure exclusion radius") < 0:
+            radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
+            if radius < 0:
                 raise ValueError("negative structure exclusion radius")
+            if radius > MAX_STRUCTURE_EXCLUSION_RADIUS:
+                raise ValueError("review structure exclusion radius above bounded admission")
             other = zone.get("other_set")
             # The runtime HolderSet accepts one ID or a list of literal IDs.
             # It does not resolve structure-set exclusion tags yet.
