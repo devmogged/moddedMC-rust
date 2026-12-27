@@ -1,3 +1,4 @@
+# -Seed 2091
 # A paid carried camp treats exact released ordinary mod terrain like vanilla ground, not its containers.
 mods target/mods/sophisticated-backpacks.mmc target/mods/alexscaves.mmc target/mods/farmersdelight.mmc
 start
@@ -55,9 +56,24 @@ bot expect inventory-within 12 slot 10 minecraft:red_bed 1
 bot inventory-close
 await 10 did: inventory-close
 bot action sophisticatedbackpacks:inventory_interaction pressed
-wait 0.8
-await-cmd 12 \bSOIL_SUBCLASS_REFUSED$ && execute if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:514}}}] run say SOIL_SUBCLASS_REFUSED
-# Use a fresh physical cell; the rejected Rich Soil is left in place.
+await-cmd 12 \bRICH_SOIL_2294_PAID$ && execute if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3009 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3009 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity camper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{TerrainCamp:516}}}] run say RICH_SOIL_2294_PAID
+# .2294 removed the passive-class gate. Recover the same paid carrier before the original container and Galena controls.
+cmd tp camper 3009.5 150 3007.5 180 30
+await 12 \[bot\] teleported to .*3009\.5.*3007\.5
+bot hotbar 0
+await 10 did: hotbar 0
+bot look-at 3009.5 150.25 3005.97
+await 10 did: look-at
+await-cmd 12 ^Test passed$ && execute if data entity camper {SelectedItemSlot:0} unless data entity camper Inventory[{Slot:0b}] if block 3009 150 3005 sophisticatedbackpacks:netherite_backpack_block
+bot input sneak
+await 10 did: input sneak
+wait 0.5
+bot use 3009 150 3005 south
+await 10 did: use 3009 150 3005 south
+bot input none
+await 10 did: input none
+await-cmd 12 \bRICH_SOIL_2294_RETURNED$ && execute if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 minecraft:air if block 3009 150 3004 minecraft:air if block 3009 150 3003 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",count:1,components:{"minecraft:custom_data":{TerrainCamp:514}}}] unless data entity camper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",components:{"minecraft:custom_data":{TerrainCamp:515}}}] unless data entity camper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{TerrainCamp:516}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] run say RICH_SOIL_2294_RETURNED
+# Keep the original Carrot Crate and Galena actions on the recovered physical carrier.
 cmd setblock 3011 149 3005 farmersdelight:carrot_crate
 cmd tp camper 3011.5 150 3007.1 180 45
 await 12 \[bot\] teleported to .*3011\.5.*3007\.1
