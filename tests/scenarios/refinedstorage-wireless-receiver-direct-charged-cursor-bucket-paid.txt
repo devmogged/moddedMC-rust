@@ -130,8 +130,8 @@ bot menu-mark closed
 await 12 ^\[bot\] did: menu-mark closed$
 bot use 1025 150 1024 north
 await 12 ^\[bot\] did: use 1025 150 1024 north$
-bot expect inventory-within 10 menu-after 90
-await 12 ^\[bot\] did: expect inventory-within 10 menu-after 90$
+bot expect inventory-within 10 menu-after 63
+await 12 ^\[bot\] did: expect inventory-within 10 menu-after 63$
 bot expect inventory-within 10 slot 54 minecraft:gold_ingot 9
 await 12 ^\[bot\] did: expect inventory-within 10 slot 54 minecraft:gold_ingot 9$
 bot inventory-click 54 shift-left
