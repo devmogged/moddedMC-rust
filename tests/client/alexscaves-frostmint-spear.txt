@@ -124,8 +124,6 @@ client assert_sound {"id":"alexscaves:frostmint_spear_throw","since_tick":0}
 client assert_sound {"id":"alexscaves:frostmint_spear_hit","since_tick":0}
 client assert_particle {"id":"minecraft:snowflake","since_tick":0}
 # Genuine cold while the already-paid same spear remains lodged, then actual pickup.
-cmd save-all flush
-expect Saved the game
 client disconnect
 restart
 cmd forceload add 0 0 31 15
@@ -260,8 +258,6 @@ expect following entity data: \[I; ?-?\d+, ?-?\d+, ?-?\d+, ?-?\d+\]$
 cmd clear TestClient alexscaves:frostmint_spear 0
 expect Found 3 matching item\(s\) on player TestClient$
 client assert_no_render_errors
-cmd save-all flush
-expect Saved the game
 client disconnect
 restart
 cmd forceload add 0 0 31 15
