@@ -255,6 +255,7 @@ expect following entity data: \[(?:\{.*\})?\]$
 completed-clock
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+client disconnect
 restart
 cmd forceload add 0 0 31 15
 client join
@@ -506,6 +507,7 @@ expect following entity data: \[(?:\{.*\})?\]$
 completed-clock
 cmd time query gametime
 expect The game time is \d+ tick\(s\)$
+client disconnect
 restart
 cmd forceload add 0 0 31 15
 client join
