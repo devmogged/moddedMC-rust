@@ -62,7 +62,8 @@ public final class TimedBlockModels {
             var model = Identifier.tryParse(string(data.get("model")));
             String incarnation = string(data.get("incarnation"));
             int remaining = integer(data.get("remaining")), lifetime = integer(data.get("lifetime"));
-            if (model == null || incarnation.isEmpty() || incarnation.length() > 32 || lifetime < 1
+            if (model == null || model.getPath().isEmpty() || incarnation.isEmpty() || incarnation.length() > 32
+                    || lifetime < 1
                     || lifetime > 12000 || remaining < 0 || remaining > lifetime) return null;
             float amplitude = boundedNumber(data.get("amplitude"), lifetime / 2f);
             float frequency = boundedNumber(data.get("frequency"), 2);
