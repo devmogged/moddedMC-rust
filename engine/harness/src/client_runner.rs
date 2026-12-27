@@ -343,6 +343,7 @@ impl Run<'_> {
                 Some(json!({"line":found}))
             }
             Action::ExpectStartup(regex) => return self.startup_receipt(regex),
+            Action::CompletedClock => Some(self.completed_clock()?),
             Action::Tick(count) => {
                 let server = self.server.as_mut().ok_or("server is not running")?;
                 advance(server, &mut self.elapsed, *count)?;
@@ -362,6 +363,15 @@ impl Run<'_> {
             }
         };
         Ok((Status::Pass, result, None))
+    }
+
+    fn completed_clock(&mut self) -> Result<Value, String> {
+        if self.live.is_some() || !matches!(self.options.subject, ServerProgram::Pumpkin(_)) {
+            return Err("completed-clock requires a frozen native subject".into());
+        }
+        let server = self.server.as_mut().ok_or("server is not running")?;
+        let (game_time, receipt) = server.await_completed_clock(self.elapsed)?;
+        Ok(json!({"completed_game_time":game_time,"receipt":receipt}))
     }
 
     fn startup_receipt(
@@ -535,6 +545,7 @@ impl Run<'_> {
         if command == "disconnect" {
             self.client_teardown_failed = true;
         }
+        let action_deadline = Instant::now() + Duration::from_millis(timeout_ms);
         let reply = client.wire.request_with(command, &args, timeout_ms, || {
             if action.server_ticks != 0 {
                 advance(server, &mut self.elapsed, action.server_ticks)?;
@@ -544,15 +555,18 @@ impl Run<'_> {
         if live.is_none() {
             server.verify_clock(self.elapsed)?;
         }
-        let status = match reply.status.as_str() {
-            "PASS" => Status::Pass,
-            "FAIL" => Status::Fail,
-            "BLOCKED" => Status::Blocked,
-            "MANUAL_REVIEW" => Status::ManualReview,
-            _ => return Err("unrecognized client status".into()),
-        };
+        let status = client_reply_status(&reply)?;
         if command == "disconnect" && status == Status::ManualReview {
             return Err("client did not acknowledge a disconnected state".into());
+        }
+        if status == Status::Pass
+            && command == "hotbar_select"
+            && matches!(self.options.subject, ServerProgram::Pumpkin(_))
+        {
+            require_native_hotbar_receipt(server, &args, &reply, self.connected, action_deadline)?;
+            if live.is_none() {
+                server.verify_clock(self.elapsed)?;
+            }
         }
         if status == Status::Pass {
             match command {
@@ -575,6 +589,38 @@ impl Run<'_> {
                 .map(|error| format!("{}: {}", error.code, error.message)),
         ))
     }
+}
+
+fn client_reply_status(reply: &Reply) -> Result<Status, String> {
+    Ok(match reply.status.as_str() {
+        "PASS" => Status::Pass,
+        "FAIL" => Status::Fail,
+        "BLOCKED" => Status::Blocked,
+        "MANUAL_REVIEW" => Status::ManualReview,
+        _ => return Err("unrecognized client status".into()),
+    })
+}
+
+fn require_native_hotbar_receipt(
+    server: &mut Server,
+    args: &Value,
+    reply: &Reply,
+    connected: bool,
+    action_deadline: Instant,
+) -> Result<(), String> {
+    let slot = args["slot"]
+        .as_u64()
+        .and_then(|slot| u8::try_from(slot).ok())
+        .filter(|slot| *slot <= 8)
+        .ok_or("invalid stock hotbar slot")?;
+    if !connected || reply.result["slot"].as_u64() != Some(u64::from(slot)) {
+        return Err("stock hotbar local receipt or active actor did not match the request".into());
+    }
+    let deadline = action_deadline.min(Instant::now() + Duration::from_secs(5));
+    // A real key selection and its outbound client sync are not a native
+    // acknowledgement. Wait only for the actual read-only server receipt,
+    // without advancing a frozen scenario's game clock.
+    server.await_selected_hotbar(USERNAME, slot, deadline)
 }
 
 fn map_client_ids(value: &mut Value, ids: &BTreeMap<String, String>) {

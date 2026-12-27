@@ -1,53 +1,12 @@
 //! Server settings shared by the controller, limited barrels and packing.
 use std::sync::OnceLock;
 
-use crate::release_settings;
-
-#[derive(Clone, Copy)]
-pub(crate) struct GeneralConfig {
-    pub(crate) controller_range: u32,
-    pub(crate) count_dyeing: bool,
-    pub(crate) too_many_item_entity_drops: u64,
-}
-
-impl Default for GeneralConfig {
-    fn default() -> Self {
-        Self {
-            controller_range: release_settings::CONTROLLER_RANGE,
-            count_dyeing: release_settings::LIMITED_BARREL_COUNT_DYEING_ENABLED,
-            too_many_item_entity_drops: release_settings::TOO_MANY_ITEM_ENTITY_DROPS,
-        }
-    }
-}
+pub(crate) use crate::release_settings::JsonGeneralConfig as GeneralConfig;
 
 impl GeneralConfig {
     fn parse(bytes: &[u8]) -> Option<Self> {
         let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-        let object = json.as_object()?;
-        let defaults = Self::default();
-        let controller_range = match object.get("controllerRange") {
-            None => defaults.controller_range,
-            Some(value) => u32::try_from(value.as_u64()?).ok()?,
-        };
-        if !(4..=64).contains(&controller_range) {
-            return None;
-        }
-        let count_dyeing = match object.get("limitedBarrelCountDyeingEnabled") {
-            None => defaults.count_dyeing,
-            Some(value) => value.as_bool()?,
-        };
-        let too_many_item_entity_drops = match object.get("tooManyItemEntityDrops") {
-            None => defaults.too_many_item_entity_drops,
-            Some(value) => value.as_u64()?,
-        };
-        if too_many_item_entity_drops > 1000 {
-            return None;
-        }
-        Some(Self {
-            controller_range,
-            count_dyeing,
-            too_many_item_entity_drops,
-        })
+        Self::read_value(&json)
     }
 }
 
@@ -97,4 +56,67 @@ pub(crate) fn configure() {
 
 pub(crate) fn get() -> GeneralConfig {
     CONFIG.get().copied().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod generated_general_tests {
+    use super::*;
+    use crate::release_settings;
+
+    fn previous(bytes: &[u8]) -> Option<(u32, bool, u64)> {
+        let json: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+        let object = json.as_object()?;
+        let controller_range = match object.get("controllerRange") {
+            None => release_settings::CONTROLLER_RANGE,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        };
+        if !(4..=64).contains(&controller_range) {
+            return None;
+        }
+        let count_dyeing = match object.get("limitedBarrelCountDyeingEnabled") {
+            None => release_settings::LIMITED_BARREL_COUNT_DYEING_ENABLED,
+            Some(value) => value.as_bool()?,
+        };
+        let too_many_item_entity_drops = match object.get("tooManyItemEntityDrops") {
+            None => release_settings::TOO_MANY_ITEM_ENTITY_DROPS,
+            Some(value) => value.as_u64()?,
+        };
+        (too_many_item_entity_drops <= 1000).then_some((
+            controller_range,
+            count_dyeing,
+            too_many_item_entity_drops,
+        ))
+    }
+
+    #[test]
+    fn generated_general_preserves_value_admission_and_last_key_wins() {
+        for input in [
+            "{}",
+            r#"{"controllerRange":4,"limitedBarrelCountDyeingEnabled":false,"tooManyItemEntityDrops":0}"#,
+            r#"{"controllerRange":64,"tooManyItemEntityDrops":1000,"unknown":true}"#,
+            r#"{"controllerRange":3}"#,
+            r#"{"controllerRange":65}"#,
+            r#"{"controllerRange":4294967296}"#,
+            r#"{"controllerRange":4.0}"#,
+            r#"{"controllerRange":-1}"#,
+            r#"{"controllerRange":null}"#,
+            r#"{"limitedBarrelCountDyeingEnabled":1}"#,
+            r#"{"tooManyItemEntityDrops":1001}"#,
+            r#"{"tooManyItemEntityDrops":"200"}"#,
+            r#"{"controllerRange":3,"controllerRange":4}"#,
+            r#"{"controllerRange":4,"controllerRange":3}"#,
+            "[]",
+            "null",
+            "not json",
+        ] {
+            let actual = GeneralConfig::parse(input.as_bytes()).map(|s| {
+                (
+                    s.controller_range,
+                    s.count_dyeing,
+                    s.too_many_item_entity_drops,
+                )
+            });
+            assert_eq!(actual, previous(input.as_bytes()), "{input}");
+        }
+    }
 }

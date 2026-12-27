@@ -545,12 +545,14 @@ def extract(path, selection, blocks=False):
     return release, supported, skipped
 
 
-def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=None):
+def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=None, preloaded=None):
     pending = []
     size = entries = 0
-    for path in paths:
-        reg = port_blocks.BlockRegistrations() if blocks else factory()
-        release = Release(path, reg, basin_bucket=basin_bucket)
+    items = (preloaded if preloaded is not None else
+             ((Release(path, reg, basin_bucket=basin_bucket), reg)
+              for path in paths
+              for reg in (port_blocks.BlockRegistrations() if blocks else factory(),)))
+    for release, reg in items:
         # Bound retained data as well as the bytecode passed to the JDK.
         weight = len(reg.classes) + reg.lang_bytes + sum(len(raw) for _, raw in release.data.values())
         if blocks:
@@ -567,13 +569,13 @@ def registration_batches(paths, blocks, factory=Registrations, *, basin_bucket=N
         yield pending
 
 
-def analyze_many(paths, kinds, *, basin_bucket=None, providers=None):
+def analyze_many(paths, kinds, *, basin_bucket=None, providers=None, preloaded=None):
     """Share the registration index across checks. Only opaque registry loops need a second pass."""
     if "factory_strength" in kinds and "blocks" not in kinds:
         raise ValueError("factory strength checks require block declarations")
     if "crops" in kinds and not {"items", "blocks"}.issubset(kinds):
         raise ValueError("crop generation needs both item and block declarations")
-    for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket):
+    for batch in registration_batches(paths, "blocks" in kinds, basin_bucket=basin_bucket, preloaded=preloaded):
         registries = [reg for _, reg in batch]
         groups = method_groups(registries)
         if "factory_strength" in kinds:
@@ -619,9 +621,9 @@ def declaration_delta(supported, old):
     }
 
 
-def release_pairs(entries, kinds, *, basin_bucket=None, providers=None):
+def release_pairs(entries, kinds, *, basin_bucket=None, providers=None, preloaded=None):
     paths = (entry[key] for entry in entries for key in ("jar", "against") if key in entry)
-    results = analyze_many(paths, kinds, basin_bucket=basin_bucket, providers=providers)
+    results = analyze_many(paths, kinds, basin_bucket=basin_bucket, providers=providers, preloaded=preloaded)
     for entry in entries:
         release, current = next(results)
         metadata, updates = {}, {}

@@ -427,12 +427,6 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             "minecraft:arrow",
             "minecraft:item/arrow",
         ),
-        (
-            "alexsmobs:lobster_bucket",
-            "Bucket of Lobster",
-            "minecraft:cod_bucket",
-            "minecraft:item/cod_bucket",
-        ),
     ] {
         items.add_item(
             reg,
@@ -444,6 +438,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             },
         )?;
     }
+    super::fish_bucket::register_cod_carrier(reg, "alexsmobs:lobster_bucket", "Bucket of Lobster")?;
     // The released item is an ordinary, nondamageable stack of size one.
     let defaults = fastnbt::to_bytes(&std::collections::HashMap::from([
         ("id", fastnbt::Value::String("minecraft:paper".into())),

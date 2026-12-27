@@ -59,11 +59,23 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     default: 128,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_ASSEMBLY_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxAssemblyLength",
+    default: 128,
+    bounds: Some((5, 512)),
+};
 pub(crate) const MAX_BLOCKS_MOVED: StartupScalar<i32> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "maxBlocksMoved",
     default: 2048,
     bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_BOGEY_COUNT: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxBogeyCount",
+    default: 20,
+    bounds: Some((1, 200)),
 };
 pub(crate) const MAX_CART_COUPLING_LENGTH: StartupScalar<i32> = StartupScalar {
     section: &["kinetics", "contraptions"],
@@ -107,6 +119,12 @@ pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
     default: 50,
     bounds: Some((10, 2147483647)),
 };
+pub(crate) const MAX_TRACK_PLACEMENT_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["trains"],
+    key: "maxTrackPlacementLength",
+    default: 32,
+    bounds: Some((16, 128)),
+};
 pub(crate) const MECHANICAL_ARM_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["logistics"],
     key: "mechanicalArmRange",
@@ -134,6 +152,12 @@ pub(crate) const MOVE_ITEMS_TO_STORAGE: StartupScalar<bool> = StartupScalar {
 pub(crate) const SURVIVAL_CONTRAPTION_PICKUP: StartupScalar<bool> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "survivalContraptionPickup",
+    default: true,
+    bounds: None,
+};
+pub(crate) const TRAINS_CAUSE_DAMAGE: StartupScalar<bool> = StartupScalar {
+    section: &["trains"],
+    key: "trainsCauseDamage",
     default: true,
     bounds: None,
 };

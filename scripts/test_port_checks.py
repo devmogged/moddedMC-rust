@@ -944,6 +944,8 @@ class GameplayChecks(unittest.TestCase):
         self.assertEqual(row["first"]["reason"], "player quit before the restart join")
         self.assertEqual(row["boot_evidence"], {"status": "partial", "recorded": 1})
         self.assertEqual(row["server_log_sha256"], paths.digest(self.root / row["directory"] / "server.log"))
+        self.assertFalse((self.root / row["directory"] / "mods").exists())
+        self.assertEqual(paths.digest(self.root / "demo.mmc"), expected["demo"])
         boot, = row["boots"]
         self.assertEqual((boot["packages"], boot["loaded"], boot["unexpected"]), (expected, ["demo"], 1))
         self.assertEqual(boot["placeholder_refs"]["status"], "unavailable")

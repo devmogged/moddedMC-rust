@@ -104,6 +104,16 @@ are intentionally not provided.
 3. Writes the binary, `mods/` and `pack.lock` to `target/packs/<id>/<target>/`. The lock records the mod versions and source hashes, engine commit, builder version and a `[[package]]` entry with the SHA-256 of each built `.mmc`.
 4. Caches the output by the hash of the lock and target.
 
+## Converting a world
+
+Back up the world and run `pack-dev --convert-world anvil`, `pump` or `linear`
+from the server directory with the same pack installed. Conversion checks the
+world’s mod list and any pack lock before replacing regions. It reuses the saved
+registry without writing new IDs, carrier assignments or mod records. If an
+updated pack needs new IDs, start the server normally with that pack and stop
+it cleanly before converting. The `--force-upgrade` startup option runs after
+the same content checks as a normal server start.
+
 ## Changing a pack mid-world
 
 - **Adding a mod.** Drop its `.mmc` into `mods/` and restart. The world keeps working; new content shows up in new and existing chunks as the mod places it.

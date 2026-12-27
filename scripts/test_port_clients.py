@@ -19,6 +19,377 @@ import port_trial
 
 
 class ClientTrials(unittest.TestCase):
+    def test_preflight_refuses_connected_restart_and_invalid_swap_before_boot(self):
+        scene = self.tests / "actions.txt"
+        def check(*actions):
+            scene.write_text("\n".join(["start", "client join", *actions, "stop"]))
+            importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: client disconnect"):
+            check("restart")
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: client disconnect"):
+            check("restart # cold boot")
+        with self.assertRaisesRegex(ValueError, "actions.txt:3: slot_click needs integer button"):
+            check('client-step 16 slot_click {"slot":0,"button":6,"mode":"swap"}')
+        check('client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}',
+              "client disconnect", "restart", "client reconnect")
+
+    def test_preflight_refuses_adjacent_literal_item_replace_success_missing_item_name(self):
+        scene = self.tests / "item-replace.txt"
+        # These seven adjacent command/reply pairs occurred in the prior
+        # authored Chain and Ground stock bodies (not seven stock run failures).
+        commands = (
+            "cmd item replace entity TestClient hotbar.0 with "
+            "create:belt_connector[minecraft:custom_data={DrainChain:980}] 1",
+            "cmd item replace entity TestClient hotbar.2 with "
+            "create:item_drain[minecraft:custom_data={DrainChain:983}] 1",
+            "cmd item replace entity TestClient hotbar.1 with "
+            "minecraft:honey_bottle[minecraft:custom_data={DrainChain:981}] 1",
+            "cmd item replace entity TestClient hotbar.3 with "
+            "minecraft:amethyst_shard[minecraft:custom_data={DrainChain:982}] 1",
+            "cmd item replace entity TestClient hotbar.0 with "
+            "create:belt_connector[minecraft:custom_data={DrainGround:1001}] 1",
+            "cmd item replace entity TestClient hotbar.2 with "
+            "create:item_drain[minecraft:custom_data={DrainGround:1003}] 1",
+            "cmd item replace entity TestClient hotbar.3 with "
+            "minecraft:amethyst_shard[minecraft:custom_data={DrainGround:1002}] 1",
+        )
+        bad = "expect Replaced a slot on TestClient$"
+
+        def check(*steps):
+            scene.write_text("\n".join(["start", "client join", *steps, "stop"]), encoding="utf-8")
+            return importer_cohort.stock_fixture_sources(self.tests.parent.parent, scene)
+
+        for command in commands:
+            with self.subTest(command=command), self.assertRaisesRegex(
+                    ValueError, r"item-replace\.txt:3->4: item replace entity success includes"):
+                check(command, bad)
+        with self.assertRaisesRegex(ValueError, r"item-replace\.txt:3->6: item replace entity success includes"):
+            check(commands[0], "# logical adjacency", "", bad)
+        with self.assertRaisesRegex(ValueError, "item replace entity success includes"):
+            check(commands[0], bad.replace("Replaced", "^Replaced"))
+
+        for steps in (
+            (commands[0], r"expect Replaced a slot on TestClient with \[Mechanical Belt\]$"),
+            (commands[0], bad.removesuffix("$")),
+            (commands[0], bad.replace("TestClient$", "other$")),
+            (commands[0], bad.replace("TestClient$", r"TestClient.*$")),
+            (commands[0].replace("entity TestClient", "entity @s"), bad),
+            (commands[0].replace("entity TestClient", "entity other"), bad),
+            ("cmd say Replaced a slot on TestClient", bad),
+            (commands[0], "cmd say Replaced a slot on TestClient", bad),
+            (commands[0], "client wait_chunks", bad),
+            ("# no previous command", bad),
+        ):
+            with self.subTest(steps=steps):
+                check(*steps)
+
+
+    def test_preflight_flags_bare_integer_tp_wait_position_contradictions_with_exact_fixes(self):
+        def check(lines, name="drain"):
+            port_clients.check_client_actions(lines, name)
+
+        # Single-axis Z, X, negative and both-axis contradictions (including aliases and comments).
+        for label, tp_line, wp_line, expected in (
+            ("z-bare", "cmd tp TestClient 4.5 152 8 0 35",
+             'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+             ("Z=8->8.5", "use Z=8.0 in cmd tp")),
+            ("z-large", "cmd /minecraft:teleport TestClient 1031.5 150 1040 0 0 # move",
+             'client wait_position {"pos":[1031.5,150,1040],"tolerance":0.2} # settle',
+             ("Z=1040->1040.5", "use Z=1040.0 in cmd tp")),
+            ("x-bare-default-tol", "cmd tp TestClient 8 152 4.5",
+             'client wait_position {"pos":[8,152,4.5]}',
+             ("X=8->8.5", "tol 0.1", "use X=8.0")),
+            ("both-xz-bare", "cmd tp TestClient 4 152 8",
+             'client wait_position {"pos":[4,152,8],"tolerance":0.5}',
+             ("X=4->4.5, Z=8->8.5", "dist 0.7071 > tol 0.5", "use X=4.0, Z=8.0")),
+            ("negative-bare", "cmd tp TestClient -4 152 -8",
+             'client wait_position {"pos":[-4,152,-8],"tolerance":0.2}',
+             ("X=-4->-3.5, Z=-8->-7.5", "use X=-4.0, Z=-8.0")),
+            ("strict-below-boundary", "cmd tp TestClient 4.5 152 8 0 35",
+             'client wait_position {"pos":[4.5,152,8],"tolerance":0.4999}',
+             ("Z=8->8.5", "dist 0.5 > tol 0.4999")),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError) as ctx:
+                check(["start", "client join", tp_line, wp_line, "stop"], label)
+            message = str(ctx.exception)
+            self.assertIn(f"{label}:3->4:", message)
+            for snippet in expected:
+                self.assertIn(snippet, message)
+
+        # Multiple bad pairs in one fixture produce one bounded report with every line and fix.
+        four_pairs = [
+            "start", "client join",
+            "cmd tp TestClient 4.5 152 8 0 35",
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 8 0 35",
+            'client wait_position {"pos":[12.5,152,8],"tolerance":0.2}',
+            "cmd tp TestClient 12.5 152 11 0 35",
+            'client wait_position {"pos":[12.5,152,11],"tolerance":0.2}',
+            "cmd tp TestClient 4.5 152 11 0 35",
+            'client wait_position {"pos":[4.5,152,11],"tolerance":0.2}',
+            "stop",
+        ]
+        with self.assertRaises(ValueError) as ctx:
+            check(four_pairs, "typed-fluid")
+        report = str(ctx.exception)
+        self.assertLessEqual(len(report), 760)
+        for snippet in ("4 preflight issues", "lines 3->4:", "lines 5->6:", "lines 7->8:", "lines 9->10:",
+                        "use Z=8.0", "use Z=11.0"):
+            self.assertIn(snippet, report)
+
+        # Very large numbers of issues stay strictly bounded with an omitted-count suffix.
+        many_pairs = ["start", "client join"]
+        for i in range(15):
+            many_pairs.append(f"cmd tp TestClient 4.5 152 {8 + i} 0 35")
+            many_pairs.append(f'client wait_position {{"pos":[4.5,152,{8 + i}],"tolerance":0.2}}')
+        many_pairs.append("stop")
+        with self.assertRaises(ValueError) as ctx:
+            check(many_pairs, "many")
+        bounded = str(ctx.exception)
+        self.assertLessEqual(len(bounded), 760)
+        self.assertRegex(bounded, r"\(\+\d+ more\)$")
+
+        # Non-contradictions must never be flagged.
+        allowed_cases = [
+            # Explicit decimals in cmd tp (even when wait_position uses integer JSON literals)
+            ["cmd tp TestClient 4.5 152 8.0 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            ["cmd tp TestClient 4. 152 8. 0 35", 'client wait_position {"pos":[4,152,8],"tolerance":0.2}'],
+            # Bare integer Y only (Y is never centered by Vec3ArgumentType::Default)
+            ["cmd tp TestClient 4.5 152 8.5 0 35", 'client wait_position {"pos":[4.5,152,8.5],"tolerance":0.2}'],
+            # Relative and local coordinates
+            ["cmd tp TestClient ~0 152 ~0", 'client wait_position {"pos":[0,152,0],"tolerance":0.2}'],
+            ["cmd tp TestClient ^0 ^0 ^0", 'client wait_position {"pos":[0,152,0],"tolerance":0.2}'],
+            # Inclusive Euclidean boundary: dist == 0.5 == tolerance, and 2-axis dist <= 0.71
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.5}'],
+            ["cmd tp TestClient 4 152 8 0 35", 'client wait_position {"pos":[4,152,8],"tolerance":0.71}'],
+            # Target already expects centered destination
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8.5],"tolerance":0.2}'],
+            # Legitimate falling / movement (literal target does not match tp destination)
+            ["cmd tp TestClient 4 155 8", 'client wait_position {"pos":[4,152.1,8],"tolerance":0.3}'],
+            # Intervening step or client-step advances server state
+            ["cmd tp TestClient 4.5 152 8 0 35", "tick 1", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            ["cmd tp TestClient 4.5 152 8 0 35", 'client-step 1 wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            # Different entity target
+            ["cmd tp Builder 4.5 152 8 0 35", 'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}'],
+            # Harness composite commands already emit decimal horizontal coordinates
+            ['client teleport {"pos":[4,152,8],"tolerance":0.2}'],
+            ['client camera {"pos":[4,152,8],"yaw":0,"pitch":35,"tolerance":0.05}'],
+        ]
+        for body in allowed_cases:
+            with self.subTest(body=body):
+                check(["start", "client join", *body, "stop"], "allowed")
+
+    def test_preflight_catches_deterministic_testkit_and_harness_contract_errors(self):
+        def bad(lines, pattern):
+            with self.assertRaisesRegex(ValueError, pattern):
+                port_clients.check_client_actions(lines, "contract")
+
+        bad(["start", "client join", "client join", "stop"], "disconnect required before join")
+        bad(["start", "client reconnect", "stop"], "join required before reconnect")
+        bad(["start", 'client join {"host":"127.0.0.1"}', "stop"], "join accepts only timeout_ms")
+        bad(["start", 'client join {"timeout_ms":0}', "stop"], "timeout_ms must be an integer")
+        bad(["start", 'client ping {"token":"secret"}', "stop"], "authentication is managed")
+        bad(["start", 'client-step 1 camera {"pos":[0,150,0],"yaw":0,"pitch":0}', "stop"], "client-step cannot be used with camera")
+        bad(["start", 'client-step 0 wait_ticks {"ticks":1}', "stop"], "client-step requires 1..10000")
+        bad(["start", 'client assert_result {"pointer":"/slot","equals":0}', "stop"], "earlier client action")
+        bad(["start", "client join", 'client assert_result {"pointer":"slot","equals":0}', "stop"], "start with '/'")
+        bad(["start", "client join", 'client assert_result {"pointer":"/slot"}', "stop"], "requires equals")
+        bad(["start", "client join", 'client hotbar_select {"slot":9}', "stop"], "hotbar_select needs integer slot in 0..8")
+        bad(["start", "client join", 'client hotbar_select {"slot":true}', "stop"], "hotbar_select needs integer slot in 0..8")
+        bad(["start", "client join", 'client wait_ticks {"ticks":-1}', "stop"], "wait_ticks needs integer ticks")
+        bad(["start", "client join", 'client camera {"pos":[0,150,0],"yaw":0,"pitch":0,"tolerance":0.2}', "stop"], r"camera tolerance must be in \(0, 0\.1\]")
+        bad(["start", "client join", 'client camera {"pos":[0,150,0],"yaw":0,"pitch":95}', "stop"], "pitch in -90..90")
+        bad(["start", "client join", 'client slot_drag {"button":2,"slots":[0,1]}', "stop"], "slot_drag needs integer button")
+        bad(["start", "client join", 'client slot_drag {"button":0,"slots":[1,1]}', "stop"], "duplicate slot 1")
+        bad(["start", "client join", 'client screenshot {"name":"dup"}', 'client screenshot {"name":"dup"}', "stop"], "duplicate screenshot name")
+        bad(["start", "client join", 'client use {"phase":"hold"}', 'client use {"phase":"tap"}', "stop"], "mapping already held")
+        bad(["start", "client join", 'client use {"phase":"release"}', "stop"], "mapping not held")
+        bad(["start", "client join", 'client jump {"sneaking":true}', "stop"], "sneaking requires use or attack")
+        bad(["start", "client join", 'client sneak {"phase":"hold"}', 'client bind_key {"mapping":"a","key":"k"}', "stop"], "release held mappings before bind_key")
+        bad(["start", "client join", 'client screen_click {"slot":0,"dx":10}', "stop"], "cannot be combined with dx")
+        bad(["start", "client join", 'client scroll {"amount":1,"slot":0,"screen_offset":[0,0]}', "stop"], "without slot")
+        bad(["start", "client join", 'client assert_landing {"min_rise":0,"max_rise":1}', "stop"], "requires arm_landing")
+        bad(["start", "client join", 'client assert_model {"pos":[4.5,152,8.5],"expected":"demo:block"}', "stop"], "3 integer block coordinates")
+        bad(["start", "client join", 'client open_screen {"screen":"furnace"}', "stop"], "open_screen needs")
+        bad(["start", "client join", 'client type_text {"text":""}', "stop"], "type_text needs")
+        bad(["start", "client join", 'client moving_audio {"phase":"arm","id":"demo:s","entity":"bad"}', "stop"], "UUID entity")
+
+        # Valid sequence exercising these contracts passes cleanly.
+        port_clients.check_client_actions([
+            "start", "client join",
+            'client hotbar_select {"slot":0}',
+            'client assert_result {"pointer":"/slot","equals":0}',
+            'client wait_ticks {"ticks":2}',
+            'client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":35,"tolerance":0.1}',
+            'client slot_drag {"button":0,"slots":[0,1,2]}',
+            'client screenshot {"name":"shot_1"}',
+            'client use {"phase":"hold"}',
+            'client use {"phase":"release"}',
+            'client use {"sneaking":true}',
+            'client arm_landing {"pos":[0.5,150,0.5],"crouching":false}',
+            'client landing_trace',
+            'client assert_landing {"min_rise":0,"max_rise":1.5}',
+            'client assert_model {"pos":[4,152,8],"expected":"demo:block"}',
+            'client disconnect', 'restart', 'client reconnect', 'stop',
+        ], "valid")
+
+    def test_preflight_handles_unhashable_enums_huge_numbers_and_bad_step_ticks_deterministically(self):
+        # Unhashable enum values across every enum-checked field must report deterministically
+        # and continue diagnosing later lines instead of raising TypeError.
+        enum_cases = [
+            ('client move {"direction":[]}', "move direction"),
+            ('client move {"direction":{},"phase":[]}', "move phase"),
+            ('client slot_click {"mode":{},"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client slot_click {"mode":[],"slot":0,"button":0}', "unsupported slot_click mode"),
+            ('client jump {"phase":{}}', "jump phase"),
+            ('client open_screen {"screen":[]}', "open_screen needs"),
+            ('client screen_key {"key":{}}', "unsupported screen_key key"),
+            ('client read_tag {"registry":[],"tag":"minecraft:logs"}', "read_tag needs"),
+            ('client predict_interaction {"hand":{}}', "predict_interaction hand"),
+            ('client moving_audio {"phase":[]}', "moving_audio phase"),
+            ('client assert_render_state_changes {"pos":[0,150,0],"property":[],"ticks":1}', "property 'rotation'"),
+        ]
+        for line, expected in enum_cases:
+            with self.subTest(line=line):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # 400-digit and 5100-digit JSON integers must never raise OverflowError or ValueError
+        # and must continue diagnosing later lines.
+        huge_400 = "9" * 400
+        huge_5100 = "9" * 5100
+        for label, line, expected in (
+            ("wait_ticks-400", f'client wait_ticks {{"ticks":{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-5100", f'client wait_ticks {{"ticks":{huge_5100}}}', "wait_ticks needs integer ticks"),
+            ("wait_ticks-neg-400", f'client wait_ticks {{"ticks":-{huge_400}}}', "wait_ticks needs integer ticks"),
+            ("timeout-400", f'client ping {{"timeout_ms":{huge_400}}}', "timeout_ms must be an integer"),
+            ("timeout-5100", f'client join {{"timeout_ms":{huge_5100}}}', "timeout_ms must be an integer"),
+            ("camera-pos-400", f'client camera {{"pos":[{huge_400},150,0],"yaw":0,"pitch":0}}', "camera pos needs 3 finite numbers"),
+            ("wait-pos-tol-400", f'client wait_position {{"pos":[0,150,0],"tolerance":{huge_400}}}', "wait_position tolerance"),
+        ):
+            with self.subTest(label=label):
+                prefix = ["start"] if label == "timeout-5100" else ["start", "client join"]
+                bad_line_no = str(len(prefix) + 1)
+                next_line_no = str(len(prefix) + 2)
+                issues = port_clients.client_action_issues([
+                    *prefix, line, 'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == bad_line_no and expected in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == next_line_no and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        # Unicode digits and oversized client-step tick counts must never raise ValueError,
+        # while valid leading zeros are accepted.
+        for bad_ticks in ("²", "١", "0", "0000", "10001", "000010001", "9" * 5100, "-1", "+1"):
+            with self.subTest(bad_ticks=bad_ticks):
+                issues = port_clients.client_action_issues([
+                    "start", "client join", f"client-step {bad_ticks} jump {{}}",
+                    'client hotbar_select {"slot":9}', "stop",
+                ])
+                self.assertTrue(any(ref == "3" and "1..10000 server ticks" in msg for ref, msg in issues), issues)
+                self.assertTrue(any(ref == "4" and "hotbar_select" in msg for ref, msg in issues), issues)
+
+        port_clients.check_client_actions([
+            "start", "client join",
+            "client-step 0001 jump {}",
+            'client-step 0000010000 wait_ticks {"ticks":1}',
+            f'client-step {"0" * 5100}5 wait_ticks {{"ticks":1}}',
+            "stop",
+        ], "leading-zeros")
+
+    def test_preflight_canonicalizes_builtin_and_key_press_alias_mappings(self):
+        aliases = [
+            ("move-forward", 'client move {"direction":"forward","phase":"%s"}', "key.forward"),
+            ("move-back", 'client move {"direction":"back","phase":"%s"}', "key.back"),
+            ("move-left", 'client move {"direction":"left","phase":"%s"}', "key.left"),
+            ("move-right", 'client move {"direction":"right","phase":"%s"}', "key.right"),
+            ("jump", 'client jump {"phase":"%s"}', "key.jump"),
+            ("sneak", 'client sneak {"phase":"%s"}', "key.sneak"),
+            ("use", 'client use {"phase":"%s"}', "key.use"),
+            ("attack", 'client attack {"phase":"%s"}', "key.attack"),
+        ]
+        for label, builtin_tpl, mapping in aliases:
+            kp = lambda phase, m=mapping: f'client key_press {{"mapping":"{m}","phase":"{phase}"}}'
+            # Built-in hold -> key_press release (and key_press hold -> built-in release) both succeed.
+            with self.subTest(label=label, direction="builtin-to-key_press"):
+                port_clients.check_client_actions(
+                    ["start", "client join", builtin_tpl % "hold", kp("release"), "stop"], label)
+            with self.subTest(label=label, direction="key_press-to-builtin"):
+                port_clients.check_client_actions(
+                    ["start", "client join", kp("hold"), builtin_tpl % "release", "stop"], label)
+            # Duplicate holds and taps across aliases are rejected in both directions.
+            for second in ("hold", "tap"):
+                with self.subTest(label=label, conflict=f"builtin-hold-kp-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", builtin_tpl % "hold", kp(second), "stop"], label)
+                with self.subTest(label=label, conflict=f"kp-hold-builtin-{second}"):
+                    with self.assertRaisesRegex(ValueError, "mapping already held"):
+                        port_clients.check_client_actions(
+                            ["start", "client join", kp("hold"), builtin_tpl % second, "stop"], label)
+            # Releasing a second time through the alias reports mapping not held.
+            with self.subTest(label=label, double_release="builtin-then-kp"):
+                with self.assertRaisesRegex(ValueError, "mapping not held"):
+                    port_clients.check_client_actions(
+                        ["start", "client join", builtin_tpl % "hold", builtin_tpl % "release", kp("release"), "stop"],
+                        label)
+
+        # Sneaking tap while sneak is already held (via sneak or key.sneak) is rejected.
+        for hold_sneak in ('client sneak {"phase":"hold"}', 'client key_press {"mapping":"key.sneak","phase":"hold"}'):
+            with self.subTest(hold_sneak=hold_sneak), self.assertRaisesRegex(ValueError, "sneak mapping not already held"):
+                port_clients.check_client_actions(
+                    ["start", "client join", hold_sneak, 'client use {"sneaking":true}', "stop"], "sneak-held")
+
+        # Disconnect clears held alias mappings so subsequent hold works and release fails.
+        port_clients.check_client_actions([
+            "start", "client join",
+            'client move {"direction":"forward","phase":"hold"}',
+            "client disconnect", "restart", "client reconnect",
+            'client key_press {"mapping":"key.forward","phase":"hold"}',
+            'client move {"direction":"forward","phase":"release"}',
+            "stop",
+        ], "disconnect-clears-alias")
+
+    def test_verify_list_scenarios_blocks_bad_actions_before_binaries_and_keeps_valid_cases(self):
+        self.package("garden-addon", [])
+        (self.tests / "good.txt").write_text(
+            "start\nclient join\ncmd give @a garden:leaf\ncmd tp TestClient 4.5 152 8.0 0 35\n"
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}\nstop\n')
+        (self.tests / "bad-tp.txt").write_text(
+            "start\nclient join\ncmd give @a garden:leaf\ncmd tp TestClient 4.5 152 8 0 35\n"
+            'client wait_position {"pos":[4.5,152,8],"tolerance":0.2}\nstop\n')
+        self.args.scenario = ["good", "bad-tp"]
+        self.args.list_scenarios = self.args.json = True
+        with patch.object(port_trial, "binaries") as binaries, contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+            binaries.assert_not_called()
+        report = json.loads(log.getvalue())
+        by_name = {row["scenario"]: row for row in report["cases"]}
+        self.assertEqual(by_name["good"]["status"], "pending")
+        self.assertEqual(by_name["bad-tp"]["status"], "blocked")
+        self.assertIn("use Z=8.0", by_name["bad-tp"]["reason"])
+
+    def test_pack_screen_needs_its_background_and_atlas_before_launch(self):
+        (self.tests / "menu.txt").write_text("# pack-screen: garden:processing\nclient join\nstop\n")
+        (self.tests / "plain.txt").write_text("client join\nstop\n")
+        kit = self.root / "garden.mmc"
+        catalog = dict(processing=dict(texture="textures/gui/background.png",
+                                       atlases=dict(sample=dict(texture="textures/gui/slot.png"))))
+        with zipfile.ZipFile(kit, "w") as archive:
+            archive.writestr("assets/garden/moddedmc/screens.json", json.dumps(catalog))
+            archive.writestr("assets/garden/textures/gui/background.png", b"background")
+        rows = port_clients.scenes(["menu", "plain"], set())
+        port_clients.check_packaged_screens(rows, [kit])
+        self.assertEqual([r["status"] for r in rows], ["blocked", "pending"])
+        self.assertIn("slot.png", rows[0]["reason"])
+        with zipfile.ZipFile(kit, "a") as archive:
+            archive.writestr("assets/garden/textures/gui/slot.png", b"slot")
+        rows = port_clients.scenes(["menu"], set())
+        port_clients.check_packaged_screens(rows, [kit])
+        self.assertEqual(rows[0]["status"], "pending")
+
     def test_missing_json_keeps_harness_parser_location_and_rejects_false_success(self):
         record, stderr = self.root / "report.json", self.root / "stderr.log"
         record.write_bytes(b"")
@@ -344,6 +715,97 @@ class ClientTrials(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"invalid {kind}"):
                     port_actions.bind(row)
 
+    def client_binaries(self):
+        self.enterContext(patch.object(port_trial, "ROOT", self.root))
+        self.args.bin_dir = self.root / "bin"
+        self.args.bin_dir.mkdir()
+        self.args.port_number = 25565
+        self.args.list_scenarios = False
+        self.args.json = True
+        for name in ("pack-dev", "moddedmc-bot", "moddedmc-harness"):
+            (self.args.bin_dir / (name + (".exe" if os.name == "nt" else ""))).write_bytes(b"stub")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts/client.ps1").touch()
+
+    def test_parser_refusal_precedes_workspace_build_and_is_retryable(self):
+        self.client_binaries()
+        self.args.verify_client = None
+        self.args.scenario = ["malformed"]
+        fixture = self.tests / "malformed.txt"
+        fixture.write_text("start\nclient join\nfreeze\nstop\n")
+        self.enterContext(patch.object(port_checks, "workspace_dependencies", return_value={"garden-addon": []}))
+        build = self.enterContext(patch.object(port_trial, "build_workspace_mods", side_effect=AssertionError))
+        launch = self.enterContext(patch.object(port_clients, "run"))
+        error = ValueError(f"stock parser preflight failed: {fixture}: line 3: invalid step 'freeze'\n"
+                           "moddedmc-harness run <scenario> | run-all <directory>")
+        parse = self.enterContext(patch.object(importer_cohort, "stock_syntax", side_effect=error))
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["cases"][0]["status"], "blocked")
+        self.assertIn("line 3: invalid step", report["cases"][0]["reason"])
+        self.assertNotIn("run-all", report["cases"][0]["reason"])
+        server, _ = port_trial.binaries(self.args)
+        parse.assert_called_once_with(server.with_name("moddedmc-harness" + server.suffix), [fixture], self.root)
+        self.args.retry_from, = (self.root / "cache/port-trials").glob("client-*/results.json")
+        fixture.write_text("start\nclient join\nclient assert_model\nstop\n")
+        self.args.list_scenarios = True
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(port_clients.verify(self.entries, self.args), 0)
+        self.assertEqual(json.loads(log.getvalue())["cases"][0]["retry_of"],
+                         dict(status="blocked", fixture_changed=True))
+        parse.assert_called_once()
+        build.assert_not_called()
+        launch.assert_not_called()
+
+    def test_direct_parser_blocks_only_invalid_cases_and_runs_the_valid_selection(self):
+        self.client_binaries()
+        self.package("garden-addon", [])
+        self.args.scenario = ["first", "second"]
+        self.args.warm_client = True
+        for name in self.args.scenario:
+            (self.tests / f"{name}.txt").write_text("start\nclient join\nclient assert_model\nstop\n")
+
+        def parse(harness, scenes, root):
+            if self.tests / "second.txt" in scenes:
+                raise ValueError("stock parser preflight failed: line 1: missing fixture")
+
+        def launch(command, *, stdout, **kwargs):
+            self.assertEqual(command[1:3], ["client", self.tests / "first.txt"])
+            data = dict(status="PASS", steps=[dict(step="client join", status="PASS")])
+            stdout.write(json.dumps(data).encode())
+            return argparse.Namespace(returncode=0)
+
+        with (patch.object(importer_cohort, "stock_syntax", side_effect=parse),
+              patch.object(port_clients.subprocess, "run", side_effect=launch) as play,
+              contextlib.redirect_stdout(io.StringIO()) as log):
+            self.assertEqual(port_clients.verify(self.entries, self.args), 1)
+        play.assert_called_once()
+        report = json.loads(log.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual([r["status"] for r in report["cases"]], ["passed", "blocked"])
+        self.assertIn("missing fixture", report["cases"][1]["reason"])
+
+    def test_parser_groups_unchanged_inputs_and_does_not_retry_an_old_harness(self):
+        names = ["first", "second", "third"]
+        files = [self.tests / f"{name}.txt" for name in names]
+        for path in files:
+            path.write_text("client join")
+        rows = port_clients.scenes(names, set())
+        files[1].write_text("client disconnect")
+        harness = self.root / "harness"
+        with patch.object(importer_cohort, "stock_syntax") as parse:
+            port_clients.preflight_syntax(rows, harness)
+        parse.assert_called_once_with(harness, [files[0], files[2]], port_trial.ROOT)
+        self.assertEqual([row["status"] for row in rows], ["pending", "blocked", "pending"])
+        self.assertIn("changed after selection", rows[1]["reason"])
+        unsupported = ValueError("stock parser preflight failed: unknown subcommand validate-client")
+        with patch.object(importer_cohort, "stock_syntax", side_effect=unsupported) as parse:
+            with self.assertRaisesRegex(ValueError, "update .*validate-client"):
+                port_clients.preflight_syntax(rows, harness)
+            parse.assert_called_once()
+
     def test_first_failed_step_and_launch_failure_are_distinct(self):
         data = dict(status="PASS", steps=[dict(step="start", status="PASS")])
         self.assertEqual(port_clients.outcome(data, 0)["status"], "failed")
@@ -354,8 +816,143 @@ class ClientTrials(unittest.TestCase):
         data["steps"].append(dict(step="client screenshot", status="NOT_RUN"))
         row = port_clients.outcome(data, 0)
         self.assertEqual((row["steps"], row["total_steps"]), (2, 4))
+        self.assertEqual(row["first"]["previous"], "client join")
         self.assertEqual((row["status"], row["first"]["line"], row["first"]["reason"]), ("failed", 12, "missing rig"))
         path = self.root / "results.json"
         path.write_text(json.dumps(dict(kind="client", status="client checks passed", cases=[row])))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(port_checks.inspect(path, 1, True), 1)
+
+    def test_console_failure_keeps_actual_feedback_without_changing_qualification(self):
+        steps = [dict(step="start", line=3, status="PASS"), dict(step="client join", line=4, status="PASS"),
+                 dict(step="cmd data get entity @e[tag=sheep,limit=1] Color", line=134, status="PASS",
+                      result=dict(output=["Sheep has the following entity data: 0b"])),
+                 dict(step="expect following entity data: 14b$", line=135, status="FAIL",
+                      detail="console did not match following entity data: 14b$"),
+                 dict(step="cmd say later", status="NOT_RUN", result=dict(output=["Test passed"]))]
+        data = dict(status="FAIL", steps=steps)
+        for code in (0, 1):
+            result = port_clients.outcome(data, code)
+            self.assertEqual(result["status"], "failed")
+            first = result["first"]
+            self.assertEqual(first["console"], dict(boot=1, line=134, output_lines=1))
+            self.assertEqual(first["replies"], ["following entity data: 0b"])
+            self.assertEqual(first["line"], 135)
+        steps[2].update(step="probe execute if entity @e", result=dict(output=["Test failed"]))
+        self.assertEqual(port_clients.outcome(data, 1)["first"]["replies"], ["Test failed"])
+        steps[2].update(status="FAIL", detail="server rejected command",
+                        result=dict(output=["Unknown command", "private argument <--[HERE]"]))
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["line"], 134)
+        self.assertIn("Unknown command", first["replies"])
+        self.assertNotIn("private", str(first))
+
+    def test_silent_execute_keeps_prior_readbacks_separate_and_stops_at_actions(self):
+        def passed(line, step, *output):
+            return dict(step=step, status="PASS", line=line, result=dict(output=list(output)))
+        steps = [passed(1, "start"), passed(2, "client join"), passed(3, "client disconnect"),
+                 passed(4, "restart # cold boot"), passed(5, "client reconnect"),
+                 passed(59, "cmd data get entity TestClient SelectedItemSlot", "TestClient has the following entity data: 0"),
+                 passed(60, "expect data: [0-8]$"), passed(61, "cmd time query gametime", "The game time is 58 tick(s)"),
+                 passed(62, "expect The game time"), passed(63, "cmd execute if data entity TestClient {SelectedItemSlot:2} run say Offer"),
+                 dict(step="expect Offer$", line=64, status="FAIL", detail="console did not match Offer$")]
+        data = dict(status="FAIL", steps=steps)
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(first["console"], dict(boot=2, line=63, output_lines=0))
+        self.assertEqual(first["replies"], ["Earlier entity TestClient SelectedItemSlot: following entity data: 0"])
+        self.assertEqual(first["previous"], steps[-2]["step"])
+        for command in ("cmd data get entity Other SelectedItemSlot", "cmd data get entity TestClient SelectedItem"):
+            replaced = steps.copy()
+            replaced[5] = passed(59, command, "Other has the following entity data: 0")
+            self.assertNotIn("replies", port_clients.outcome(dict(data, steps=replaced), 1)["first"])
+        for boundary in ("restart", "tick 1", "client use", "cmd item replace entity TestClient hotbar.0 with minecraft:stone"):
+            steps[6] = passed(60, boundary)
+            self.assertNotIn("replies", port_clients.outcome(data, 1)["first"])
+        for boundary in ("expect previous", "client use", "restart"):
+            steps[-2] = passed(63, boundary, "Test failed")
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_console_output_is_bounded_and_omits_free_text(self):
+        command = dict(step="cmd execute if entity @e", line=5, status="PASS", result={})
+        failure = dict(step="expect check", line=6, status="FAIL", detail="console did not match check")
+        data = dict(status="FAIL", steps=[command, failure])
+        for invalid in (None, "Test failed", {"private": "Test failed"}, ["Test failed", 3, {}]):
+            command["result"]["output"] = invalid
+            self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+        command["result"]["output"] = ["Test passed. Count: " + str(n) for n in range(7)] + [
+            "private chat", "Test passed\nprivate", "Bearer private", "private" * 1000,
+            'TestClient has the following entity data: {password:"private"}',
+            "Bearer private has the following entity data: 1", "https://private has the following entity data: 2"]
+        first = port_clients.outcome(data, 1)["first"]
+        self.assertEqual(len(first["replies"]), 3)
+        self.assertTrue(all(s.startswith("Test passed.") for s in first["replies"]))
+        self.assertNotIn("private", str(first))
+        for query in ("cmd data get entity TestClient accessToken", "cmd say https://private"):
+            first = port_clients.outcome(dict(data, steps=[dict(command, step=query), failure]), 1)["first"]
+            self.assertNotIn("previous", first)
+            self.assertNotIn("console", first)
+        failure.update(step="expect-startup check", detail="current startup console did not match check")
+        self.assertNotIn("console", port_clients.outcome(data, 1)["first"])
+
+    def test_prior_context_requires_the_recorded_run_case_and_first_failure(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        path = run / "report.json"
+        case = self.tests / "suite" / "cold.txt"
+        step = dict(step="expect marker", line=8, status="FAIL", detail="console did not match marker")
+        report = dict(status="FAIL", directory=str(run), scenario=str(case), steps=[
+            dict(step="probe execute if entity @e", line=7, status="PASS", result=dict(output=["Test failed"])), step])
+        first = dict(step=step["step"], line=8, reason=step["detail"])
+        raw = json.dumps(report).encode()
+        path.write_bytes(raw)
+        context = port_clients.prior_context(trial, str(run), case, first)
+        self.assertEqual(context["replies"], ["Test failed"])
+        self.assertEqual(context["previous"], "probe execute if entity @e")
+        self.assertNotIn("status", context)
+        self.assertEqual(path.read_bytes(), raw)
+        for other in (dict(first, step="expect other"), dict(first, line=9), dict(first, reason="different")):
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, other), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests / "cold.txt", first), {})
+        self.assertEqual(port_clients.prior_context(trial / "other", str(run), case, first), {})
+        self.assertEqual(port_clients.prior_context(trial, str(run / ".." / "run"), case, first), {})
+        for contents in (b"{", json.dumps(dict(report, directory=str(trial))).encode(), b"[]",
+                         json.dumps(dict(report, steps=[{}])).encode(), b'{"status":"FAIL","status":"PASS"}'):
+            path.write_bytes(contents)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+        if os.name != "nt":
+            path.unlink()
+            other = self.root / "foreign.json"
+            other.write_bytes(raw)
+            path.symlink_to(other)
+            self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+
+    def test_disconnect_keeps_only_a_local_exception_category(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        detail = "client disconnected before replying"
+        step = dict(step="client entity_bounds", status="FAIL", line=77, detail=detail)
+        report = dict(directory=str(run), status="FAIL", steps=[step])
+        log = run / "launcher.log"
+        log.write_bytes(b"java.lang.OutOfMemoryError\n" + b"x" * 300000 +
+                        b"\nCaused by: java.lang.NoSuchMethodError: private content\n")
+        row = port_clients.outcome(report, 1, trial)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["first"]["reason"], detail)
+        self.assertEqual(row["first"]["launcher_signal"], "NoSuchMethodError")
+        self.assertNotIn("private content", str(row))
+        self.assertIsNone(port_clients.launcher_signal(trial / "other", str(run)))
+        self.assertIsNone(port_clients.launcher_signal(trial, str(run / ".." / "run")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]),
+                         dict(launcher_signal="NoSuchMethodError"))
+        (run / "report.json").write_text(json.dumps(dict(report, scenario="stale")))
+        self.assertEqual(port_clients.prior_context(trial, str(run), self.tests, row["first"]), {})
+        step["detail"] = "client launcher exited before readiness: exit status: 1"
+        self.assertEqual(port_clients.outcome(report, 1, trial)["first"]["launcher_signal"], "NoSuchMethodError")
+        step["detail"] = "ASSERTION: bounds did not match"
+        self.assertNotIn("launcher_signal", port_clients.outcome(report, 1, trial)["first"])
+        if os.name != "nt":
+            log.rename(self.root / "outside.log")
+            log.symlink_to(self.root / "outside.log")
+            self.assertIsNone(port_clients.launcher_signal(trial, str(run)))

@@ -128,7 +128,7 @@
       .filter(([, names]) => names.length);
     const source = c?.private
       ? `<p class="note">Private code. Measured ${esc(day(c.measured))} from <code>${esc(c.branch)}</code> at <code>${esc(c.commit)}</code>.</p>`
-      : !c?.slug && c ? '<p class="note">Not on Modrinth, so its content is not counted.</p>' : "";
+      : !c?.slug && c && !c.content_basis ? '<p class="note">Not on Modrinth, so its content is not counted.</p>' : "";
     const links = [
       m.issue && `<a href="${repo}/issues/${m.issue}">Issue #${m.issue}</a>`,
       c?.slug && `<a href="https://modrinth.com/mod/${esc(c.slug)}">Release${c.version ? ` ${esc(c.version)}` : ""}</a>`,

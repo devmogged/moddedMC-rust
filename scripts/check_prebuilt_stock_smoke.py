@@ -15,7 +15,7 @@ MAX_LOG = 64 * 1024 * 1024
 MAX_MANIFEST = 24 * 1024 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}")
 HEX40 = re.compile(r"[0-9a-f]{40}")
-RUNTIME = {"minecraft": "26.3", "loader": "0.20.1", "loom": "1.19.6", "fabric_api": "0.166.2+26.3"}
+RUNTIME = {"minecraft": "26.4.1", "loader": "0.20.1", "loom": "1.20.2", "fabric_api": "0.170.0+26.4.1"}
 ARTIFACTS = {
     "client/client-bundle.json", "client/companion-build.json", "client/game/logs/latest.log",
     "client/screenshots/diamond.png", "launcher.log", "server/console.log", "server/console-1.log",

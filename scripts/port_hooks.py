@@ -8,6 +8,7 @@ import re
 import struct
 from collections import Counter, defaultdict, deque
 from fnmatch import fnmatchcase
+from functools import partial
 from pathlib import Path
 
 import port_actions
@@ -408,19 +409,39 @@ def record(row, path, result):
         row["review"].append(f"{owner}: no recognized mixin method")
 
 
+class _RowVisitor:
+    __slots__ = ("batch", "row")
+
+    def __init__(self, batch, row):
+        self.batch = batch
+        self.row = row
+
+    def wants_release_member(self, kind, name):
+        return kind in {"class", "mixin"}
+
+    def __call__(self, kind, name, raw):
+        self.batch.visit(self.row, kind, name, raw)
+
+
 class Batch:
     def __init__(self, trace=False, overrides=()):
         self.trace = trace
         self.overrides = overrides
         self.markers = MARKERS + EFFECT_MARKERS + tuple(sorted({target.partition(".")[0].encode() for target in overrides}))
+        self._mc_markers = tuple(m for m in self.markers if b"net/minecraft/" in m)
+        self._other_markers = tuple(m for m in self.markers if b"net/minecraft/" not in m)
         self.frames = bytearray()
         self.pending = []
 
     def visit(self, row, kind, name, raw):
         if kind == "mixin":
             config(row, name, raw)
-        if kind != "class" or (not self.trace and not any(src in raw for src in self.markers)):
+        if kind != "class":
             return
+        if not self.trace:
+            if not (any(src in raw for src in self._other_markers)
+                    or (b"net/minecraft/" in raw and any(src in raw for src in self._mc_markers))):
+                return
         if name.startswith("META-INF/"):
             row["review"].append(f"{name}: versioned or embedded class")
             return
@@ -430,6 +451,17 @@ class Batch:
         self.frames.extend(struct.pack(">I", len(raw)))
         self.frames.extend(raw)
         self.pending.append((row, name))
+
+    def merge(self, other):
+        if not other.pending:
+            return
+        limit = MAX_FRAMES // 8 if self.trace else MAX_FRAMES
+        if self.pending and len(self.frames) + len(other.frames) > limit:
+            self.finish()
+        self.frames.extend(other.frames)
+        self.pending.extend(other.pending)
+        other.frames.clear()
+        other.pending.clear()
 
     def finish(self):
         if not self.pending:
@@ -454,7 +486,7 @@ def aliases():
     return mapping
 
 
-def scan(entries, trace=()):
+def scan(entries, trace=(), *, draft_settings=False, include_members=False):
     contracts = sorted(target for target, group in aliases().items() if group.get("kind") == "override")
     batches = Batch(False, contracts), Batch(True, contracts)
     rows = []
@@ -464,11 +496,18 @@ def scan(entries, trace=()):
         port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
         row = dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
                    modules={}, config={}, links={}, edges=0)
-        release = Release(entry["jar"], lambda *args: batch.visit(row, *args))
+        visit = _RowVisitor(batch, row)
+        if draft_settings and not (Path(port) / "settings-rules.json").exists():
+            import port_settings
+            release, row["settings"] = port_settings.survey(entry["jar"], visit)
+        else:
+            release = Release.visit_members(entry["jar"], visit)
         if (port, release.sha256) in seen:
             raise ValueError(f"duplicate release for {entry['port']}")
         seen.add((port, release.sha256))
         row["sha256"] = release.sha256
+        if include_members:
+            row["members"] = release.hashes
         row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
         row["classes"] = len(row["owners"])
         # A version-specific class can invalidate a base final declaration.
@@ -480,6 +519,28 @@ def scan(entries, trace=()):
         rows.append(row)
     for batch in batches:
         batch.finish()
+    return _finalize_rows(rows)
+
+
+def _init_row(entry):
+    port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
+    return dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
+                modules={}, config={}, links={}, edges=0)
+
+
+def _populate_row_metadata(row, release, *, include_members=False):
+    row["sha256"] = release.sha256
+    if include_members:
+        row["members"] = release.hashes
+    row["owners"] = {name.removesuffix(".class") for kind, name in release.hashes if kind == "class"}
+    row["classes"] = len(row["owners"])
+    row["effect_shadowed"] = {name.split("/", 3)[-1] for name in row["owners"]
+                              if name.startswith("META-INF/versions/") and name.count("/") >= 3}
+    row["nested"] = sorted(name for kind, name in release.hashes if kind == "nested")
+    row["loaders"] = sorted({LOADERS[name] for _, name in release.hashes if name in LOADERS})
+
+
+def _finalize_rows(rows):
     for row in rows:
         for path, result in sorted(row.pop("raw")):
             record(row, path, result)
@@ -1228,13 +1289,18 @@ def select(rows, patterns):
         raise ValueError(f"no reviewed handler matches {sorted(missing)}")
 
 
-def report(entries, patterns=(), comparisons=None):
-    trace = {i for i, entry in enumerate(comparisons or [])
-             if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
-    current = scan(entries, trace)
-    before = [i for i, row in enumerate(current) if "against" in row]
-    previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
-                    {j for j, i in enumerate(before) if i in trace})
+def report(entries, patterns=(), comparisons=None, *, draft_settings=False, preloaded=None):
+    if preloaded is not None:
+        current_raw, previous_raw, before = preloaded
+        current = _finalize_rows(current_raw)
+        previous = _finalize_rows(previous_raw)
+    else:
+        trace = {i for i, entry in enumerate(comparisons or [])
+                 if any(diff["status"] != "normalized" for diff in entry.get("methods", {}).values())}
+        current = scan(entries, trace, draft_settings=draft_settings)
+        before = [i for i, row in enumerate(current) if "against" in row]
+        previous = scan([dict(port=current[i]["port"], jar=current[i]["against"]) for i in before],
+                        {j for j, i in enumerate(before) if i in trace})
     for row in current:
         port_actions.bind(row)
     mapping = aliases()

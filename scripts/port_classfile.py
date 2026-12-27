@@ -268,12 +268,13 @@ def straight_line(code):
     return True
 
 
-def control_edges(body, *, value_returns=False):
+def control_edges(body, *, value_returns=False, typed_switches=False):
     """Explicit normalized JVM graph; preserve the original reader's rejection contract.
 
     The default is the original void saved-field dialect. Existing callers that
     normalized typed return instructions may opt in without copying the body.
-    Their individual receiver, instruction, branch and admission guards stay separate.
+    The bounded typed-switch dialect can likewise be selected explicitly. Their
+    individual receiver, instruction, branch and admission guards stay separate.
     """
     edges = []
     for pc, op in enumerate(body):
@@ -285,6 +286,17 @@ def control_edges(body, *, value_returns=False):
         elif kind in {"RETURN", "ATHROW"} or (
                 value_returns and kind in {"ARETURN", "IRETURN", "FRETURN", "DRETURN", "LRETURN"}):
             targets = ()
+        elif typed_switches and kind in {"TABLESWITCH", "LOOKUPSWITCH"}:
+            if (not 4 <= len(op) <= 514 or len(op) % 2
+                    or any(not value.isdigit() or not 0 <= int(value) < len(body) for value in op[1::2])
+                    or any(not re.fullmatch(r"-?[0-9]+", key) for key in op[2::2])):
+                raise ValueError("invalid typed switch control flow")
+            keys = [int(key) for key in op[2::2]]
+            if (any(not -(1 << 31) <= key < 1 << 31 for key in keys)
+                    or keys != sorted(set(keys))
+                    or kind == "TABLESWITCH" and any(right != left + 1 for left, right in zip(keys, keys[1:]))):
+                raise ValueError("invalid typed switch keys")
+            targets = tuple(int(value) for value in op[1::2])
         elif kind.endswith("SWITCH") or kind.startswith(("JSR", "RET")):
             raise ValueError("unsupported saved-field control flow")
         else:
@@ -471,16 +483,22 @@ def _reader_cache_root():
 
 
 @cache
-def _resolve_jdk_tool_cached(name, path_env, java_home):
-    if shutil.which(name, path=path_env):
-        return name
+def _resolve_jdk_tool_cached(name, path_env, java_home, repo_root):
     suffix = ".exe" if os.name == "nt" else ""
     leaf = name + suffix
-    if java_home:
-        candidate = Path(java_home) / "bin" / leaf
-        if candidate.is_file():
-            return str(candidate)
-    cache_dir = Path(__file__).resolve().parent.parent / "cache"
+    candidate = Path(java_home) / "bin" / leaf if java_home else None
+    if candidate and candidate.is_file():
+        # A worker can have an older system javac first on PATH.
+        with suppress(OSError):
+            with (Path(java_home) / "release").open("rb") as stream:
+                version = re.search(rb'^JAVA_VERSION="(\d+)\b', stream.read(65536), re.M)
+            if version and int(version[1]) >= 25:
+                return str(candidate)
+    if shutil.which(name, path=path_env):
+        return name
+    if candidate and candidate.is_file():
+        return str(candidate)
+    cache_dir = repo_root / "cache"
     if cache_dir.is_dir():
         for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
             candidate = jdk / "bin" / leaf
@@ -490,25 +508,10 @@ def _resolve_jdk_tool_cached(name, path_env, java_home):
 
 
 def _resolve_jdk_tool(name, *, repo_root=None):
-    """Locate java/javac from PATH, JAVA_HOME, or a repo-local cache/jdk-* directory."""
+    """Prefer a known Java 25+ JAVA_HOME, then PATH and local fallbacks."""
     if repo_root is None:
-        return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "")
-    if shutil.which(name):
-        return name
-    suffix = ".exe" if os.name == "nt" else ""
-    leaf = name + suffix
-    java_home = os.environ.get("JAVA_HOME")
-    if java_home:
-        candidate = Path(java_home) / "bin" / leaf
-        if candidate.is_file():
-            return str(candidate)
-    cache_dir = Path(repo_root) / "cache"
-    if cache_dir.is_dir():
-        for jdk in sorted(cache_dir.glob("jdk-*"), reverse=True):
-            candidate = jdk / "bin" / leaf
-            if candidate.is_file():
-                return str(candidate)
-    return name
+        repo_root = Path(__file__).resolve().parents[1]
+    return _resolve_jdk_tool_cached(name, os.environ.get("PATH"), os.environ.get("JAVA_HOME") or "", Path(repo_root))
 
 
 _resolve_jdk_tool.cache_clear = _resolve_jdk_tool_cached.cache_clear

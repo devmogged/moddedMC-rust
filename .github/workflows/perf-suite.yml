@@ -73,7 +73,7 @@ jobs:
       pull-requests: read
     env: &benchmark-env
       MEASURED_SHA: ${{ needs.main.outputs.commit }}
-      MC_VERSION: '26.3' # Keep in sync with pumpkin-data/build.rs.
+      MC_VERSION: '26.4.1' # Keep in sync with pumpkin-data/build.rs.
       CARGO_INCREMENTAL: '0'
     steps: &benchmark-steps
       - name: Record runner admission

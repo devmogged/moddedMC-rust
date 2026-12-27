@@ -113,5 +113,7 @@
         "25178648ea2f63e5b4d81705c99570f08f5da3ec49e0df95500c83145797abf7"
       ]
     }
-  }
+  },
+  "fixed_saved_banks": ["MILLSTONE_SAVED_INPUT", "MILLSTONE_SAVED_OUTPUT"],
+  "native_screen_slots": {"TOOLBOX": "fixed_storage"}
 }
