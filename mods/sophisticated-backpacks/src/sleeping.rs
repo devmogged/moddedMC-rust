@@ -952,16 +952,20 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     pack(world, &mut store, &before, id, Some(actor))
 }
 
-// Released base Block and GrassBlock registrations come from constructors,
-// not resource names or geometry. Keep the explicit terrain override,
-// while importing passive classes from the exact supported mod releases.
-fn simple_terrain(world: World<'_>, actor: Entity<'_>, pos: Pos) -> Option<()> {
+// The .2294 key interaction no longer requires a passive block class.
+// Admit ordinary dry entityless targets without a terrain tag; keep the
+// explicit old terrain overrides and all existing interaction exclusions.
+fn ordinary_key_target(world: World<'_>, actor: Entity<'_>, pos: Pos) -> Option<()> {
     let id = storage_config::interaction_block(world.block_state(pos)?)?;
     let containers = containers::require().ok()?;
     let tags = HOST.get()?.tags;
-    let passive = tags.contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
+    let legacy_terrain = tags.contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
         || tags.contains("block", "sophisticatedbackpacks:released_camp_terrain", &id);
-    (passive
+    let ordinary_dry = world
+        .block_movement_properties(pos)
+        .is_some_and(|properties| !properties.has_block_entity)
+        && world.fluid_id(pos).as_deref() == Some("minecraft:empty");
+    ((legacy_terrain || ordinary_dry)
         && accessible(world, actor, pos)
         && world.entity_snapshot(pos).is_none()
         && !(0..=containers::NO_FACE).any(|face| containers.has_handler(world, pos, face)))
@@ -982,7 +986,7 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     {
         return None;
     }
-    simple_terrain(world, actor, hit.block)?;
+    ordinary_key_target(world, actor, hit.block)?;
     let host = HOST.get()?;
     let key = *KEY.get()?;
     let snapshot = host.transfers.snapshot(actor)?;
@@ -1028,7 +1032,7 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     if !has_camp(&store, id, bag.tier) {
         return None;
     }
-    simple_terrain(world, actor, hit.block)?;
+    ordinary_key_target(world, actor, hit.block)?;
     deploy(
         world,
         actor,
