@@ -92,6 +92,11 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:dinosaur_spirit]
 await-cmd 30 \bFERRY_PLAIN_REAL_CHARGED_PREIMAGE$ && execute if data entity ferry_payer Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{FerryWitness:3101}}}] if entity @e[tag=ferry_plain_target,nbt={Health:100f}] unless data entity ferry_payer Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:plummeting_flight" run say FERRY_PLAIN_REAL_CHARGED_PREIMAGE
 await-cmd 30 ^Test passed$ && execute unless entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
+# Observer-only: actual payer physical preimage, without movement or elapsed game ticks.
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity ferry_payer Pos
+await-cmd 30 following entity data: \[-?[0-9.eE+]+f,\s*-?[0-9.eE+]+f\]$ && data get entity ferry_payer Rotation
+await-cmd 30 following entity data: [01]b$ && data get entity ferry_payer OnGround
+await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity ferry_payer Motion
 bot release-item
 await 12 ^\[bot\] did: release-item$
 cmd tick sprint 1t
@@ -105,6 +110,10 @@ await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:ex
 await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+1 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -113,6 +122,14 @@ await-cmd 45 ^Completed overworld game time 975104: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+2 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-122 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-122=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -121,6 +138,14 @@ await-cmd 45 ^Completed overworld game time 975105: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+3 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-123 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-123=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -129,6 +154,14 @@ await-cmd 45 ^Completed overworld game time 975106: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+4 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-124 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-124=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -137,6 +170,14 @@ await-cmd 45 ^Completed overworld game time 975107: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+5 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-125 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-125=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -145,6 +186,14 @@ await-cmd 45 ^Completed overworld game time 975108: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+6 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-126 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-126=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -153,6 +202,14 @@ await-cmd 45 ^Completed overworld game time 975109: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+7 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-127 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-127=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
@@ -161,6 +218,14 @@ await-cmd 45 ^Completed overworld game time 975110: [0-9]+ tick\(s\)$ && tick qu
 await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 await-cmd 30 following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]$ && data get entity @e[tag=ferry_plain_target,limit=1] Pos
+# Observer-only at the existing frozen T+8 release sample.
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=ferry_plain_target,limit=1] UUID
+await-cmd 30 following entity data: [0-9]+(?:\.\d+)?f$ && data get entity @e[tag=ferry_plain_target,limit=1] Health
+await-cmd 30 ^(?:Test failed|Test passed\. Count: 1)$ && execute if entity @e[type=alexscaves:extinction_spear]
+await-cmd 30 ^(?:.*following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] UUID
+probe ferry-spear-between-128 execute if entity @e[type=alexscaves:extinction_spear]
+expect ^\[probe\] ferry-spear-between-128=[01]$
+await-cmd 30 ^(?:.*following entity data: \[-?[0-9.eE+]+d, -?[0-9.eE+]+d, -?[0-9.eE+]+d\]|No entity was found)$ && data get entity @e[type=alexscaves:extinction_spear,limit=1] Pos
 await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5]
 cmd tag @e[type=alexscaves:dinosaur_spirit,x=1035,y=149,z=1030,dx=3,dy=90,dz=5] add ferry_plain_spirit
 await-cmd 30 \bFERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT$ && execute if entity @e[tag=ferry_plain_target,nbt=!{Health:100f}] if entity @e[tag=ferry_plain_spirit] if entity @e[tag=ferry_plain_control,nbt={Health:100f}] run say FERRY_PLAIN_ACTUAL_HIT_ONE_SPIRIT
