@@ -1,0 +1,289 @@
+# -Seed 20270117
+# Ordinary named automatic service: one paid nonmatching opposite-facing through station; longer branch wins. Both actual target stations are empty. No synthetic train or schedule.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create\b
+cmd forceload add -16 -14 11 7
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd op tester
+cmd gamemode creative tester
+await-cmd 30 ^Test passed$ && execute if loaded -16 150 -14 if loaded 11 150 -14 if loaded -16 150 7 if loaded 11 150 7
+cmd tp tester -1.5 152 -0.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-1\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+cmd fill -16 151 -14 11 157 7 minecraft:air
+cmd fill -16 150 -14 11 150 7 minecraft:stone
+cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
+cmd tick sprint 20t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996201: [0-9]+ tick\(s\)$ && tick query completed 7996201
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Create railway: Graphs=2 && railway -4 151 1
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester -3.5 152 -0.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-3\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+bot use -4 151 1 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996202: [0-9]+ tick\(s\)$ && tick query completed 7996202
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester -11.5 152 -4.5 180 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-11\.5d,\s*152\.0d,\s*-4\.5d\]$ && data get entity tester Pos
+bot use -12 151 -7 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996203: [0-9]+ tick\(s\)$ && tick query completed 7996203
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 15t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996204: [0-9]+ tick\(s\)$ && tick query completed 7996204
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Create railway: Graphs=1 .* Curves=1$ && railway -4 151 1
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station 4
+cmd tp tester -7.5 152 -0.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-7\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+bot use -9 151 1 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996205: [0-9]+ tick\(s\)$ && tick query completed 7996205
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use -8 150 2 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996206: [0-9]+ tick\(s\)$ && tick query completed 7996206
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets -9 151 1 Connected && station -8 151 2
+cmd tp tester -9.5 152 -8.5 180 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-9\.5d,\s*152\.0d,\s*-8\.5d\]$ && data get entity tester Pos
+bot use -12 151 -10 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996207: [0-9]+ tick\(s\)$ && tick query completed 7996207
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use -10 150 -10 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996208: [0-9]+ tick\(s\)$ && tick query completed 7996208
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets -12 151 -10 Connected && station -10 151 -10
+cmd tp tester -7.5 152 -0.5 -90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-7\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+bot use -6 151 1 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996209: [0-9]+ tick\(s\)$ && tick query completed 7996209
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[B;.*1b,\s*0b,\s*5b,\s*102b,\s*114b,\s*111b,\s*110b,\s*116b,\s*0b(?:,|\]) && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use -5 150 2 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996210: [0-9]+ tick\(s\)$ && tick query completed 7996210
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
+cmd tp tester 3.5 152 -0.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+bot use 1 151 1 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996211: [0-9]+ tick\(s\)$ && tick query completed 7996211
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 3 150 2 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996212: [0-9]+ tick\(s\)$ && tick query completed 7996212
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Track Station targets 1 151 1 Connected && station 3 151 2
+await-cmd 30 ^No items were found on player tester$ && clear tester create:track_station 0
+bot use 3 151 2 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996213: [0-9]+ tick\(s\)$ && tick query completed 7996213
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 Assembling$ && station 3 151 2
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+bot use 2 151 1 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996214: [0-9]+ tick\(s\)$ && tick query completed 7996214
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if block 2 152 1 create:small_bogey[axis=x]
+cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 3 152 1 minecraft:oak_planks
+cmd setblock 3 153 1 create:red_seat
+cmd setblock 3 151 3 minecraft:stone
+cmd setblock 5 151 3 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:super_glue
+cmd tp tester 3.5 152 3.5 180 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*3\.5d\]$ && data get entity tester Pos
+bot use 3 152 1 south
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996215: [0-9]+ tick\(s\)$ && tick query completed 7996215
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use 2 153 1 south
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996216: [0-9]+ tick\(s\)$ && tick query completed 7996216
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationCostPricedRealCabGlued$ && execute if entity @e[type=minecraft:marker,x=3,y=152,z=1.5,distance=..0.9] run say StationCostPricedRealCabGlued
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+bot use 3 151 2 up
+cmd tick sprint 10t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996217: [0-9]+ tick\(s\)$ && tick query completed 7996217
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot input none
+await-cmd 30 Docked Carriages=1 WheelPoints=2$ && station 3 151 2
+cmd clear tester
+await-cmd 45 ^Completed overworld game time 7996218: [0-9]+ tick\(s\)$ && tick query completed 7996218
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+cmd item replace entity tester hotbar.7 with create:wrench[minecraft:custom_data={StationCostWrench:9812}] 1
+cmd item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={StationCostStick:9812}] 1
+bot hotbar 7
+cmd tp tester -7.5 151 3.5 180 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-7\.5d,\s*151\.0d,\s*3\.5d\]$ && data get entity tester Pos
+bot use -8 151 2 south
+await 12 Rename station -> create:train_name/1/open_station$
+bot click create:train_name/1/open_station
+await 12 Save station name -> create:train_name/1/set_station$
+bot click create:train_name/1/set_station/Fork Near
+await 12 Station name saved
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996219: [0-9]+ tick\(s\)$ && tick query completed 7996219
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Fork Near targets -9 151 1 Connected at [0-9.]+/[0-9.]+$ && station -8 151 2
+cmd tp tester -8.5 151 -9.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-8\.5d,\s*151\.0d,\s*-9\.5d\]$ && data get entity tester Pos
+bot use -10 151 -10 east
+await 12 Rename station -> create:train_name/2/open_station$
+bot click create:train_name/2/open_station
+await 12 Save station name -> create:train_name/2/set_station$
+bot click create:train_name/2/set_station/Fork Far
+await 12 Station name saved
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996220: [0-9]+ tick\(s\)$ && tick query completed 7996220
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Fork Far targets -12 151 -10 Connected at [0-9.]+/[0-9.]+$ && station -10 151 -10
+await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
+cmd summon minecraft:pig 5.5 152 3.5 {NoAI:1b,PersistenceRequired:1b,Tags:["StationCostPricedConductor"]}
+cmd item replace entity tester hotbar.0 with minecraft:lead 1
+bot hotbar 0
+cmd tp tester 3.5 152 3.5 -90 20
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*3\.5d\]$ && data get entity tester Pos
+bot use-entity pig 5.5 152 3.5 main
+cmd tick sprint 5t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996221: [0-9]+ tick\(s\)$ && tick query completed 7996221
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: && data get entity @e[tag=StationCostPricedConductor,limit=1] leash.UUID
+await-cmd 30 ^No items were found on player tester$ && clear tester minecraft:lead 0
+bot look-at 3.5 153.2 1.5
+bot use-item main
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996222: [0-9]+ tick\(s\)$ && tick query completed 7996222
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationCostPricedRealForwardCrew$ && execute as @e[tag=StationCostPricedConductor,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say StationCostPricedRealForwardCrew
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=StationCostPricedConductor,limit=1] UUID
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={StationCostTicket:9812}] 1
+bot hotbar 0
+cmd tp tester 3.5 151 5.5 0 0
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[3\.5d,\s*151\.0d,\s*5\.5d\]$ && data get entity tester Pos
+bot use-item main
+await 12 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Fork *
+await 12 Destination name saved
+bot use-item main
+await 12 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 12 Schedule will run once
+await-cmd 45 ^Completed overworld game time 7996223: [0-9]+ tick\(s\)$ && tick query completed 7996223
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Fork Near targets -9 151 1 Connected at [0-9.]+/[0-9.]+$ && station -8 151 2
+await-cmd 30 ^Fork Far targets -12 151 -10 Connected at [0-9.]+/[0-9.]+$ && station -10 151 -10
+await-cmd 30 Docked Carriages=1 WheelPoints=2$ && station 3 151 2
+await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
+await-cmd 30 following entity data: \[B;.*70b,\s*111b,\s*114b,\s*107b,\s*32b,\s*42b.*\]$ && data get entity tester Inventory[{Slot:0b,id:"create:schedule"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 \bStationCostPricedExactPaidOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedExactPaidOffer
+cmd tp tester 3.5 151 4.5 180 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[3\.5d,\s*151\.0d,\s*4\.5d\]$ && data get entity tester Pos
+bot look-at 3.5 151.5 2.5
+bot use 3 151 2 south
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996224: [0-9]+ tick\(s\)$ && tick query completed 7996224
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^No items were found on player tester$ && clear tester create:schedule 0
+await-cmd 30 \bStationCostPricedInstalledOnce$ && execute if data entity tester Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedInstalledOnce
+cmd tick sprint 400t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996225: [0-9]+ tick\(s\)$ && tick query completed 7996225
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station -10 151 -10
+await-cmd 30 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station -8 151 2
+await-cmd 30 ^Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$ && station 3 151 2
+await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create\b
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7996226: [0-9]+ tick\(s\)$ && tick query completed 7996226
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 ^Fork Far targets .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station -10 151 -10
+await-cmd 30 ^Fork Near targets .*Connected at [0-9.]+/[0-9.]+$ && station -8 151 2
+await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
+await-cmd 30 \bStationCostPricedImmediateColdNoCopy$ && execute if data entity tester Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless data entity tester Inventory[{id:"create:schedule"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedImmediateColdNoCopy
+cmd tick sprint 40t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996227: [0-9]+ tick\(s\)$ && tick query completed 7996227
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bStationCostPricedSameColdCrew$ && execute as @e[tag=StationCostPricedConductor,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say StationCostPricedSameColdCrew
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[tag=StationCostPricedConductor,limit=1] UUID
+bot hotbar 6
+cmd tp tester -7.5 151 -9.5 90 35
+await 12 \[bot\] teleported to 
+await-cmd 30 following entity data: \[-7\.5d,\s*151\.0d,\s*-9\.5d\]$ && data get entity tester Pos
+bot input sneak
+bot look-at -9.5 151.5 -9.5
+bot use -10 151 -10 east
+cmd tick sprint 8t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7996228: [0-9]+ tick\(s\)$ && tick query completed 7996228
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot input none
+await 12 Reclaimed the Train Schedule
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+await-cmd 30 following entity data: \[B;.*70b,\s*111b,\s*114b,\s*107b,\s*32b,\s*42b.*\]$ && data get entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 30 \bStationCostPricedExactOriginalReturnedOnce$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}] if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedExactOriginalReturnedOnce
+await-cmd 45 ^Completed overworld game time 7996229: [0-9]+ tick\(s\)$ && tick query completed 7996229
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error:
+stop

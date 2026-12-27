@@ -15,6 +15,8 @@ use moddedmc_api::content::Content;
 
 type Edge<'a> = (&'a TrackNodeLocation, &'a TrackNodeLocation);
 type Price<'a> = dyn Fn(&TrackEdge, f64, f64, &mut u16) -> f64 + 'a;
+/// An accepted goal is quoted before the ordinary through-station surcharge.
+type StationPrice<'a> = dyn Fn(&TrackEdge, f64, f64, bool) -> f64 + 'a;
 type Queue<'a> = BinaryHeap<Reverse<(u64, Edge<'a>)>>;
 
 pub(super) struct Arrival {
@@ -50,6 +52,7 @@ impl<'g> Frontier<'g> {
         paid: f64,
         tail: Option<(Edge<'g>, Option<Edge<'g>>)>,
         price: &Price<'_>,
+        stations: &StationPrice<'_>,
     ) -> f64 {
         let key = (&edge.from, &edge.to);
         if let Some(stops) = self.goals.get(&key) {
@@ -58,7 +61,8 @@ impl<'g> Frontier<'g> {
                     continue;
                 }
                 let mut trial = self.remaining;
-                let cost = paid + at - start + price(edge, start, at, &mut trial);
+                let cost = paid + at - start + price(edge, start, at, &mut trial)
+                    + stations(edge, start, at, true);
                 if cost.is_finite()
                     && self.window.contains(&cost)
                     && self
@@ -71,8 +75,10 @@ impl<'g> Frontier<'g> {
             }
         }
         paid + edge.length() - start + price(edge, start, edge.length(), &mut self.remaining)
+            + stations(edge, start, edge.length(), false)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn expand(
         &mut self,
         graph: &'g TrackGraph,
@@ -81,6 +87,7 @@ impl<'g> Frontier<'g> {
         parent: Option<Edge<'g>>,
         permitted: impl Fn(&&TrackEdge) -> bool,
         price: &Price<'_>,
+        stations: &StationPrice<'_>,
     ) {
         if !paid.is_finite()
             || paid > *self.window.end()
@@ -93,7 +100,7 @@ impl<'g> Frontier<'g> {
             if self.visited.contains(&key) {
                 continue;
             }
-            let cost = self.traverse(next, 0.0, paid, Some((key, parent)), price);
+            let cost = self.traverse(next, 0.0, paid, Some((key, parent)), price, stations);
             if cost.is_finite() && self.reached.get(&key).is_none_or(|(old, _)| cost < *old) {
                 self.reached.insert(key, (cost, parent));
                 self.queue.push(Reverse((cost.to_bits(), key)));
@@ -127,6 +134,7 @@ impl<'g> Frontier<'g> {
 /// A rearward service may only start from the true trailing wheel when an
 /// original directional conductor is present. Existing forward-only tickets
 /// retain their established admission when no directional crew is modeled.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn for_train<'g>(
     [front, rear]: [bool; 2],
     content: Content,
@@ -135,17 +143,20 @@ pub(super) fn for_train<'g>(
     targets: &[(&'g TrackEdge, f64)],
     remaining: u16,
     price: &Price<'_>,
+    stations: &StationPrice<'_>,
 ) -> Option<(Arrival, bool)> {
     let gauges = train.pathfinding_gauges();
     let search = |backwards: bool| {
         let start = train.end_wheel(!backwards)?.directed(graph, backwards)?;
-        nearest_from(
+        nearest_with_station_price(
             graph,
             start,
             targets,
             |edge| super::runtime::permits_pathfinding(content, &edge.material, gauges),
             remaining,
             price,
+            stations,
+            0.0..=f64::INFINITY,
         )
     };
     let forward = (front || !rear).then(|| search(false)).flatten();
@@ -208,6 +219,21 @@ pub(super) fn nearest_within<'g>(
     price: &Price<'_>,
     window: std::ops::RangeInclusive<f64>,
 ) -> Option<Arrival> {
+    nearest_with_station_price(graph, (edge, offset), candidates, permitted, remaining, price,
+        &|_, _, _, _| 0.0, window)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn nearest_with_station_price<'g>(
+    graph: &'g TrackGraph,
+    (edge, offset): (&'g TrackEdge, f64),
+    candidates: &[(&'g TrackEdge, f64)],
+    permitted: impl Fn(&&TrackEdge) -> bool + Copy,
+    remaining: u16,
+    price: &Price<'_>,
+    stations: &StationPrice<'_>,
+    window: std::ops::RangeInclusive<f64>,
+) -> Option<Arrival> {
     let mut goals: HashMap<_, Vec<_>> = HashMap::new();
     for (index, &(edge, offset)) in candidates.iter().enumerate() {
         if permitted(&edge) {
@@ -230,8 +256,8 @@ pub(super) fn nearest_within<'g>(
         reached: HashMap::new(),
     };
     let initial = (&edge.from, &edge.to);
-    let paid = frontier.traverse(edge, offset, 0.0, None, price);
-    frontier.expand(graph, edge, paid, None, permitted, price);
+    let paid = frontier.traverse(edge, offset, 0.0, None, price, stations);
+    frontier.expand(graph, edge, paid, None, permitted, price, stations);
     while let Some(Reverse((cost, key))) = frontier.queue.pop() {
         let cost = f64::from_bits(cost);
         if frontier.best.as_ref().is_some_and(|goal| cost > goal.cost) {
@@ -241,7 +267,7 @@ pub(super) fn nearest_within<'g>(
             continue;
         }
         let edge = graph.edge(key.0, key.1)?;
-        frontier.expand(graph, edge, cost, Some(key), permitted, price);
+        frontier.expand(graph, edge, cost, Some(key), permitted, price, stations);
     }
     frontier.finish(initial)
 }
