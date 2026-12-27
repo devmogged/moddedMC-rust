@@ -10,6 +10,20 @@ use crate::CONTENT;
 
 const UNMOVABLE: &str = "alexscaves:unmovable";
 
+// Cycads may replace dry cells only, including when another mod has
+// registered a liquid or a block retaining one. Unknown fluid evidence must
+// not authorize replacement.
+fn cycad_cell_allowed(
+    replaceable: bool,
+    fluid: impl FnOnce() -> Option<String>,
+    block: impl FnOnce() -> Option<String>,
+    unmovable: impl FnOnce(&str) -> bool,
+) -> bool {
+    replaceable
+        && fluid().as_deref() == Some("minecraft:empty")
+        && block().is_some_and(|id| id != "minecraft:lava" && !unmovable(&id))
+}
+
 pub(super) fn cycad(region: &mut Region<'_>, context: Context<'_>) -> bool {
     let (Some(content), Ok(tags)) = (CONTENT.get(), tags::require()) else {
         return false;
@@ -30,11 +44,12 @@ pub(super) fn cycad(region: &mut Region<'_>, context: Context<'_>) -> bool {
         let Some(old) = region.read(pos) else {
             continue;
         };
-        if region.replaceable(pos)
-            && !region.has_water(pos)
-            && block_id(old)
-                .is_some_and(|id| id != "minecraft:lava" && !tags.contains("block", UNMOVABLE, &id))
-        {
+        if cycad_cell_allowed(
+            region.replaceable(pos),
+            || region.fluid_at(pos).map(|(id, _)| id),
+            || block_id(old),
+            |id| tags.contains("block", UNMOVABLE, id),
+        ) {
             region.replace(pos, old, if dy == height { top } else { trunk });
         }
     }
@@ -118,5 +133,86 @@ pub(super) fn amber_monolith(region: &mut Region<'_>, context: Context<'_>) -> b
 fn set(region: &mut Region<'_>, pos: Pos, next: u32) {
     if let Some(old) = region.read(pos) {
         region.replace(pos, old, next);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn cycad_requires_known_empty_fluid() {
+        for (fluid, expected) in [
+            (Some("minecraft:empty"), true),
+            (Some("minecraft:water"), false),
+            (Some("minecraft:flowing_water"), false),
+            (Some("minecraft:lava"), false),
+            (Some("minecraft:flowing_lava"), false),
+            (Some("fixture:brine"), false),
+            (Some("fixture:flowing_brine"), false),
+            (None, false),
+        ] {
+            let block_reads = Cell::new(0);
+            assert_eq!(
+                cycad_cell_allowed(
+                    true,
+                    || fluid.map(str::to_owned),
+                    || {
+                        block_reads.set(block_reads.get() + 1);
+                        Some("minecraft:short_grass".to_owned())
+                    },
+                    |_| false,
+                ),
+                expected,
+                "{fluid:?}",
+            );
+            assert_eq!(block_reads.get(), u8::from(expected));
+        }
+    }
+
+    #[test]
+    fn cycad_preserves_replaceability_and_block_exclusions() {
+        let fluid_reads = Cell::new(0);
+        let block_reads = Cell::new(0);
+        assert!(!cycad_cell_allowed(
+            false,
+            || {
+                fluid_reads.set(fluid_reads.get() + 1);
+                Some("minecraft:empty".to_owned())
+            },
+            || {
+                block_reads.set(block_reads.get() + 1);
+                Some("minecraft:short_grass".to_owned())
+            },
+            |_| false,
+        ));
+        assert_eq!((fluid_reads.get(), block_reads.get()), (0, 0));
+
+        for (block, forbidden, expected) in [
+            (Some("minecraft:short_grass"), false, true),
+            (Some("minecraft:short_grass"), true, false),
+            (Some("minecraft:lava"), false, false),
+            (None, false, false),
+        ] {
+            let tag_reads = Cell::new(0);
+            assert_eq!(
+                cycad_cell_allowed(
+                    true,
+                    || Some("minecraft:empty".to_owned()),
+                    || block.map(str::to_owned),
+                    |_| {
+                        tag_reads.set(tag_reads.get() + 1);
+                        forbidden
+                    },
+                ),
+                expected,
+                "{block:?}",
+            );
+            assert_eq!(
+                tag_reads.get(),
+                u8::from(block == Some("minecraft:short_grass")),
+            );
+        }
     }
 }
