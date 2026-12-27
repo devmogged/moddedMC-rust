@@ -182,11 +182,26 @@ impl ItemDrain {
         if self.held.is_some() {
             return 0;
         }
-        let limit = if emptying(&item.item).is_some() {
+        self.offer_with_limit(item, side, simulate, Self::arrival_limit(item))
+    }
+
+    fn arrival_limit(item: &TransportedItemStack) -> i32 {
+        if emptying(&item.item).is_some() {
             1
         } else {
             item.max_count()
-        };
+        }
+    }
+
+    /// The caller has already established an empty receiver; production gets
+    /// its capacity from the live registered stack/emptying service.
+    fn offer_with_limit(
+        &mut self,
+        item: &TransportedItemStack,
+        side: u8,
+        simulate: bool,
+        limit: i32,
+    ) -> i32 {
         let accepted = count(&item.item).min(limit);
         if accepted <= 0 || simulate {
             return accepted.max(0);
@@ -248,6 +263,16 @@ impl ItemDrain {
         direction: u8,
         make_item: impl FnOnce() -> TransportedItemStack,
     ) -> Option<(i32, Vec<u8>, Self)> {
+        self.prepare_arrival_with_limit(before, direction, make_item, Self::arrival_limit)
+    }
+
+    fn prepare_arrival_with_limit(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        make_item: impl FnOnce() -> TransportedItemStack,
+        limit: impl FnOnce(&TransportedItemStack) -> i32,
+    ) -> Option<(i32, Vec<u8>, Self)> {
         if !(2..=5).contains(&direction) || self.dirty || self.held.is_some() {
             return None;
         }
@@ -261,7 +286,8 @@ impl ItemDrain {
             return None;
         }
         let mut next = Self::default();
-        let accepted = next.insert(&make_item(), direction);
+        let item = make_item();
+        let accepted = next.offer_with_limit(&item, direction, false, limit(&item));
         if accepted <= 0 {
             return None;
         }
@@ -932,8 +958,16 @@ mod chain_tests {
             nbt: fastnbt::to_bytes(&target_fields).unwrap(),
         };
         let drain = ItemDrain::default();
-        let (accepted, target_after, next) =
-            drain.prepare_arrival(&target, 3, || item.clone()).unwrap();
+        // This isolated unit does not initialize the native stack registry.
+        // Supply the known capacity to the same detached planner.
+        assert!(
+            drain
+                .prepare_arrival_with_limit(&target, 3, || item.clone(), |_| 0)
+                .is_none()
+        );
+        let (accepted, target_after, next) = drain
+            .prepare_arrival_with_limit(&target, 3, || item.clone(), |_| 64)
+            .unwrap();
         assert_eq!(accepted, 1);
         assert!(!next.dirty);
         let received = next.held.as_ref().unwrap();
@@ -951,8 +985,13 @@ mod chain_tests {
             expected
         );
         assert!(
-            next.prepare_arrival(&target, 3, || panic!("occupied target must not copy input"))
-                .is_none()
+            next.prepare_arrival_with_limit(
+                &target,
+                3,
+                || panic!("occupied target must not copy input"),
+                |_| panic!("occupied target must not inspect capacity"),
+            )
+            .is_none()
         );
     }
 }

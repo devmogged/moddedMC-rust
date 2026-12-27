@@ -1097,6 +1097,7 @@ fn prepare_side_arrival(
     expected: &moddedmc_api::content::EntitySnapshot,
     side: u8,
     item: &TransportedItemStack,
+    maximum: impl FnOnce(&TransportedItemStack) -> i32,
 ) -> Option<(DepotBehaviour, Vec<u8>)> {
     if current.dirty || current.is_occupied() || !(2..=5).contains(&side) || count(&item.item) != 1
     {
@@ -1115,7 +1116,7 @@ fn prepare_side_arrival(
         _ => return None,
     }
     let mut next = DepotBehaviour::decode(&expected.nbt)?;
-    if next.is_occupied() || next.insert_from_side(item, side, item.max_count()) != 1 {
+    if next.is_occupied() || next.insert_from_side(item, side, maximum(item)) != 1 {
         return None;
     }
     next.dirty = false;
@@ -1130,7 +1131,13 @@ pub(crate) fn prepare_drain_arrival(
     side: u8,
     item: &TransportedItemStack,
 ) -> Option<(DepotBehaviour, Vec<u8>)> {
-    prepare_side_arrival(kinetics.depots.get(&pos)?, expected, side, item)
+    prepare_side_arrival(
+        kinetics.depots.get(&pos)?,
+        expected,
+        side,
+        item,
+        TransportedItemStack::max_count,
+    )
 }
 
 /// The exact native source and target images have already committed.
@@ -1232,7 +1239,10 @@ mod drain_side_tests {
             nbt: fastnbt::to_bytes(&fields).unwrap(),
         };
         let current = DepotBehaviour::decode(&expected.nbt).unwrap();
-        let (next, bytes) = prepare_side_arrival(&current, &expected, 3, &item).unwrap();
+        // The isolated unit supplies capacity; production still queries the
+        // real registered stack through TransportedItemStack::max_count.
+        assert!(prepare_side_arrival(&current, &expected, 3, &item, |_| 0).is_none());
+        let (next, bytes) = prepare_side_arrival(&current, &expected, 3, &item, |_| 64).unwrap();
         assert!(!next.dirty);
         let held = next.held_item.as_ref().unwrap();
         assert_eq!(held.item, marked);
@@ -1248,11 +1258,11 @@ mod drain_side_tests {
         };
         assert_eq!(after.remove("HeldItem"), Some(fastnbt::to_value(held).unwrap()));
         assert_eq!(Value::Compound(after), fields);
-        assert!(prepare_side_arrival(&next, &expected, 3, &item).is_none());
+        assert!(prepare_side_arrival(&next, &expected, 3, &item, |_| 64).is_none());
         let malformed = moddedmc_api::content::EntitySnapshot {
             nbt: fastnbt::to_bytes(&fastnbt::nbt!({"OutputBuffer":{"Items":1i32}})).unwrap(),
             ..expected
         };
-        assert!(prepare_side_arrival(&current, &malformed, 3, &item).is_none());
+        assert!(prepare_side_arrival(&current, &malformed, 3, &item, |_| 64).is_none());
     }
 }
