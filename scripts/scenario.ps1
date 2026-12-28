@@ -266,6 +266,20 @@ function Resolve-ConfigDestination([string]$Path) {
     $candidate
 }
 
+function Add-ScenarioConfigDestination([Collections.Generic.HashSet[string]]$Destinations, [string]$DestinationPath, [string]$Destination) {
+    if ($Destinations.Contains($DestinationPath)) { throw "config-file destination already staged: $Destination" }
+    # The config destination set deliberately uses OrdinalIgnoreCase on every platform.
+    $separator = [string][IO.Path]::DirectorySeparatorChar
+    $prefix = $DestinationPath + $separator
+    foreach ($existing in $Destinations) {
+        if ($DestinationPath.StartsWith(($existing + $separator), [StringComparison]::OrdinalIgnoreCase) -or
+            $existing.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "overlapping config-file destinations: $Destination"
+        }
+    }
+    [void]$Destinations.Add($DestinationPath)
+}
+
 function Set-ScenarioConfig([string]$SourcePath, [string]$DestinationPath, [switch]$Initial) {
     $temporary = "$DestinationPath.$([guid]::NewGuid()).staging"
     try {
@@ -800,7 +814,7 @@ try {
                 if ($script:configDestinations.Count -ge 16) { throw 'a scenario may stage at most 16 config files' }
                 $sourcePath = Resolve-ScenarioFixture $source
                 $destinationPath = Resolve-ConfigDestination $destination
-                if (-not $script:configDestinations.Add($destinationPath)) { throw "config-file destination already staged: $destination" }
+                Add-ScenarioConfigDestination $script:configDestinations $destinationPath $destination
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Set-ScenarioConfig $sourcePath $destinationPath -Initial
