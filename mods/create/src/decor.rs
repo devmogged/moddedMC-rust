@@ -1112,11 +1112,23 @@ mod special_decor_map_tests {
             ("create:brass_block".to_owned(), "terracotta_yellow"),
             ("create:industrial_iron_block".to_owned(), "color_gray"),
             ("create:weathered_iron_block".to_owned(), "color_gray"),
-            ("create:rose_quartz_block[axis=x]".to_owned(), "terracotta_pink"),
-            ("create:rose_quartz_block[axis=y]".to_owned(), "terracotta_pink"),
-            ("create:rose_quartz_block[axis=z]".to_owned(), "terracotta_pink"),
+            (
+                "create:rose_quartz_block[axis=x]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=y]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=z]".to_owned(),
+                "terracotta_pink",
+            ),
             ("create:rose_quartz_tiles".to_owned(), "terracotta_pink"),
-            ("create:small_rose_quartz_tiles".to_owned(), "terracotta_pink"),
+            (
+                "create:small_rose_quartz_tiles".to_owned(),
+                "terracotta_pink",
+            ),
         ]);
         let mut actual = BTreeMap::new();
         let mut blocks = 0;
