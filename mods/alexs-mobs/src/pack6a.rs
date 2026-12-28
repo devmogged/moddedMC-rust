@@ -1260,7 +1260,7 @@ pub fn sunbird_tick(world: World<'_>, bird: Entity<'_>) {
             min,
             max,
             bird.id(),
-            moddedmc_api::entities::ENTITY_HANGING | moddedmc_api::entities::ENTITY_PUSH_IGNORED,
+            moddedmc_api::entities::ENTITY_NON_LIVING,
         ) {
             entities.with_entity(world, id, |entity| {
                 let Some(view) = entity.view() else { return };
