@@ -1,8 +1,7 @@
 use super::*;
 
 #[test]
-fn stack_work_admission_does_not_depend_on_contested_resource_order() -> Result<(), &'static str>
-{
+fn stack_work_admission_does_not_depend_on_contested_resource_order() -> Result<(), &'static str> {
     let iron = Stack::of("minecraft:iron_ingot").ok_or("iron")?;
     let gold = Stack::of("minecraft:gold_ingot").ok_or("gold")?;
     let dirt = Stack::of("minecraft:dirt").ok_or("dirt")?;
