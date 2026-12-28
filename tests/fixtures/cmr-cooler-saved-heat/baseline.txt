@@ -1,0 +1,145 @@
+# Opt-in owned baseline only; exact paired source/product. No runtime receipt yet.
+# -Seed 2688: isolated owned prepared cells.
+# Normal cold read of authored NBT, paid snow-block controls and creative cake. No game ticks.
+mods target/mods/create.mmc target/mods/create-more-recipes.mmc
+start frozen
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-loaded has the following contents: && execute if loaded 1027 200 1026 if loaded 1033 200 1026 if loaded 1039 200 1026 if loaded 1045 200 1026 if loaded 1051 200 1026 run data get storage moddedmc:cmr-cooler-saved-heat-setup-loaded
+await-cmd 15 ^Completed overworld game time 579201: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579201
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+cmd fill 1024 199 1024 1055 199 1033 minecraft:stone
+cmd fill 1024 200 1024 1055 204 1033 minecraft:air
+cmd setblock 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling]{fuelLevel:1,burnTimeRemaining:400,Goggles:0b,TrainHat:0b,GuardToken:57921}
+cmd setblock 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling]{fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922}
+cmd setblock 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling]{fuelLevel:1,burnTimeRemaining:400,GuardToken:57923}
+cmd setblock 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling]{fuelLevel:0,burnTimeRemaining:0,GuardToken:57924}
+cmd setblock 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling]{fuelLevel:1,burnTimeRemaining:1600,GuardToken:57925}
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-byte-zero has the following contents: && execute if loaded 1027 200 1026 if block 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1028 200 1026 minecraft:air if data block 1027 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:0b,TrainHat:0b,GuardToken:57921} unless data block 1027 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-setup-byte-zero
+await-cmd 20 block data: .*GuardToken.*57921.*$ && data get block 1027 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-nonboolean has the following contents: && execute if loaded 1033 200 1026 if block 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1034 200 1026 minecraft:air if data block 1033 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922} unless data block 1033 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-setup-nonboolean
+await-cmd 20 block data: .*GuardToken.*57922.*$ && data get block 1033 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-absent has the following contents: && execute if loaded 1039 200 1026 if block 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1040 200 1026 minecraft:air if data block 1039 200 1026 {fuelLevel:1,burnTimeRemaining:400,GuardToken:57923} unless data block 1039 200 1026 Goggles unless data block 1039 200 1026 TrainHat unless data block 1039 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-setup-absent
+await-cmd 20 block data: .*GuardToken.*57923.*$ && data get block 1039 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-mismatch has the following contents: && execute if loaded 1045 200 1026 if block 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1046 200 1026 minecraft:air if data block 1045 200 1026 {fuelLevel:0,burnTimeRemaining:0,GuardToken:57924} unless data block 1045 200 1026 Goggles unless data block 1045 200 1026 TrainHat unless data block 1045 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-setup-mismatch
+await-cmd 20 block data: .*GuardToken.*57924.*$ && data get block 1045 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-setup-matched has the following contents: && execute if loaded 1051 200 1026 if block 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1052 200 1026 minecraft:air if data block 1051 200 1026 {fuelLevel:1,burnTimeRemaining:1600,GuardToken:57925} unless data block 1051 200 1026 Goggles unless data block 1051 200 1026 TrainHat unless data block 1051 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-setup-matched
+await-cmd 20 block data: .*GuardToken.*57925.*$ && data get block 1051 200 1026
+await-cmd 15 ^Completed overworld game time 579202: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579202
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 ^Saved the game$
+stop
+
+# Fresh process and frozen cold load before any interaction.
+start frozen
+botstart tester
+await 30 ^\[bot\] joined as tester at .+$
+cmd gamemode survival tester
+cmd tp tester 1029.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1029\.5.*1026\.5
+await-cmd 15 ^Completed overworld game time 579203: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579203
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity tester UUID
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-fresh-hand has the following contents: && execute unless data entity tester Inventory[{id:"minecraft:snow_block"}] unless data entity tester Inventory[{id:"create:creative_blaze_cake"}] run data get storage moddedmc:cmr-cooler-saved-heat-fresh-hand
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-pre-byte-zero has the following contents: && execute if loaded 1027 200 1026 if block 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1028 200 1026 minecraft:air if data block 1027 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:0b,TrainHat:0b,GuardToken:57921} unless data block 1027 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-cold-pre-byte-zero
+await-cmd 20 block data: .*GuardToken.*57921.*$ && data get block 1027 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-pre-nonboolean has the following contents: && execute if loaded 1033 200 1026 if block 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1034 200 1026 minecraft:air if data block 1033 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922} unless data block 1033 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-cold-pre-nonboolean
+await-cmd 20 block data: .*GuardToken.*57922.*$ && data get block 1033 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-pre-absent has the following contents: && execute if loaded 1039 200 1026 if block 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1040 200 1026 minecraft:air if data block 1039 200 1026 {fuelLevel:1,burnTimeRemaining:400,GuardToken:57923} unless data block 1039 200 1026 Goggles unless data block 1039 200 1026 TrainHat unless data block 1039 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-cold-pre-absent
+await-cmd 20 block data: .*GuardToken.*57923.*$ && data get block 1039 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-pre-mismatch has the following contents: && execute if loaded 1045 200 1026 if block 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1046 200 1026 minecraft:air if data block 1045 200 1026 {fuelLevel:0,burnTimeRemaining:0,GuardToken:57924} unless data block 1045 200 1026 Goggles unless data block 1045 200 1026 TrainHat unless data block 1045 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-cold-pre-mismatch
+await-cmd 20 block data: .*GuardToken.*57924.*$ && data get block 1045 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-pre-matched has the following contents: && execute if loaded 1051 200 1026 if block 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1052 200 1026 minecraft:air if data block 1051 200 1026 {fuelLevel:1,burnTimeRemaining:1600,GuardToken:57925} unless data block 1051 200 1026 Goggles unless data block 1051 200 1026 TrainHat unless data block 1051 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-cold-pre-matched
+await-cmd 20 block data: .*GuardToken.*57925.*$ && data get block 1051 200 1026
+cmd item replace entity tester hotbar.0 with minecraft:snow_block[minecraft:custom_data={Marker:57921}] 1
+cmd item replace entity tester hotbar.1 with minecraft:snow_block[minecraft:custom_data={Marker:57922}] 1
+cmd item replace entity tester hotbar.2 with minecraft:snow_block[minecraft:custom_data={Marker:57923}] 1
+cmd item replace entity tester hotbar.3 with create:creative_blaze_cake[minecraft:custom_data={Marker:57924}] 1
+
+# byte-zero: one real block-use packet; preimage, postimage and exact hand.
+cmd tp tester 1029.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1029\.5.*1026\.5
+bot hotbar 0
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-request-byte-zero has the following contents: && execute if entity @a[name=tester,x=1027,y=200,z=1026,distance=..4] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:0b,id:"minecraft:snow_block",count:1,components:{"minecraft:custom_data":{Marker:57921}}}] if loaded 1027 200 1026 if block 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1028 200 1026 minecraft:air if data block 1027 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:0b,TrainHat:0b,GuardToken:57921} unless data block 1027 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-request-byte-zero
+bot use 1027 200 1026 east main
+await 15 ^\[bot\] block ack 1$
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-after-byte-zero has the following contents: && execute if loaded 1027 200 1026 if block 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1028 200 1026 minecraft:air if data block 1027 200 1026 {fuelLevel:1,burnTimeRemaining:2000,GuardToken:57921} unless data block 1027 200 1026 Goggles unless data block 1027 200 1026 TrainHat unless data block 1027 200 1026 isCreative unless data entity tester Inventory[{Slot:0b}] run data get storage moddedmc:cmr-cooler-saved-heat-after-byte-zero
+await-cmd 20 block data: .*GuardToken.*57921.*$ && data get block 1027 200 1026
+
+# nonboolean: one real block-use packet; preimage, postimage and exact hand.
+cmd tp tester 1035.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1035\.5.*1026\.5
+bot hotbar 1
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-request-nonboolean has the following contents: && execute if entity @a[name=tester,x=1033,y=200,z=1026,distance=..4] if data entity tester {SelectedItemSlot:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:snow_block",count:1,components:{"minecraft:custom_data":{Marker:57922}}}] if loaded 1033 200 1026 if block 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1034 200 1026 minecraft:air if data block 1033 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922} unless data block 1033 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-request-nonboolean
+bot use 1033 200 1026 east main
+await 15 ^\[bot\] block ack 2$
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-after-nonboolean has the following contents: && execute if loaded 1033 200 1026 if block 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1034 200 1026 minecraft:air if data block 1033 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922} unless data block 1033 200 1026 isCreative if data entity tester Inventory[{Slot:1b,id:"minecraft:snow_block",count:1,components:{"minecraft:custom_data":{Marker:57922}}}] run data get storage moddedmc:cmr-cooler-saved-heat-after-nonboolean
+await-cmd 20 block data: .*GuardToken.*57922.*$ && data get block 1033 200 1026
+
+# absent: one real block-use packet; preimage, postimage and exact hand.
+cmd tp tester 1041.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1041\.5.*1026\.5
+bot hotbar 2
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-request-absent has the following contents: && execute if entity @a[name=tester,x=1039,y=200,z=1026,distance=..4] if data entity tester {SelectedItemSlot:2} if data entity tester Inventory[{Slot:2b,id:"minecraft:snow_block",count:1,components:{"minecraft:custom_data":{Marker:57923}}}] if loaded 1039 200 1026 if block 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1040 200 1026 minecraft:air if data block 1039 200 1026 {fuelLevel:1,burnTimeRemaining:400,GuardToken:57923} unless data block 1039 200 1026 Goggles unless data block 1039 200 1026 TrainHat unless data block 1039 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-request-absent
+bot use 1039 200 1026 east main
+await 15 ^\[bot\] block ack 3$
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-after-absent has the following contents: && execute if loaded 1039 200 1026 if block 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1040 200 1026 minecraft:air if data block 1039 200 1026 {fuelLevel:1,burnTimeRemaining:2000,GuardToken:57923} unless data block 1039 200 1026 Goggles unless data block 1039 200 1026 TrainHat unless data block 1039 200 1026 isCreative unless data entity tester Inventory[{Slot:2b}] run data get storage moddedmc:cmr-cooler-saved-heat-after-absent
+await-cmd 20 block data: .*GuardToken.*57923.*$ && data get block 1039 200 1026
+
+# mismatch: one real block-use packet; preimage, postimage and exact hand.
+cmd tp tester 1047.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1047\.5.*1026\.5
+bot hotbar 3
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-request-mismatch has the following contents: && execute if entity @a[name=tester,x=1045,y=200,z=1026,distance=..4] if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] if loaded 1045 200 1026 if block 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1046 200 1026 minecraft:air if data block 1045 200 1026 {fuelLevel:0,burnTimeRemaining:0,GuardToken:57924} unless data block 1045 200 1026 Goggles unless data block 1045 200 1026 TrainHat unless data block 1045 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-request-mismatch
+bot use 1045 200 1026 east main
+await 15 ^\[bot\] block ack 4$
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-after-mismatch has the following contents: && execute if loaded 1045 200 1026 if block 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1046 200 1026 minecraft:air if data block 1045 200 1026 {isCreative:1b,GuardToken:57924} unless data block 1045 200 1026 Goggles unless data block 1045 200 1026 TrainHat unless data block 1045 200 1026 fuelLevel unless data block 1045 200 1026 burnTimeRemaining if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] run data get storage moddedmc:cmr-cooler-saved-heat-after-mismatch
+await-cmd 20 block data: .*GuardToken.*57924.*$ && data get block 1045 200 1026
+
+# matched: one real block-use packet; preimage, postimage and exact hand.
+cmd tp tester 1053.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1053\.5.*1026\.5
+bot hotbar 3
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-request-matched has the following contents: && execute if entity @a[name=tester,x=1051,y=200,z=1026,distance=..4] if data entity tester {SelectedItemSlot:3} if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] if loaded 1051 200 1026 if block 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1052 200 1026 minecraft:air if data block 1051 200 1026 {fuelLevel:1,burnTimeRemaining:1600,GuardToken:57925} unless data block 1051 200 1026 Goggles unless data block 1051 200 1026 TrainHat unless data block 1051 200 1026 isCreative run data get storage moddedmc:cmr-cooler-saved-heat-request-matched
+bot use 1051 200 1026 east main
+await 15 ^\[bot\] block ack 5$
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-after-matched has the following contents: && execute if loaded 1051 200 1026 if block 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=freezing] if block 1052 200 1026 minecraft:air if data block 1051 200 1026 {isCreative:1b,GuardToken:57925} unless data block 1051 200 1026 Goggles unless data block 1051 200 1026 TrainHat unless data block 1051 200 1026 fuelLevel unless data block 1051 200 1026 burnTimeRemaining if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] run data get storage moddedmc:cmr-cooler-saved-heat-after-matched
+await-cmd 20 block data: .*GuardToken.*57925.*$ && data get block 1051 200 1026
+await-cmd 15 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 15 ^Found 1 matching item && clear tester minecraft:snow_block 0
+await-cmd 15 ^Found 1 matching item && clear tester create:creative_blaze_cake 0
+await-cmd 15 ^Completed overworld game time 579204: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579204
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+cmd save-all flush
+await 30 ^Saved the game$
+bot quit
+stop
+
+# Second normal cold restart, read-only cell and inventory verification.
+start frozen
+botstart tester
+await 30 ^\[bot\] joined as tester at .+$
+cmd tp tester 1029.5 200 1026.5 90 0
+await 15 \[bot\] teleported to .*1029\.5.*1026\.5
+await-cmd 15 ^Completed overworld game time 579205: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579205
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 15 following entity data: \[I;\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+,\s*-?[0-9]+\]$ && data get entity tester UUID
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-final-byte-zero has the following contents: && execute if loaded 1027 200 1026 if block 1027 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1028 200 1026 minecraft:air if data block 1027 200 1026 {fuelLevel:1,burnTimeRemaining:2000,GuardToken:57921} unless data block 1027 200 1026 Goggles unless data block 1027 200 1026 TrainHat unless data block 1027 200 1026 isCreative unless data entity tester Inventory[{Slot:0b}] run data get storage moddedmc:cmr-cooler-saved-heat-cold-final-byte-zero
+await-cmd 20 block data: .*GuardToken.*57921.*$ && data get block 1027 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-final-nonboolean has the following contents: && execute if loaded 1033 200 1026 if block 1033 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1034 200 1026 minecraft:air if data block 1033 200 1026 {fuelLevel:1,burnTimeRemaining:400,Goggles:"",TrainHat:{},GuardToken:57922} unless data block 1033 200 1026 isCreative if data entity tester Inventory[{Slot:1b,id:"minecraft:snow_block",count:1,components:{"minecraft:custom_data":{Marker:57922}}}] run data get storage moddedmc:cmr-cooler-saved-heat-cold-final-nonboolean
+await-cmd 20 block data: .*GuardToken.*57922.*$ && data get block 1033 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-final-absent has the following contents: && execute if loaded 1039 200 1026 if block 1039 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1040 200 1026 minecraft:air if data block 1039 200 1026 {fuelLevel:1,burnTimeRemaining:2000,GuardToken:57923} unless data block 1039 200 1026 Goggles unless data block 1039 200 1026 TrainHat unless data block 1039 200 1026 isCreative unless data entity tester Inventory[{Slot:2b}] run data get storage moddedmc:cmr-cooler-saved-heat-cold-final-absent
+await-cmd 20 block data: .*GuardToken.*57923.*$ && data get block 1039 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-final-mismatch has the following contents: && execute if loaded 1045 200 1026 if block 1045 200 1026 cmr:snowman_cooler[facing=east,snowman=cooling] if block 1046 200 1026 minecraft:air if data block 1045 200 1026 {isCreative:1b,GuardToken:57924} unless data block 1045 200 1026 Goggles unless data block 1045 200 1026 TrainHat unless data block 1045 200 1026 fuelLevel unless data block 1045 200 1026 burnTimeRemaining if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] run data get storage moddedmc:cmr-cooler-saved-heat-cold-final-mismatch
+await-cmd 20 block data: .*GuardToken.*57924.*$ && data get block 1045 200 1026
+await-cmd 20 ^Storage moddedmc:cmr-cooler-saved-heat-cold-final-matched has the following contents: && execute if loaded 1051 200 1026 if block 1051 200 1026 cmr:snowman_cooler[facing=east,snowman=freezing] if block 1052 200 1026 minecraft:air if data block 1051 200 1026 {isCreative:1b,GuardToken:57925} unless data block 1051 200 1026 Goggles unless data block 1051 200 1026 TrainHat unless data block 1051 200 1026 fuelLevel unless data block 1051 200 1026 burnTimeRemaining if data entity tester Inventory[{Slot:3b,id:"create:creative_blaze_cake",count:1,components:{"minecraft:custom_data":{Marker:57924}}}] run data get storage moddedmc:cmr-cooler-saved-heat-cold-final-matched
+await-cmd 20 block data: .*GuardToken.*57925.*$ && data get block 1051 200 1026
+await-cmd 15 following entity data: \[.*\]$ && data get entity tester Inventory
+await-cmd 15 ^Found 1 matching item && clear tester minecraft:snow_block 0
+await-cmd 15 ^Found 1 matching item && clear tester create:creative_blaze_cake 0
+await-cmd 15 ^Completed overworld game time 579206: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 579206
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+bot quit
+stop
+reject-log (?i:panicked|trapped|failed to register|registration failed|dependencies missing|invalid definition|\[bot\] error|failed to commit|failed.*recovery|malformed durable world-drop)|(?-i:Failed to save|Failed flushing (?:chunk data|entity data|due regions)|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown)
