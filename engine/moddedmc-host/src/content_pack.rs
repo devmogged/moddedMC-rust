@@ -2927,6 +2927,30 @@ impl MultipartSource {
     }
 }
 
+struct ModelTextureSummary {
+    parent: Option<String>,
+    textures: Vec<(String, Option<String>)>,
+}
+
+impl ModelTextureSummary {
+    fn from_value(model: &Value) -> Self {
+        let parent = model
+            .get("parent")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let textures = model
+            .get("textures")
+            .and_then(Value::as_object)
+            .map_or_default(|textures| {
+                textures
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.as_str().map(str::to_owned)))
+                    .collect()
+            });
+        Self { parent, textures }
+    }
+}
+
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
@@ -2944,6 +2968,9 @@ struct Pack {
     resolved_models: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
+    /// Cached parent/texture metadata for resolved models so `ensure_model_particle` avoids
+    /// deep-cloning geometry and re-parsing parent model JSONs from `files`.
+    model_textures: HashMap<String, ModelTextureSummary>,
     /// Shipped files read ahead of the build, taken on their first read.
     prefetched: HashMap<String, Vec<u8>>,
 }
@@ -5903,6 +5930,8 @@ impl Pack {
             if half_size {
                 self.half_size_models.insert(id.to_owned());
             }
+            self.model_textures
+                .insert(key.clone(), ModelTextureSummary::from_value(&model));
             self.files.insert(key, bytes);
             self.resolved_models.insert(id.to_owned());
             id
@@ -5987,44 +6016,60 @@ impl Pack {
         {
             return;
         }
-        let mut inherited = BTreeMap::new();
-        let mut current = model.clone();
-        let mut seen = HashSet::new();
-        loop {
-            if let Some(textures) = current.get("textures").and_then(Value::as_object) {
-                for (name, value) in textures {
-                    inherited
-                        .entry(name.clone())
-                        .or_insert_with(|| value.clone());
-                }
+        let mut inherited: BTreeMap<String, Option<String>> = BTreeMap::new();
+        if let Some(textures) = model.get("textures").and_then(Value::as_object) {
+            for (name, value) in textures {
+                inherited.insert(name.clone(), value.as_str().map(str::to_owned));
             }
-            let Some(parent) = current.get("parent").and_then(Value::as_str) else {
-                break;
-            };
-            if matches!(parent, "block/block" | "minecraft:block/block") {
+        }
+        let mut next_parent = model
+            .get("parent")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut seen = HashSet::new();
+        while let Some(parent) = next_parent.take() {
+            if matches!(parent.as_str(), "block/block" | "minecraft:block/block") {
                 break;
             }
             let Some((namespace, path)) = parent.split_once(':') else {
                 return; // Other vanilla templates supply their own particle slot.
             };
-            if !seen.insert(parent.to_owned()) {
+            if !seen.insert(parent.clone()) {
                 return;
             }
             let key = format!("assets/{namespace}/models/{path}.json");
-            let Some(next) = self
+            if let Some(summary) = self.model_textures.get(&key) {
+                for (name, value) in &summary.textures {
+                    inherited
+                        .entry(name.clone())
+                        .or_insert_with(|| value.clone());
+                }
+                next_parent.clone_from(&summary.parent);
+            } else if let Some(next) = self
                 .files
                 .get(&key)
-                .and_then(|bytes| serde_json::from_slice(bytes).ok())
-            else {
+                .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
+            {
+                if let Some(textures) = next.get("textures").and_then(Value::as_object) {
+                    for (name, value) in textures {
+                        inherited
+                            .entry(name.clone())
+                            .or_insert_with(|| value.as_str().map(str::to_owned));
+                    }
+                }
+                next_parent = next
+                    .get("parent")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            } else {
                 return;
-            };
-            current = next;
+            }
         }
         if inherited.contains_key("particle") {
             return;
         }
         let particle = if let Some((name, _)) = inherited.iter().find(|(_, value)| {
-            value.as_str().is_some_and(|id| {
+            value.as_deref().is_some_and(|id| {
                 !id.is_empty()
                     && (valid_model(id)
                         || (!id.contains(':') && valid_model(&format!("minecraft:{id}"))))
