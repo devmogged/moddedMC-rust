@@ -408,6 +408,10 @@ fn boost(world: World<'_>, pos: Pos, host: &Host) {
     }
 }
 
+fn farmland_water(id: Option<&str>) -> bool {
+    matches!(id, Some("minecraft:water" | "minecraft:flowing_water"))
+}
+
 fn moist(world: World<'_>, pos: Pos) -> bool {
     if world.weather_state().is_some_and(|weather| weather.raining)
         && world
@@ -419,14 +423,15 @@ fn moist(world: World<'_>, pos: Pos) -> bool {
     (0..=1).any(|y| {
         (-4..=4).any(|x| {
             (-4..=4).any(|z| {
-                world
-                    .fluid_id(Pos {
-                        x: pos.x + x,
-                        y: pos.y + y,
-                        z: pos.z + z,
-                    })
-                    .as_deref()
-                    == Some("minecraft:water")
+                farmland_water(
+                    world
+                        .fluid_id(Pos {
+                            x: pos.x + x,
+                            y: pos.y + y,
+                            z: pos.z + z,
+                        })
+                        .as_deref(),
+                )
             })
         })
     })
@@ -577,6 +582,28 @@ pub(super) fn use_colony(args: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 
 fn center(pos: Pos) -> [f64; 3] {
     pos.center()
+}
+
+#[cfg(test)]
+mod farmland_water_tests {
+    use super::farmland_water;
+
+    #[test]
+    fn rich_soil_farmland_accepts_both_reported_vanilla_water_states() {
+        for id in ["minecraft:water", "minecraft:flowing_water"] {
+            assert!(farmland_water(Some(id)));
+        }
+        for id in [
+            "minecraft:empty",
+            "minecraft:lava",
+            "minecraft:flowing_lava",
+            "test:water",
+            "water",
+        ] {
+            assert!(!farmland_water(Some(id)));
+        }
+        assert!(!farmland_water(None));
+    }
 }
 
 #[cfg(test)]
