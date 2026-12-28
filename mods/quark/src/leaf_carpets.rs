@@ -73,6 +73,12 @@ fn leaf_variants_enabled(
                 .any(|id| present(id) == Some(true)))
 }
 
+fn vanilla_advancement_resource(wood: &str) -> String {
+    format!(
+        "quark:advancement/recipes/building_blocks/building/crafting/leafcarpet/{wood}_leaf_carpet.json"
+    )
+}
+
 pub(crate) fn register(
     content: Content,
     physics: BlockPhysics,
@@ -89,6 +95,8 @@ pub(crate) fn register(
     for (wood, _, _) in VANILLA_CARPETS {
         if !enabled {
             resources.disable_pack_item(registry, &format!("quark:{wood}_leaf_carpet"))?;
+            // Item exclusion filters recipes, but not their recipe-book advancements.
+            resources.disable_pack_resource(registry, &vanilla_advancement_resource(wood))?;
         }
     }
     for tree in &foliage::TREES {
@@ -185,6 +193,61 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
 mod overlap_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn vanilla_advancement_exclusions_match_released_recipe_resources() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "resources/data/quark/advancement/recipes/building_blocks/building/crafting/leafcarpet",
+        );
+        let expected = [
+            "acacia",
+            "azalea",
+            "birch",
+            "cherry",
+            "dark_oak",
+            "flowering_azalea",
+            "jungle",
+            "mangrove",
+            "oak",
+            "spruce",
+        ];
+        let mut registered: Vec<_> = VANILLA_CARPETS.map(|(wood, _, _)| wood).to_vec();
+        registered.sort_unstable();
+        assert_eq!(registered, expected);
+
+        let mut files: Vec<_> = std::fs::read_dir(&directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        files.sort_unstable();
+        let expected_files = expected.map(|wood| format!("{wood}_leaf_carpet.json"));
+        assert_eq!(files, expected_files);
+        for wood in expected {
+            let resource = vanilla_advancement_resource(wood);
+            let recipe = format!("quark:building/crafting/leafcarpet/{wood}_leaf_carpet");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("resources/data/quark")
+                .join(resource.strip_prefix("quark:").unwrap());
+            let data: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            assert_eq!(
+                data["neoforge:conditions"],
+                json!([{"type": "zeta:flag", "flag": "leaf_carpet"}])
+            );
+            assert_eq!(data["parent"], json!("minecraft:recipes/root"));
+            assert_eq!(
+                data["criteria"]["has_the_recipe"]["conditions"]["recipe"],
+                json!(recipe)
+            );
+            assert_eq!(
+                data["criteria"]["has_the_recipe"]["trigger"],
+                json!("minecraft:recipe_unlocked")
+            );
+            assert_eq!(data["criteria"]["test"]["trigger"], json!("minecraft:tick"));
+            assert_eq!(data["requirements"], json!([["has_the_recipe", "test"]]));
+            assert_eq!(data["rewards"]["recipes"], json!([recipe]));
+        }
+    }
 
     #[test]
     fn only_the_explicit_boolean_override_is_enabled() {
