@@ -50,6 +50,12 @@ client-step 12 wait_ticks {"ticks":12}
 cmd execute if entity @a[name=TestClient,nbt={equipment:{head:{id:"alexsmobs:froststalker_helmet"}}}]
 expect ^Test passed
 client screenshot {"name":"alex-froststalker-helmet","hide_hud":true}
+cmd item replace entity TestClient armor.feet with alexsmobs:roadrunner_boots
+client-step 12 wait_ticks {"ticks":12}
+cmd execute if entity @a[name=TestClient,nbt={equipment:{feet:{id:"alexsmobs:roadrunner_boots"}}}]
+expect ^Test passed
+client screenshot {"name":"alex-roadrunner-boots","hide_hud":true}
+cmd item replace entity TestClient armor.feet with minecraft:iron_boots
 cmd item replace entity TestClient armor.head with minecraft:iron_helmet
 cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
 cmd item replace entity TestClient armor.legs with minecraft:leather_leggings

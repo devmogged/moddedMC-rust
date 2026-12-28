@@ -1,4 +1,4 @@
-"""Stage Alex's Mobs 1.22.9 humanoid armor and custom headgear."""
+"""Stage Alex's Mobs 1.22.9 humanoid armor, headgear and boots."""
 
 import hashlib
 import json
@@ -56,7 +56,7 @@ def add_armor(pack, headgear=()):
 
 
 if __name__ == "__main__":
-    from alexs_mobs_headgear import stage_headgear
+    from alexs_mobs_headgear import stage_worn_meshes
 
     with ZipFile(sys.argv[1], "a") as pack, ZipFile(sys.argv[2]) as source:
-        add_armor(pack, stage_headgear(source, pack, Path(sys.argv[3])))
+        add_armor(pack, stage_worn_meshes(source, pack, Path(sys.argv[3])))

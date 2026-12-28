@@ -511,8 +511,14 @@ fn components() -> Value {
             compound([
                 ("slot", string("feet")),
                 ("equip_sound", string("minecraft:item.armor.equip_turtle")),
-                // shortcut: original wearable model requires licensed assets and client support.
-                ("asset_id", string("minecraft:iron")),
+                (
+                    "asset_id",
+                    string(if cfg!(feature = "release-armor") {
+                        BOOTS
+                    } else {
+                        "minecraft:iron"
+                    }),
+                ),
             ]),
         ),
     ])
@@ -837,6 +843,24 @@ mod tests {
             };
             assert_eq!(fields["minecraft:max_damage"], Value::Int(duration));
         }
+    }
+
+    #[test]
+    fn boots_use_the_worn_mesh_only_in_the_release_pack() {
+        use super::{BOOTS, Value, components, string};
+        let Value::Compound(fields) = components() else {
+            panic!()
+        };
+        let Value::Compound(eq) = &fields["minecraft:equippable"] else {
+            panic!()
+        };
+        assert_eq!(eq["slot"], string("feet"));
+        let asset = if cfg!(feature = "release-armor") {
+            BOOTS
+        } else {
+            "minecraft:iron"
+        };
+        assert_eq!(eq["asset_id"], string(asset));
     }
 
     #[test]

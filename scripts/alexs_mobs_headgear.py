@@ -1,4 +1,4 @@
-"""Static worn headgear from Alex's Mobs 1.22.9, source 4733c6f9."""
+"""Worn headgear and boots from Alex's Mobs 1.22.9, source 4733c6f9."""
 import hashlib
 import json
 import math
@@ -15,6 +15,11 @@ LAYERS = "453b13b271de8440cbed94e68fe3a54436fcedff"
 
 # Class suffix, source Git blob, texture Git blob.
 PINS = {
+    "roadrunner_boots": (
+        "RoadrunnerBoots",
+        "4cb36e67ce16047a631e2d24c4734714a50d6bcb",
+        "15b1b3851e33ad8209c21e3a2b7c156424d918df",
+    ),
     "fedora": (
         "Fedora",
         "0e473a75c7104cef1bce6a06ade124a186b6fc72",
@@ -44,7 +49,7 @@ PINS = {
 
 NUMBER = r"-?\d+(?:\.\d+)?[Ff]?"
 CHILD = re.compile(
-    r'head\.addOrReplaceChild\("(\w+)",'
+    r'(head|leftleg|rightleg)\.addOrReplaceChild\("(\w+)",'
     r'CubeListBuilder\.create\(\)\.texOffs\((\d+),(\d+)\)'
     r'(\.mirror\(\))?\.addBox\('
     rf'((?:{NUMBER},){{6}})'
@@ -116,7 +121,18 @@ def head_cube(u, grow):
     }
 
 
-def mesh(java, grow):
+def leg(grow, left):
+    # The wearer provides the live leg pose, including the stance offset.
+    return {
+        "cubes": [{
+            "origin": [-2, 0, -2], "size": [4, 12, 4], "uv": [0, 16],
+            "grow": [grow] * 3, "mirror": left,
+        }],
+        "children": {},
+    }
+
+
+def mesh(java, grow, *, boots=False):
     program = re.sub(r"/\*.*?\*/|//[^\n]*", "", java, flags=re.S)
     program = re.sub(r"\s+", "", program)
     methods = re.findall(
@@ -131,6 +147,13 @@ def mesh(java, grow):
         "PartDefinitionpartdefinition=meshdefinition.getRoot();"
         'PartDefinitionhead=partdefinition.getChild("head");'
     )
+    if boots:
+        prelude = (
+            "MeshDefinitionmeshdefinition=HumanoidModel.createMesh(deformation,1.0F);"
+            "PartDefinitionpartdefinition=meshdefinition.getRoot();"
+            'PartDefinitionleftleg=partdefinition.getChild("left_leg");'
+            'PartDefinitionrightleg=partdefinition.getChild("right_leg");'
+        )
     if not body.startswith(prelude):
         raise ValueError("unexpected humanoid mesh")
     body = body[len(prelude):]
@@ -147,19 +170,39 @@ def mesh(java, grow):
     # Legacy HumanoidModel.createMesh head and outer hat, expressed
     # in the companion's current nested humanoid structure.
     children = {"hat": {"cubes": [head_cube(32, grow + 0.5)]}}
+    parts = {name: {} for name in (
+        "body", "right_arm", "left_arm", "right_leg", "left_leg",
+    )}
+    if boots:
+        parts["head"] = {"children": {"hat": {}}}
+        parts["left_leg"] = leg(grow, True)
+        parts["right_leg"] = leg(grow, False)
+        targets = {
+            "leftleg": parts["left_leg"]["children"],
+            "rightleg": parts["right_leg"]["children"],
+        }
+    else:
+        parts["head"] = {"cubes": [head_cube(0, grow)], "children": children}
+        targets = {"head": children}
     rest = body[:end.start()]
     while rest:
         match = CHILD.match(rest)
         if match is None:
             raise ValueError("unsupported headgear builder expression")
-        name, u, v, mirror, box, _, override, pose_kind, raw = match.groups()
+        parent, name, u, v, mirror, box, _, override, pose_kind, raw = match.groups()
+        if parent not in targets:
+            raise ValueError("unexpected armor parent")
+        children = targets[parent]
         if name in children:
             raise ValueError(f"duplicate headgear part: {name}")
         dims = numbers(box[:-1], 6)
-        if any(v <= 0 for v in dims[3:]):
+        if boots:
+            if dims[3] <= 0 or dims[4] <= 0 or dims[5] != 0 or override is None:
+                raise ValueError("expected a flat boot feather")
+        elif any(v <= 0 for v in dims[3:]):
             raise ValueError("invalid headgear cube")
         inflate = grow if override is None else numbers(override, 1)[0]
-        if not 0 <= inflate <= 64:
+        if not 0 <= inflate <= 64 or (boots and inflate != 0):
             raise ValueError("invalid cube deformation")
         pose = numbers(raw, 6 if pose_kind == "offsetAndRotation" else 3)
         if len(pose) == 3:
@@ -173,16 +216,12 @@ def mesh(java, grow):
             cube["mirror"] = True
         children[name] = {"pose": pose + [1, 1, 1], "cubes": [cube]}
         rest = rest[match.end():]
-    if len(children) != 3:
+    if boots:
+        if (set(targets["leftleg"]) != {"featherl"}
+                or set(targets["rightleg"]) != {"featherr"}):
+            raise ValueError("expected one feather per boot")
+    elif len(children) != 3:
         raise ValueError("expected two released headgear children")
-
-    parts = {name: {} for name in (
-        "body", "right_arm", "left_arm", "right_leg", "left_leg",
-    )}
-    parts["head"] = {
-        "cubes": [head_cube(0, grow)],
-        "children": children,
-    }
     return {"size": size, "root": {"children": parts}}
 
 
@@ -206,12 +245,8 @@ def encoded(value):
     ).encode("utf-8")
 
 
-def stage_headgear(source: ZipFile, output: ZipFile, source_root: Path):
-    """Write only five custom equipment definitions, images and overlay catalog.
-
-    Return the five equipment paths for the caller's shared manifest.
-    The caller also sets equipment_overlays=true in local_client_assets.
-    """
+def stage_worn_meshes(source: ZipFile, output: ZipFile, source_root: Path):
+    """Write pinned meshes and return their paths for the shared manifest."""
     verify_archive(source)
     root = Path(source_root).resolve(strict=True)
     layers = checked_java(root, LAYERED / "AMModelLayers.java", LAYERS)
@@ -220,7 +255,9 @@ def stage_headgear(source: ZipFile, output: ZipFile, source_root: Path):
     pending = {}
     for item, (cls, java_id, png_id) in PINS.items():
         java = checked_java(root, LAYERED / f"Model{cls}.java", java_id)
-        model = mesh(java, deformation(layers, item, cls))
+        model = mesh(
+            java, deformation(layers, item, cls), boots=item == "roadrunner_boots",
+        )
         image = texture(source, item, png_id, model["size"])
         identifier = f"alexsmobs:{item}"
         armor[identifier] = item
