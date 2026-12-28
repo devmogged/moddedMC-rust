@@ -483,19 +483,46 @@ def apply_delta(worktree_dir: Path | str, delta: dict[str, Any]) -> dict[str, An
     }
 
 
+def _receipt_lstat(path: Path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+        return None
+    return info
+
+
+def _receipt_files(root: Path, prefix: str):
+    # The resolved worktree is the custody boundary. Never enumerate a
+    # linked/reparse ancestor or child directory or read an aliased leaf.
+    # These are stable-path checks, not concurrent replacement protection.
+    base = root
+    for part in Path(prefix).parts:
+        base = base / part
+        info = _receipt_lstat(base)
+        if info is None or not stat.S_ISDIR(info.st_mode):
+            return
+    pending = [base]
+    while pending:
+        for path in pending.pop().iterdir():
+            info = _receipt_lstat(path)
+            if info is None:
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(path)
+            elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                yield path, info
+
+
 def snapshot_receipt_mtimes(worktree_dir: Path | str) -> dict[str, tuple[int, int]]:
-    """Record existing receipt file (size, mtime_ns) before running a remote command."""
+    """Record existing ordinary receipt file (size, mtime_ns) before running a remote command."""
     wt = Path(worktree_dir).resolve()
     snap: dict[str, tuple[int, int]] = {}
     for prefix in _ALLOWED_RECEIPT_PREFIXES:
-        base = wt / prefix
-        if not base.is_dir():
-            continue
-        for path in base.rglob("*"):
-            if path.is_file() and not path.is_symlink():
-                rel = path.relative_to(wt).as_posix()
-                st = path.stat()
-                snap[rel] = (st.st_size, st.st_mtime_ns)
+        for path, st in _receipt_files(wt, prefix):
+            rel = path.relative_to(wt).as_posix()
+            snap[rel] = (st.st_size, st.st_mtime_ns)
     return snap
 
 
@@ -525,16 +552,10 @@ def collect_receipts_with_stats(
     total = 0
 
     for prefix in _ALLOWED_RECEIPT_PREFIXES:
-        base = wt / prefix
-        if not base.is_dir():
-            continue
-        for path in sorted(base.rglob("*")):
-            if not path.is_file() or path.is_symlink():
-                continue
+        for path, st in sorted(_receipt_files(wt, prefix), key=lambda row: row[0]):
             rel = path.relative_to(wt).as_posix()
             if not _is_collectible_receipt(rel):
                 continue
-            st = path.stat()
             if before.get(rel) == (st.st_size, st.st_mtime_ns):
                 continue
             raw = path.read_bytes()

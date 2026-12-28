@@ -507,6 +507,138 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside allowed receipt paths"):
                 port_delta.writeback_receipts(repo, [{"path": "src/lib.rs", "sha256": "0" * 64, "data_b64": ""}])
 
+    def test_receipt_inventory_never_traverses_linked_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            (outside / "importer-cohorts").mkdir(parents=True)
+            (outside / "native-batches").mkdir()
+            foreign = outside / "importer-cohorts" / "result.json"
+            foreign.write_bytes(b'{"inert":"outside"}')
+            (outside / "native-batches" / "report.json").write_bytes(b'{"inert":"outside"}')
+
+            def link(path, target, *, directory=True):
+                try:
+                    path.symlink_to(target, target_is_directory=directory)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are not supported in this fixture")
+
+            original_iterdir = Path.iterdir
+            original_read = Path.read_bytes
+
+            def confined_iterdir(path):
+                self.assertTrue(path.resolve().is_relative_to(root), path)
+                return original_iterdir(path)
+
+            def confined_read(path):
+                self.assertTrue(path.resolve().is_relative_to(root), path)
+                return original_read(path)
+
+            run = root / "run"
+            link(run, outside)
+            with (mock.patch.object(Path, "iterdir", autospec=True, side_effect=confined_iterdir),
+                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=confined_read)):
+                self.assertEqual(port_delta.snapshot_receipt_mtimes(root), {})
+                self.assertEqual(port_delta.collect_receipts_with_stats(root), ([], 0))
+
+            run.unlink()
+            run.mkdir()
+            link(run / "importer-cohorts", outside / "importer-cohorts")
+            valid = run / "native-batches"
+            valid.mkdir()
+            link(valid / "linked-dir", outside / "native-batches")
+            link(valid / "linked.result.json", foreign, directory=False)
+            ordinary = valid / "result.json"
+            ordinary.write_bytes(b'{"ok":true}')
+            old = port_delta.snapshot_receipt_mtimes(root)
+            self.assertEqual(set(old), {"run/native-batches/result.json"})
+            with (mock.patch.object(Path, "iterdir", autospec=True, side_effect=confined_iterdir),
+                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=confined_read)):
+                self.assertEqual(port_delta.snapshot_receipt_mtimes(root), old)
+                self.assertEqual(port_delta.collect_receipts_with_stats(root, old), ([], 0))
+                kept, dropped = port_delta.collect_receipts_with_stats(root)
+            self.assertEqual(dropped, 0)
+            self.assertEqual([row["path"] for row in kept], ["run/native-batches/result.json"])
+            self.assertEqual(kept[0]["sha256"], hashlib.sha256(b'{"ok":true}').hexdigest())
+            self.assertEqual(foreign.read_bytes(), b'{"inert":"outside"}')
+
+    def test_receipts_require_regular_single_link_leaves(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            receipts = root / "run" / "importer-cohorts"
+            receipts.mkdir(parents=True)
+            outside.mkdir()
+            foreign = outside / "inert.json"
+            foreign.write_bytes(b'{"inert":"alias"}')
+            alias = receipts / "report.json"
+            try:
+                os.link(foreign, alias)
+            except (OSError, NotImplementedError):
+                self.skipTest("hardlinks are not supported in this fixture")
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(receipts / "never-open.log")
+            ordinary = receipts / "state.json"
+            ordinary.write_bytes(b'{"state":1}')
+            nested = receipts / "aaa"
+            nested.mkdir()
+            first = nested / "result.json"
+            first.write_bytes(b"{}")
+            log = receipts / "zzz.log"
+            log.write_bytes(b"123456789")
+            original_read = Path.read_bytes
+
+            def only_ordinary(path):
+                self.assertIn(path, (first, ordinary, log))
+                return original_read(path)
+
+            with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=only_ordinary):
+                snap = port_delta.snapshot_receipt_mtimes(root)
+                self.assertEqual(set(snap), {
+                    "run/importer-cohorts/aaa/result.json", "run/importer-cohorts/state.json",
+                    "run/importer-cohorts/zzz.log",
+                })
+                self.assertEqual(port_delta.collect_receipts_with_stats(root, snap), ([], 0))
+                kept, dropped = port_delta.collect_receipts_with_stats(root, max_log_tail_bytes=4)
+                small, limited = port_delta.collect_receipts_with_stats(
+                    root, max_total_bytes=2, max_log_tail_bytes=4)
+            self.assertEqual(dropped, 0)
+            self.assertEqual([row["path"] for row in kept], sorted(snap))
+            self.assertEqual([row["sha256"] for row in kept], [
+                hashlib.sha256(raw).hexdigest() for raw in (b"{}", b'{"state":1}', b"6789")
+            ])
+            self.assertEqual([row["truncated"] for row in kept], [False, False, True])
+            self.assertEqual([row["path"] for row in small], ["run/importer-cohorts/aaa/result.json"])
+            self.assertEqual(limited, 2)
+            self.assertEqual(foreign.read_bytes(), b'{"inert":"alias"}')
+
+            # Simulate a Windows reparse bit independently of whether this
+            # runner can create actual junctions.
+            reparse_dir = receipts / "reparse-dir"
+            reparse_dir.mkdir()
+            (reparse_dir / "report.json").write_bytes(b"{}")
+            reparse_leaf = receipts / "result.json"
+            reparse_leaf.write_bytes(b"{}")
+            original_lstat, original_iterdir = Path.lstat, Path.iterdir
+
+            def reparse_lstat(path):
+                info = original_lstat(path)
+                if path in (reparse_dir, reparse_leaf):
+                    return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                return info
+
+            def no_reparse_dir(path):
+                self.assertNotEqual(path, reparse_dir)
+                return original_iterdir(path)
+
+            with (mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                  mock.patch.object(Path, "lstat", autospec=True, side_effect=reparse_lstat),
+                  mock.patch.object(Path, "iterdir", autospec=True, side_effect=no_reparse_dir),
+                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=only_ordinary)):
+                self.assertEqual(port_delta.snapshot_receipt_mtimes(root), snap)
+                self.assertEqual(port_delta.collect_receipts_with_stats(root, snap), ([], 0))
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)
