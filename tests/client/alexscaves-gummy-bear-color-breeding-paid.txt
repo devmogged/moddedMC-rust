@@ -1,0 +1,621 @@
+# packages: alexscaves.mmc
+# Alex's Caves 2.0.2 Gummy Bear color-specific paid breeding.
+# Ground spawn eggs only. No synthetic color, age, love, or offspring. The second parent is an explicit admin NoAI control so the real active first parent initiates courtship.
+# Each Gummy Bear is physically offered all five real colors. The scoreboard is only a fresh conditional oracle over exact existing entity data and marked payer inventory; no actor, item, or timer is created by it.
+seed 12345
+area 1028 149 1027 1039 155 1039
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd forceload add 1024 1024 1039 1039
+tick 20
+cmd execute if loaded 1028 150 1027 if loaded 1039 150 1039 run say CCOAT_INITIAL_PENS_LOADED
+expect \bCCOAT_INITIAL_PENS_LOADED$
+cmd fill 1028 149 1027 1039 154 1039 minecraft:smooth_stone hollow
+cmd setblock 1029 153 1028 minecraft:glowstone
+cmd setworldspawn 1032 150 1035
+cmd scoreboard objectives add ccoat dummy
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_FRESH_PAYER_READ
+expect \bCCOAT_FRESH_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\]$
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={CandyCoatPaid:4407111}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={CandyCoatPaid:4407112}]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={CandyCoatActor:4407199}]
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] unless entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_TWO_EGGS_FUNDED
+expect \bCCOAT_TWO_EGGS_FUNDED$
+cmd tp TestClient 1032.5 150 1035.5 180 0
+client wait_position {"pos":[1032.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1032,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=alexscaves:gummy_bear,x=1032.5,y=150,z=1032.5,distance=..0.75] if block 1032 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GA_EGG_PREIMAGE
+expect \bCCOAT_GA_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1032.5,y=150,z=1032.5,distance=..0.5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] run say CCOAT_GA_EGG_PAID_RECEIPT
+expect \bCCOAT_GA_EGG_PAID_RECEIPT$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1032.5,y=150,z=1032.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,x=1032.5,y=150,z=1032.5,distance=..0.5,limit=1] add ccoat_ga
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GA_BORN_READ
+expect \bCCOAT_GA_BORN_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GA_BORN_REAL_NOAI
+expect \bCCOAT_GA_BORN_REAL_NOAI$
+cmd tp TestClient 1035.5 150 1035.5 180 0
+client wait_position {"pos":[1035.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1035,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1035,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1035.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1035.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1035\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1035.5,149.99,1032.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1035,149,1032],"face":"up"}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=alexscaves:gummy_bear,x=1035.5,y=150,z=1032.5,distance=..0.75] if block 1035 149 1032 minecraft:smooth_stone unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GB_EGG_PREIMAGE
+expect \bCCOAT_GB_EGG_PREIMAGE$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+await-state 5000
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1035.5,y=150,z=1032.5,distance=..0.5] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] run say CCOAT_GB_EGG_PAID_RECEIPT
+expect \bCCOAT_GB_EGG_PAID_RECEIPT$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1035.5,y=150,z=1032.5,distance=..0.5]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,x=1035.5,y=150,z=1032.5,distance=..0.5,limit=1] add ccoat_gb
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GB_BORN_READ
+expect \bCCOAT_GB_BORN_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GB_BORN_REAL_NOAI
+expect \bCCOAT_GB_BORN_REAL_NOAI$
+expect \bCCOAT_CB_BORN_REAL_NOAI$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 2$
+cmd item replace entity TestClient hotbar.0 with alexscaves:sweetish_fish_red[minecraft:custom_data={CandyCoatPaid:4407121}] 2
+cmd item replace entity TestClient hotbar.1 with alexscaves:sweetish_fish_green[minecraft:custom_data={CandyCoatPaid:4407122}] 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:sweetish_fish_yellow[minecraft:custom_data={CandyCoatPaid:4407123}] 2
+cmd item replace entity TestClient hotbar.3 with alexscaves:sweetish_fish_blue[minecraft:custom_data={CandyCoatPaid:4407124}] 2
+cmd item replace entity TestClient hotbar.4 with alexscaves:sweetish_fish_pink[minecraft:custom_data={CandyCoatPaid:4407125}] 2
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_FOODS_FULLY_FUNDED
+expect \bCCOAT_FOODS_FULLY_FUNDED$
+cmd tp TestClient 1032.5 150 1035.5 180 0
+client wait_position {"pos":[1032.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1032,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1032,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1032.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1032.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1032\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1032.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run say CCOAT_GA_FISH_0_HELD
+expect \bCCOAT_GA_FISH_0_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1032.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run say CCOAT_GA_FISH_1_HELD
+expect \bCCOAT_GA_FISH_1_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1032.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:2} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run say CCOAT_GA_FISH_2_HELD
+expect \bCCOAT_GA_FISH_2_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1032.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:3} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run say CCOAT_GA_FISH_3_HELD
+expect \bCCOAT_GA_FISH_3_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1032.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run say CCOAT_GA_FISH_4_HELD
+expect \bCCOAT_GA_FISH_4_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GA_FED_READ
+expect \bCCOAT_GA_FED_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_GA_FED_PAYER_READ
+expect \bCCOAT_GA_FED_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd scoreboard players set #ga_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #ga_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #ga_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #ga_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #ga_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #ga_fed ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if score #ga_fed ccoat matches 1 if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GA_FED_COLOR_PAID
+expect \bCCOAT_GA_FED_COLOR_PAID$
+cmd tp TestClient 1035.5 150 1035.5 180 0
+client wait_position {"pos":[1035.5,150,1035.5],"tolerance":0.05}
+client wait_chunks
+client assert_model {"pos":[1035,149,1035],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client assert_model {"pos":[1035,149,1032],"terrain_quads":true}
+client assert_result {"pointer":"/block","equals":"minecraft:smooth_stone"}
+client assert_result {"pointer":"/has_collision","equals":true}
+client assert_result {"pointer":"/terrain_visible","equals":true}
+client camera {"pos":[1035.5,150,1035.5],"yaw":180,"pitch":0,"tolerance":0.01}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+cmd data get entity @a[name=TestClient,x=1035.5,y=150,z=1035.5,distance=..0.01,limit=1] Pos
+expect ^TestClient has the following entity data: \[1035\.5d,\s*150d,\s*1035\.5d\]$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1035.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:0} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run say CCOAT_GB_FISH_0_HELD
+expect \bCCOAT_GB_FISH_0_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1035.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:1} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run say CCOAT_GB_FISH_1_HELD
+expect \bCCOAT_GB_FISH_1_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":2}
+client look_at {"pos":[1035.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:2} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run say CCOAT_GB_FISH_2_HELD
+expect \bCCOAT_GB_FISH_2_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":3}
+client look_at {"pos":[1035.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:3} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run say CCOAT_GB_FISH_3_HELD
+expect \bCCOAT_GB_FISH_3_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client hotbar_select {"slot":4}
+client look_at {"pos":[1035.5,150.7,1032.5]}
+client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[1.0,3.5]}}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} if data entity TestClient {SelectedItemSlot:4} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run say CCOAT_GB_FISH_4_HELD
+expect \bCCOAT_GB_FISH_4_HELD$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client-step 2 use {"phase":"tap"}
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GB_FED_READ
+expect \bCCOAT_GB_FED_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_GB_FED_PAYER_READ
+expect \bCCOAT_GB_FED_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd scoreboard players set #gf0_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_fed ccoat 1
+cmd scoreboard players set #gf1_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_fed ccoat 1
+cmd scoreboard players set #gf2_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_fed ccoat 1
+cmd scoreboard players set #gf3_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_fed ccoat 1
+cmd scoreboard players set #gf4_fed ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_fed ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_fed ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_fed ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if score #gf0_fed ccoat matches 1 if score #gf1_fed ccoat matches 1 if score #gf2_fed ccoat matches 1 if score #gf3_fed ccoat matches 1 if score #gf4_fed ccoat matches 1 unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GUMMY_FED_EXACT_FISH_CUSTODY
+expect \bCCOAT_GUMMY_FED_EXACT_FISH_CUSTODY$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,Age:0} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,Age:0} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GUMMY_BOTH_IN_LOVE
+expect \bCCOAT_GUMMY_BOTH_IN_LOVE$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:0b}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] NoAI if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {InLove:0} unless entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ga,tag=!ccoat_gb] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GJ_ONE_REAL_INITIATOR
+expect \bCCOAT_GJ_ONE_REAL_INITIATOR$
+tick 80
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ga,tag=!ccoat_gb]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,tag=!ccoat_ga,tag=!ccoat_gb,limit=1] add ccoat_gj
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GA_PARENT_READ
+expect \bCCOAT_GA_PARENT_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GB_PARENT_READ
+expect \bCCOAT_GB_PARENT_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GJ_ACTUAL_CHILD_READ
+expect \bCCOAT_GJ_ACTUAL_CHILD_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] NoAI if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Age:0} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Age:1} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GJ_ACTUAL_BORN_ONCE
+expect \bCCOAT_GJ_ACTUAL_BORN_ONCE$
+cmd scoreboard players set #gj_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} run scoreboard players set #gj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} run scoreboard players set #gj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} run scoreboard players set #gj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} run scoreboard players set #gj_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} run scoreboard players set #gj_warm ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if score #gj_warm ccoat matches 1 unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GJ_WARM_INITIATING_PARENT_VARIANT
+expect \bCCOAT_GJ_WARM_INITIATING_PARENT_VARIANT$
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd scoreboard players set #gf0_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_warm ccoat 1
+cmd scoreboard players set #gf1_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_warm ccoat 1
+cmd scoreboard players set #gf2_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_warm ccoat 1
+cmd scoreboard players set #gf3_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_warm ccoat 1
+cmd scoreboard players set #gf4_warm ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_warm ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_warm ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_warm ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if score #gf0_warm ccoat matches 1 if score #gf1_warm ccoat matches 1 if score #gf2_warm ccoat matches 1 if score #gf3_warm ccoat matches 1 if score #gf4_warm ccoat matches 1 unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GUMMY_WARM_EXACT_FISH_CUSTODY
+expect \bCCOAT_GUMMY_WARM_EXACT_FISH_CUSTODY$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_WARM_PAYER_READ
+expect \bCCOAT_WARM_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd scoreboard objectives remove ccoat
+client disconnect
+restart
+cmd forceload add 1024 1024 1039 1039
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 20
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if loaded 1028 150 1027 if loaded 1039 150 1039 run say CCOAT_COLD_PENS_LOADED
+expect \bCCOAT_COLD_PENS_LOADED$
+cmd scoreboard objectives add ccoat dummy
+cmd execute if entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GA_COLD_READ
+expect \bCCOAT_GA_COLD_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GA_COLD_RETAINED
+expect \bCCOAT_GA_COLD_RETAINED$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GB_COLD_READ
+expect \bCCOAT_GB_COLD_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GB_COLD_RETAINED
+expect \bCCOAT_GB_COLD_RETAINED$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] run say CCOAT_GJ_COLD_READ
+expect \bCCOAT_GJ_COLD_READ$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data.moddedmc.mob
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: "alexscaves:gummy_bear"$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] UUID
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] data."alexscaves:candy_variant".GummyColor
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: [0-4]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Age
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: -[1-9]\d*$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] InLove
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 0$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Pos
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: \[-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?d\]$
+cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] Health
+expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b} unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GJ_COLD_RETAINED
+expect \bCCOAT_GJ_COLD_RETAINED$
+cmd scoreboard players set #gj_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} run scoreboard players set #gj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} run scoreboard players set #gj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} run scoreboard players set #gj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} run scoreboard players set #gj_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} run scoreboard players set #gj_cold ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gj,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if score #gj_cold ccoat matches 1 unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GJ_COLD_INITIATING_PARENT_VARIANT
+expect \bCCOAT_GJ_COLD_INITIATING_PARENT_VARIANT$
+cmd scoreboard players set #gf0_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:0}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:sweetish_fish_red",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407121}}}] run scoreboard players set #gf0_cold ccoat 1
+cmd scoreboard players set #gf1_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:1}}} if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:sweetish_fish_green",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407122}}}] run scoreboard players set #gf1_cold ccoat 1
+cmd scoreboard players set #gf2_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:2}}} if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:sweetish_fish_yellow",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407123}}}] run scoreboard players set #gf2_cold ccoat 1
+cmd scoreboard players set #gf3_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:3}}} if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:sweetish_fish_blue",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407124}}}] run scoreboard players set #gf3_cold ccoat 1
+cmd scoreboard players set #gf4_cold ccoat 0
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_cold ccoat 1
+cmd execute if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:1,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_cold ccoat 1
+cmd execute unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_ga,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} unless data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {data:{"alexscaves:candy_variant":{GummyColor:4}}} if data entity TestClient Inventory[{Slot:4b,id:"alexscaves:sweetish_fish_pink",count:2,components:{"minecraft:custom_data":{CandyCoatPaid:4407125}}}] run scoreboard players set #gf4_cold ccoat 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407111}}}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] if score #gf0_cold ccoat matches 1 if score #gf1_cold ccoat matches 1 if score #gf2_cold ccoat matches 1 if score #gf3_cold ccoat matches 1 if score #gf4_cold ccoat matches 1 unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GUMMY_COLD_EXACT_FISH_CUSTODY
+expect \bCCOAT_GUMMY_COLD_EXACT_FISH_CUSTODY$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] run say CCOAT_COLD_PAYER_READ
+expect \bCCOAT_COLD_PAYER_READ$
+cmd data get entity TestClient UUID
+expect ^TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+client disconnect
+stop

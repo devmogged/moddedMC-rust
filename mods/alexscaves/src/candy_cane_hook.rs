@@ -1,5 +1,8 @@
 //! Candy Cane Hook 2.0.2: a checked held hook, actual collision, then one paid reel.
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
@@ -24,7 +27,19 @@ const LAST: &str = "LastLaunchedHookUUID";
 const REEL: &str = "Reeling";
 const LAUNCH_SOUND: &str = "alexscaves:candy_cane_hook_launch";
 const REEL_SOUND: &str = "alexscaves:candy_cane_hook_reel";
+const FAR_FLUNG: &str = "alexscaves:far_flung";
+const STRAIGHT_HOOK: &str = "alexscaves:straight_hook";
 type Nbt = HashMap<String, Value>;
+
+// The original constructor sets RESISTS_GRAVITY, but its saved NBT only adds
+// Reeling, HookedEntityUUID and Offhand. Keep the new launch-scoped setting
+// out of the existing saved Hook payload, including on a cold/chunk reload.
+static STRAIGHT: LazyLock<Mutex<HashSet<[u8; 16]>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+fn straight_hooks() -> std::sync::MutexGuard<'static, HashSet<[u8; 16]>> {
+    STRAIGHT.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub(crate) struct Factory;
 
@@ -152,6 +167,24 @@ fn length(v: [f64; 3]) -> f64 {
     v.into_iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
+fn launch_motion(direction: [f64; 3], far_flung: u8) -> [f64; 3] {
+    let launch_distance = 0.5 + f64::from(far_flung) * 0.2;
+    let speed = launch_distance / length(direction) + 0.5;
+    // Preserve the native ordinary launch path; original independent
+    // projectile-RNG dispersion is not added or claimed here.
+    direction.map(|v| v * speed)
+}
+
+fn free_motion(motion: [f64; 3], straight: bool) -> [f64; 3] {
+    let mut motion = motion.map(|v| v * 0.9);
+    // Straight Hook switches off gravity only while the current horizontal
+    // speed exceeds the released float threshold. It does not remove drag.
+    if !straight || motion[0].hypot(motion[2]) <= f64::from(0.05_f32) {
+        motion[1] -= f64::from(0.08_f32);
+    }
+    motion
+}
+
 fn launch(
     ctx: &mut ItemUse<'_, ItemUseStagePhase>,
     owner: Entity<'_>,
@@ -159,6 +192,11 @@ fn launch(
 ) -> Option<()> {
     let world = ctx.world;
     let view = owner.view()?;
+    let before = ctx.stack.read()?;
+    let stack: Nbt = fastnbt::from_bytes(&before).ok()?;
+    let levels = crate::weapon_enchantments::Levels::from_stack(&stack);
+    let far_flung = levels.level(FAR_FLUNG, 3);
+    let straight = levels.level(STRAIGHT_HOOK, 1) != 0;
     let (sin, cos) = f64::from(view.yaw).to_radians().sin_cos();
     let right = owner.is_right_handed().unwrap_or(true) == ctx.main_hand;
     let lateral = if right { -0.45 } else { 0.45 };
@@ -172,12 +210,11 @@ fn launch(
         -f64::from(view.pitch).to_radians().tan().clamp(-5., 5.),
         cos,
     ];
-    let speed = 0.5 / length(direction) + 0.5;
     let hook = Hook {
         kind: ID.to_owned(),
         owner: crate::gum_worm::words(owner_uuid),
         main_hand: ctx.main_hand,
-        motion: direction.map(|v| v * speed),
+        motion: launch_motion(direction, far_flung),
         anchor: None,
         target: None,
         ridden: None,
@@ -186,13 +223,20 @@ fn launch(
     };
     let uuid = crate::abyssal_waves::new_uuid(world)?;
     let bytes = fastnbt::to_bytes(&hook).ok()?;
-    let before = ctx.stack.read()?;
     let after = set_hook_state(&before, uuid, false)?;
     let actor = projectile_world::require_named().ok()?;
     if !ctx.stack.write(&after) {
         return None;
     }
+    let straight_registered = straight && straight_hooks().insert(uuid);
+    if straight && !straight_registered {
+        ctx.stack.write(&before);
+        return None;
+    }
     if !actor.spawn(world, ID, uuid, position, &bytes) {
+        if straight_registered {
+            straight_hooks().remove(&uuid);
+        }
         ctx.stack.write(&before);
         return None;
     }
@@ -317,6 +361,7 @@ fn fly(
     owner: Entity<'_>,
     hook: &mut Hook,
     at: [f64; 3],
+    straight: bool,
 ) -> Option<()> {
     let next = std::array::from_fn(|i| at[i] + hook.motion[i]);
     world.block_state(Pos::from_coords(next))?;
@@ -350,8 +395,7 @@ fn fly(
             hook.anchor = Some(clip.location.0);
             hook.motion = [0.; 3];
         } else {
-            hook.motion = hook.motion.map(|v| v * 0.9);
-            hook.motion[1] -= f64::from(0.08_f32);
+            hook.motion = free_motion(hook.motion, straight);
         }
     }
     Some(())
@@ -488,12 +532,16 @@ fn advance(event: &Event<'_>, owner: Entity<'_>, hook: &mut Hook) -> Option<()> 
             hook.flung = true;
         }
     } else if !hook.reel && hook.anchor.is_none() {
-        fly(event.world, actor, owner, hook, at)?;
+        let straight = straight_hooks().contains(&event.actor.uuid);
+        fly(event.world, actor, owner, hook, at, straight)?;
     }
     Some(())
 }
 
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
+    if matches!(event.phase, Phase::Unloaded | Phase::Removed) {
+        straight_hooks().remove(&event.actor.uuid);
+    }
     let Some(mut hook) = event.actor.data().and_then(|bytes| Hook::decode(&bytes)) else {
         return false;
     };
@@ -513,4 +561,39 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         event.actor.set_data(&data);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn far_flung_applies_released_launch_distance_and_preserves_ordinary_motion() {
+        let direction = [0.4, -0.7, 0.9];
+        let ordinary = 0.5 / length(direction) + 0.5;
+        assert_eq!(launch_motion(direction, 0), direction.map(|v| v * ordinary));
+        for level in 1..=3 {
+            let speed = (0.5 + f64::from(level) * 0.2) / length(direction) + 0.5;
+            assert_eq!(launch_motion(direction, level), direction.map(|v| v * speed));
+        }
+        assert_eq!(launch_motion([0., 0., 1.], 3), [0., 0., 1.6]);
+    }
+
+    #[test]
+    fn straight_hook_keeps_drag_and_resumes_gravity_at_low_horizontal_speed() {
+        let motion = [0.6, -0.2, 0.8];
+        let mut ordinary = motion.map(|v| v * 0.9);
+        ordinary[1] -= f64::from(0.08_f32);
+        assert_eq!(free_motion(motion, false), ordinary);
+        assert_eq!(free_motion(motion, true), motion.map(|v| v * 0.9));
+
+        let slow = [0.02, 0.1, 0.03];
+        assert_eq!(free_motion(slow, true), free_motion(slow, false));
+        let threshold = f64::from(0.05_f32) / 0.9;
+        assert_eq!(
+            free_motion([threshold, 0., 0.], true),
+            free_motion([threshold, 0., 0.], false),
+        );
+        assert_eq!(free_motion([0., 0., 0.06], true)[1], 0.);
+    }
 }
