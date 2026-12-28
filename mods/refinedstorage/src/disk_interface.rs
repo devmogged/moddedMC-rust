@@ -1611,5 +1611,11 @@ pub fn drop_contents(api: Runtime, ctx: &PlayerWillDestroy<'_>) {
     }
 }
 
+mod receiver;
+pub(super) use receiver::work as work_receiver;
+pub(crate) use receiver::{
+    ordinary_bank as receiver_ordinary_bank, ordinary_usage as receiver_ordinary_usage,
+};
+
 #[cfg(test)]
 mod completion_tests;

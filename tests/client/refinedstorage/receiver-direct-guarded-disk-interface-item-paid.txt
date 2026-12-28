@@ -1,0 +1,624 @@
+# packages: refinedstorage.mmc
+# Ordinary guarded direct Receiver Disk Interface. Actual paid marked cartridge and finite local source; no V1 fallback.
+seed 46
+area 1018 96 1018 1034 109 1034
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+completed-clock
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 40
+completed-clock
+cmd execute in minecraft:overworld if loaded 1021 99 1021 if loaded 1031 105 1021 if loaded 1021 99 1031 if loaded 1031 105 1031 in minecraft:the_nether if loaded 1021 99 1021 if loaded 1031 105 1021 if loaded 1021 99 1031 if loaded 1031 105 1031 run say RF_GDI_LOADED_BOTH
+expect \bRF_GDI_LOADED_BOTH$
+cmd fill 1021 99 1021 1031 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1031 105 1031 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1032 106 1032 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:0L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:disk_interface[facing=north]
+cmd setworldspawn 1022 100 1030
+tick 20
+completed-clock
+live 120000
+client join {"timeout_ms":120000}
+freeze
+completed-clock
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd gamemode survival TestClient
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd item replace entity TestClient hotbar.7 with minecraft:gold_ingot[minecraft:custom_data={GuardedActor:26481}] 1
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond_pickaxe 1
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={GuardedCargo:26482}] 2
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={GuardedCargo:26485}] 3
+cmd item replace entity TestClient hotbar.0 with refinedstorage:1k_storage_disk[minecraft:custom_data={GuardedDisk:26483}] 1
+cmd item replace entity TestClient hotbar.3 with refinedstorage:cable 1
+cmd item replace entity TestClient hotbar.1 with refinedstorage:network_card[minecraft:custom_data={GuardedCard:26484}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{GuardedCargo:26482}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{GuardedCargo:26485}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484}}}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond_pickaxe",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"refinedstorage:cable",count:1}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1025 100 1025 {stored:0L} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_REAL_SURVIVAL_FUNDS
+expect \bRF_GDI_REAL_SURVIVAL_FUNDS$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:overworld run tp TestClient 1022.5 100 1025.5 270 25
+client wait_position {"pos":[1022.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":4}
+client look_at {"pos":[1024.05,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1025 100 1025 {stored:0L} unless data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond"}] run say RF_GDI_FAR_BANK_PHYSICALLY_PAID
+expect \bRF_GDI_FAR_BANK_PHYSICALLY_PAID$
+cmd execute in minecraft:the_nether run tp TestClient 1022.5 100 1025.5 270 25
+client wait_position {"pos":[1022.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":5}
+client look_at {"pos":[1024.05,100.5,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1024,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] run say RF_GDI_EQUAL_POSITION_DECOY_PAID
+expect \bRF_GDI_EQUAL_POSITION_DECOY_PAID$
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 25
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Disk Interface"}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+client hotbar_select {"slot":0}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] in minecraft:the_nether if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[0] if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if data block 1025 100 1025 {stored:0L} run say RF_GDI_DISK_PHYSICALLY_MOUNTED_UNPOWERED
+expect \bRF_GDI_DISK_PHYSICALLY_MOUNTED_UNPOWERED$
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 25
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] run say RF_GDI_CARD_PHYSICALLY_BOUND
+expect \bRF_GDI_CARD_PHYSICALLY_BOUND$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 25
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=inactive] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} if data block 1025 100 1025 {stored:0L} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[0] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_CARD_DISK_AND_BANK_FUNDED_NO_ENERGY
+expect \bRF_GDI_CARD_DISK_AND_BANK_FUNDED_NO_ENERGY$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} if data block 1025 100 1025 {stored:90000L} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[0] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_SINGLE_INITIAL_CONTROLLER_FUND
+expect \bRF_GDI_SINGLE_INITIAL_CONTROLLER_FUND$
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 9
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:1L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} if data block 1025 100 1025 {stored:89532L} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:1L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_NINE_TICKS_FIRST_EXACT_PAID
+expect \bRF_GDI_NINE_TICKS_FIRST_EXACT_PAID$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+tick 9
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} if data block 1025 100 1025 {stored:89064L} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_NINE_TICKS_LAST_PAID_AND_OUTPUT
+expect \bRF_GDI_NINE_TICKS_LAST_PAID_AND_OUTPUT$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 25
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Disk Interface"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_MARKED_FULL_DISK_PHYSICALLY_RECOVERED
+expect \bRF_GDI_MARKED_FULL_DISK_PHYSICALLY_RECOVERED$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 25
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Network Transmitter"}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:lime_stained_glass_pane"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_ACTUAL_CARD_EJECTED_ROUTE_CUT
+expect \bRF_GDI_ACTUAL_CARD_EJECTED_ROUTE_CUT$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+tick 9
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_REAL_CUT_STATUS_ERROR
+expect \bRF_GDI_REAL_CUT_STATUS_ERROR$
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 25
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client attack {"phase":"hold","ticks":1}
+client assert_result {"pointer":"/phase","equals":"hold"}
+client assert_result {"pointer":"/mapping","equals":"key.attack"}
+client-step 60 wait_ticks {"ticks":59}
+client assert_result {"pointer":"/elapsed_ticks","equals":59}
+completed-clock
+client attack {"phase":"release","ticks":1}
+client assert_result {"pointer":"/phase","equals":"release"}
+client assert_result {"pointer":"/mapping","equals":"key.attack"}
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute in minecraft:the_nether if block 1026 100 1025 minecraft:air run say RF_GDI_RECEIVER_POSTMINE_ACTUAL_AIR
+expect \bRF_GDI_RECEIVER_POSTMINE_ACTUAL_AIR$
+cmd execute in minecraft:the_nether if entity @e[type=minecraft:item,x=1024,y=99,z=1023,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:network_receiver"}}]
+expect ^Test passed\. Count: 1$
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:item,x=1024,y=99,z=1023,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:network_receiver"}},limit=1] Item
+expect has the following entity data: \{
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:item,x=1024,y=99,z=1023,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:network_receiver"}},limit=1] UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:the_nether if block 1026 100 1025 minecraft:air if entity @e[type=minecraft:item,x=1024,y=99,z=1023,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:network_receiver",count:1}}] unless entity @e[type=minecraft:item,x=1024,y=99,z=1023,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:network_receiver",count:2}}] run say RF_GDI_ACTUAL_RECEIVER_MINED_AND_ONE_DROP
+expect \bRF_GDI_ACTUAL_RECEIVER_MINED_AND_ONE_DROP$
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1025.5 0 0
+client wait_position {"pos":[1026.5,100,1025.5],"tolerance":0.35}
+client wait_chunks
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] if data entity TestClient Inventory[{Slot:2b,id:"refinedstorage:network_receiver",count:1}] in minecraft:the_nether if block 1026 100 1025 minecraft:air unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_RECEIVER_REAL_PICKUP
+expect \bRF_GDI_RECEIVER_REAL_PICKUP$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 30
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":2}
+client look_at {"pos":[1026.5,99.99,1025.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,99,1025]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:1b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_RECOVERED_RECEIVER_REPLACED_SAME_CELL
+expect \bRF_GDI_RECOVERED_RECEIVER_REPLACED_SAME_CELL$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 25
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Disk Interface"}
+client assert_result {"pointer":"/slots/53/item","equals":"minecraft:hopper"}
+client assert_result {"pointer":"/slots/53/count","equals":1}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+client hotbar_select {"slot":0}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_CUT_FILLED_DISK_REMOUNTED
+expect \bRF_GDI_CUT_FILLED_DISK_REMOUNTED$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_CUT_TWO_WORK_WINDOWS_NO_DEBIT
+expect \bRF_GDI_CUT_TWO_WORK_WINDOWS_NO_DEBIT$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_COLD_CUT_SAME_PAID_MARKS
+expect \bRF_GDI_COLD_CUT_SAME_PAID_MARKS$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_COLD_CUT_TWO_WINDOWS_NO_DEBIT
+expect \bRF_GDI_COLD_CUT_TWO_WINDOWS_NO_DEBIT$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1028.5 180 30
+client wait_position {"pos":[1026.5,100,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":3}
+client look_at {"pos":[1026.5,99.99,1026.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,99,1026]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] unless data entity TestClient Inventory[{id:"refinedstorage:cable"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] unless data block 1026 100 1025 refinedstorage_network_transmitter.card unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1026 100 1026 refinedstorage:cable if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_PAID_EXTRA_CABLE_UNSUPPORTED_SHAPE
+expect \bRF_GDI_PAID_EXTRA_CABLE_UNSUPPORTED_SHAPE$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 25
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+tick 18
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] unless data entity TestClient Inventory[{id:"refinedstorage:cable"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block unless data block 1024 100 1025 refinedstorage_storage_block.items[0] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=error] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1026 100 1026 refinedstorage:cable if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}]}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].components."minecraft:custom_data".refinedstorage_disk.items[1] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_CABLE_ROUTE_REFUSED_NO_DEBIT
+expect \bRF_GDI_CABLE_ROUTE_REFUSED_NO_DEBIT$
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1028.5 180 25
+client wait_position {"pos":[1026.5,100,1028.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":6}
+client look_at {"pos":[1026.5,100.5,1026.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1026]}
+client assert_result {"pointer":"/target/face","equals":"south"}
+client attack {"phase":"hold","ticks":1}
+client assert_result {"pointer":"/phase","equals":"hold"}
+client assert_result {"pointer":"/mapping","equals":"key.attack"}
+client-step 60 wait_ticks {"ticks":59}
+client assert_result {"pointer":"/elapsed_ticks","equals":59}
+completed-clock
+client attack {"phase":"release","ticks":1}
+client assert_result {"pointer":"/phase","equals":"release"}
+client assert_result {"pointer":"/mapping","equals":"key.attack"}
+tick 20
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient Inventory
+expect ^TestClient has the following entity data: \[\{.*\}\]$
+cmd execute in minecraft:the_nether if block 1026 100 1026 minecraft:air run say RF_GDI_CABLE_POSTMINE_ACTUAL_AIR
+expect \bRF_GDI_CABLE_POSTMINE_ACTUAL_AIR$
+cmd execute in minecraft:the_nether if entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:cable"}}]
+expect ^Test passed\. Count: 1$
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:cable"}},limit=1] Item
+expect has the following entity data: \{
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:cable"}},limit=1] UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] unless data entity TestClient Inventory[{id:"refinedstorage:cable"}] in minecraft:the_nether if block 1026 100 1026 minecraft:air if entity @e[type=minecraft:item,x=1024,y=99,z=1024,dx=4,dy=4,dz=4,nbt={Item:{id:"refinedstorage:cable",count:1}}] run say RF_GDI_CABLE_REAL_RECOVERY_DROP
+expect \bRF_GDI_CABLE_REAL_RECOVERY_DROP$
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1026.5 0 0
+client wait_position {"pos":[1026.5,100,1026.5],"tolerance":0.35}
+client wait_chunks
+tick 40
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:cable",count:1}] in minecraft:the_nether if block 1026 100 1026 minecraft:air unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_CABLE_REAL_RECOVERED
+expect \bRF_GDI_CABLE_REAL_RECOVERED$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 27
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] unless data entity TestClient Inventory[{id:"refinedstorage:1k_storage_disk"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id if data block 1027 100 1025 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data"{GuardedDisk:26483} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id if data block 1027 100 1025 {refinedstorage_disk_interface:{disks:[{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k"}}}}]}} unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.items[0] unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_RECONNECTED_REVERSED_BOTH_COMMITTED
+expect \bRF_GDI_RECONNECTED_REVERSED_BOTH_COMMITTED$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 25
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 12 use {"ticks":1}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/title","equals":"Disk Interface"}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:music_disc_13"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+completed-clock
+client read_screen
+client assert_result {"pointer":"/slots/89/index","equals":89}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client-step 8 close_screen
+completed-clock
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k"}}}}] unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:cable",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_ORIGINAL_EMPTY_DISK_RECOVERED_NO_COPY
+expect \bRF_GDI_ORIGINAL_EMPTY_DISK_RECOVERED_NO_COPY$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 9
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k"}}}}] unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:cable",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_EMPTY_TRAY_NINE_TICKS_ACTIVE_FE
+expect \bRF_GDI_EMPTY_TRAY_NINE_TICKS_ACTIVE_FE$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+completed-clock
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd data get entity TestClient UUID
+expect \[I; -?[0-9]+, -?[0-9]+, -?[0-9]+, -?[0-9]+\]
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k"}}}}] unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:cable",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_FINAL_COLD_MARKS_AND_ROUTE
+expect \bRF_GDI_FINAL_COLD_MARKS_AND_ROUTE$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+tick 9
+completed-clock
+cmd time query gametime
+expect ^The game time is [0-9]+ tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,nbt={Health:20.0f}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{GuardedActor:26481}}}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{GuardedDisk:26483,refinedstorage_disk:{tier:"1k"}}}}] unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:1k_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.items[0] if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:cable",count:1}] unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] unless data entity TestClient Inventory[{id:"refinedstorage:network_receiver"}] in minecraft:overworld if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26482}}},amount:2L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1025 100 1025 refinedstorage:controller if block 1026 100 1025 refinedstorage:network_transmitter[state=active] if data block 1026 100 1025 {refinedstorage_network_transmitter:{redstone:0b,card:{id:"refinedstorage:network_card",count:1,components:{"minecraft:custom_data":{GuardedCard:26484,refinedstorage_network_location:{dimension:"minecraft:the_nether",x:1026,y:100,z:1025}}}}}} unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] in minecraft:the_nether if block 1024 100 1025 refinedstorage:1k_storage_block if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{GuardedCargo:26485}}},amount:3L}] unless data block 1024 100 1025 refinedstorage_storage_block.items[1] if block 1026 100 1025 refinedstorage:network_receiver if block 1027 100 1025 refinedstorage:disk_interface[facing=north] if data block 1027 100 1025 {refinedstorage_disk_interface:{extract:0b,refinedstorage_port:{allow:0b,fuzzy:0b,signal:0b,rate:1}}} unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.upgrades[0] unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[5].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[6].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[7].id unless data block 1027 100 1025 refinedstorage_disk_interface.refinedstorage_port.filters[8].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[0].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[1].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[2].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[3].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[4].id unless data block 1027 100 1025 refinedstorage_disk_interface.disks[5].id unless entity @e[type=minecraft:item,x=1020,y=98,z=1020,dx=13,dy=10,dz=13] run say RF_GDI_FINAL_COLD_ACTIVE_NO_COPY
+expect \bRF_GDI_FINAL_COLD_ACTIVE_NO_COPY$
+cmd execute in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:overworld run data get block 1025 100 1025 stored
+expect 1025, 100, 1025 has the following block data: [0-9]+L
+cmd execute in minecraft:overworld run data get block 1026 100 1025 refinedstorage_network_transmitter
+expect 1026, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1024 100 1025 refinedstorage_storage_block
+expect 1024, 100, 1025 has the following block data: \{
+cmd execute in minecraft:the_nether run data get block 1027 100 1025 refinedstorage_disk_interface
+expect 1027, 100, 1025 has the following block data: \{
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[
+client disconnect
+stop

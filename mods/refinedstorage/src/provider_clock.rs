@@ -149,8 +149,12 @@ fn tick_disk(
     let Ok(_guard) = super::OPERATIONS.try_lock() else {
         return;
     };
-    if let Ok(net) = graph(api, world, site) {
-        disk_interface::work(api, world, site, &net, Some(tick));
+    match graph(api, world, site) {
+        Ok(net) => disk_interface::work(api, world, site, &net, Some(tick)),
+        Err(crate::network::Error::MissingController) => {
+            disk_interface::work_receiver(api, world, site, tick);
+        }
+        Err(_) => {}
     }
 }
 

@@ -149,6 +149,7 @@ enum LeafStorage {
     None,
     Digital,
     ItemGrid,
+    DirectDiskInterface,
     SecuredWireless,
     SecuredMonitor,
 }
@@ -179,6 +180,16 @@ fn receiver_leaf(
     }
     let (nodes, controller) =
         crate::network::component(|at| crate::loaded_node(api, world, at), receiver, &[]).ok()?;
+    if storage == LeafStorage::DirectDiskInterface {
+        return (controller.is_none()
+            && nodes.len() == 2
+            && nodes.get(&receiver)?.role == Role::NetworkReceiver
+            && nodes.iter().any(|(site, node)| {
+                node.role == Role::DiskInterface
+                    && (0..6).any(|face| crate::network::neighbor(receiver, face) == Some(*site))
+            }))
+        .then_some(nodes);
+    }
     (controller.is_none()
         && nodes.get(&receiver)?.role == Role::NetworkReceiver
         && nodes.iter().all(|(site, node)| {
@@ -433,6 +444,7 @@ impl WirelessOrders {
 pub(crate) type ItemPairSideWitnesses = [(Pos, EntitySnapshot); 2];
 /// The local and far two-cell route images, in that order.
 pub(crate) type ItemPairRouteWitnesses = (ItemPairSideWitnesses, ItemPairSideWitnesses);
+pub(crate) type DirectDiskInterfaceRouteWitnesses = ((Pos, EntitySnapshot), ItemPairSideWitnesses);
 
 /// A wired view is bound to the actual transmitter/receiver pair, not just
 /// two coordinates that happen to exist in the same or another dimension.
@@ -652,6 +664,73 @@ impl WiredGrid {
             && transmitter.target().as_ref() == Some(&expected)
             && only_sender(api, &sender, &expected))
         .then_some((local, remote))
+    }
+
+    /// The first guarded Disk Interface work names only its directly adjacent
+    /// Receiver and one directly connected far finite bank. The changed disk
+    /// owner and bank are the paid endpoints, not additional route witnesses.
+    pub(crate) fn direct_disk_interface_route(
+        self,
+        api: Runtime,
+        local: World<'_>,
+        source: World<'_>,
+        net: &crate::Network,
+        device: (Pos, &EntitySnapshot),
+        bank: (Pos, &EntitySnapshot),
+    ) -> Option<DirectDiskInterfaceRouteWitnesses> {
+        let role = |nodes: &HashMap<Pos, crate::network::Node>, at, role| {
+            nodes.get(&at).is_some_and(|node| node.role == role)
+        };
+        let adjacent = |a, b| (0..6).any(|face| crate::network::neighbor(a, face) == Some(b));
+        let (device, owner) = device;
+        let (far, bank) = bank;
+        if self.device_role != Role::DiskInterface
+            || self.leaf_storage != LeafStorage::DirectDiskInterface
+            || self.secured()
+            || !self.receiver_world.matches(local.dimension_id()?)
+            || !self.source.matches(source.dimension_id()?)
+            || net.controller != self.controller
+            || !direct_disk_source(net, self.sender, far)
+            || blocks::node(api.content, bank.state).as_ref() != net.nodes.get(&far)
+        {
+            return None;
+        }
+        let receiver = local.entity_snapshot(self.receiver)?;
+        let remote = route_witnesses(source, self.source_guards())?;
+        let transmitter = Transmitter::decode(&fastnbt::from_bytes(&remote[0].1.nbt).ok()?)?;
+        let expected = Location {
+            dimension: self.receiver_world.name()?,
+            position: self.receiver,
+        };
+        let sender = Location {
+            dimension: self.source.name()?,
+            position: self.sender,
+        };
+        let leaf = self.receiver_nodes(api, local)?;
+        let raw = crate::raw_graph(api, source, self.controller).ok()?;
+        let active = crate::graph(api, source, self.sender).ok()?;
+        (leaf.len() == 2
+            && role(&leaf, device, Role::DiskInterface)
+            && role(&leaf, self.receiver, Role::NetworkReceiver)
+            && adjacent(device, self.receiver)
+            && blocks::node(api.content, owner.state).as_ref() == leaf.get(&device)
+            && blocks::node(api.content, receiver.state).as_ref() == leaf.get(&self.receiver)
+            && receiver.incarnation == self.receiver_incarnation
+            && blocks::node(api.content, remote[0].1.state).as_ref() == net.nodes.get(&self.sender)
+            && remote[0].1.incarnation == self.sender_incarnation
+            && blocks::node(api.content, remote[1].1.state).as_ref()
+                == net.nodes.get(&self.controller)
+            && remote[1].1.incarnation == self.controller_incarnation
+            && direct_disk_controller(api, remote[1].1.state)
+            && transmitter.redstone == Redstone::Ignore
+            && transmitter.target().as_ref() == Some(&expected)
+            && only_sender(api, &sender, &expected)
+            && raw.nodes == net.nodes
+            && raw.bridges.is_empty()
+            && raw.external.is_empty()
+            && active.controller == net.controller
+            && active.nodes == net.nodes)
+            .then_some(((self.receiver, receiver), remote))
     }
 
     /// The first paid wireless fluid path selects far owned banks only.
@@ -888,6 +967,71 @@ pub(crate) fn with_receiver_device<R>(
     with_receiver_device_leaf(api, local, (device, role, leaf), expected, visit)
 }
 
+/// The direct guarded ordinary disk route has one actual remote bank.
+/// The same positive topology is used for the Controller's FE budget.
+fn direct_disk_source(net: &crate::network::Network, sender: Pos, far: Pos) -> bool {
+    let role = |at, role| net.nodes.get(&at).is_some_and(|node| node.role == role);
+    let adjacent = |a, b| (0..6).any(|face| crate::network::neighbor(a, face) == Some(b));
+    net.nodes.len() == 3
+        && role(net.controller, Role::Controller)
+        && role(sender, Role::NetworkTransmitter)
+        && role(far, Role::Storage)
+        && adjacent(sender, net.controller)
+        && adjacent(net.controller, far)
+        && net.external.is_empty()
+        && net.bridges.is_empty()
+        && net.drives.is_empty()
+        && net.storage_blocks.as_slice() == [far]
+}
+
+fn direct_disk_controller(api: Runtime, state: u32) -> bool {
+    crate::energy::required()
+        && blocks::kind(api.content, state)
+            .is_some_and(|(definition, _)| definition.base() == "refinedstorage:controller")
+}
+
+fn direct_disk_usage_leaf(
+    api: Runtime,
+    source: World<'_>,
+    sender: Pos,
+    remote: World<'_>,
+    target: &Location,
+) -> Option<HashMap<Pos, crate::network::Node>> {
+    moddedmc_api::containers::require_linked_content_transfer().ok()?;
+    let transmitter = settings::load::<Transmitter>(source, sender)?;
+    if transmitter.redstone != Redstone::Ignore || transmitter.target().as_ref() != Some(target) {
+        return None;
+    }
+    let root = crate::raw_graph(api, source, sender).ok()?;
+    let controller = source.entity_snapshot(root.controller)?;
+    if !direct_disk_controller(api, controller.state) {
+        return None;
+    }
+    let [far] = root.storage_blocks.as_slice() else {
+        return None;
+    };
+    if !direct_disk_source(&root, sender, *far) {
+        return None;
+    }
+    let banks = crate::storage_policy::targets(api, source, &root, true)?;
+    let [bank] = banks.as_slice() else {
+        return None;
+    };
+    if bank.site != *far || !crate::disk_interface::receiver_ordinary_bank(bank) {
+        return None;
+    }
+    let nodes = receiver_leaf(
+        api,
+        remote,
+        target.position,
+        LeafStorage::DirectDiskInterface,
+    )?;
+    let (&device, _) = nodes
+        .iter()
+        .find(|(_, node)| node.role == Role::DiskInterface)?;
+    crate::disk_interface::receiver_ordinary_usage(remote, device).then_some(nodes)
+}
+
 /// Only the negotiated native source payer can include receiver-side banks.
 /// In particular, a Destructor's separate item/pickup path must keep its
 /// legacy topology rather than silently ignore those banks.
@@ -910,6 +1054,27 @@ pub(crate) fn with_receiver_fluid_machine<R>(
     with_receiver_device_leaf(api, local, (device, role, storage), None, visit)
 }
 
+/// A direct disk owner uses its own stricter Receiver leaf, never the ordinary
+/// device whitelist or a different bank-selection path.
+pub(crate) fn with_receiver_disk_interface<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    with_receiver_device_leaf(
+        api,
+        local,
+        (
+            device,
+            Role::DiskInterface,
+            LeafStorage::DirectDiskInterface,
+        ),
+        None,
+        visit,
+    )
+}
+
 fn with_receiver_device_leaf<R>(
     api: Runtime,
     local: World<'_>,
@@ -917,17 +1082,21 @@ fn with_receiver_device_leaf<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
-    if !matches!(
-        role,
-        Role::Grid
-            | Role::CraftingGrid
-            | Role::Importer
-            | Role::Exporter
-            | Role::Constructor
-            | Role::Detector
-            | Role::Destructor
-            | Role::Wireless
-    ) {
+    let direct_disk = role == Role::DiskInterface && storage == LeafStorage::DirectDiskInterface;
+    if (storage == LeafStorage::DirectDiskInterface && !direct_disk)
+        || (!direct_disk
+            && !matches!(
+                role,
+                Role::Grid
+                    | Role::CraftingGrid
+                    | Role::Importer
+                    | Role::Exporter
+                    | Role::Constructor
+                    | Role::Detector
+                    | Role::Destructor
+                    | Role::Wireless
+            ))
+    {
         return None;
     }
     let dimension = local.dimension_id()?;
@@ -1652,8 +1821,9 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     let direct = moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
-            let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid).or_else(
-                || {
+            let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid)
+                .or_else(|| direct_disk_usage_leaf(api, world, site, other, target))
+                .or_else(|| {
                     if !secured_wireless_available() {
                         return None;
                     }
@@ -1666,8 +1836,7 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
                         secured_wireless::leaf(api, other, target.position).map(|leaf| leaf.nodes)
                     })
                     .flatten()
-                },
-            )?;
+                })?;
             // Physical storage and the other Receiver devices draw from the
             // powered Controller too; a disabled provider does not erase
             // the rest of the branch's demand.
