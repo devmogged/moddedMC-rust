@@ -31,7 +31,8 @@
         "moveItemsToStorage": {"rule": ["bool"]},
         "harvestPartiallyGrown": {"rule": ["bool"]},
         "harvesterReplants": {"rule": ["bool"]},
-        "survivalContraptionPickup": {"rule": ["bool"]}
+        "survivalContraptionPickup": {"rule": ["bool"]},
+        "maxChainConveyorConnections": {"path": ["kinetics","maxChainConveyorConnections"], "rule": ["i32",1,2147483647]}
       }
     },
     {
@@ -95,6 +96,7 @@
     "enchanted_backtank_capacity": {"type": "i32", "source": "enchantedBacktankCapacity"},
     "max_extendo_grip_actions": {"type": "i32", "source": "maxExtendoGripActions"},
     "max_potato_cannon_shots": {"type": "i32", "source": "maxPotatoCannonShots"},
-    "placement_assist_range": {"type": "i32", "source": "placementAssistRange"}
+    "placement_assist_range": {"type": "i32", "source": "placementAssistRange"},
+    "max_chain_conveyor_connections": {"type": "usize", "source": "maxChainConveyorConnections"}
   }
 }

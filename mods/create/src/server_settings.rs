@@ -152,6 +152,10 @@ pub(crate) fn placement_assist_range() -> i32 {
     startup_config().placement_assist_range
 }
 
+pub(crate) fn max_chain_conveyor_connections() -> usize {
+    startup_config().max_chain_conveyor_connections
+}
+
 fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
@@ -478,6 +482,40 @@ mod ladder_settings_tests {
             let root: toml::Table = text.parse().unwrap();
             assert_eq!(
                 StartupSettings::read(&root).placement_assist_range,
+                expected
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod chain_connection_settings_tests {
+    use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn connection_limit_reads_only_the_released_kinetics_scalar() {
+        assert_eq!(StartupSettings::DEFAULT.max_chain_conveyor_connections, 4);
+        for (text, expected) in [
+            ("", 4),
+            ("maxChainConveyorConnections = 6", 4),
+            ("kinetics.contraptions.maxChainConveyorConnections = 6", 4),
+            ("kinetics.maxChainConveyorConnections = 1", 1),
+            ("kinetics.maxChainConveyorConnections = 6", 6),
+            (
+                "kinetics.maxChainConveyorConnections = 2147483647",
+                i32::MAX as usize,
+            ),
+            ("kinetics.maxChainConveyorConnections = 0", 4),
+            ("kinetics.maxChainConveyorConnections = -1", 4),
+            ("kinetics.maxChainConveyorConnections = 2147483648", 4),
+            ("kinetics.maxChainConveyorConnections = '6'", 4),
+            ("kinetics.maxChainConveyorConnections = 6.0", 4),
+            ("kinetics.maxChainConveyorConnections = true", 4),
+            ("kinetics = 6", 4),
+        ] {
+            let root: toml::Table = text.parse().unwrap();
+            assert_eq!(
+                StartupSettings::read(&root).max_chain_conveyor_connections,
                 expected
             );
         }

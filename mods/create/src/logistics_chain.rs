@@ -36,7 +36,6 @@ use crate::{
 pub(crate) const ID: &str = "create:chain_conveyor";
 const CHAIN: &str = "minecraft:iron_chain";
 const CAPACITY: usize = 20;
-const MAX_CONNECTIONS: usize = 4;
 
 pub(crate) fn register(
     content: Content,
@@ -227,9 +226,14 @@ impl Conveyor {
     }
 
     pub(super) fn can_connect(&self, step: Offset) -> bool {
-        valid_connection(step)
-            && self.data.connections.len() < MAX_CONNECTIONS
-            && !self.connected(step)
+        self.can_connect_with_limit(
+            step,
+            crate::server_settings::max_chain_conveyor_connections(),
+        )
+    }
+
+    fn can_connect_with_limit(&self, step: Offset, limit: usize) -> bool {
+        valid_connection(step) && self.data.connections.len() < limit && !self.connected(step)
     }
 
     pub(super) fn connect(&mut self, step: Offset) {
@@ -1197,4 +1201,34 @@ pub(super) fn tick(world: World<'_>, kinetics: &mut Kinetics) {
     visuals.tick(world, kinetics, &positions);
     kinetics.chain_package_visuals = visuals;
     riding::tick(world, kinetics);
+}
+
+#[cfg(test)]
+mod connection_limit_tests {
+    use super::Conveyor;
+
+    #[test]
+    fn connection_limit_only_controls_new_links_not_saved_ones() {
+        let mut conveyor = Conveyor::default();
+        let steps = [[3, 0, 0], [4, 0, 0], [-3, 0, 0], [0, 0, 3], [0, 0, -3]];
+        assert!(conveyor.can_connect_with_limit(steps[0], 1));
+        conveyor.connect(steps[0]);
+        assert!(!conveyor.can_connect_with_limit(steps[1], 1));
+        for step in &steps[1..4] {
+            assert!(conveyor.can_connect_with_limit(*step, 4));
+            conveyor.connect(*step);
+        }
+        let original = conveyor.data.clone();
+        let mut restored = Conveyor::load(original.clone(), 1.0);
+        assert!(!restored.can_connect_with_limit(steps[4], 4));
+        assert!(!restored.can_connect_with_limit(steps[4], 1));
+        assert!(restored.can_connect_with_limit(steps[4], 6));
+        assert!(!restored.can_connect_with_limit(steps[0], 6));
+        assert!(!restored.can_connect_with_limit([33, 0, 0], 6));
+        assert_eq!(restored.data, original);
+        assert!(steps[..4].iter().all(|step| restored.connected(*step)));
+        restored.connect(steps[4]);
+        assert_eq!(restored.connections().count(), 5);
+        assert!(restored.connected(steps[4]));
+    }
 }

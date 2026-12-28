@@ -83,6 +83,12 @@ pub(crate) const MAX_CART_COUPLING_LENGTH: StartupScalar<i32> = StartupScalar {
     default: 32,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_CHAIN_CONVEYOR_CONNECTIONS: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics"],
+    key: "maxChainConveyorConnections",
+    default: 4,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const MAX_CHASSIS_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["kinetics", "contraptions"],
     key: "maxChassisRange",
@@ -184,6 +190,7 @@ pub(crate) struct StartupSettings {
     pub(crate) max_extendo_grip_actions: i32,
     pub(crate) max_potato_cannon_shots: i32,
     pub(crate) placement_assist_range: i32,
+    pub(crate) max_chain_conveyor_connections: usize,
 }
 
 #[rustfmt::skip]
@@ -203,6 +210,7 @@ impl StartupSettings {
         max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.default,
         max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.default,
         placement_assist_range: PLACEMENT_ASSIST_RANGE.default,
+        max_chain_conveyor_connections: MAX_CHAIN_CONVEYOR_CONNECTIONS.default as usize,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -221,6 +229,7 @@ impl StartupSettings {
             max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.or_default(root),
             max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.or_default(root),
             placement_assist_range: PLACEMENT_ASSIST_RANGE.or_default(root),
+            max_chain_conveyor_connections: MAX_CHAIN_CONVEYOR_CONNECTIONS.or_default(root) as usize,
         }
     }
 }
