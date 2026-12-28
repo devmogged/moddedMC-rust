@@ -366,7 +366,8 @@ fn captured_baby(stack: &[u8]) -> bool {
     let Some(Value::Compound(data)) = components.get("minecraft:custom_data") else {
         return false;
     };
-    matches!(data.get("BabyMossback"), Some(Value::Byte(1)))
+    // The saved boolean byte is true for any nonzero value, not only the writer's 1.
+    matches!(data.get("BabyMossback"), Some(Value::Byte(value)) if *value != 0)
 }
 
 /// Mossback.mobInteract and Animal.mobInteract (pufferfish).
@@ -484,5 +485,54 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod captured_baby_tests {
+    use super::{captured_baby, captured_stack};
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    fn with_saved_baby_bit(value: Option<Value>) -> Vec<u8> {
+        let mut root =
+            fastnbt::from_bytes::<HashMap<String, Value>>(&captured_stack(true)).unwrap();
+        let Value::Compound(components) = root.get_mut("components").unwrap() else {
+            panic!("expected captured stack components");
+        };
+        let Value::Compound(data) = components.get_mut("minecraft:custom_data").unwrap() else {
+            panic!("expected captured stack custom data");
+        };
+        if let Some(value) = value {
+            data.insert("BabyMossback".to_owned(), value);
+        } else {
+            data.remove("BabyMossback");
+        }
+        fastnbt::to_bytes(&root).unwrap()
+    }
+
+    #[test]
+    fn captured_mossback_accepts_every_nonzero_boolean_byte() {
+        assert!(captured_baby(&captured_stack(true)));
+        assert!(!captured_baby(&captured_stack(false)));
+        for byte in i8::MIN..=i8::MAX {
+            assert_eq!(
+                captured_baby(&with_saved_baby_bit(Some(Value::Byte(byte)))),
+                byte != 0
+            );
+        }
+    }
+
+    #[test]
+    fn captured_mossback_does_not_expand_other_tag_types_or_malformed_data() {
+        assert!(!captured_baby(&with_saved_baby_bit(None)));
+        for value in [
+            Value::Int(1),
+            Value::String("true".to_owned()),
+            Value::List(vec![Value::Byte(1)]),
+        ] {
+            assert!(!captured_baby(&with_saved_baby_bit(Some(value))));
+        }
+        assert!(!captured_baby(b"not a saved stack"));
     }
 }
