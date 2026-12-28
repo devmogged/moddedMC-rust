@@ -203,6 +203,34 @@ def _prune_absent(path: Path) -> bool:
     return False
 
 
+def _prune_index_ready(entry: Path, env: dict[str, str], *, standalone: bool) -> bool:
+    # Even a clean porcelain result can hide assume-unchanged, skip-worktree
+    # or unmerged entries. Git's -v lowers the usual tag for assumed entries;
+    # --stage gives the exact mode and stage, and -z keeps paths unquoted.
+    index = _prune_git(entry, env, "ls-files", "-v", "--stage", "-z")
+    if (index.returncode or len(index.stdout) > 8 << 20
+            or (index.stdout and not index.stdout.endswith("\0"))):
+        return False
+    for record in index.stdout.split("\0")[:-1]:
+        metadata, sep, name = record.partition("\t")
+        fields = metadata.split(" ")
+        if (not sep or not name or len(fields) != 4 or fields[0] != "H" or fields[3] != "0"
+                or fields[1] not in ("100644", "100755", "120000", "160000")):
+            return False
+        if fields[1] == "160000":
+            # A raw local deletion cannot protect submodule-owned state. For
+            # linked checkouts, only an absent or empty plain directory proves
+            # the submodule is uninitialized; never inspect its local config.
+            relative = Path(name)
+            if (standalone or relative.is_absolute() or "\\" in name
+                    or any(part in ("", ".", "..") for part in name.split("/"))):
+                return False
+            target = safe_path(entry / relative, directory=True)
+            if not _prune_absent(target) and (not target.is_dir() or any(target.iterdir())):
+                return False
+    return True
+
+
 def _prune_checkout(entry: Path, base: Path, env: dict[str, str]) -> tuple[Path, Path, bool] | None:
     """Return the actual clean, unlocked, pilot-owned checkout context."""
     try:
@@ -225,8 +253,16 @@ def _prune_checkout(entry: Path, base: Path, env: dict[str, str]) -> tuple[Path,
             # A directory named wt-* is not enough to authorize local removal.
             if gitdir != marker or common != marker:
                 return None
+            registrations = marker / "worktrees"
+            # The local .git directory can still be the common store of a
+            # different linked checkout. Never delete that shared owner.
+            if not _prune_absent(registrations):
+                safe_path(registrations, directory=True)
+                if not registrations.is_dir() or any(registrations.iterdir()):
+                    return None
         else:
-            if common.name != ".git" or gitdir.parent != common / "worktrees":
+            if (common.name != ".git" or gitdir.parent != common / "worktrees"
+                    or gitdir.is_relative_to(entry) or common.is_relative_to(entry)):
                 return None
             # A linked worktree must belong to this pilot and this exact entry.
             # Read only its own bounded registration backlink, not other worktrees.
@@ -240,6 +276,15 @@ def _prune_checkout(entry: Path, base: Path, env: dict[str, str]) -> tuple[Path,
                 return None
         lock = gitdir / "index.lock"
         if not _prune_absent(lock):
+            return None
+        # A clean/process filter may run a repository-configured command during
+        # status's index refresh. Read the effective config first, including
+        # worktree config and includes; only a clean no-match is admissible.
+        filters = _prune_git(entry, env, "config", "--includes", "--get-regexp",
+                             r"^filter\..*\.(clean|process)$")
+        if filters.returncode != 1 or filters.stdout or filters.stderr:
+            return None
+        if not _prune_index_ready(entry, env, standalone=standalone):
             return None
         status = _prune_git(entry, env, "status", "--porcelain=v1", "--untracked-files=all",
                             "--ignore-submodules=none")
@@ -262,7 +307,11 @@ def prune_stale_worktrees(
     Skip recent/kept, dirty, locked or unverified checkouts. The existing
     skipped_dirty field includes failed verification/removal. Recheck clean
     checkout identity before removal; a failed linked Git removal never falls
-    back to deleting its directory.
+    back to deleting its directory. This is for disposable pilot checkouts:
+    Git-ignored build artifacts are intentionally treated as disposable, not
+    protected user data. Refuse directory cleanup with registered worktrees,
+    executable clean/process filters, unsafe index flags or initialized or
+    unverified submodules; standalone repositories with any gitlinks are skipped.
     """
     base = Path(pilot_dir).resolve()
     if not base.is_dir():

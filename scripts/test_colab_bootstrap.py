@@ -281,6 +281,36 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), b"owned lock fixture")
         lock.unlink()
 
+        for flag in ("assume-unchanged", "skip-worktree"):
+            real_run(["git", "update-index", f"--{flag}", "tracked.txt"], cwd=entry, check=True)
+            entry.joinpath("tracked.txt").write_bytes(b"hidden modification\n")
+            refuse(expect_status=False)
+            self.assertEqual(entry.joinpath("tracked.txt").read_bytes(), b"hidden modification\n")
+            entry.joinpath("tracked.txt").write_bytes(b"original\n")
+            real_run(["git", "update-index", f"--no-{flag}", "tracked.txt"], cwd=entry, check=True)
+
+        for field in ("clean", "process"):
+            name = f"filter.fixture.{field}"
+            real_run(["git", "config", name, "must-not-run-fixture-filter"], cwd=entry, check=True)
+            refuse(expect_status=False)
+            real_run(["git", "config", "--unset", name], cwd=entry, check=True)
+
+        # An explicit gitlink in a standalone repository is not disposable
+        # local state, even when this synthetic gitlink has no checkout.
+        oid = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=entry, text=True).strip()
+        real_run(["git", "update-index", "--add", "--cacheinfo", f"160000,{oid},synthetic-sub"],
+                 cwd=entry, check=True)
+        refuse(expect_status=False)
+        real_run(["git", "update-index", "--force-remove", "synthetic-sub"], cwd=entry, check=True)
+
+        # A clean primary repository may still own the common object/ref/index
+        # store of another real linked checkout outside this pilot.
+        other = root / "other-linked"
+        real_run(["git", "worktree", "add", "--detach", str(other), "HEAD"],
+                 cwd=entry, check=True, capture_output=True)
+        refuse(expect_status=False)
+        self.assertEqual(other.joinpath("tracked.txt").read_bytes(), b"original\n")
+
     def test_linked_prune_checks_actual_gitdir_and_never_deletes_after_failed_git_remove(self):
         from test_port_fast_tooling import PackModTests
 
@@ -291,6 +321,12 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
         source = pilot / "source"
         entry = pilot / "wt-old-linked"
         self._init_prune_repo(source)
+        # Make an uninitialized gitlink with a local commit ID; no real
+        # submodule repository, URL, network operation or source download.
+        oid = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
+        subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"160000,{oid},synthetic-sub"],
+                       cwd=source, check=True)
+        subprocess.run(["git", "commit", "-qm", "fixture gitlink"], cwd=source, check=True)
         subprocess.run(["git", "worktree", "add", "--detach", str(entry), "HEAD"],
                        cwd=source, check=True, capture_output=True)
         gitdir = Path(subprocess.check_output(
@@ -311,6 +347,10 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
                 if "rev-parse" in argv and mode == "foreign-common":
                     outside = root.parent / "caller/.git"
                     return subprocess.CompletedProcess(argv, 0, f"{entry}\n{gitdir}\n{outside}\n", "")
+                if "rev-parse" in argv and mode == "self-common":
+                    nested = entry / "nested-owner/.git"
+                    return subprocess.CompletedProcess(
+                        argv, 0, f"{entry}\n{nested / 'worktrees/target'}\n{nested}\n", "")
                 if "status" in argv:
                     statuses.append(argv)
                 if "worktree" in argv and "remove" in argv:
@@ -340,6 +380,40 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
         self.assertEqual(report["candidates"], [])
         self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
         self.assertEqual((removals, statuses), ([], []))
+
+        nested = entry / "nested-owner/.git/worktrees/target"
+        nested.mkdir(parents=True)
+        nested.joinpath("gitdir").write_text(str(entry / ".git") + "\n", encoding="utf-8")
+        report, removals, statuses = check("self-common", apply=True)
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((removals, statuses), ([], []))
+        nested.joinpath("gitdir").unlink()
+        for directory in (nested, nested.parent, nested.parent.parent, nested.parent.parent.parent):
+            directory.rmdir()
+
+        # Effective worktree-specific filter settings must also stop before
+        # invoking the status refresh. The configured helper is never run.
+        real_run(["git", "config", "extensions.worktreeConfig", "true"], cwd=source, check=True)
+        real_run(["git", "config", "--worktree", "filter.fixture.clean", "must-not-run-fixture-filter"],
+                 cwd=entry, check=True)
+        report, removals, statuses = check("worktree-filter", apply=True)
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((removals, statuses), ([], []))
+        real_run(["git", "config", "--worktree", "--unset", "filter.fixture.clean"], cwd=entry, check=True)
+
+        sub = entry / "synthetic-sub"
+        sub.mkdir(exist_ok=True)
+        self.assertEqual(list(sub.iterdir()), [])
+        witness = sub / "local-unverified"
+        witness.write_bytes(b"preserve\n")
+        report, removals, statuses = check("nonempty-gitlink", apply=True)
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((removals, statuses), ([], []))
+        self.assertEqual(witness.read_bytes(), b"preserve\n")
+        witness.unlink()
 
         report, removals, statuses = check("dry-clean", apply=False)
         self.assertEqual(report["candidates"], ["wt-old-linked"])
