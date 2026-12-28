@@ -125,6 +125,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     interaction::require_mob_hand_transaction()?.require_entity_edits()?;
     mobs::require()?.require_extension(MobsExtension::Taming)?;
     mobs::require()?.require_extension(MobsExtension::AgeAndBreeding)?;
+    mobs::require()?.require_extension(MobsExtension::LogicalBreeding)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require_stateful_goals()?;
@@ -150,6 +151,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         Some(crate::mob_catalog::tick),
         None,
     )?;
+    mobs::require()
+        .map_err(missing)?
+        .add_breeding_goal(registry, ID, 5, 1.0)?;
     let goals = mob_ai::require_stateful_goals().map_err(missing)?;
     goals.add::<Sleep>(
         registry,
@@ -171,13 +175,31 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     )
 }
 
-pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
+pub(crate) fn feed(ctx: &mut UseMob<'_>) -> UseResult {
+    let Some(before) = ctx.stack.read() else {
+        return UseResult::Pass;
+    };
+    let Ok(mut held) = fastnbt::from_bytes::<BTreeMap<String, Value>>(&before) else {
+        return UseResult::Pass;
+    };
+    // The released mobInteract delegates ordinary food to Animal after the
+    // separate potion route. Only the bear's own released-color fish is food.
+    if let (Some(bear), Some(player), Some(Value::String(item))) =
+        (ctx.mob, ctx.player, held.get("id"))
+        && crate::candy_spawns::gummy_food(bear, item)
+    {
+        return if mobs::require()
+            .is_ok_and(|mobs| mobs.feed_breeding(bear, player, &mut ctx.stack))
+        {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
     let result = (|| {
         let bear = ctx.mob?;
         let mobs = mobs::require().ok()?;
         let stacks = stacks::require().ok()?;
-        let before = ctx.stack.read()?;
-        let mut held: BTreeMap<String, Value> = fastnbt::from_bytes(&before).ok()?;
         if !matches!(held.get("id"),Some(Value::String(id)) if id == "minecraft:potion") {
             return None;
         }
