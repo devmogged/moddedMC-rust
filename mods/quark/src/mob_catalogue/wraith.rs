@@ -32,7 +32,8 @@ struct Voice {
 
 impl Voice {
     fn parse(value: &str) -> Option<Self> {
-        let mut parts = value.split('|');
+        // Java String.split drops trailing empty fields before checking the arity.
+        let mut parts = value.trim_end_matches('|').split('|');
         let mut sound = || {
             let key = parts.next()?;
             if key.is_empty() || key.contains(':') {
@@ -307,6 +308,48 @@ pub(super) fn clean_up(world: World<'_>) {
     for mob in ids {
         if host.entities.with_entity(world, mob, |_| ()).is_none() {
             instances().remove(&(id, mob));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Voice;
+
+    #[test]
+    fn voice_definitions_ignore_only_trailing_delimiters() {
+        for suffix in ["", "|", "|||"] {
+            let voice = Voice::parse(&format!("sample:idle|hurt|sample:death{suffix}")).unwrap();
+            assert_eq!(voice.idle_sound, "sample:idle");
+            assert_eq!(voice.hurt_sound, "minecraft:hurt");
+            assert_eq!(voice.death_sound, "sample:death");
+        }
+    }
+
+    #[test]
+    fn voice_definitions_preserve_leading_and_interior_empty_fields() {
+        let voice = Voice::parse("||sample:death||").unwrap();
+        assert!(voice.idle_sound.is_empty());
+        assert!(voice.hurt_sound.is_empty());
+        assert_eq!(voice.death_sound, "sample:death");
+        let voice = Voice::parse("|sample:hurt|sample:death").unwrap();
+        assert!(voice.idle_sound.is_empty());
+        assert_eq!(voice.hurt_sound, "sample:hurt");
+    }
+
+    #[test]
+    fn voice_definitions_refuse_other_field_counts() {
+        for value in [
+            "",
+            "|",
+            "|||",
+            "sample:idle|sample:hurt",
+            "sample:idle|sample:hurt|",
+            "sample:idle|sample:hurt||",
+            "sample:idle|sample:hurt||sample:death",
+            "sample:idle|sample:hurt|sample:death|extra",
+        ] {
+            assert!(Voice::parse(value).is_none(), "{value}");
         }
     }
 }
