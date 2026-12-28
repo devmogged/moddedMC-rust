@@ -1,5 +1,6 @@
 //! Guarded archive ABI admission, player hand comparisons and experience debits.
 
+use pumpkin_inventory::screen_handler::InventoryPlayer;
 use pumpkin_protocol::{
     codec::item_stack_seralizer::ItemStackSerializer, java::client::play::CSetCursorItem,
 };

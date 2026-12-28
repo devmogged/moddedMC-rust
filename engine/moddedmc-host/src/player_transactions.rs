@@ -25,7 +25,7 @@ use pumpkin_data::{
 use pumpkin_inventory::native_menu::MenuSave;
 use pumpkin_inventory::{
     entity_equipment::EntityEquipment, inventory::Inventory,
-    player::player_inventory::PlayerInventory, screen_handler::InventoryPlayer,
+    player::player_inventory::PlayerInventory,
 };
 use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::math::position::BlockPos;
