@@ -95,7 +95,7 @@ def stage_releases(entries, directory, packages, probe, indexed):
             raise ValueError(f"duplicate release for {name}: {record['jar']}")
         seen_jars.add((port, release.sha256))
         if counts[port] > 1:
-            ids = java_ids(record["jar"])
+            ids = java_ids(record["jar"], hashes=release.hashes)
             if overlap := ids & seen_ids:
                 raise ValueError(f"multiple releases of Java mod {min(overlap)}")
             seen_ids.update(ids)
