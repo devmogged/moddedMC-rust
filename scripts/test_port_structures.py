@@ -2465,6 +2465,50 @@ class TestStructures(unittest.TestCase):
             for path in expected:
                 self.assertEqual(archive.read("data/" + path), files[path])
 
+    def test_structure_loot_requires_entries_array_in_each_present_pool(self):
+        path = "demo/loot_table/chests/inn.json"
+
+        def inline(table):
+            return {"pools": [{"entries": [{"type": "minecraft:loot_table", "value": table}]}]}
+
+        for ordinal, table in enumerate((
+                {}, {"pools": []}, {"pools": [{"entries": []}]},
+                {"pools": [{"entries": [{"type": "minecraft:empty"}]}]},
+                inline({}), inline({"pools": []}), inline({"pools": [{"entries": []}]}))):
+            with self.subTest(valid=table):
+                rows = data()
+                # Preserve the exact authored raw bytes, not a rewritten empty pool.
+                raw = json.dumps(table, indent=2).encode() + b"\n"
+                rows["loot_tables/chests/inn.json"] = raw
+                release = self.jar("loot-pool-required.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                self.assertIn(path, row["resources"])
+                self.assertEqual(files[path], raw)
+                output = self.root / f"loot-pool-valid-{ordinal}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path), raw)
+
+        for table, diagnostic in (
+                ({"pools": [{}]}, "missing loot pool entries"),
+                ({"pools": [{"entries": []}, {"rolls": 1}]}, "missing loot pool entries"),
+                (inline({"pools": [{"rolls": 1}]}), "missing loot pool entries"),
+                ({"pools": [{"entries": None}]}, "expected a list"),
+                (inline({"pools": [{"entries": {}}]}), "expected a list")):
+            with self.subTest(invalid=table):
+                rows = data()
+                rows["loot_tables/chests/inn.json"] = table
+                release = self.jar("loot-pool-required.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertEqual(row["review"][path], diagnostic)
+                output = self.root / "loot-pool-rejected.zip"
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_structure_loot_missing_or_cyclic_predicates_refuse_staging(self):
         rows = data()
         rows["loot_tables/chests/inn.json"]["pools"] = [
