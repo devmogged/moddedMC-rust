@@ -2261,7 +2261,7 @@ fn build_pack(
     pack.jars = HashMap::new();
     pack.jar_namespaces = HashMap::new();
     pack.visited = HashSet::new();
-    pack.resolved_models = HashMap::new();
+    pack.resolved_models = HashSet::new();
     pack.model_scale_prefixes = HashMap::new();
     pack.half_size_models = HashSet::new();
     if !pack.missing_optional_assets.is_empty() {
@@ -2939,8 +2939,9 @@ struct Pack {
     missing: bool,
     missing_optional_assets: BTreeMap<String, usize>,
     visited: HashSet<String>,
-    /// Fast zero-alloc cache of already-resolved model IDs (`true` = present, `false` = placeholder).
-    resolved_models: HashMap<String, bool>,
+    /// Fast zero-alloc cache of models resolved successfully from input assets.
+    /// A failed lookup may later be fulfilled by a generated model in `files`.
+    resolved_models: HashSet<String>,
     model_scale_prefixes: HashMap<String, Vec<String>>,
     half_size_models: HashSet<String>,
     /// Shipped files read ahead of the build, taken on their first read.
@@ -5811,8 +5812,8 @@ impl Pack {
     }
 
     fn model<'a>(&mut self, id: &'a str) -> &'a str {
-        if let Some(&ok) = self.resolved_models.get(id) {
-            return if ok { id } else { PLACEHOLDER };
+        if self.resolved_models.contains(id) {
+            return id;
         }
         let Some((namespace, path)) = (!id.is_empty() && valid_model(id))
             .then(|| id.split_once(':'))
@@ -5832,16 +5833,13 @@ impl Pack {
             };
         }
         let Some(bytes) = self.asset(namespace, &key) else {
-            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         };
         let Ok(mut model) = serde_json::from_slice::<Value>(&bytes) else {
             self.missing = true;
-            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         };
         if !self.normalize_legacy_model(namespace, path, id, &mut model) {
-            self.resolved_models.insert(id.to_owned(), false);
             return PLACEHOLDER;
         }
         let half_size = self.fit_model_geometry(namespace, path, &mut model);
@@ -5906,11 +5904,10 @@ impl Pack {
                 self.half_size_models.insert(id.to_owned());
             }
             self.files.insert(key, bytes);
-            self.resolved_models.insert(id.to_owned(), true);
+            self.resolved_models.insert(id.to_owned());
             id
         } else {
             self.missing = true;
-            self.resolved_models.insert(id.to_owned(), false);
             PLACEHOLDER
         }
     }
@@ -7358,6 +7355,53 @@ fn item_and_tinted_item_json_match_serde_json_byte_for_byte() -> io::Result<()> 
             .get("assets/demo/items/tinted.json")
             .map(Vec::as_slice),
         Some(expected_tinted.as_slice()),
+    );
+    Ok(())
+}
+
+#[test]
+fn previously_failed_model_lookup_sees_a_later_generated_model() -> io::Result<()> {
+    let mut pack = Pack::default();
+    let later = "demo:block/generated";
+    let later_key = "assets/demo/models/block/generated.json";
+    let missing = "demo:block/still_missing";
+    let missing_key = "assets/demo/models/block/still_missing.json";
+    let source = "demo:block/source";
+    let source_key = "assets/demo/models/block/source.json";
+    // Invalid synthetic inputs exercise the failed lookup path without
+    // consulting a shipped resource or release JAR.
+    pack.prefetched.insert(later_key.into(), b"{".to_vec());
+    pack.prefetched.insert(missing_key.into(), b"{".to_vec());
+    pack.prefetched
+        .insert(source_key.into(), br#"{"elements":[]}"#.to_vec());
+
+    let parts = [MergePart::Model(later.into())];
+    assert!(pack.merge_model_elements(&parts).is_none());
+    assert_eq!(pack.model(missing), PLACEHOLDER);
+    assert!(!pack.files.contains_key(later_key));
+    assert!(!pack.files.contains_key(missing_key));
+    assert!(pack.missing);
+
+    // Follow the existing model_merges publication path: a later merge
+    // installs its target and records the visited key.
+    let generated = pack
+        .merge_model_elements(&[MergePart::Model(source.into())])
+        .ok_or_else(|| io::Error::other("expected generated model"))?;
+    pack.json(later_key, &generated)?;
+    pack.visited.insert(later_key.into());
+    assert!(pack.merge_model_elements(&parts).is_some());
+    assert_eq!(pack.model(later), later);
+    assert_eq!(pack.model(missing), PLACEHOLDER);
+    assert!(pack.missing);
+
+    let item_path = "assets/demo/items/generated.json";
+    pack.item(item_path, later)?;
+    let expected = serde_json::to_vec(&json!({
+        "model": {"type": "minecraft:model", "model": later}
+    }))?;
+    assert_eq!(
+        pack.files.get(item_path).map(Vec::as_slice),
+        Some(expected.as_slice()),
     );
     Ok(())
 }
