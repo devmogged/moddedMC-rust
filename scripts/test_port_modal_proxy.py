@@ -1,6 +1,8 @@
 """Tests for multi-account Modal proxy, failover, delta sync, timeout kill, receipt writeback, and BackendRouter."""
 
+import base64
 from contextlib import closing
+import gzip
 import hashlib
 import io
 import json
@@ -525,20 +527,20 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     self.skipTest("symlinks are not supported in this fixture")
 
             original_iterdir = Path.iterdir
-            original_read = Path.read_bytes
+            original_open = Path.open
 
             def confined_iterdir(path):
                 self.assertTrue(path.resolve().is_relative_to(root), path)
                 return original_iterdir(path)
 
-            def confined_read(path):
+            def confined_open(path, *args, **kwargs):
                 self.assertTrue(path.resolve().is_relative_to(root), path)
-                return original_read(path)
+                return original_open(path, *args, **kwargs)
 
             run = root / "run"
             link(run, outside)
             with (mock.patch.object(Path, "iterdir", autospec=True, side_effect=confined_iterdir),
-                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=confined_read)):
+                  mock.patch.object(Path, "open", autospec=True, side_effect=confined_open)):
                 self.assertEqual(port_delta.snapshot_receipt_mtimes(root), {})
                 self.assertEqual(port_delta.collect_receipts_with_stats(root), ([], 0))
 
@@ -554,7 +556,7 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             old = port_delta.snapshot_receipt_mtimes(root)
             self.assertEqual(set(old), {"run/native-batches/result.json"})
             with (mock.patch.object(Path, "iterdir", autospec=True, side_effect=confined_iterdir),
-                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=confined_read)):
+                  mock.patch.object(Path, "open", autospec=True, side_effect=confined_open)):
                 self.assertEqual(port_delta.snapshot_receipt_mtimes(root), old)
                 self.assertEqual(port_delta.collect_receipts_with_stats(root, old), ([], 0))
                 kept, dropped = port_delta.collect_receipts_with_stats(root)
@@ -587,13 +589,13 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             first.write_bytes(b"{}")
             log = receipts / "zzz.log"
             log.write_bytes(b"123456789")
-            original_read = Path.read_bytes
+            original_open = Path.open
 
-            def only_ordinary(path):
+            def only_ordinary(path, *args, **kwargs):
                 self.assertIn(path, (first, ordinary, log))
-                return original_read(path)
+                return original_open(path, *args, **kwargs)
 
-            with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=only_ordinary):
+            with mock.patch.object(Path, "open", autospec=True, side_effect=only_ordinary):
                 snap = port_delta.snapshot_receipt_mtimes(root)
                 self.assertEqual(set(snap), {
                     "run/importer-cohorts/aaa/result.json", "run/importer-cohorts/state.json",
@@ -635,9 +637,144 @@ class ModalProxyAndRouterTests(unittest.TestCase):
             with (mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
                   mock.patch.object(Path, "lstat", autospec=True, side_effect=reparse_lstat),
                   mock.patch.object(Path, "iterdir", autospec=True, side_effect=no_reparse_dir),
-                  mock.patch.object(Path, "read_bytes", autospec=True, side_effect=only_ordinary)):
+                  mock.patch.object(Path, "open", autospec=True, side_effect=only_ordinary)):
                 self.assertEqual(port_delta.snapshot_receipt_mtimes(root), snap)
                 self.assertEqual(port_delta.collect_receipts_with_stats(root, snap), ([], 0))
+
+    def test_receipt_collection_reads_only_the_admitted_descriptor_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            receipts = root / "run" / "native-batches"
+            receipts.mkdir(parents=True)
+            first = receipts / "a.result.json"
+            first.write_bytes(b"{}")
+            log = receipts / "b.log"
+            # A sparse file demonstrates a large logical receipt without
+            # constructing a large in-memory fixture.
+            prefix_size = 1 << 20
+            with log.open("wb") as stream:
+                stream.seek(prefix_size)
+                stream.write(b"abcdefgh")
+            oversize = receipts / "c.result.json"
+            with oversize.open("wb") as stream:
+                stream.seek(prefix_size)
+                stream.write(b"x")
+            other_log = receipts / "d.log"
+            other_log.write_bytes(b"0123456789")
+            empty = receipts / "e.log"
+            empty.touch()
+
+            paths = (first, log, oversize, other_log, empty)
+            events = {}
+            original_open = Path.open
+
+            class Observe:
+                def __init__(self, path, stream):
+                    self.path, self.stream = path, stream
+
+                def __enter__(self):
+                    self.stream.__enter__()
+                    return self
+
+                def __exit__(self, *args):
+                    return self.stream.__exit__(*args)
+
+                def seek(self, offset, whence):
+                    events[self.path].append(("seek", offset, whence))
+                    return self.stream.seek(offset, whence)
+
+                def read(self, size):
+                    self_case.assertGreaterEqual(size, 0)
+                    self_case.assertLessEqual(size, 7)
+                    events[self.path].append(("read", size))
+                    return self.stream.read(size)
+
+            self_case = self
+
+            def observe_open(path, mode):
+                self.assertIn(path, paths)
+                self.assertEqual(mode, "rb")
+                self.assertNotIn(path, events)
+                events[path] = []
+                return Observe(path, original_open(path, mode))
+
+            def contents(rows):
+                return [gzip.decompress(base64.b64decode(row["data_b64"])) for row in rows]
+
+            end = ("seek", 0, os.SEEK_END)
+            with (mock.patch.object(Path, "read_bytes", side_effect=AssertionError("whole receipt read")),
+                  mock.patch.object(Path, "open", autospec=True, side_effect=observe_open)):
+                rows, dropped = port_delta.collect_receipts_with_stats(
+                    root, max_total_bytes=6, max_log_tail_bytes=4)
+                self.assertEqual([row["path"] for row in rows], [
+                    "run/native-batches/a.result.json", "run/native-batches/b.log",
+                    "run/native-batches/e.log",
+                ])
+                self.assertEqual(contents(rows), [b"{}", b"efgh", b""])
+                self.assertEqual([row["truncated"] for row in rows], [False, True, False])
+                self.assertEqual([row["sha256"] for row in rows], [
+                    hashlib.sha256(raw).hexdigest() for raw in contents(rows)
+                ])
+                self.assertEqual(dropped, 2)
+                self.assertEqual(events, {
+                    first: [end, ("seek", 0, os.SEEK_SET), ("read", 7)],
+                    log: [end, ("seek", prefix_size + 4, os.SEEK_SET), ("read", 4)],
+                    oversize: [end],
+                    other_log: [end],
+                    empty: [end, ("seek", 0, os.SEEK_SET), ("read", 0)],
+                })
+
+                events.clear()
+                boundary, dropped = port_delta.collect_receipts_with_stats(
+                    root, max_total_bytes=2, max_log_tail_bytes=4)
+                self.assertEqual([row["path"] for row in boundary], [
+                    "run/native-batches/a.result.json", "run/native-batches/e.log",
+                ])
+                self.assertEqual(contents(boundary), [b"{}", b""])
+                self.assertEqual(dropped, 3)
+                self.assertEqual(events, {
+                    first: [end, ("seek", 0, os.SEEK_SET), ("read", 3)],
+                    log: [end],
+                    oversize: [end],
+                    other_log: [end],
+                    empty: [end, ("seek", 0, os.SEEK_SET), ("read", 0)],
+                })
+
+                events.clear()
+                zero, dropped = port_delta.collect_receipts_with_stats(
+                    root, max_total_bytes=0, max_log_tail_bytes=0)
+                self.assertEqual([row["path"] for row in zero], [
+                    "run/native-batches/b.log", "run/native-batches/d.log",
+                    "run/native-batches/e.log",
+                ])
+                self.assertEqual(contents(zero), [b"", b"", b""])
+                self.assertEqual([row["truncated"] for row in zero], [True, True, False])
+                self.assertEqual(dropped, 2)
+                self.assertEqual(events, {
+                    first: [end],
+                    log: [end, ("seek", prefix_size + 8, os.SEEK_SET), ("read", 0)],
+                    oversize: [end],
+                    other_log: [end, ("seek", 10, os.SEEK_SET), ("read", 0)],
+                    empty: [end, ("seek", 0, os.SEEK_SET), ("read", 0)],
+                })
+
+                events.clear()
+                for total, tail in ((-1, 4), (6, -1), (True, 4), (6, 1.5)):
+                    with self.subTest(total=total, tail=tail):
+                        with self.assertRaisesRegex(ValueError, "nonnegative integers"):
+                            port_delta.collect_receipts_with_stats(
+                                root, max_total_bytes=total, max_log_tail_bytes=tail)
+                self.assertEqual(events, {})
+
+            # A modeled size/read mismatch exercises the extra-byte refusal,
+            # without changing a live file or claiming race-free custody.
+            modeled = mock.MagicMock()
+            modeled.__enter__.return_value = modeled
+            modeled.seek.side_effect = [2, 0]
+            modeled.read.return_value = b"123"
+            with mock.patch.object(Path, "open", autospec=True, return_value=modeled):
+                self.assertIsNone(port_delta._read_receipt(first, log=False, remaining=2, tail=4))
+            modeled.read.assert_called_once_with(3)
 
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
