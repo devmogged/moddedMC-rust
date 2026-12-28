@@ -155,7 +155,7 @@ def recorded_commit(root, ref):
 
 
 def scope(root, old, new, *, host):
-    paths = git(root, "diff", "--name-only", "-z", "--no-renames", old, new, "--")
+    paths = git(root, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", old, new, "--")
     return note_changes(filter(None, paths.split("\0")), host=host)
 
 

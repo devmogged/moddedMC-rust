@@ -84,6 +84,22 @@ class ReceiptTest(unittest.TestCase):
                              root)
             self.assertEqual(verifier.scope(root, old, new, host=True), expected)
 
+        # Local diff preferences must not hide a changed engine gitlink.
+        # Use existing owned commit IDs as inert gitlink targets; no nested
+        # repository or external source is opened.
+        raw_git("replace", "-d", new)
+        raw_git("update-index", "--add", "--cacheinfo", f"160000,{old},engine/pumpkin")
+        raw_git("commit", "-m", "old owned engine pin")
+        before = raw_git("rev-parse", "HEAD")
+        raw_git("update-index", "--add", "--cacheinfo", f"160000,{new},engine/pumpkin")
+        raw_git("commit", "-m", "new owned engine pin")
+        after = raw_git("rev-parse", "HEAD")
+        expected_pin = verifier.note_changes(["engine/pumpkin"], host=True)
+        self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
+        raw_git("config", "diff.ignoreSubmodules", "all")
+        self.assertEqual(raw_git("diff", "--name-only", before, after, "--"), "")
+        self.assertEqual(verifier.scope(root, before, after, host=True), expected_pin)
+
     def test_docs_only_vs_known_and_unclassified_input(self):
         self.assertEqual(verifier.note_changes(
             ["README.md", "docs/changes.md"], host=True)["runtime_or_unclassified"], [])
