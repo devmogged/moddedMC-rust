@@ -254,8 +254,7 @@ fn colony_root_supported(
     light: impl FnOnce() -> Option<u8>,
     solid_render: impl FnOnce() -> Option<bool>,
 ) -> bool {
-    tagged
-        || light().is_some_and(|light| light < GROW_LIGHT_LIMIT) && solid_render() == Some(true)
+    tagged || light().is_some_and(|light| light < GROW_LIGHT_LIMIT) && solid_render() == Some(true)
 }
 
 fn root_support(world: World<'_>, pos: Pos) -> bool {
@@ -660,10 +659,7 @@ mod colony_support_tests {
             (Some(15), Some(true), false),
             (None, Some(true), false),
         ] {
-            assert_eq!(
-                colony_root_supported(false, || light, || solid),
-                expected
-            );
+            assert_eq!(colony_root_supported(false, || light, || solid), expected);
         }
         for light in [None, Some(13), Some(15)] {
             assert!(!colony_root_supported(
