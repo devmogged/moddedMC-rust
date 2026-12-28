@@ -148,7 +148,16 @@ mod tests {
 
     #[test]
     fn invalid_nested_vent_length_keeps_legacy_and_other_settings() {
-        for value in ["0", "-1", "2147483648", "4294967295", "1.0", "true", "\"8\"", "[8]"] {
+        for value in [
+            "0",
+            "-1",
+            "2147483648",
+            "4294967295",
+            "1.0",
+            "true",
+            "\"8\"",
+            "[8]",
+        ] {
             let nested = format!("[conductors]\nmaxConductorVentLength = {value}");
             assert_eq!(
                 parse_config(&nested).unwrap().max_conductor_vent_length,
