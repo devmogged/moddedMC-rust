@@ -317,14 +317,23 @@ class _WarmJavacPool:
             key_hash.update(b"\0")
         cache_key = key_hash.hexdigest()
 
-        with self._lock:
-            cached = self._class_cache.get(cache_key)
-        if cached is not None:
-            for rel, raw in cached:
-                dst = root / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(raw)
-            return
+        # A source-only key describes a fresh output root, not the existing
+        # compiled classes of a fixture that is compiling another release.
+        # Preserve ordinary compilation on reused roots, including their
+        # pre-existing outputs, without admitting them to the shared cache.
+        try:
+            cacheable = not any(root.rglob("*.class"))
+        except OSError:
+            cacheable = False
+        if cacheable:
+            with self._lock:
+                cached = self._class_cache.get(cache_key)
+            if cached is not None:
+                for rel, raw in cached:
+                    dst = root / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(raw)
+                return
 
         with self._lock:
             try:
@@ -352,7 +361,10 @@ class _WarmJavacPool:
         if rc != 0:
             raise subprocess.CalledProcessError(rc, ["javac", "--release", "25", "-proc:none", "-d", str(root)], output=err_msg)
 
-        # Snapshot compiled .class outputs for instant reuse across sibling tests.
+        if not cacheable:
+            return
+
+        # Snapshot outputs only from a root that had no prior class state.
         produced = [
             (p.relative_to(root).as_posix(), p.read_bytes())
             for p in sorted(root.rglob("*.class"))

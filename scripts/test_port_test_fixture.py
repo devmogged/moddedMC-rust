@@ -305,5 +305,78 @@ class WarmDaemonCacheTrust(unittest.TestCase):
                     helper.cleanup.assert_called_once_with()
 
 
+class WarmFixtureClassContext(unittest.TestCase):
+    def test_reused_root_never_seeds_or_consumes_a_fresh_class_cache_entry(self):
+        pool = fixture._WarmJavacPool()
+        first, fresh, hit, reused = (Path("fixture") / name for name in ("first", "fresh", "hit", "reused"))
+        noise, target = "demo/Noise.class", "demo/Target.class"
+        target_bytes = b"synthetic target"
+        noise_bytes = b"synthetic unrelated class"
+        files = {first / noise: noise_bytes, reused / noise: noise_bytes}
+        compiled = iter((first, fresh, reused))
+
+        def list_classes(root, pattern):
+            self.assertEqual(pattern, "*.class")
+            return iter(path for path in files if path.is_relative_to(root))
+
+        def compile_reply():
+            files[next(compiled) / target] = target_bytes
+            return "0\t\n"
+
+        def write(path, raw):
+            files[path] = raw
+            return len(raw)
+
+        proc = SimpleNamespace(stdin=mock.Mock(), stdout=mock.Mock())
+        proc.stdout.readline.side_effect = compile_reply
+        classes = {"demo/Target": "class Target {}"}
+
+        with mock.patch.object(Path, "rglob", autospec=True, side_effect=list_classes), \
+                mock.patch.object(Path, "read_bytes", autospec=True, side_effect=files.__getitem__) as read, \
+                mock.patch.object(Path, "write_bytes", autospec=True, side_effect=write), \
+                mock.patch.object(Path, "mkdir"), \
+                mock.patch.object(pool, "_ensure_started", return_value=proc) as compile, \
+                mock.patch.object(fixture.subprocess, "run") as direct:
+            pool.compile(first, classes, [first / "demo/Target.java"])
+            self.assertEqual(pool._class_cache, {})
+            self.assertEqual(files[first / noise], noise_bytes)
+            self.assertEqual(files[first / target], target_bytes)
+
+            pool.compile(fresh, classes, [fresh / "demo/Target.java"])
+            self.assertEqual(compile.call_count, 2)
+            self.assertNotIn(fresh / noise, files)
+            self.assertEqual(files[fresh / target], target_bytes)
+            self.assertEqual(list(pool._class_cache.values()), [[(target, target_bytes)]])
+
+            pool.compile(hit, classes, [hit / "demo/Target.java"])
+            self.assertEqual(compile.call_count, 2)
+            self.assertNotIn(hit / noise, files)
+            self.assertEqual(files[hit / target], target_bytes)
+
+            pool.compile(reused, classes, [reused / "demo/Target.java"])
+            self.assertEqual(compile.call_count, 3)
+            self.assertEqual(files[reused / noise], noise_bytes)
+            self.assertEqual(files[reused / target], target_bytes)
+            self.assertEqual(list(pool._class_cache.values()), [[(target, target_bytes)]])
+            read.assert_called_once_with(fresh / target)
+            direct.assert_not_called()
+
+    def test_unobservable_initial_class_state_compiles_without_publishing(self):
+        pool = fixture._WarmJavacPool()
+        root = Path("fixture") / "unobservable"
+        proc = SimpleNamespace(stdin=mock.Mock(), stdout=mock.Mock())
+        proc.stdout.readline.return_value = "0\t\n"
+        with mock.patch.object(Path, "rglob", side_effect=PermissionError) as list_classes, \
+                mock.patch.object(Path, "read_bytes") as read, \
+                mock.patch.object(pool, "_ensure_started", return_value=proc) as compile, \
+                mock.patch.object(fixture.subprocess, "run") as direct:
+            pool.compile(root, {"demo/Target": "class Target {}"}, [root / "demo/Target.java"])
+            self.assertEqual(pool._class_cache, {})
+            compile.assert_called_once_with()
+            list_classes.assert_called_once_with("*.class")
+            read.assert_not_called()
+            direct.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
