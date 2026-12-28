@@ -166,6 +166,47 @@ class PatchImportTest(unittest.TestCase):
         self.assertEqual(self.run_import("--check")["pending"], [])
         self.assertEqual(extra.read_bytes(), oversized)
 
+    def test_generated_worldgen_json_byte_boundary_and_exact_existing_encoding(self):
+        ordinary = {"text": "café 🌱", "numbers": [1, 2], "nested": {"enabled": True}}
+        expected = (json.dumps(ordinary, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        self.assertEqual(port_patches.encode(ordinary), expected)
+        # Measure the real native limit in final UTF-8 bytes, including the
+        # trailing newline (not source characters or compact input bytes).
+        limit = 8 << 20
+        empty = (json.dumps({"text": ""}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        padding = limit - len(empty)
+        value = {"text": "x" * padding}
+        expected = (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        self.assertEqual(len(expected), limit)
+        self.assertEqual(port_patches.encode(value), expected)
+        value["text"] += "x"
+        with self.assertRaisesRegex(ValueError, "generated worldgen JSON exceeds native 8 MiB limit"):
+            port_patches.encode(value)
+
+    def test_weighted_patch_expansion_above_native_json_limit_refuses_all_writes(self):
+        previous = self.jar("before-output-size.jar")
+        self.run_import("--write")
+        watched = (self.biome, self.data / TARGET, self.data / PLACED)
+        before = {path: path.read_bytes() for path in watched}
+        # Each source weight and state is individually valid; retain both
+        # reviewed support choices, but expand the first into many weighted
+        # alternatives. The tiny input must not imply an admissible output.
+        self.entries.extend(dict(weight=1, data=dict(Name="demo:herb")) for _ in range(10000))
+        after = self.jar("expanded-output-size.jar")
+        release = Release(after)
+        limit = 8 << 20
+        self.assertLess(len(release.data[SOURCE][1]), limit)
+        translated, _, _ = port_patches.translate(self.patch, self.policy["supports"])
+        encoded = (json.dumps(translated, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        self.assertGreater(len(encoded), limit)
+        del translated, encoded
+
+        with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit:
+            port_patches.main([str(after), "--port", str(self.port), "--against", str(previous), "--write"])
+        self.assertEqual(exit.exception.code, 2)
+        self.assertIn("generated worldgen JSON exceeds native 8 MiB limit", errors.getvalue())
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
     def test_previous_release_required_for_updates_and_edits_block_the_batch(self):
         old = self.jar("old.jar")
         self.run_import("--write")

@@ -15,7 +15,7 @@ RULES = "patch-rules.json"
 KINDS = ("minecraft:random_patch", "minecraft:flower", "minecraft:no_bonemeal_flower")
 AIR = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 # The pinned native worldgen JSON reader refuses sources above 8 MiB.
-MAX_NATIVE_BIOME_JSON = 8 << 20
+MAX_NATIVE_WORLDGEN_JSON = 8 << 20
 
 
 def integer(n, low, high):
@@ -333,7 +333,16 @@ def generate(release, policy):
 
 
 def encode(value):
-    return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
+    # Match the existing pretty UTF-8 serialization exactly, but do not
+    # accumulate a native-inadmissible output file. Count the final newline.
+    raw = bytearray()
+    for fragment in json.JSONEncoder(ensure_ascii=False, indent=2).iterencode(value):
+        encoded = fragment.encode("utf-8")
+        if len(raw) + len(encoded) + 1 > MAX_NATIVE_WORLDGEN_JSON:
+            raise ValueError("review generated worldgen JSON exceeds native 8 MiB limit")
+        raw.extend(encoded)
+    raw.extend(b"\n")
+    return bytes(raw)
 
 
 def review_extra_local_memberships(local, expected_biomes, selected):
@@ -346,8 +355,8 @@ def review_extra_local_memberships(local, expected_biomes, selected):
             continue
         path = safe_path(local_path)
         with path.open("rb") as handle:
-            raw = handle.read(MAX_NATIVE_BIOME_JSON + 1)
-        if len(raw) > MAX_NATIVE_BIOME_JSON:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
             continue
         try:
             # Like biome_steps, retain top-level feature lists even if an
@@ -395,12 +404,13 @@ def compare(release, port, before=None):
             raise ValueError(f"review existing legacy feature {legacy}")
         path = safe_path(local.get(target, port / "resources/data" / target))
         current = decode(path.read_bytes(), target)[1] if path.exists() else None
-        if current == decode(encode(value), target)[1]:
+        encoded = encode(value)
+        if current == decode(encoded, target)[1]:
             continue
         if current is not None or before:
             if not before or current != decode(encode(old[target]), target)[1]:
                 raise ValueError(f"{target}: local edit or omission, check the previous release")
-        pending[path] = encode(value)
+        pending[path] = encoded
     for target in sorted(expected_biomes):
         if target not in local:
             raise ValueError(f"{target}: missing native biome")
