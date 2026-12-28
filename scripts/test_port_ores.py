@@ -401,6 +401,61 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["pending"], 2)
         self.assertFalse((self.output / other).exists())
 
+    def test_qualified_foreign_configured_ownership_from_existing_local_placed_read(self):
+        old = self.jar("before-qualified-configured-owner.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("demo/", "foreign/", 1).replace("metal", "plants")
+        other_placed = PLACED.replace("demo/", "foreign/", 1).replace("metal", "plants")
+        self.data[other] = dict(self.modifier, step="vegetal_decoration", features="foreign:plants")
+        self.data[other_placed] = dict(feature="demo:vein", placement=self.steps)
+        before_foreign = self.jar("before-retired-qualified-configured.jar")
+
+        # The placed record is in its own modifier's namespace, so the old
+        # guard already reads it. Only the explicit configured leaf is new.
+        release = port_ores.Release(before_foreign, normalize=False)
+        self.assertEqual(port_ores.declared_dependencies(release, other), {other_placed, TARGET})
+        self.config["size"] = 12
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        for step in ("underground_ores", "vegetal_decoration"):
+            with self.subTest(step=step):
+                self.data[other]["step"] = step
+                report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+                self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+                self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+                self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+                self.assertEqual(report["ores"][0]["status"][PLACED], "match")
+                self.assertEqual([path.read_bytes() for path in paths], previous)
+                self.assertFalse((self.output / other).exists())
+                self.assertFalse((self.output / other_placed).exists())
+
+        del self.data[other]
+        del self.data[other_placed]
+        report = self.run_import("--write", "--against", before_foreign, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
+        # A missing/unknown step or a nonliteral holder does not add this
+        # explicit cross-namespace configured edge. The placed record itself
+        # remains governed by the existing same-namespace rules.
+        self.data[other] = dict(self.modifier, step="unknown_step", features="foreign:plants")
+        self.data[other_placed] = dict(feature="demo:vein", placement=self.steps)
+        release = port_ores.Release(self.jar(), normalize=False)
+        self.assertEqual(port_ores.declared_dependencies(release, other), {other_placed})
+        self.data[other]["step"] = "vegetal_decoration"
+        for reference in ("#demo:vein", "vein", {"type": "demo:inline"}, "demo:unrelated"):
+            with self.subTest(reference=reference):
+                self.data[other_placed]["feature"] = reference
+                report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+                self.assertNotIn("review", report["ores"][0])
+                self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+                self.assertEqual([path.read_bytes() for path in paths], previous)
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["pending"], 2)
+        self.assertFalse((self.output / other).exists())
+        self.assertFalse((self.output / other_placed).exists())
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
