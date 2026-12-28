@@ -71,9 +71,8 @@ fn looker_candidates(
     max: [f64; 3],
     query: impl FnOnce([f64; 3], [f64; 3], u32) -> Vec<i32>,
 ) -> Vec<i32> {
-    if (0..3).any(|axis| {
-        !min[axis].is_finite() || !max[axis].is_finite() || min[axis] > max[axis]
-    }) {
+    if (0..3).any(|axis| !min[axis].is_finite() || !max[axis].is_finite() || min[axis] > max[axis])
+    {
         return Vec::new();
     }
     let min = min.map(|value| value - 20.);
@@ -120,31 +119,32 @@ pub fn goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let candidates = looker_candidates(body.min, body.max, |min, max, exclude| {
             entities.entities_matching(world, min, max, mob.id(), exclude)
         });
-        let candidate = candidates
-            .into_iter()
-            .filter_map(|id| {
-                entities
-                    .with_entity(world, id, |player| {
-                        if player.registry_id() != "minecraft:player"
-                            || mobs.game_mode(player) == Some(3)
-                        {
-                            return None;
-                        }
-                        let p = player.view()?;
-                        let mut from = p.position;
-                        from[1] += player.eye_height()?;
-                        if !staring(p.yaw, p.pitch, from, eyes)
-                            || !world.raycast(from, eyes, Some(id)).is_some_and(
-                                |(block, hit)| block.is_none() || hit == Some(mob.id()),
-                            )
-                        {
-                            return None;
-                        }
-                        Some((mobs.uuid(player)?, distance(view.position, p.position)))
-                    })
-                    .flatten()
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let candidate =
+            candidates
+                .into_iter()
+                .filter_map(|id| {
+                    entities
+                        .with_entity(world, id, |player| {
+                            if player.registry_id() != "minecraft:player"
+                                || mobs.game_mode(player) == Some(3)
+                            {
+                                return None;
+                            }
+                            let p = player.view()?;
+                            let mut from = p.position;
+                            from[1] += player.eye_height()?;
+                            if !staring(p.yaw, p.pitch, from, eyes)
+                                || !world.raycast(from, eyes, Some(id)).is_some_and(
+                                    |(block, hit)| block.is_none() || hit == Some(mob.id()),
+                                )
+                            {
+                                return None;
+                            }
+                            Some((mobs.uuid(player)?, distance(view.position, p.position)))
+                        })
+                        .flatten()
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1));
         return candidate.is_some_and(|(uuid, _)| mob.set_opaque_data(STARER, &uuid));
     }
     let Some(uuid) = mob
