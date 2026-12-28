@@ -521,9 +521,8 @@ def _scan_inner(entries, trace=(), *, draft_settings=False, include_members=Fals
     seen = set()
     for index, entry in enumerate(entries):
         batch = batches[index in trace]
-        port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-        row = dict(entry, port=port, sides=defaultdict(set), mixin_admissions=defaultdict(set),
-                   hooks=[], registrations=[], review=[], raw=[], modules={}, config={}, links={}, edges=0)
+        row = _init_row(entry)
+        port = row["port"]
         visit = _RowVisitor(batch, row)
         if draft_settings and not (Path(port) / "settings-rules.json").exists():
             import port_settings
@@ -552,8 +551,8 @@ def _scan_inner(entries, trace=(), *, draft_settings=False, include_members=Fals
 
 def _init_row(entry):
     port = os.path.normpath(entry["port"].replace("\\", "/")).replace("\\", "/")
-    return dict(entry, port=port, sides=defaultdict(set), hooks=[], registrations=[], review=[], raw=[],
-                modules={}, config={}, links={}, edges=0)
+    return dict(entry, port=port, sides=defaultdict(set), mixin_admissions=defaultdict(set),
+                hooks=[], registrations=[], review=[], raw=[], modules={}, config={}, links={}, edges=0)
 
 
 def _populate_row_metadata(row, release, *, include_members=False):

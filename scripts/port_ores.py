@@ -520,8 +520,13 @@ def compare(after, before, port, patterns=(), filters=()):
                         status[target] = "shared"
                         row["review"] = f"review locally edited placed feature {override_configured_owners[target]} using {target}"
                         continue
+                content = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+                if len(content) > MAX_NATIVE_WORLDGEN_JSON:
+                    status[target] = "oversized"
+                    row["review"] = f"review {target}: generated worldgen JSON exceeds native size limit"
+                    continue
                 status[target] = "update" if current else "add"
-                pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+                pending[path] = content
     return selected, pending
 
 

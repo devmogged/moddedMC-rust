@@ -97,24 +97,25 @@ def scan(entries, allowed, *, methods=False, allow_new=False, jobs=1):
     reports, groups, seen = [], defaultdict(Counter), set()
     needs_method_batch = bool(methods and any(isinstance(entry, dict) and "against" in entry for entry in entries))
     workers = max(1, int(jobs or 1))
-    if not needs_method_batch and workers > 1 and len(entries) > 1:
-        tasks = [(entry, allowed, allow_new) for entry in entries]
-        with ProcessPoolExecutor(max_workers=min(workers, len(entries))) as pool:
-            raw_reports = list(pool.map(_inspect_worker, tasks))
-        batch = None
-    else:
-        batch = port_classfile.MethodDiff() if methods else None
-        raw_reports = [inspect(entry, allowed, batch, allow_new=allow_new) for entry in entries]
-    for entry, report in zip(entries, raw_reports):
-        key = (Path(report["port"]).resolve(), report["sha256"])
-        if key in seen:
-            raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
-        seen.add(key)
-        reports.append(report)
-        for row in report["candidates"]:
-            groups[row["family"], row["status"]][report["port"]] += 1
-    if batch:
-        batch.finish()
+    with port_classfile.reuse_registration_process():
+        if not needs_method_batch and workers > 1 and len(entries) > 1:
+            tasks = [(entry, allowed, allow_new) for entry in entries]
+            with ProcessPoolExecutor(max_workers=min(workers, len(entries))) as pool:
+                raw_reports = list(pool.map(_inspect_worker, tasks))
+            batch = None
+        else:
+            batch = port_classfile.MethodDiff() if methods else None
+            raw_reports = [inspect(entry, allowed, batch, allow_new=allow_new) for entry in entries]
+        for entry, report in zip(entries, raw_reports):
+            key = (Path(report["port"]).resolve(), report["sha256"])
+            if key in seen:
+                raise ValueError(f"duplicate release for {entry['port']}: {entry['jar']}")
+            seen.add(key)
+            reports.append(report)
+            for row in report["candidates"]:
+                groups[row["family"], row["status"]][report["port"]] += 1
+        if batch:
+            batch.finish()
     families = [dict(family=kind, status=status, total=sum(ports.values()), ports=dict(ports))
                 for (kind, status), ports in sorted(groups.items())]
     families.sort(key=lambda g: (-len(g["ports"]), -g["total"]))
@@ -161,11 +162,13 @@ def native_report(entries, *, preloaded=None):
 def plan_report(entries, allowed):
     """Use the same release, method, registration and policy checks for every planning entry point."""
     from concurrent.futures import ThreadPoolExecutor
+    import os
     import port_plan
     from port_factory_receivers import reuse_class_tables
     from port_jar import reuse_release_metadata
     with reuse_release_metadata(), reuse_class_tables():
-        data = scan(entries, allowed, methods=True, allow_new=True)
+        scan_jobs = min(len(entries), max(1, os.cpu_count() or 4), 8)
+        data = scan(entries, allowed, methods=True, allow_new=True, jobs=scan_jobs)
         if not isinstance(data, dict) or "releases" not in data:
             native = native_report(entries)
             return port_plan.build(data, native, entries)

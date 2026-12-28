@@ -988,6 +988,38 @@ class OreImportTest(unittest.TestCase):
                 self.assertIn("review", self.run_import("--write", status=1)["ores"][0])
                 self.assertFalse(self.output.exists())
 
+    def test_ore_output_respects_native_json_byte_limit_without_partial_writes(self):
+        # This is a grammar-only synthetic substrate name, not a registry-validity
+        # or terrain test. Its raw archive member is below Release's larger limit.
+        before = self.jar("before-size.jar")
+
+        def configured_bytes():
+            return (json.dumps(self.data[SOURCE], indent=2, ensure_ascii=False) + "\n").encode()
+
+        initial = configured_bytes()
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        self.assertEqual((self.output / TARGET).read_bytes(), initial)
+        substrate = self.target["target"]["tag"]
+        self.target["target"]["tag"] = substrate + "x" * (port_ores.MAX_NATIVE_WORLDGEN_JSON - len(initial))
+        boundary = configured_bytes()
+        self.assertEqual(len(boundary), port_ores.MAX_NATIVE_WORLDGEN_JSON)
+        self.assertEqual(self.run_import("--write", "--against", before)["pending"], 1)
+        self.assertEqual((self.output / TARGET).read_bytes(), boundary)
+        previous = self.jar("boundary-size.jar")
+        watched = {path: (self.output / path).read_bytes() for path in (ROOT, PLACED, TARGET)}
+
+        # A simultaneous valid placement update must not be published when the
+        # configured feature would exceed the native reader's final byte limit.
+        self.steps[0]["count"] = 4
+        self.target["target"]["tag"] += "x"
+        self.assertEqual(len(configured_bytes()), port_ores.MAX_NATIVE_WORLDGEN_JSON + 1)
+        report = self.run_import("--write", "--against", previous, status=1)
+        self.assertEqual(report["pending"], 1)
+        row, = report["ores"]
+        self.assertEqual(row["status"][TARGET], "oversized")
+        self.assertIn("generated worldgen JSON exceeds native size limit", row["review"])
+        self.assertEqual({path: (self.output / path).read_bytes() for path in watched}, watched)
+
     def test_unsafe_shapes_have_no_partial_writes(self):
         for mapping, key, value in [
             (self.data, SOURCE, None),

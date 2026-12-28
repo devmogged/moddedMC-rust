@@ -56,6 +56,10 @@ pub enum Action {
         timeout_ms: u64,
     },
     AwaitConsole(Regex),
+    AwaitState {
+        timeout_ms: u64,
+        predicate: Option<StatePredicate>,
+    },
     CompletedClock,
     Probe(String),
     Client(ClientAction),
@@ -64,6 +68,20 @@ pub enum Action {
     Restart,
     UpdateConfig(Fixture),
     Stop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateFeedback {
+    Boolean,
+    EntityCount,
+    NoEntityCount,
+}
+
+#[derive(Debug)]
+pub struct StatePredicate {
+    query: String,
+    marker: String,
+    feedback: StateFeedback,
 }
 
 #[derive(Debug)]
@@ -250,6 +268,7 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
     }) {
         return Err("scenario must contain at least one snapshot, probe, or assertion".into());
     }
+    bind_await_states(&mut parser.steps)?;
     datapack::validate_layout(&parser.datapack_fixtures)?;
     Ok(Scenario {
         seed: parser.seed.unwrap_or(12345),
@@ -265,6 +284,292 @@ fn parse_mode(text: &str, client_mode: bool) -> Result<Scenario, String> {
     })
 }
 
+fn await_state(rest: &str) -> Result<Action, String> {
+    let timeout_ms = rest
+        .parse::<u64>()
+        .ok()
+        .filter(|n| (1..=30000).contains(n))
+        .ok_or("await-state requires 1 to 30000 milliseconds")?;
+    Ok(Action::AwaitState {
+        timeout_ms,
+        predicate: None,
+    })
+}
+
+fn post_action_tap(steps: &[Step]) -> bool {
+    let Some(last) = steps.last() else {
+        return false;
+    };
+    // The Blaze placement also has this exact existing read-only local
+    // screen check. It must not be dropped or turned into another use.
+    let tap = if matches!(&last.action, Action::Client(action)
+        if action.command == "read_screen"
+        && action.server_ticks == 0
+        && action.args == serde_json::json!({"expected_class": null}))
+    {
+        steps.get(steps.len().saturating_sub(2))
+    } else {
+        Some(last)
+    };
+    matches!(tap.map(|step| &step.action), Some(Action::Client(action))
+    if action.command == "use"
+    && action.args.as_object().is_some_and(|args| {
+        args.keys().all(|key| matches!(key.as_str(), "phase" | "ticks"))
+            && args.get("phase").is_none_or(|value| value.as_str() == Some("tap"))
+            && args.get("ticks").is_none_or(|value| value.as_u64() == Some(1))
+    }))
+}
+
+fn bind_await_states(steps: &mut [Step]) -> Result<(), String> {
+    for index in 0..steps.len() {
+        let Action::AwaitState { timeout_ms, .. } = &steps[index].action else {
+            continue;
+        };
+        let timeout_ms = *timeout_ms;
+        let line = steps[index].line;
+        let fail = |message: &str| format!("line {line}: {message}");
+        if !post_action_tap(&steps[..index]) {
+            return Err(fail("await-state requires an adjacent real use tap"));
+        }
+        let [following, expected, ..] = &steps[index + 1..] else {
+            return Err(fail(
+                "await-state requires an adjacent paid command and expect",
+            ));
+        };
+        let (Action::Command(command), Action::Expect(regex)) =
+            (&following.action, &expected.action)
+        else {
+            return Err(fail(
+                "await-state requires an adjacent paid command and expect",
+            ));
+        };
+        let predicate = StatePredicate::from_marker(command).map_err(|error| fail(&error))?;
+        if regex.as_str() != format!(r"\b{}$", predicate.marker)
+            || steps.iter().enumerate().any(|(i, step)| {
+                if i == index + 1 || i == index + 2 {
+                    return false;
+                }
+                match &step.action {
+                    Action::Command(command) | Action::Probe(command) => {
+                        command.contains(&predicate.marker)
+                    }
+                    Action::Expect(regex) | Action::ExpectStartup(regex) => {
+                        regex.as_str().contains(&predicate.marker)
+                    }
+                    _ => false,
+                }
+            })
+        {
+            return Err(fail(
+                "await-state requires one unique exact paid marker and expect",
+            ));
+        }
+        steps[index].action = Action::AwaitState {
+            timeout_ms,
+            predicate: Some(predicate),
+        };
+    }
+    Ok(())
+}
+
+// Only the compact, balanced condition grammar used by existing paid
+// fixtures is admitted. Do not use the broader ordinary probe validator:
+// execute's redirect tree also includes mutating summon.
+fn state_words(text: &str) -> Result<Vec<&str>, String> {
+    if text.len() > 16_384 || text.is_empty() || text.chars().any(char::is_control) {
+        return Err("invalid or oversized state predicate".into());
+    }
+    let mut tokens = Vec::new();
+    let mut stack = Vec::new();
+    let mut quote = None;
+    let mut start = 0;
+    for (index, ch) in text.char_indices() {
+        if let Some(delimiter) = quote {
+            if ch == '\\' {
+                return Err(
+                    "escaped quotes are outside the reviewed state predicate grammar".into(),
+                );
+            }
+            if ch == delimiter {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            '[' => stack.push(']'),
+            '{' => stack.push('}'),
+            ']' | '}' if stack.pop() != Some(ch) => {
+                return Err("unbalanced state predicate".into());
+            }
+            ']' | '}' => {}
+            '\\' => return Err("invalid state predicate escape".into()),
+            ch if ch.is_whitespace() => {
+                if ch != ' ' || index == start || !stack.is_empty() {
+                    return Err(
+                        "state predicate requires compact arguments and single spaces".into(),
+                    );
+                }
+                tokens.push(&text[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+        if stack.len() > 32 {
+            return Err("state predicate nesting is too deep".into());
+        }
+    }
+    if quote.is_some() || !stack.is_empty() || start == text.len() {
+        return Err("unbalanced or incomplete state predicate".into());
+    }
+    tokens.push(&text[start..]);
+    Ok(tokens)
+}
+
+fn state_target(value: &str) -> bool {
+    if matches!(
+        value,
+        "TestClient" | "@a[name=TestClient,gamemode=survival,limit=1]"
+    ) {
+        return true;
+    }
+    let Some(inside) = value
+        .strip_prefix("@e[")
+        .and_then(|text| text.strip_suffix(']'))
+    else {
+        return false;
+    };
+    let mut fields = BTreeMap::new();
+    for field in inside.split(',') {
+        let Some((key, value)) = field.split_once('=') else {
+            return false;
+        };
+        if !matches!(
+            key,
+            "type" | "x" | "y" | "z" | "dx" | "dy" | "dz" | "distance" | "limit"
+        ) || fields.insert(key, value).is_some()
+        {
+            return false;
+        }
+    }
+    let finite = |key| {
+        fields
+            .get(key)
+            .is_some_and(|value| value.parse::<f64>().is_ok_and(f64::is_finite))
+    };
+    if !fields
+        .get("type")
+        .is_some_and(|value| oracle::resource_id(value))
+        || !["x", "y", "z"].into_iter().all(finite)
+        || fields.get("limit").is_some_and(|value| *value != "1")
+    {
+        return false;
+    }
+    let extents = ["dx", "dy", "dz"];
+    fields.get("distance").map_or_else(
+        || extents.into_iter().all(finite),
+        |distance| {
+            extents.into_iter().all(|key| !fields.contains_key(key))
+                && distance
+                    .strip_prefix("..")
+                    .is_some_and(|n| n.parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0))
+        },
+    )
+}
+
+fn state_block(value: &str) -> bool {
+    value
+        .split(['[', '{'])
+        .next()
+        .is_some_and(oracle::resource_id)
+}
+
+fn state_coords(x: &str, y: &str, z: &str) -> bool {
+    [x, y, z].iter().all(|word| word.parse::<i32>().is_ok())
+}
+
+fn state_condition<'a>(words: &'a [&'a str]) -> Option<(&'a [&'a str], StateFeedback)> {
+    let (&polarity, words) = words.split_first()?;
+    if !matches!(polarity, "if" | "unless") {
+        return None;
+    }
+    let boolean = StateFeedback::Boolean;
+    match words {
+        ["entity", target, tail @ ..] if state_target(target) => Some((
+            tail,
+            if polarity == "if" {
+                StateFeedback::EntityCount
+            } else {
+                StateFeedback::NoEntityCount
+            },
+        )),
+        ["block", x, y, z, block, tail @ ..] if state_coords(x, y, z) && state_block(block) => {
+            Some((tail, boolean))
+        }
+        ["loaded", x, y, z, tail @ ..] if state_coords(x, y, z) => Some((tail, boolean)),
+        ["data", "entity", target, _path, tail @ ..] if state_target(target) => {
+            Some((tail, boolean))
+        }
+        ["data", "block", x, y, z, _path, tail @ ..] if state_coords(x, y, z) => {
+            Some((tail, boolean))
+        }
+        _ => None,
+    }
+}
+
+impl StatePredicate {
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    pub fn marker(&self) -> &str {
+        &self.marker
+    }
+
+    pub const fn feedback(&self) -> StateFeedback {
+        self.feedback
+    }
+
+    fn from_marker(command: &str) -> Result<Self, String> {
+        let tokens = state_words(command)?;
+        let ["execute", conditions @ .., "run", "say", marker] = tokens.as_slice() else {
+            return Err("await-state requires execute conditions run say MARKER".into());
+        };
+        if marker.is_empty()
+            || marker.len() > 96
+            || !marker
+                .bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
+            || conditions.is_empty()
+        {
+            return Err("invalid state predicate marker or empty conditions".into());
+        }
+        let mut remaining = conditions;
+        let mut feedback = StateFeedback::Boolean;
+        let mut count = 0;
+        while !remaining.is_empty() {
+            let (tail, observed) = state_condition(remaining).ok_or(
+                "await-state supports only exact read-only entity/block/data/loaded conditions",
+            )?;
+            remaining = tail;
+            feedback = observed;
+            count += 1;
+            if count > 64 {
+                return Err("too many state predicate conditions".into());
+            }
+        }
+        let suffix = format!(" run say {marker}");
+        let query = command
+            .strip_suffix(&suffix)
+            .ok_or("invalid paid marker suffix")?;
+        Ok(Self {
+            query: query.into(),
+            marker: (*marker).into(),
+            feedback,
+        })
+    }
+}
+
 fn requires_frozen(verb: &str) -> bool {
     matches!(
         verb,
@@ -276,6 +581,7 @@ fn requires_frozen(verb: &str) -> bool {
             | "stop"
             | "completed-clock"
             | "await-console"
+            | "await-state"
     )
 }
 
@@ -332,6 +638,7 @@ impl Parser {
                 Action::RejectLog(LogRejection::parse(rest)?)
             }
             "await-console" if self.client_mode => self.await_console(rest)?,
+            "await-state" if self.client_mode => await_state(rest)?,
             "completed-clock" if self.client_mode && rest.is_empty() => Action::CompletedClock,
             "snapshot" => self.snapshot(rest)?,
             "bot" => self.bot(rest)?,
@@ -1062,6 +1369,135 @@ mod one_tunnel_scenario_tests {
             assert!(parse_client(&invalid).is_err(), "{invalid}");
         }
         Ok(())
+    }
+
+    fn state_scenario(action: &str, command: &str, expectation: &str) -> String {
+        format!(
+            "area 0 0 0 15 255 15\nstart\n{action}\nawait-state 5000\ncmd {command}\nexpect {expectation}\nstop"
+        )
+    }
+
+    #[test]
+    fn stock_await_state_binds_three_actual_paid_aggregates_without_replacing_tap_or_marker()
+    -> Result<(), String> {
+        for (action, command, expectation) in [
+            (
+                "client use {\"phase\":\"tap\"}\nclient read_screen {\"expected_class\":null}",
+                r#"execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 4 150 4 {fuelLevel:1b} unless data block 4 150 4 {fuelLevel:2b} unless data block 4 150 4 {isCreative:1b} if data entity TestClient Inventory[{Slot:0b,id:"create:blaze_burner",count:1}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelFirstBurnerPlaced"#,
+                r"\bBlazeFuelFirstBurnerPlaced$",
+            ),
+            (
+                "client use {\"phase\":\"tap\"}",
+                r#"execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:-106b}] if block 4 150 4 create:chain_conveyor if data block 4 150 4 {Speed:0.0f,Connections:[],TravellingPackages:[]} if data block 4 150 4 LoopingPackages if data block 4 150 4 LoopingPackages[0].Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"PaidLoop01",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]},ChainLoopPaid:9901}}} if data block 4 150 4 LoopingPackages[{Position:0.0f,Item:{components:{"minecraft:custom_data":{ChainLoopPaid:9901}}}}] if data block 4 150 4 LoopingPackages[5].Item{id:"create:cardboard_package_10x8",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"PaidLoop06",package_contents:[{slot:0,item:{id:"minecraft:iron_ingot",count:6}}]},ChainLoopPaid:9906}}} if data block 4 150 4 LoopingPackages[{Position:180.0f,Item:{components:{"minecraft:custom_data":{ChainLoopPaid:9906}}}}] unless data block 4 150 4 LoopingPackages[6] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ChainLoopPaid:9999}}}] unless data entity TestClient Inventory[1] unless entity @e[type=minecraft:item,x=0,y=147,z=0,dx=15,dy=14,dz=15] run say ChainLoopPaid06"#,
+                r"\bChainLoopPaid06$",
+            ),
+            (
+                "client-step 1 use {\"ticks\":1}",
+                r"execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:12b}] if entity @e[type=minecraft:cow,x=11.5,y=150,z=3.5,distance=..2,limit=1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say CALK_B_REAL_EGG_SPAWNED",
+                r"\bCALK_B_REAL_EGG_SPAWNED$",
+            ),
+        ] {
+            let source = state_scenario(action, command, expectation);
+            let parsed = parse_client(&source)?;
+            let index = parsed
+                .steps
+                .iter()
+                .position(|step| matches!(step.action, Action::AwaitState { .. }))
+                .ok_or("missing state observer")?;
+            let Action::AwaitState {
+                timeout_ms: 5000,
+                predicate: Some(predicate),
+            } = &parsed.steps[index].action
+            else {
+                return Err("missing bound state predicate".into());
+            };
+            assert_eq!(predicate.feedback, super::StateFeedback::NoEntityCount);
+            assert_eq!(
+                command,
+                format!("{} run say {}", predicate.query, predicate.marker)
+            );
+            assert!(
+                matches!(&parsed.steps[index + 1].action, Action::Command(actual) if actual == command)
+            );
+            assert!(
+                matches!(&parsed.steps[index + 2].action, Action::Expect(regex) if regex.as_str() == expectation)
+            );
+            assert_eq!(
+                parsed
+                    .steps
+                    .iter()
+                    .filter(|step| matches!(
+                        &step.action, Action::Client(action) if action.command == "use"
+                    ))
+                    .count(),
+                1
+            );
+            assert!(parse(&source).is_err());
+            let ordinary = parse_client(&source.replace("await-state 5000\n", ""))?;
+            assert!(
+                !ordinary
+                    .steps
+                    .iter()
+                    .any(|step| matches!(step.action, Action::AwaitState { .. }))
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stock_await_state_refuses_wrong_scope_and_unsupported_execute_redirects() {
+        let action = r#"client use {"phase":"tap"}"#;
+        let command = r#"execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:custom_name":{text:"run say not a marker"}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say PAID_MARK"#;
+        let source = state_scenario(action, command, r"\bPAID_MARK$");
+        assert!(parse_client(&source).is_ok());
+        for bad in [
+            source.replace("await-state 5000", "await-state 0"),
+            source.replace("await-state 5000", "await-state 30001"),
+            source.replace("await-state 5000", "await-state 5000 extra"),
+            source.replace(action, r#"client use {"phase":"hold"}"#),
+            source.replace(action, r#"client use {"ticks":2}"#),
+            source.replace(action, r#"client attack {"phase":"tap"}"#),
+            source.replace(action, "tick 1"),
+            source.replace(action, &format!("{action}\nclient read_screen {{}}")),
+            source.replace(
+                action,
+                &format!("{action}\ncmd give TestClient minecraft:stone"),
+            ),
+            source
+                .replace("start\n", "start\nlive 1000\n")
+                .replace("\nstop", "\nfreeze\nstop"),
+            source.replace(
+                "await-state 5000\ncmd",
+                "await-state 5000\ncompleted-clock\ncmd",
+            ),
+            source.replace(r"expect \bPAID_MARK$", r"expect .*PAID_MARK.*"),
+            source.replace("start\n", "start\ncmd say PAID_MARK\n"),
+            source.replace("if entity @a", "summon minecraft:pig if entity @a"),
+            source.replace("if data entity", "as @a if data entity"),
+            source.replace(
+                "if data entity",
+                "store result storage example:test out int 1 if data entity",
+            ),
+            source.replace(
+                "if data entity",
+                "if function example:mutates if data entity",
+            ),
+            source.replace("run say PAID_MARK", "run say PAID_MARK extra"),
+            source.replace("run say PAID_MARK", "run give TestClient minecraft:stone"),
+            source.replace("unless entity @e", "unless  entity @e"),
+            source.replace("name=TestClient", "name=Other"),
+            source.replace("dx=15,dy=12,dz=15", "sort=random"),
+            source.replace("dx=15,dy=12,dz=15", "dx=15,dy=12,dz=15,sort=random"),
+            source.replace("x=0,y=148,z=0,dx=15,dy=12,dz=15", "limit=1"),
+            source.replace("Slot:0b,", "Slot:0b, "),
+            source.replace(
+                "not a marker\"}}}]",
+                "not a marker\"}}}] run summon minecraft:pig",
+            ),
+            source.replace("Inventory[{Slot:0b", "Inventory[{{Slot:0b"),
+        ] {
+            assert!(parse_client(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

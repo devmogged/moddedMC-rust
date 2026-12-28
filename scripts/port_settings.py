@@ -13,7 +13,7 @@ from pathlib import Path
 import port_config_static
 import port_settings_probe
 import port_settings_provider as provider
-from port_classfile import dense_array_rows, owner_method_items
+from port_classfile import dense_array_rows, owner_method_items, reuse_registration_process
 from port_items import Registrations, method_groups, nested_methods_many
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
@@ -327,7 +327,7 @@ def constructor(methods, owner, desc):
 
 
 def definition(code, i, spec, *, parameter=False, receiver=None, review_key=False, exact_instance=False,
-               comment_varargs=False, reviewed=False):
+               comment_varargs=False):
     """Match the entire assignment, including the builder receiver and the default operand."""
     builder = spec + "$Builder"
     name, kind = code[i][2:]
@@ -358,9 +358,9 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
         bounds = [parse(code[i-3][1]), parse(code[i-2][1])]
     else:
         raise ValueError(f"{name}: unsupported type {kind}")
-    if (start < minimum or code[i-1] != call or len(code[start]) < 2 or code[start][0] != "STRING"
-            or not (review_key or reviewed) and len(code[start]) != 2
-            or receiver is None and not (review_key or reviewed or double) and code[start][1] != name
+    if (start < minimum or code[i-1] != call or code[start][0] != "STRING"
+            or not review_key and len(code[start]) != 2
+            or receiver is None and not review_key and not double and code[start][1] != name
             or len(code[start+1]) != 2
             or code[start+1][0] != ("LOAD" if parameter else literal)):
         raise ValueError(f"{name}: expected key and direct default for {call[2]}")
@@ -369,10 +369,8 @@ def definition(code, i, spec, *, parameter=False, receiver=None, review_key=Fals
     if review_key and not re.fullmatch(r"[A-Za-z0-9_-]+(?:[ .][A-Za-z0-9_-]+)*", key):
         raise ValueError(f"{name}: unsupported literal setting key")
     if double and (not all(math.isfinite(n) for n in (value, *bounds))
-                   or not (review_key or reviewed) and not port_config_static.ID.fullmatch(key)):
+                   or not review_key and not port_config_static.ID.fullmatch(key)):
         raise ValueError(f"{name}: expected finite bounds and a literal key")
-    if reviewed and not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?: [A-Za-z0-9_]+)*", key):
-        raise ValueError(f"{name}: unsupported reviewed key")
     while start >= 2:
         if code[start-1] in (
                 ("INVOKEVIRTUAL", builder, "comment", f"({STRING})L{builder};"),
@@ -620,6 +618,7 @@ def profiles(methods, owner, spec, writes):
         result["startup_scalars"] = startup_constructor(code, owner, spec, fields, writes)
     except ValueError as error:
         result["startup_review"] = str(error)
+    alias_sites = {}
     for i, op in enumerate(code):
         if op[:2] != ("PUTFIELD", owner):
             continue
@@ -658,6 +657,9 @@ def profiles(methods, owner, spec, writes):
                 value = definition(code, i, spec, review_key=True, comment_varargs=True)
                 if value["key"] != name and writes[name, kind] != 1:
                     raise ValueError(f"{name}: additional or ambiguous settings writer")
+                if (value["key"] != name and kind != f"L{spec}$ConfigValue;"
+                        and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?: [A-Za-z0-9_]+)*", value["key"])):
+                    alias_sites[name] = i
                 result["values"][name] = value
                 continue
             if child not in result["groups"]:
@@ -676,30 +678,37 @@ def profiles(methods, owner, spec, writes):
         except ValueError as error:
             result["review"][name] = dict(type=kind, reason=str(error))
 
-    # Reviewed policies identify an unqualified key. Count every recognized
-    # direct literal assignment in this constructor, including strict and
-    # mutable rows, without changing the legacy selection maps or reasons.
-    kinds = tuple(f"L{spec}${suffix}Value;" for suffix in ("Boolean", "Int", "Double"))
-    recognized = (*kinds, f"L{spec}$ConfigValue;")
-    counts, candidates = Counter(), {}
-    for i, op in enumerate(code):
-        if op[:2] != ("PUTFIELD", owner) or op[3] not in recognized:
-            continue
-        name, kind = op[2:]
-        try:
-            value = definition(code, i, spec, reviewed=True)
-        except ValueError:
-            continue
-        counts[value["key"]] += 1
-        if (kind in kinds and name in result["review"] and fields.get(name) == kind
-                and writes[name, kind] == 1):
-            candidates[name] = dict(factory=list(code[i-1][1:]), **value)
-    for name, value in candidates.items():
-        key = value["key"]
-        if counts[key] == 1:
-            result["review"][name]["literal"] = value
-        else:
-            result["review"][name]["reviewed_blocker"] = f"ambiguous settings key {key!r}"
+    if alias_sites:
+        # An unqualified reviewed key must be unique within this constructor.
+        # Include strict, mutable and erased assignments, even if an additional
+        # writer prevents selecting the corresponding field.
+        counts = Counter()
+        for i, op in enumerate(code):
+            if op[:2] != ("PUTFIELD", owner):
+                continue
+            try:
+                direct = definition(code, i, spec, review_key=True, comment_varargs=True)
+            except ValueError:
+                continue
+            counts[direct["key"]] += 1
+
+        for name, i in alias_sites.items():
+            try:
+                # Retain the narrower reviewed-leaf metadata grammar.
+                value = definition(code, i, spec, review_key=True)
+            except ValueError:
+                continue
+            key = value["key"]
+            # Exact-key policies still consume the original scalar evidence.
+            result.setdefault("aliases", {})[name] = result["values"].pop(name)
+            note = dict(type=code[i][3], reason=(
+                f"{name}: expected key {name!r} for a plain rule, review exact setting key {key!r}"
+            ))
+            if counts[key] == 1:
+                note["literal"] = dict(factory=list(code[i-1][1:]), **value)
+            else:
+                note["reviewed_blocker"] = f"ambiguous settings key {key!r}"
+            result["review"][name] = note
     return result
 
 
@@ -875,6 +884,11 @@ def scan(jar, expected=None, *, source_facades=False):
 
 
 def analyze(release, sources):
+    with reuse_registration_process():
+        return _analyze_inner(release, sources)
+
+
+def _analyze_inner(release, sources):
     import port_config_fields
     jar = release.source_path
     reg, sections, annotated = sources.reg, sources.sections, sources.annotated
@@ -1056,8 +1070,8 @@ def select_reviewed_leaves(owner, row, schema):
                 or type(rule["expected"]) is not bool):
             raise ValueError(f"{owner}.{name}: expected reviewed boolean key, factory and default")
         value = row["review"].get(name, {}).get("literal")
-        spec = next((s for s in SPECS if row["descriptor"] == f"(L{s}$Builder;)V"), None)
-        if (not value or spec is None or not isinstance(value.get("operand"), bool)
+        spec = next((s for s in SPECS if row.get("descriptor") == f"(L{s}$Builder;)V"), None)
+        if (not value or spec is None or type(value.get("operand")) is not bool
                 or value["bounds"] or value["key"] != rule["key"]
                 or value["factory"] != rule["factory"]
                 or value["factory"] != [f"{spec}$Builder", "define",
@@ -1185,6 +1199,8 @@ def select(report, policy, *, proof=None):
             if name in chosen:
                 raise ValueError(f"{declaring}.{name}: duplicate settings field")
             value = config.get(source, {}).get(name)
+            if value is None and source == "values" and isinstance(rule, dict):
+                value = config.get("aliases", {}).get(name)
             if value is None:
                 reason = config["review"].get(name, {}).get("reason", "missing or unsupported scalar setting")
                 raise ValueError(f"{declaring}.{name}: {reason}")
@@ -1845,7 +1861,7 @@ def drafts(report, policy=None):
     if policy:
         for section in policy.get("sections", [policy]):
             for source in ("startup_scalars", "static_specs", "ranged_static_specs", "literals",
-                           "catnip_bools", "values", "initializers"):
+                           "catnip_bools", "values", "initializers", "reviewed_leaves"):
                 selected.update((section["owner"], name) for name in section.get(source, {}))
             for owner, fields in section.get("additional_values", {}).items():
                 selected.update((owner, name) for name in fields)
@@ -1854,6 +1870,9 @@ def drafts(report, policy=None):
 
     suggestions, review, count = {}, {}, 0
     for owner, row in sorted(report["owners"].items()):
+        # Preserve exact-key scalar drafts and their existing collision checks.
+        if row.get("aliases"):
+            row = dict(row, values=row["values"] | row["aliases"])
         pending = {name: reason if isinstance(reason, str) else reason["reason"].removeprefix(f"{name}: ")
                    for name, reason in row["review"].items() if (owner, name) not in selected}
         if row.get("startup_review"):

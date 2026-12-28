@@ -93,6 +93,13 @@ def scan(jar, *, expected=None):
     offers = list(survey(methods))
     for entry in offers:
         if entry["handler"].split(".", 1)[0] in versioned:
+            # The registration reader sees only the base class. Do not allow
+            # its digest to authorize a native binding for a shadowed handler.
+            if entry.pop("method_sha256", None):
+                reason = "Review version-specific merchant handler."
+                if previous := entry.get("review"):
+                    reason = f"{previous} {reason}"
+                entry["review"] = reason
             if entry.pop("config_guard", None):
                 entry["guard_review"] = "review version-specific merchant handler"
             if entry.pop("fixed_sales", None):

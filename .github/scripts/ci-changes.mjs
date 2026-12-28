@@ -10,7 +10,10 @@ const full = () => ({ ...nativeFull(), client_java: true });
 // original conservative workspace checks. If a native build/test starts consuming
 // one of these files, remove it in the change that adds the dependency.
 const importerScriptInputs = new Set([
+  'CompareMethods.java',
+  'ReadPortHooks.java',
   'ReadRegistrations.java',
+  'ReadStructureRefs.java',
   'colab_bootstrap.py',
   'fast_scenario.py',
   'importer_cohort.py',
@@ -53,6 +56,8 @@ const importerScriptInputs = new Set([
   'port_recipes.py',
   'port_recovery.py',
   'port_registrate.py',
+  'port_settings.py',
+  'port_settings_provider.py',
   'port_state_models.py',
   'port_stock_inputs.py',
   'port_structures.py',
@@ -76,6 +81,8 @@ const importerScriptInputs = new Set([
   'test_port_modules.py',
   'test_port_preflight.py',
   'test_port_queue.py',
+  'test_port_settings.py',
+  'test_port_settings_provider.py',
   'test_port_state_models.py',
   'test_port_stock_inputs.py',
   'test_port_structures.py',
