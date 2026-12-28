@@ -10,7 +10,7 @@ static NO_SUMMONED_STORM_WORLD: std::sync::atomic::AtomicUsize =
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    content::{WeatherState, World},
+    content::{WeatherState, World, loaded_worlds},
     lightning::{self, DimensionFlags, Lightning},
     saved_data::{self, Key, SavedData},
 };
@@ -167,6 +167,22 @@ pub fn tick(world: World<'_>) {
     }
 }
 
+// Java reads the canonical Overworld's storm provenance for every dimension.
+// Never trust another dimension's cached copy of that shared record.
+fn allows_with_overworld_provenance(
+    is_overworld: bool,
+    weather: WeatherState,
+    local: impl FnOnce() -> Provenance,
+    overworld: impl FnOnce() -> Option<Provenance>,
+) -> bool {
+    let provenance = if is_overworld {
+        Some(local())
+    } else {
+        overworld()
+    };
+    provenance.is_some_and(|state| state.allows(weather))
+}
+
 pub fn allows_wild_spawns(world: World<'_>) -> bool {
     let (Some(lightning), Some(dimension)) = (LIGHTNING.get(), world.dimension_id()) else {
         return false;
@@ -174,12 +190,117 @@ pub fn allows_wild_spawns(world: World<'_>) -> bool {
     if !supports_weather(dimension, lightning.dimension_flags(world)) {
         return false;
     }
-    world
-        .weather_state()
-        .is_some_and(|weather| load(world).allows(weather))
+    world.weather_state().is_some_and(|weather| {
+        allows_with_overworld_provenance(
+            dimension == "minecraft:overworld",
+            weather,
+            || load(world),
+            || {
+                loaded_worlds::require()
+                    .ok()?
+                    .with_world("minecraft:overworld", load)
+            },
+        )
+    })
 }
 
 // The raw weather flags alone do not establish a thunderstorm in this dimension.
 fn supports_weather(dimension: &str, flags: DimensionFlags) -> bool {
     flags.skylight && !flags.ceiling && dimension != "minecraft:the_end"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Provenance, WeatherState, allows_with_overworld_provenance};
+    use std::cell::Cell;
+
+    fn thunder() -> WeatherState {
+        WeatherState {
+            clear_time: 0,
+            rain_time: 40,
+            thunder_time: 40,
+            raining: true,
+            thundering: true,
+            cycle_enabled: true,
+        }
+    }
+
+    #[test]
+    fn other_dimensions_use_overworld_even_with_stale_local_provenance() {
+        let local_checks = Cell::new(0);
+        let stale_local = || {
+            local_checks.set(local_checks.get() + 1);
+            Provenance::default()
+        };
+        let summoned = Provenance {
+            summoned_storm: true,
+            natural_thunder_ticks: 0,
+        };
+        assert!(!allows_with_overworld_provenance(
+            false,
+            thunder(),
+            stale_local,
+            || Some(summoned),
+        ));
+        let natural = Provenance {
+            natural_thunder_ticks: 1,
+            ..summoned
+        };
+        assert!(allows_with_overworld_provenance(
+            false,
+            thunder(),
+            stale_local,
+            || Some(natural),
+        ));
+        assert!(!allows_with_overworld_provenance(
+            false,
+            thunder(),
+            stale_local,
+            || None,
+        ));
+        assert_eq!(local_checks.get(), 0);
+    }
+
+    #[test]
+    fn overworld_uses_its_local_record_and_local_weather_still_applies() {
+        let lookups = Cell::new(0);
+        let lookup = || {
+            lookups.set(lookups.get() + 1);
+            Some(Provenance::default())
+        };
+        let summoned = Provenance {
+            summoned_storm: true,
+            natural_thunder_ticks: 0,
+        };
+        assert!(!allows_with_overworld_provenance(
+            true,
+            thunder(),
+            || summoned,
+            lookup,
+        ));
+        assert!(allows_with_overworld_provenance(
+            true,
+            thunder(),
+            Provenance::default,
+            lookup,
+        ));
+        assert_eq!(lookups.get(), 0);
+        for weather in [
+            WeatherState {
+                raining: false,
+                ..thunder()
+            },
+            WeatherState {
+                thundering: false,
+                ..thunder()
+            },
+        ] {
+            assert!(!allows_with_overworld_provenance(
+                false,
+                weather,
+                Provenance::default,
+                || Some(Provenance::default()),
+            ));
+        }
+    }
 }
