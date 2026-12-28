@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import port_classfile
 import port_structures as structures
 from port_jar import Release
 from port_test_fixture import require_jdk
@@ -207,6 +208,19 @@ def direct_alias_data():
 
 
 class TestStructures(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._reader_ctx = port_classfile.reuse_registration_process()
+        cls._reader_ctx.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls._reader_ctx.__exit__(None, None, None)
+        finally:
+            super().tearDownClass()
+
     def setUp(self):
         require_jdk()
         tmp = tempfile.TemporaryDirectory()
@@ -4358,3 +4372,30 @@ class TestStructures(unittest.TestCase):
         rows["structure/square.nbt"] = template("demo:other")
         with self.assertRaisesRegex(ValueError, "duplicate structure template"):
             structures.inspect(self.jar("collision.jar", rows))
+
+    def test_warm_structure_reader_matches_cold_and_recovers_after_bad_frame(self):
+        good = template("demo:inn", loot="demo:chests/inn")
+        bad_nbt = gzip.compress(b"\x0a\0\0\x09" + name("blocks") + b"\x0a\xff\xff\xff\xff")
+        f1 = bytearray(struct.pack(">I", len(good)) + good)
+        f2 = bytearray(struct.pack(">I", len(bad_nbt)) + bad_nbt)
+        # Temporarily clear the class-level warm scope so we measure true cold output.
+        token = port_classfile._REGISTRATION_PROCESS.set(None)
+        try:
+            cold1 = port_classfile.read_classes("ReadStructureRefs", f1)
+            cold2 = port_classfile.read_classes("ReadStructureRefs", f2)
+            with patch.object(port_classfile.subprocess, "Popen", wraps=port_classfile.subprocess.Popen) as launches:
+                with port_classfile.reuse_registration_process():
+                    warm1 = port_classfile.read_classes("ReadStructureRefs", f1)
+                    warm2 = port_classfile.read_classes("ReadStructureRefs", f2)
+                    self.assertEqual(warm1, cold1)
+                    self.assertEqual(warm2, cold2)
+                    self.assertEqual(launches.call_count, 1)
+                    # Oversized frame length terminates the stream worker; next valid request restarts cleanly.
+                    oversized = bytearray(struct.pack(">I", (9 << 20)))
+                    with self.assertRaisesRegex(ValueError, "ReadStructureRefs failed"):
+                        port_classfile.read_classes("ReadStructureRefs", oversized)
+                    recovered = port_classfile.read_classes("ReadStructureRefs", f1)
+                    self.assertEqual(recovered, cold1)
+                    self.assertEqual(launches.call_count, 2)
+        finally:
+            port_classfile._REGISTRATION_PROCESS.reset(token)
