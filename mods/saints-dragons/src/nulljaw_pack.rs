@@ -541,31 +541,53 @@ fn tempting(player: Entity<'_>) -> bool {
             })
 }
 
+// Temptation searches every player intersecting the expanded body, including
+// those after the first native query page.
+fn tempting_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let radius = 32.0;
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - radius).is_finite()
+            || !(hi + radius).is_finite()
+    }) {
+        return Vec::new();
+    }
+    query(
+        min.map(|v| v - radius),
+        max.map(|v| v + radius),
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING,
+    )
+}
+
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
-    entities
-        .entities_in(
-            world,
-            body.min.map(|x| x - 32.0),
-            body.max.map(|x| x + 32.0),
-            mob.id(),
-        )
-        .into_iter()
-        .filter_map(|id| {
-            entities
-                .with_entity(world, id, |p| {
-                    if !tempting(p) {
-                        return None;
-                    }
-                    Some((
-                        mobs.uuid(p)?,
-                        length_squared(offset(p.view()?.position, view.position)),
-                    ))
-                })
-                .flatten()
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(player, _)| player)
+    tempting_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+        entities.entities_matching(world, min, max, except, exclude)
+    })
+    .into_iter()
+    .filter_map(|id| {
+        entities
+            .with_entity(world, id, |p| {
+                if !tempting(p) {
+                    return None;
+                }
+                Some((
+                    mobs.uuid(p)?,
+                    length_squared(offset(p.view()?.position, view.position)),
+                ))
+            })
+            .flatten()
+    })
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(player, _)| player)
 }
 
 pub fn tempt(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
@@ -1153,6 +1175,45 @@ mod assigned_baby_candidate_tests {
                 |_, _, _, _| panic!("invalid body"),
                 |_| panic!("no candidate query"),
             ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tempting_candidate_tests {
+    use super::tempting_candidates;
+
+    #[test]
+    fn complete_nulljaw_temptation_keeps_players_and_delivered_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let candidates = tempting_candidates(
+            [31.5, 80.0, -0.5],
+            [32.5, 83.0, 0.5],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-0.5, 48.0, -32.5]);
+                assert_eq!(max, [64.5, 115.0, 32.5]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+        );
+        assert_eq!(candidates.len(), 300);
+        assert_eq!(candidates.last(), Some(&1000));
+        assert_eq!(candidates, ids);
+    }
+
+    #[test]
+    fn invalid_nulljaw_temptation_body_does_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            let candidates = tempting_candidates(min, max, 42, |_, _, _, _| panic!("invalid"));
+            assert!(candidates.is_empty());
         }
     }
 }
