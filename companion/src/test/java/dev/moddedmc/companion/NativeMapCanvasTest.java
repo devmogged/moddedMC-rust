@@ -76,6 +76,28 @@ class NativeMapCanvasTest {
     }
 
     @Test
+    void overflowingNumericVersionMustNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putLong("version", 4_294_967_297L);
+        var invalid = data(tag);
+        var before = invalid.copy();
+        assertNull(NativeMapCanvas.readRaster(invalid));
+        assertEquals(before, invalid);
+    }
+
+    @Test
+    void fractionalNumericVersionMustNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putDouble("version", 1.5);
+        var invalid = data(tag);
+        var before = invalid.copy();
+        assertNull(NativeMapCanvas.readRaster(invalid));
+        assertEquals(before, invalid);
+    }
+
+    @Test
     void paletteAndPixelCountsMustMatchExistingBounds() {
         for (int count : new int[]{0, 257}) {
             assertNull(NativeMapCanvas.readRaster(data(root(1, new int[count], new byte[PIXELS]))));
