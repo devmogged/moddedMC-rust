@@ -121,10 +121,18 @@ try {
         foreach ($kind in @('companion','testkit')) {
             $original = if ($kind -ceq 'companion') { $companion } else { $testkit }
             $hash = Get-BundleFixtureHash $original
+            Assert-Bundle ((Get-ClientBundlePlainPath $original $false -ExclusiveArtifact) -ceq $original) 'Exclusive regular JAR was refused.'
             $alias = Join-Path $parent "hard-$kind.jar"
             & $linkCommand $original $alias
             Assert-Bundle ($LASTEXITCODE -eq 0) "Could not create the owned $kind hardlink fixture."
             try {
+                # The producer validates its freshly built raw JAR before copying it.
+                foreach ($raw in @($alias, $original)) {
+                    $custodyFailure = $null
+                    try { $null = Get-ClientBundlePlainPath $raw $false -ExclusiveArtifact }
+                    catch { $custodyFailure = $_.Exception.Message }
+                    Assert-Bundle ($custodyFailure -ceq 'Client bundle Unix artifact must be a regular file with exactly one link.') "Hardlinked raw $kind JAR passed the producer's custody check."
+                }
                 $candidateCompanion = if ($kind -ceq 'companion') { $alias } else { $companion }
                 $candidateTestkit = if ($kind -ceq 'testkit') { $alias } else { $testkit }
                 $blocked = Join-Path $parent "blocked-$kind.zip"
@@ -306,8 +314,40 @@ try {
 
     foreach ($name in @('client-bundle.ps1','prepare-client-bundle.ps1','client.ps1')) {
         $tokens = $null; $parseErrors = $null
-        [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$parseErrors)
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$parseErrors)
         Assert-Bundle ($parseErrors.Count -eq 0) "PowerShell syntax error in $name."
+        if ($name -ceq 'prepare-client-bundle.ps1') {
+            # Inspect the actual producer call, without running its build or opening any artifact.
+            $artifactLookups = @($ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and
+                    $node.GetCommandName() -ceq 'Get-ClientBundlePlainPath' -and
+                    $node.Extent.Text.Contains('build/libs/moddedmc-$kind-$version.jar')
+            }, $true))
+            Assert-Bundle ($artifactLookups.Count -eq 1) 'Missing unique built JAR custody check.'
+            $exclusive = @($artifactLookups[0].CommandElements | Where-Object {
+                $_ -is [System.Management.Automation.Language.CommandParameterAst] -and
+                    $_.ParameterName -ceq 'ExclusiveArtifact'
+            })
+            Assert-Bundle ($exclusive.Count -eq 1) 'Built JAR custody check is not exclusive.'
+            $artifactReads = @($ast.FindAll({
+                param($node)
+                if ($node -is [System.Management.Automation.Language.CommandAst]) {
+                    return ((@('Get-ClientBundleJarMetadata','Get-CompanionFileHash') -ccontains $node.GetCommandName()) -and
+                        $node.CommandElements.Count -ge 2 -and $node.CommandElements[1].Extent.Text -ceq '$original')
+                }
+                if ($node -is [System.Management.Automation.Language.InvokeMemberExpressionAst]) {
+                    return ($node.Expression.Extent.Text -ceq '[IO.File]' -and
+                        $node.Member.Extent.Text -ceq 'Open' -and $node.Arguments.Count -ge 1 -and
+                        $node.Arguments[0].Extent.Text -ceq '$original')
+                }
+                return $false
+            }, $true))
+            Assert-Bundle ($artifactReads.Count -eq 3) 'Built JAR metadata/hash/copy boundaries changed.'
+            foreach ($read in $artifactReads) {
+                Assert-Bundle ($artifactLookups[0].Extent.EndOffset -lt $read.Extent.StartOffset) 'Built JAR read precedes its custody check.'
+            }
+        }
     }
     Write-Host 'Client bundle synthetic provenance, path and binary rejection controls passed.'
 } finally { Remove-Item -LiteralPath $parent -Recurse -Force }

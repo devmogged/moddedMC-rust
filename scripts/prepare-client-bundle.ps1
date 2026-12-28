@@ -133,7 +133,7 @@ try {
                 '--no-build-cache', '--no-configuration-cache', '--rerun-tasks', '-p', $project, 'jar')
             & $java @gradleArgs
             if ($LASTEXITCODE -ne 0) { throw "Bundle $kind Gradle jar build failed." }
-            $original = Get-ClientBundlePlainPath (Join-Path $project "build/libs/moddedmc-$kind-$version.jar") $false
+            $original = Get-ClientBundlePlainPath (Join-Path $project "build/libs/moddedmc-$kind-$version.jar") $false -ExclusiveArtifact
             $copy = Join-Path $scratch "$kind.jar"
             Get-ClientBundleJarMetadata $original $kind $initial
             $oldHash = Get-CompanionFileHash $original
