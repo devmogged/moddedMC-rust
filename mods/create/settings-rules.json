@@ -55,7 +55,8 @@
       "owner": "com/simibubi/create/infrastructure/config/CLogistics",
       "startup_reader": "toml",
       "startup_scalars": {
-        "mechanicalArmRange": {"path": ["logistics","mechanicalArmRange"], "rule": ["i32",1,2147483647]}
+        "mechanicalArmRange": {"path": ["logistics","mechanicalArmRange"], "rule": ["i32",1,2147483647]},
+        "linkRange": {"path": ["logistics","linkRange"], "rule": ["i32",1,2147483647]}
       }
     },
     {
@@ -86,6 +87,7 @@
     "fluid_tank_max_height": {"type": "i32", "source": "fluidTankMaxHeight"},
     "mechanical_pump_range": {"type": "u32", "source": "mechanicalPumpRange"},
     "mechanical_arm_range": {"type": "i32", "source": "mechanicalArmRange"},
+    "link_range": {"type": "i32", "source": "linkRange"},
     "harvest_partially_grown": {"type": "bool", "source": "harvestPartiallyGrown"},
     "harvester_replants": {"type": "bool", "source": "harvesterReplants"},
     "symmetry_wand_range": {"type": "u32", "source": "maxSymmetryWandRange"},

@@ -174,6 +174,10 @@ pub(crate) fn mechanical_arm_range() -> i32 {
     startup_config().mechanical_arm_range
 }
 
+pub(crate) fn link_range() -> i32 {
+    startup_config().link_range
+}
+
 pub(crate) fn symmetry_wand_range() -> u32 {
     startup_config().symmetry_wand_range
 }
@@ -449,6 +453,35 @@ mod grouped_tests {
                 nested_or_legacy(&root, MINECART_CONTRAPTION_IN_CONTAINERS),
                 expected
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod link_range_settings_tests {
+    use crate::release_settings::StartupSettings;
+
+    #[test]
+    fn link_range_reads_only_the_released_logistics_scalar() {
+        assert_eq!(StartupSettings::DEFAULT.link_range, 256);
+        for (text, expected) in [
+            ("", 256),
+            ("linkRange = 7", 256),
+            ("kinetics.linkRange = 7", 256),
+            ("logistics.linkRange = 1", 1),
+            ("logistics.linkRange = 7", 7),
+            ("logistics.linkRange = 512", 512),
+            ("logistics.linkRange = 2147483647", i32::MAX),
+            ("logistics.linkRange = 0", 256),
+            ("logistics.linkRange = -1", 256),
+            ("logistics.linkRange = 2147483648", 256),
+            ("logistics.linkRange = '7'", 256),
+            ("logistics.linkRange = 7.0", 256),
+            ("logistics.linkRange = true", 256),
+            ("logistics = 7", 256),
+        ] {
+            let root: toml::Table = text.parse().unwrap();
+            assert_eq!(StartupSettings::read(&root).link_range, expected);
         }
     }
 }

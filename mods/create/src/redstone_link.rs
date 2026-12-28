@@ -32,8 +32,6 @@ use crate::{
 pub(crate) const ID: &str = "create:redstone_link";
 const LINKED_CONTROLLER: &str = "create:linked_controller";
 const UP: u8 = 1;
-/// `CLogistics.linkRange`.
-const LINK_RANGE: i64 = 256;
 /// `RedstoneLinkFrequencySlot.getScale()` over `ValueBoxTransform.Dual.testHit`'s 3.5.
 const SLOT_RADIUS: f32 = 0.4975 / 3.5;
 /// `RedstoneLinkFrequencySlot` places both slots 3.01 px in front of the attached side.
@@ -388,15 +386,20 @@ impl Link {
 
 /// `Vec3i.closerThan(other, linkRange)`.
 fn within_range(a: Pos, b: Pos) -> bool {
+    within_range_with(a, b, crate::server_settings::link_range())
+}
+
+fn within_range_with(a: Pos, b: Pos, range: i32) -> bool {
+    let range = i128::from(range);
     let [dx, dy, dz] = [
-        i64::from(a.x) - i64::from(b.x),
-        i64::from(a.y) - i64::from(b.y),
-        i64::from(a.z) - i64::from(b.z),
+        i128::from(a.x) - i128::from(b.x),
+        i128::from(a.y) - i128::from(b.y),
+        i128::from(a.z) - i128::from(b.z),
     ];
-    if [dx, dy, dz].into_iter().any(|d| d.abs() >= LINK_RANGE) {
+    if [dx, dy, dz].into_iter().any(|d| d.abs() >= range) {
         return false;
     }
-    dx * dx + dy * dy + dz * dz < LINK_RANGE * LINK_RANGE
+    dx * dx + dy * dy + dz * dz < range * range
 }
 
 /// Observe multiple receiver frequencies at a moving actor in one network scan.
@@ -976,4 +979,43 @@ pub(crate) fn use_block(
         return BlockUseResult::Success;
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod link_range_tests {
+    use super::{Pos, within_range_with};
+
+    fn pos(x: i32, y: i32, z: i32) -> Pos {
+        Pos { x, y, z }
+    }
+
+    #[test]
+    fn configured_range_keeps_strict_euclidean_boundaries() {
+        let origin = pos(0, 0, 0);
+        assert!(within_range_with(origin, origin, 1));
+        assert!(!within_range_with(origin, pos(1, 0, 0), 1));
+        assert!(within_range_with(origin, pos(255, 0, 0), 256));
+        assert!(!within_range_with(origin, pos(-256, 0, 0), 256));
+        assert!(within_range_with(origin, pos(181, 181, 0), 256));
+        assert!(!within_range_with(origin, pos(182, 181, 0), 256));
+        assert!(!within_range_with(origin, pos(3, -4, 0), 5));
+        assert!(within_range_with(origin, pos(3, -4, 0), 6));
+        assert!(within_range_with(pos(3, -4, 0), origin, 6));
+        assert!(within_range_with(origin, pos(256, 0, 0), 512));
+        assert!(!within_range_with(origin, pos(512, 0, 0), 512));
+    }
+
+    #[test]
+    fn largest_configured_range_cannot_wrap_coordinate_or_square_sums() {
+        let origin = pos(0, 0, 0);
+        let near = i32::MAX - 1;
+        assert!(within_range_with(origin, pos(near, 0, 0), i32::MAX));
+        assert!(!within_range_with(origin, pos(i32::MAX, 0, 0), i32::MAX));
+        assert!(!within_range_with(origin, pos(near, near, near), i32::MAX));
+        assert!(!within_range_with(
+            pos(i32::MIN, 0, 0),
+            pos(i32::MAX, 0, 0),
+            i32::MAX
+        ));
+    }
 }
