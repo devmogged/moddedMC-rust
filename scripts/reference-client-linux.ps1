@@ -102,21 +102,12 @@ function Get-ReferenceOfflineGradleArgs([string]$Project) {
     # as a positive base-36 integer. The wrapper resolves this before --offline.
     # Check the checked-in URL/checksum and the preprovisioned install marker.
     $properties = Assert-ReferenceLinuxPlainPath (Join-Path $Project 'gradle-wrapper.properties') $false
-    $expected = @(
-        'distributionBase=GRADLE_USER_HOME',
-        'distributionPath=wrapper/dists',
-        'distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.3-bin.zip',
-        'zipStoreBase=GRADLE_USER_HOME',
-        'zipStorePath=wrapper/dists',
-        'distributionSha256Sum=bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531'
-    )
-    $settings = @(Get-Content -LiteralPath $properties)
-    foreach ($setting in $expected) {
-        $name = $setting.Split('=')[0]
-        $entriesForKey = @($settings | Where-Object { $_.StartsWith($name + '=', [StringComparison]::Ordinal) })
-        if ($entriesForKey.Count -ne 1 -or $entriesForKey[0] -cne $setting) {
-            throw "Offline reference wrapper pin changed: $name."
-        }
+    # Match the complete reviewed properties bytes, not selected key lines:
+    # Java Properties accepts other separators, escaped keys and overrides.
+    if ((Get-Item -LiteralPath $properties).Length -ne 340 -or
+            (Get-FileHash -LiteralPath $properties -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+                '05fcb55a155233ee632da57149d1ba3cd39a001701ae00e0c20782fbaf6c378b') {
+        throw 'Offline reference wrapper pin changed.'
     }
     $dist = Assert-ReferenceLinuxPlainPath (Join-Path $gradleHome 'wrapper/dists/gradle-8.14.3-bin/cv11ve7ro1n3o1j4so8xd9n66') $true
     $null = Assert-ReferenceLinuxPlainPath (Join-Path $dist 'gradle-8.14.3-bin.zip.ok') $false
@@ -124,7 +115,14 @@ function Get-ReferenceOfflineGradleArgs([string]$Project) {
     if ($dirs.Count -ne 1 -or $dirs[0].Name -cne 'gradle-8.14.3') {
         throw 'Offline reference requires the preprovisioned Gradle 8.14.3 wrapper distribution.'
     }
-    $null = Assert-ReferenceLinuxPlainPath (Join-Path $dirs[0].FullName 'lib/gradle-launcher-8.14.3.jar') $false
+    # The wrapper itself requires exactly one matching launcher in lib;
+    # a missing or ambiguous launcher can discard the .ok marker and fetch.
+    $lib = Assert-ReferenceLinuxPlainPath (Join-Path $dirs[0].FullName 'lib') $true
+    $launchers = @(Get-ChildItem -LiteralPath $lib -Force | Where-Object { $_.Name -cmatch '^gradle-launcher-.*\.jar$' })
+    if ($launchers.Count -ne 1 -or $launchers[0].Name -cne 'gradle-launcher-8.14.3.jar') {
+        throw 'Offline reference requires exactly one expected Gradle launcher.'
+    }
+    $null = Assert-ReferenceLinuxPlainPath $launchers[0].FullName $false
     return @('--gradle-user-home', $gradleHome, '--offline', '-Dorg.gradle.java.installations.auto-download=false', '--no-daemon')
 }
 

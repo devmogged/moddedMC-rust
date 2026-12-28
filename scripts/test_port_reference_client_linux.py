@@ -103,12 +103,12 @@ class ReferenceLinuxPlatform(unittest.TestCase):
         )
         self.refused(
             self.helper("Assert-ReferenceLinuxOwner", **{**env, "DISPLAY": "remote:123"}),
-            "harness-owned authenticated Xvfb display",
+            "harness-owned authenticated Xvfb",
         )
         authority.chmod(0o644)
         self.refused(
             self.helper("Assert-ReferenceLinuxOwner", **env),
-            "harness-owned authenticated Xvfb display",
+            "harness-owned authenticated Xvfb",
         )
         authority.chmod(0o600)
         alias = self.root / "authority-alias"
@@ -170,7 +170,7 @@ class ReferenceLinuxPlatform(unittest.TestCase):
         ])
         self.refused(
             self.helper(command, **{**env, "MMC_CLIENT_OFFLINE": "0"}),
-            "explicitly provisioned offline Gradle user home",
+            "explicitly provisioned offline Gradle user",
         )
         self.refused(
             self.helper(command, **{**env, "GRADLE_OPTS": "synthetic"}),
@@ -183,7 +183,31 @@ class ReferenceLinuxPlatform(unittest.TestCase):
         original = properties.read_bytes()
         properties.write_bytes(original.replace(b"8.14.3-bin.zip", b"8.14.2-bin.zip"))
         self.refused(self.helper(command, **env), "wrapper pin changed")
+        properties.write_bytes(original + b" distributionUrl : https://example.invalid/other.zip\n")
+        self.refused(self.helper(command, **env), "wrapper pin changed")
+        # Same-length change to otherwise unselected metadata also refuses.
+        properties.write_bytes(original.replace(b"10000", b"20000"))
+        self.refused(self.helper(command, **env), "wrapper pin changed")
         properties.write_bytes(original)
+        launcher = library / "gradle-launcher-8.14.3.jar"
+        wrong = library / "gradle-launcher-8.14.2.jar"
+        launcher.rename(wrong)
+        self.refused(self.helper(command, **env), "exactly one expected Gradle launcher")
+        wrong.unlink()
+        self.refused(self.helper(command, **env), "exactly one expected Gradle launcher")
+        launcher.write_bytes(b"inert synthetic fixture")
+        wrong.write_bytes(b"inert extra launcher")
+        self.refused(self.helper(command, **env), "exactly one expected Gradle launcher")
+        wrong.unlink()
+        self.assertEqual(self.helper(command, **env).returncode, 0)
+        launcher.unlink()
+        inert = self.root / "owned-inert-launcher"
+        inert.write_bytes(b"never executed")
+        launcher.symlink_to(inert)
+        self.refused(self.helper(command, **env), "linked or has the wrong file type")
+        launcher.unlink()
+        launcher.write_bytes(b"inert synthetic fixture")
+        self.assertEqual(self.helper(command, **env).returncode, 0)
         marker.unlink()
         self.assertNotEqual(self.helper(command, **env).returncode, 0)
 
