@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   storage-empty-memory:
-    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.authorize_exact_receipt == true
+    if: github.repository == 'devmogged/moddedMC-rust' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.authorize_exact_receipt == true && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -48,6 +48,7 @@ jobs:
             /rust-toolchain.toml
             /.cargo/
             /.gitignore
+            /.gitattributes
             /.gitmodules
             /api/
             /shared/
@@ -81,6 +82,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.gitattributes
             /mods/sophisticated-storage/src/inventory.rs
             /scripts/test_port_sophisticated_storage_empty_memory_sort.py
             /tests/scenarios/sophisticated-storage-empty-memory-sort.txt
@@ -90,9 +92,13 @@ jobs:
         working-directory: candidate
         run: |
           set -euo pipefail
+          test -f ../control/scripts/storage_empty_memory_receipt.py
+          test ! -L ../control/scripts/storage_empty_memory_receipt.py
+          test "$(git hash-object --no-filters ../control/scripts/storage_empty_memory_receipt.py)" = 5891edf1927030c6dc1151281a87fd2e87739fba
           test "$(git rev-parse HEAD)" = 8323610d9d23c09785c9158e1fc0b8a26805f46f
           test "$(git rev-parse 'HEAD^{tree}')" = bd461617b09e6e165038c7aadd3e55d7ed6c0568
           test "$(git rev-parse HEAD:engine/pumpkin)" = d06740ebd2739f98afb125ea2f076abf1cb89037
+          test "$(git hash-object --no-filters .gitattributes)" = 4842a056c0954963130a9be0d0ecf28f7c37f0e0
           test "$(git hash-object --no-filters .gitmodules)" = ec6cac81f4404c2636847e74aa3dc6a1d2e574af
           test "$(git rev-parse HEAD:mods/sophisticated-storage/resources/assets)" = bc63b9403e5d50093cd36684257f1a13d3992a9c
           test "$(git rev-parse HEAD:mods/sophisticated-storage/resources/data)" = 9219c797f96051b44efff0ef782f146dc8109aa7
@@ -108,7 +114,8 @@ jobs:
             'ca42e8a7433dca0306f1a096e0ad2618f12fac6d tests/scenarios/sophisticated-storage-empty-memory-sort.txt'; do
             read -r blob path <<< "$spec"
             source="../reviewed-5779/$path"
-            test -f "$source" && test ! -L "$source"
+            test -f "$source"
+            test ! -L "$source"
             test "$(git hash-object --no-filters "$source")" = "$blob"
             install -D -m 0644 "$source" "$path"
             test "$(git hash-object --no-filters "$path")" = "$blob"
@@ -134,6 +141,7 @@ jobs:
             /.gitmodules
             /LICENSE
             /crates/
+            /tools/
             /assets/*.json
             /assets/*.lang
             /assets/NOTICE.md
@@ -187,9 +195,14 @@ jobs:
           # Match the exercised Linux debug host/bot path in Engine CI.
           (cd engine && cargo build --locked -p pack-dev -p moddedmc-bot)
           cargo build --locked --profile pack -p sophisticated-storage
+          git diff --quiet HEAD -- mods/sophisticated-storage/resources scripts/scenario.ps1 scripts/pack-mod.ps1
+          test -z "$(git status --porcelain --untracked-files=all -- mods/sophisticated-storage/resources)"
           # The existing packer reruns Cargo; reuse the already locked build offline.
           CARGO_NET_OFFLINE=true pwsh -NoProfile -NonInteractive -File scripts/pack-mod.ps1 -Crate sophisticated-storage -OutDir "$work/mods"
           sha256sum --check --status "$work/locks.sha256"
+          git diff --quiet HEAD -- mods/sophisticated-storage/resources scripts/scenario.ps1 scripts/pack-mod.ps1
+          test -z "$(git status --porcelain --untracked-files=all -- mods/sophisticated-storage/resources)"
+          test "$(git hash-object --no-filters ../control/scripts/storage_empty_memory_receipt.py)" = 5891edf1927030c6dc1151281a87fd2e87739fba
           test "$(git hash-object --no-filters mods/sophisticated-storage/src/inventory.rs)" = d2815cd9519bb913723b6b83b376bd6d50861c7f
           test "$(git hash-object --no-filters tests/scenarios/sophisticated-storage-empty-memory-sort.txt)" = ca42e8a7433dca0306f1a096e0ad2618f12fac6d
           unset PUMPKIN_MINECRAFT_SERVER_JAR
@@ -197,6 +210,7 @@ jobs:
           python3 -B ../control/scripts/storage_empty_memory_receipt.py prepare --source . --work "$work" --stock-sha "$server_sha"
 
       - name: Observe one Count sort and one cold restart on loopback
+        id: observe
         shell: bash
         working-directory: candidate
         run: |
@@ -218,10 +232,26 @@ jobs:
             -ModsDirectory "$work/mods" > "$work/transcript.txt" 2>&1
           code=$?
           set -e
-          python3 -B ../control/scripts/storage_empty_memory_receipt.py finish --source . --work "$work" --runner-code "$code"
+          test "$(git hash-object --no-filters ../control/scripts/storage_empty_memory_receipt.py)" = 5891edf1927030c6dc1151281a87fd2e87739fba
+          # Only the checker's exact normalized completion, successful or failed,
+          # authorizes upload of its fresh report. A crash creates no upload.
+          set +e
+          summary=$(python3 -B ../control/scripts/storage_empty_memory_receipt.py finish --source . --work "$work" --runner-code "$code")
+          finish_code=$?
+          set -e
+          case "$finish_code:$summary" in
+            "0:Storage native receipt: passed"|"1:Storage native receipt: failed")
+              test -f "$work/report/receipt.json"
+              test ! -L "$work/report/receipt.json"
+              echo 'receipt_ready=true' >> "$GITHUB_OUTPUT"
+              printf '%s\n' "$summary"
+              ;;
+            *) exit 1 ;;
+          esac
+          exit "$finish_code"
 
       - name: Retain only the bounded sanitized evidence report
-        if: always() && steps.prepare.outcome == 'success'
+        if: always() && steps.observe.outputs.receipt_ready == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: storage-empty-memory-5779-receipt

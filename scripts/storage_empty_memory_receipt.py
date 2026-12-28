@@ -6,6 +6,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -37,14 +38,24 @@ def bounded_file(path: Path, limit: int) -> bytes:
     return data
 
 
-def digest_file(path: Path, limit: int = MAX_BINARY) -> str:
+def digest_file(path: Path, limit: int = MAX_BINARY, *, single_link: bool = False) -> str:
+    # Cargo can hardlink its public target to a dependency artifact. That
+    # regular build output is not a separately supplied/staged package.
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink)
+
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+    if (not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit
+            or (single_link and info.st_nlink != 1)):
         raise ValueError("not a bounded regular artifact")
     with path.open("rb") as stream:
+        if identity(os.fstat(stream.fileno())) != identity(info):
+            raise ValueError("artifact identity changed")
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    if path.stat().st_size != info.st_size:
-        raise ValueError("artifact length changed")
+        if identity(os.fstat(stream.fileno())) != identity(info):
+            raise ValueError("artifact identity changed")
+    if identity(path.lstat()) != identity(info):
+        raise ValueError("artifact identity changed")
     return digest
 
 
@@ -73,7 +84,7 @@ def owned_resources(root: Path) -> dict[str, Path]:
 
 def verify_archive(package: Path, library: Path, resources: dict[str, Path]) -> str:
     expected = {"mod.json", "linux-x86_64.so", *resources}
-    package_sha = digest_file(package)
+    package_sha = digest_file(package, single_link=True)
     with zipfile.ZipFile(package) as archive:
         members = archive.infolist()
         if len(members) != len(expected) or {entry.filename for entry in members} != expected:
@@ -84,8 +95,8 @@ def verify_archive(package: Path, library: Path, resources: dict[str, Path]) -> 
             limit = MAX_BINARY if entry.filename == "linux-x86_64.so" else MAX_RESOURCE
             if not 0 < entry.file_size <= limit:
                 raise ValueError("package member exceeds bound")
-        manifest = json.loads(archive.read("mod.json"))
-        if manifest != {"id": "sophisticated-storage", "version": "0.1.0", "abi": 1}:
+        manifest = json.loads(archive.read("mod.json"), object_pairs_hook=unique_object)
+        if manifest != {"id": "sophisticated-storage", "version": "0.1.0", "abi": 1} or type(manifest["abi"]) is not int:
             raise ValueError("unexpected manifest or dependency")
         with archive.open("linux-x86_64.so") as stream:
             library_sha = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -94,7 +105,7 @@ def verify_archive(package: Path, library: Path, resources: dict[str, Path]) -> 
         for name, path in resources.items():
             with archive.open(name) as stream:
                 member_sha = hashlib.file_digest(stream, "sha256").hexdigest()
-            if member_sha != digest_file(path, MAX_RESOURCE):
+            if member_sha != digest_file(path, MAX_RESOURCE, single_link=True):
                 raise ValueError("resource differs from owned source")
     return package_sha
 
@@ -114,10 +125,11 @@ def normalized_observations(raw: bytes, transcript: bytes, package_sha: str) -> 
     if matches != [raw_sha]:
         raise ValueError("missing or mismatched packaged-only runner receipt")
     hashes = [
-        match.group(1).lower() for line in raw_lines
+        (i, match.group(1).lower()) for i, line in enumerate(raw_lines)
         if (match := re.fullmatch(r"\[mods\] SHA256 ([a-fA-F0-9]{64}) sophisticated-storage\.mmc", line))
     ]
-    if hashes != [package_sha, package_sha]:
+    if (sum(line.startswith("[mods] SHA256 ") for line in raw_lines) != 2
+            or [digest for _, digest in hashes] != [package_sha, package_sha]):
         raise ValueError("package digest not witnessed on both boots")
     if [line for line in raw_lines if line.startswith("[scenario] packaged-assets-only=")] != [
         "[scenario] packaged-assets-only=1 boot=1", "[scenario] packaged-assets-only=1 boot=2"
@@ -127,23 +139,26 @@ def normalized_observations(raw: bytes, transcript: bytes, package_sha: str) -> 
         "[scenario] normal-stop exit-code=0", "[scenario] normal-stop exit-code=0"
     ]:
         raise ValueError("wrong normal stop sequence")
-    # Read-only markers are expected in order; command or echo prefixes are not
-    # evidence. The runner itself checks the complete typed and wire assertions.
+    # await-cmd polls every 250 ms; repeated successful read-only say queries
+    # may occur. Require each cluster wholly in its own phase, not exactly one
+    # line. Command echoes and adjacent-prefix lookalikes are not evidence.
     positions = []
     for marker in MARKERS:
         indexes = [
             i for i, line in enumerate(raw_lines)
-            if re.search(r"\[Server\] " + re.escape(marker) + r"$", line)
+            if re.search(r"(?:^|\s)\[Server\] " + re.escape(marker) + r"$", line)
         ]
         if not indexes:
             raise ValueError("missing phase witness")
-        positions.append(indexes[0])
+        positions.append((indexes[0], indexes[-1]))
+    before, after, cold = positions
     first_boot = raw_lines.index("[scenario] packaged-assets-only=1 boot=1")
     first_stop = raw_lines.index("[scenario] normal-stop exit-code=0")
     second_boot = raw_lines.index("[scenario] packaged-assets-only=1 boot=2")
     second_stop = len(raw_lines) - 1 - raw_lines[::-1].index("[scenario] normal-stop exit-code=0")
-    if not first_boot < positions[0] < positions[1] < first_stop < second_boot < positions[2] < second_stop:
-        raise ValueError("phase or cold-boot order changed")
+    if not (hashes[0][0] < first_boot < before[0] <= before[1] < after[0] <= after[1]
+            < first_stop < hashes[1][0] < second_boot < cold[0] <= cold[1] < second_stop):
+        raise ValueError("package, phase or cold-boot order changed")
     return {
         "raw_log_sha256": raw_sha,
         "raw_log_bytes": len(raw),
@@ -154,11 +169,59 @@ def normalized_observations(raw: bytes, transcript: bytes, package_sha: str) -> 
     }
 
 
+def fixed_identity() -> dict:
+    return {
+        "app_base": BASE,
+        "reviewed_head": REVIEWED,
+        "engine_gitlink": ENGINE,
+        "inventory_blob": INVENTORY,
+        "scenario_blob": SCENE,
+        "rust": "1.100.0",
+        "host_profile": "debug",
+        "mod_profile": "pack",
+        "json_resource_count": 759,
+    }
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def prepared_identity(data: bytes) -> dict:
+    fixed = fixed_identity()
+    digests = ("server_sha256", "bot_sha256", "package_sha256", "library_sha256")
+    supplied = json.loads(data, object_pairs_hook=unique_object)
+    expected = {*fixed, *digests, "stock_build_dependency_sha1", "status"}
+    if not isinstance(supplied, dict) or set(supplied) != expected:
+        raise ValueError("unexpected prepared report fields")
+    if any(supplied[key] != value or type(supplied[key]) is not type(value) for key, value in fixed.items()):
+        raise ValueError("prepared source identity changed")
+    if supplied["status"] != "prepared-not-run":
+        raise ValueError("unexpected prior report state")
+    result = dict(fixed)
+    for key in digests:
+        if not isinstance(supplied[key], str) or not HEX64.fullmatch(supplied[key]):
+            raise ValueError("invalid artifact digest")
+        result[key] = supplied[key]
+    stock_sha = supplied["stock_build_dependency_sha1"]
+    if not isinstance(stock_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", stock_sha):
+        raise ValueError("invalid stock build dependency digest")
+    result["stock_build_dependency_sha1"] = stock_sha
+    return result
+
+
 def write_report(path: Path, report: dict) -> None:
     data = (json.dumps(report, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    if len(data) > MAX_REPORT:
-        raise ValueError("report too large")
-    path.write_bytes(data)
+    if len(data) > MAX_REPORT or not stat.S_ISDIR(path.parent.lstat().st_mode):
+        raise ValueError("report size or directory invalid")
+    # A fresh regular file only. Nothing supplied by the scenario is uploaded.
+    with path.open("xb") as stream:
+        stream.write(data)
 
 
 def prepare(source: Path, work: Path, stock_sha: str) -> None:
@@ -172,27 +235,28 @@ def prepare(source: Path, work: Path, stock_sha: str) -> None:
     package_sha = verify_archive(package, library, resources)
     report = {
         "status": "prepared-not-run",
-        "app_base": BASE,
-        "reviewed_head": REVIEWED,
-        "engine_gitlink": ENGINE,
-        "inventory_blob": INVENTORY,
-        "scenario_blob": SCENE,
+        **fixed_identity(),
         "stock_build_dependency_sha1": stock_sha,
-        "rust": "1.100.0",
-        "host_profile": "debug",
-        "mod_profile": "pack",
         "server_sha256": digest_file(source / "engine/target/debug/pack-dev"),
         "bot_sha256": digest_file(source / "engine/target/debug/moddedmc-bot"),
         "package_sha256": package_sha,
         "library_sha256": digest_file(library),
-        "json_resource_count": len(resources),
     }
-    write_report(work / "report/receipt.json", report)
+    write_report(work / "prepared.json", report)
 
 
 def finish(source: Path, work: Path, runner_code: int) -> bool:
     path = work / "report/receipt.json"
-    report = json.loads(bounded_file(path, MAX_REPORT))
+    try:
+        report = prepared_identity(bounded_file(work / "prepared.json", MAX_REPORT))
+    except (OSError, UnicodeError, ValueError):
+        # Never echo or republish arbitrary supplied report keys or text.
+        report = fixed_identity()
+        report["status"] = "failed"
+        report["failure"] = "prepared-identity-invalid"
+        write_report(path, report)
+        print("Storage native receipt: failed")
+        return False
     report["runner_exit_code"] = runner_code
     report["status"] = "failed"
     if runner_code != 0:
@@ -202,8 +266,16 @@ def finish(source: Path, work: Path, runner_code: int) -> bool:
             # Verify the raw runner receipt, again against exact staged bytes.
             raw = bounded_file(source / RUN / "scenario.log", MAX_LOG)
             transcript = bounded_file(work / "transcript.txt", MAX_LOG)
-            if digest_file(work / "mods" / PACKAGE) != report["package_sha256"]:
-                raise ValueError("package changed")
+            artifact_hashes = (
+                (source / "engine/target/debug/pack-dev", "server_sha256", False),
+                (source / "engine/target/debug/moddedmc-bot", "bot_sha256", False),
+                (source / "target/pack/libsophisticated_storage.so", "library_sha256", False),
+                (work / "mods" / PACKAGE, "package_sha256", True),
+                (source / RUN / "mods" / PACKAGE, "package_sha256", True),
+            )
+            for artifact, key, staged in artifact_hashes:
+                if digest_file(artifact, single_link=staged) != report[key]:
+                    raise ValueError("artifact changed")
             report.update(normalized_observations(raw, transcript, report["package_sha256"]))
             report["status"] = "passed"
         except (OSError, UnicodeError, ValueError):
@@ -225,7 +297,8 @@ def main() -> int:
         prepare(args.source, args.work, args.stock_sha)
         print("Owned Storage package and build identities verified; not run")
         return 0
-    if args.stage == "finish" and args.runner_code is not None and args.stock_sha is None:
+    if (args.stage == "finish" and args.runner_code is not None
+            and 0 <= args.runner_code <= 255 and args.stock_sha is None):
         return 0 if finish(args.source, args.work, args.runner_code) else 1
     parser.error("wrong arguments for stage")
     return 2
