@@ -76,6 +76,91 @@ class NativeMapCanvasTest {
     }
 
     @Test
+    void overflowingNumericVersionMustNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putLong("version", 4_294_967_297L);
+        var invalid = data(tag);
+        var before = invalid.copy();
+        assertNull(NativeMapCanvas.readRaster(invalid));
+        assertEquals(before, invalid);
+    }
+
+    @Test
+    void fractionalNumericVersionMustNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putDouble("version", 1.5);
+        var invalid = data(tag);
+        var before = invalid.copy();
+        assertNull(NativeMapCanvas.readRaster(invalid));
+        assertEquals(before, invalid);
+    }
+
+    @Test
+    void doubleAccessorRetainsExactNumericVersionMeaning() {
+        var tag = new CompoundTag();
+        assertEquals(0.0, tag.getDoubleOr("version", 0.0));
+        tag.putString("version", "1");
+        assertEquals(0.0, tag.getDoubleOr("version", 0.0));
+
+        tag.putByte("version", (byte) 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putShort("version", (short) 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putInt("version", 1);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putLong("version", 1L);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putFloat("version", 1.0f);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", 1.0);
+        assertEquals(1.0, tag.getDoubleOr("version", 0.0));
+
+        tag.putLong("version", 4_294_967_297L);
+        assertEquals(4_294_967_297.0, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", 1.5);
+        assertEquals(1.5, tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", Math.nextUp(1.0));
+        assertEquals(Math.nextUp(1.0), tag.getDoubleOr("version", 0.0));
+        tag.putDouble("version", Double.NaN);
+        assertTrue(Double.isNaN(tag.getDoubleOr("version", 0.0)));
+        tag.putDouble("version", Double.POSITIVE_INFINITY);
+        assertEquals(Double.POSITIVE_INFINITY, tag.getDoubleOr("version", 0.0));
+    }
+
+    @Test
+    void mathematicallyExactNumericVersionsStillSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putByte("version", (byte) 1);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putShort("version", (short) 1);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putLong("version", 1L);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putFloat("version", 1.0f);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+        tag.putDouble("version", 1.0);
+        assertNotNull(NativeMapCanvas.readRaster(data(tag)));
+    }
+
+    @Test
+    void nonFiniteAndAdjacentNumericVersionsDoNotSelectAValidRaster() {
+        var tag = root(1, new int[]{1}, new byte[PIXELS]);
+        for (double version : new double[]{
+                Math.nextDown(1.0), Math.nextUp(1.0),
+                Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY
+        }) {
+            tag.putDouble("version", version);
+            var invalid = data(tag);
+            var before = invalid.copy();
+            assertNull(NativeMapCanvas.readRaster(invalid));
+            assertEquals(before, invalid);
+        }
+    }
+
+    @Test
     void paletteAndPixelCountsMustMatchExistingBounds() {
         for (int count : new int[]{0, 257}) {
             assertNull(NativeMapCanvas.readRaster(data(root(1, new int[count], new byte[PIXELS]))));
