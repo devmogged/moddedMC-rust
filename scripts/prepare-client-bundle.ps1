@@ -1,4 +1,4 @@
-# Prepare a project-owned, stock 26.3 client bundle from an exact clean checkout.
+# Prepare a project-owned, version-pinned stock client bundle from an exact clean checkout.
 # Run in a separately trusted build checkout with a provisioned Java/Gradle cache.
 # No game launch, Minecraft distribution or resource-pack assets are bundled.
 param(
@@ -158,7 +158,7 @@ try {
     $t = Join-Path $scratch 'testkit.jar'
     $manifest = [pscustomobject]@{
         schema = 1
-        runtime = 'stock-26.3-v1'
+        runtime = Get-ClientBundleRuntimeId $runtime.minecraft
         minecraft = $runtime.minecraft
         loader = $runtime.loader
         loom = $runtime.loom

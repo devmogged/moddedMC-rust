@@ -1055,6 +1055,15 @@ pub(super) fn endergrade_goal(phase: u32, key: u64, world: World<'_>, grade: Ent
     }
 }
 
+// The release's AMBlockPos casts the summed radial coordinates toward zero.
+fn endergrade_radial_start(position: [f64; 3], extra_x: f64, extra_z: f64) -> Pos {
+    Pos {
+        x: (position[0] + extra_x) as i32,
+        y: (position[1] + 2.0) as i32,
+        z: (position[2] + extra_z) as i32,
+    }
+}
+
 fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
     let (Some(view), Ok(mobs)) = (grade.view(), mobs::require()) else {
         return false;
@@ -1068,11 +1077,9 @@ fn endergrade_wander(phase: u32, world: World<'_>, grade: Entity<'_>) -> bool {
         let offset =
             super::random(1000) as f64 / 1000. * if super::random(2) == 0 { -1. } else { 1. };
         let angle = f64::from(view.body_yaw).to_radians() + std::f64::consts::PI + offset;
-        let mut ground = Pos {
-            x: (view.position[0] + radius * angle.sin()).floor() as i32,
-            y: view.position[1].floor() as i32,
-            z: (view.position[2] + radius * angle.cos()).floor() as i32,
-        };
+        let extra_x = radius * angle.sin();
+        let extra_z = radius * angle.cos();
+        let mut ground = endergrade_radial_start(view.position, extra_x, extra_z);
         let mut state = [UNLOADED_STATE];
         let Ok(content) = content::require() else {
             return false;
@@ -1333,5 +1340,24 @@ pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
         // tag OR water predicate cannot permit a nonwater natural candidate.
         LOBSTER => water(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod endergrade_radial_tests {
+    use super::endergrade_radial_start;
+
+    #[test]
+    fn endergrade_radial_start_adds_offsets_before_signed_cast() {
+        for (position, extra_x, extra_z, expected) in [
+            ([-2.75, -3.5, -0.25], 0.5, -0.5, [-2, -1, 0]),
+            ([0.75, -1.25, -0.75], 0.5, -0.5, [1, 0, -1]),
+            ([2.75, 3.5, 0.25], 0.5, 0.5, [3, 5, 0]),
+            ([1.0, -2.0, -4.0], -3.0, 6.0, [-2, 0, 2]),
+            ([-0.1, -0.3, 0.1], 0.0, 0.0, [0, 1, 0]),
+        ] {
+            let start = endergrade_radial_start(position, extra_x, extra_z);
+            assert_eq!([start.x, start.y, start.z], expected);
+        }
     }
 }

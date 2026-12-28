@@ -312,21 +312,13 @@ def non_ore_dependencies(release):
     return paths
 
 
-def local_only_placed_owners(local, after, before):
-    """Recognize direct qualified holders in independently authored local modifiers."""
+def local_only_records(local, after, before, prefix):
+    """Read effective top-level fields of local records absent from both releases."""
     class ObjectPairs(list):
         pass
 
-    def holders(value):
-        if isinstance(value, str):
-            return [value]
-        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
-            return value
-        return []
-
-    owners = {}
     for root, local_path in sorted(local.items()):
-        if (not root.partition("/")[2].startswith(ROOT)
+        if (not root.partition("/")[2].startswith(prefix)
                 or root in after.data or root in after.issues
                 or before is not None and (root in before.data or root in before.issues)):
             continue
@@ -343,7 +335,55 @@ def local_only_placed_owners(local, after, before):
             continue
         # Native reads a JSON value, using the final value of duplicate
         # object keys. Only these effective literal holder fields matter.
-        modifier = dict(value)
+        yield root, dict(value)
+
+
+def local_override_records(local, after, before, prefix, selected_paths):
+    """Read genuinely edited, source-owned local records outside selected paths."""
+    for root, local_path in sorted(local.items()):
+        if root in selected_paths or not root.partition("/")[2].startswith(prefix):
+            continue
+        known = set()
+        for release in (after, before):
+            if release is None:
+                continue
+            if root in release.issues:
+                known.clear()
+                break
+            if root in release.data:
+                digest = release.hashes.get(("data", root))
+                if digest is None:
+                    known.clear()
+                    break
+                known.add(digest)
+        if not known:
+            continue
+        path = safe_path(local_path)
+        with path.open("rb") as handle:
+            raw = handle.read(MAX_NATIVE_WORLDGEN_JSON + 1)
+        if len(raw) > MAX_NATIVE_WORLDGEN_JSON:
+            continue
+        try:
+            # Native JSON values use final object-key values. Hash the
+            # effective record as for valid source JSON, not its formatting.
+            record, digest = decode(raw, root, dict)
+        except ValueError:
+            continue
+        if isinstance(record, dict) and digest not in known:
+            yield root, record
+
+
+def direct_placed_owners(records):
+    """Recognize explicit qualified direct holders without traversal."""
+    def holders(value):
+        if isinstance(value, str):
+            return [value]
+        if type(value) is list and all(isinstance(item_id, str) for item_id in value):
+            return value
+        return []
+
+    owners = {}
+    for root, modifier in records:
         if (modifier.get("type") != "neoforge:add_features"
                 or modifier.get("step") not in ("underground_ores", *NON_ORE_STEPS)
                 or not holders(modifier.get("biomes"))):
@@ -358,6 +398,31 @@ def local_only_placed_owners(local, after, before):
                 continue
             owners.setdefault(placed, root)
     return owners
+
+
+def local_only_placed_owners(local, after, before):
+    return direct_placed_owners(local_only_records(local, after, before, ROOT))
+
+
+def direct_configured_owners(records):
+    """Recognize explicit qualified configured holders without traversal."""
+    owners = {}
+    for root, record in records:
+        reference = record.get("feature")
+        if (type(record.get("placement")) is not list
+                or not isinstance(reference, str) or ":" not in reference):
+            continue
+        try:
+            owner = item(reference).split(":")[0]
+            configured = path_for(owner, "feature", reference)
+        except ValueError:
+            continue
+        owners.setdefault(configured, root)
+    return owners
+
+
+def local_only_configured_owners(local, after, before):
+    return direct_configured_owners(local_only_records(local, after, before, "worldgen/placed_feature/"))
 
 
 def compare(after, before, port, patterns=(), filters=()):
@@ -376,6 +441,8 @@ def compare(after, before, port, patterns=(), filters=()):
     if not selected:
         return selected, pending
     local = local_data(port)
+    selected_paths = {row["root"] for row in selected}
+    selected_paths.update(target for row in selected for target in row.get("paths", {}))
     omitted = graphs.keys() - {row["root"] for row in selected}
     shared = {target for root in omitted for target in graphs[root].get("paths", {})}
     # An omitted root can still own a staged dependency after its current
@@ -392,6 +459,9 @@ def compare(after, before, port, patterns=(), filters=()):
     if before:
         non_ore_shared.update(non_ore_dependencies(before))
     local_owners = None
+    configured_owners = None
+    override_placed_owners = None
+    override_configured_owners = None
     for row in selected:
         if "review" in row:
             continue
@@ -428,6 +498,27 @@ def compare(after, before, port, patterns=(), filters=()):
                     if target in local_owners:
                         status[target] = "shared"
                         row["review"] = f"review local biome modifier {local_owners[target]} using {target}"
+                        continue
+                    if override_placed_owners is None:
+                        override_placed_owners = direct_placed_owners(
+                            local_override_records(local, after, before, ROOT, selected_paths))
+                    if target in override_placed_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review locally edited biome modifier {override_placed_owners[target]} using {target}"
+                        continue
+                elif target.partition("/")[2].startswith("worldgen/feature/"):
+                    if configured_owners is None:
+                        configured_owners = local_only_configured_owners(local, after, before)
+                    if target in configured_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review local placed feature {configured_owners[target]} using {target}"
+                        continue
+                    if override_configured_owners is None:
+                        override_configured_owners = direct_configured_owners(
+                            local_override_records(local, after, before, "worldgen/placed_feature/", selected_paths))
+                    if target in override_configured_owners:
+                        status[target] = "shared"
+                        row["review"] = f"review locally edited placed feature {override_configured_owners[target]} using {target}"
                         continue
                 status[target] = "update" if current else "add"
                 pending[path] = (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
