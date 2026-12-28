@@ -2856,7 +2856,13 @@ fn fresh_bound_backpacks_start_with_name_without_rewriting_saved_sort_preference
         components["minecraft:custom_name"],
         Value::String("Marked".into())
     );
-    store.bags.get_mut(&fresh).unwrap().settings.no_sort.insert(7);
+    store
+        .bags
+        .get_mut(&fresh)
+        .unwrap()
+        .settings
+        .no_sort
+        .insert(7);
 
     let (configured, _) = store.bind_fresh(&raw, 0).unwrap();
     store.bags.get_mut(&configured).unwrap().settings.sort_mode = SortMode::Count;
@@ -2870,7 +2876,10 @@ fn fresh_bound_backpacks_start_with_name_without_rewriting_saved_sort_preference
     let restored = Store::decode(&bytes).unwrap();
     assert_eq!(restored.bags[&fresh].settings.sort_mode, SortMode::Name);
     assert!(restored.bags[&fresh].settings.no_sort.contains(&7));
-    assert_eq!(restored.bags[&configured].settings.sort_mode, SortMode::Count);
+    assert_eq!(
+        restored.bags[&configured].settings.sort_mode,
+        SortMode::Count
+    );
     assert_eq!(restored.bags[&reserved].settings.sort_mode, SortMode::Count);
 
     for omit_settings in [false, true] {
