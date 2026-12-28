@@ -14,6 +14,30 @@ use moddedmc_api::entities::{ENTITY_ALIVE, ENTITY_LIVING, Entity};
 
 const IMPRINT_RADIUS: i32 = 9;
 
+// Protection is an exclusion list for the existing game effect. Never drop
+// a living actor just because the first query page was full.
+fn protected_crash_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut eligible: impl FnMut(i32) -> bool,
+) -> Option<Vec<i32>> {
+    if min
+        .into_iter()
+        .zip(max)
+        .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return None;
+    }
+    Some(
+        query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+            .into_iter()
+            .filter(|&id| eligible(id))
+            .collect(),
+    )
+}
+
 pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64; 3]) {
     let (Some(content), Some(effects), Some(entities)) =
         (CONTENT.get(), EFFECTS.get(), ENTITIES.get())
@@ -24,22 +48,21 @@ pub(super) fn crash_explosion(world: World<'_>, mob: Entity<'_>, position: [f64;
         .into_iter()
         .filter_map(|name| content.state(name))
         .collect();
-    let protected: Vec<_> = entities
-        .entities_in(
-            world,
-            add(position, [-19.0; 3]),
-            add(position, [19.0; 3]),
-            mob.id(),
-        )
-        .into_iter()
-        .filter(|id| {
+    let Some(protected) = protected_crash_candidates(
+        add(position, [-19.0; 3]),
+        add(position, [19.0; 3]),
+        mob.id(),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities
-                .with_entity(world, *id, |target| {
+                .with_entity(world, id, |target| {
                     crash_protects(target.view().map_or(0, |v| v.kind), target.flags())
                 })
                 .unwrap_or(false)
-        })
-        .collect();
+        },
+    ) else {
+        return;
+    };
     let destroy = griefing(world);
     let _ = effects.custom_explosion_with_fire(
         mob,
