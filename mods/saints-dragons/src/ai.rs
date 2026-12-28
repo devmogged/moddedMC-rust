@@ -238,6 +238,23 @@ fn goal(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     }
 }
 
+// Idle acquisition may need a recognized player beyond the first native page.
+fn idle_player_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if min
+        .into_iter()
+        .zip(max)
+        .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite() || lo > hi)
+    {
+        return Vec::new();
+    }
+    query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     if crate::swarm::uses_native_player_look(mob.id()) {
         return false;
@@ -286,24 +303,25 @@ fn idle_look(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         let min = view.position.map(|c| c - range);
         let max = view.position.map(|c| c + range);
         look.player = nearest_idle_player(
-            entities
-                .entities_in(world, min, max, mob.id())
-                .into_iter()
-                .filter_map(|id| {
-                    entities.with_entity(world, id, |e| {
-                        let v = e.view()?;
-                        (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
-                            (
-                                id,
-                                crate::flight::length_squared(crate::flight::offset(
-                                    v.position,
-                                    view.position,
-                                )),
-                                !dragon || crate::senses::recognizes(mob, e),
-                            )
-                        })
-                    })?
-                }),
+            idle_player_candidates(min, max, mob.id(), |min, max, except, exclude| {
+                entities.entities_matching(world, min, max, except, exclude)
+            })
+            .into_iter()
+            .filter_map(|id| {
+                entities.with_entity(world, id, |e| {
+                    let v = e.view()?;
+                    (v.kind & ENTITY_PLAYER != 0 && near(v.position)).then(|| {
+                        (
+                            id,
+                            crate::flight::length_squared(crate::flight::offset(
+                                v.position,
+                                view.position,
+                            )),
+                            !dragon || crate::senses::recognizes(mob, e),
+                        )
+                    })
+                })?
+            }),
         );
         look.ticks = 40 + random(40) as i32;
         look.yaw = view.yaw + random(1 << 24) as f32 / (1 << 24) as f32 * 180.0 - 90.0;
