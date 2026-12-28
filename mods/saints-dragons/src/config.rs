@@ -324,15 +324,19 @@ fn fissure_settings_from(root: Option<&Value>) -> Option<(f32, f64, u32)> {
 }
 
 pub fn restock_interval() -> i64 {
-    with_settings(|s| {
-        i64::from(number(
-            s.and_then(|s| s.server.as_ref()?.get("ivy")),
-            "ivyRestockInterval",
-            24000,
-            20,
-            72000,
-        ))
-    })
+    with_settings(|s| restock_interval_from(s.and_then(|s| s.server.as_ref()?.get("ivy"))))
+}
+
+fn restock_interval_from(root: Option<&Value>) -> i64 {
+    // Fabric ClothIntValue.get clamps its declared signed-int bounds.
+    // Keep the existing fallback for missing or non-int server settings.
+    i64::from(
+        root.and_then(|root| root.get("ivyRestockInterval"))
+            .and_then(Value::as_integer)
+            .and_then(|v| i32::try_from(v).ok())
+            .map(|v| v.clamp(20, 72000))
+            .unwrap_or(24000),
+    )
 }
 
 pub fn spawn_settings(kind: &str, weight: i32, min: i32, max: i32) -> Option<(i32, i32, i32)> {
@@ -413,5 +417,45 @@ mod dodge_settings_tests {
                 side_back_speed: 4.0
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod ivy_restock_settings_tests {
+    use super::*;
+
+    #[test]
+    fn released_signed_integer_restock_bounds_are_clamped() {
+        for (value, expected) in [
+            (i64::from(i32::MIN), 20),
+            (19, 20),
+            (20, 20),
+            (24000, 24000),
+            (71999, 71999),
+            (72000, 72000),
+            (72001, 72000),
+            (i64::from(i32::MAX), 72000),
+        ] {
+            let root =
+                toml::from_str::<Value>(&format!("ivyRestockInterval = {value}")).unwrap();
+            assert_eq!(restock_interval_from(Some(&root)), expected);
+        }
+    }
+
+    #[test]
+    fn missing_or_non_int_restock_settings_keep_the_existing_default() {
+        assert_eq!(restock_interval_from(None), 24000);
+        for input in [
+            "",
+            "unrelated = 3",
+            "ivyRestockInterval = true",
+            "ivyRestockInterval = 12.0",
+            "ivyRestockInterval = '19'",
+            "ivyRestockInterval = 2147483648",
+            "ivyRestockInterval = -2147483649",
+        ] {
+            let root = toml::from_str::<Value>(input).unwrap();
+            assert_eq!(restock_interval_from(Some(&root)), 24000);
+        }
     }
 }
