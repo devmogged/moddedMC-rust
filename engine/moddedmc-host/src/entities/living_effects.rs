@@ -140,34 +140,6 @@ unsafe fn checked_area_effect_ids(names: &[Str]) -> Option<Vec<&'static StatusEf
     Some(kinds)
 }
 
-#[cfg(test)]
-mod living_area_effect_tests {
-    use super::{Str, checked_area_effect_ids};
-    #[test]
-    fn mixed_invalid_and_alias_duplicates_never_admit_a_partial_pulse() {
-        let names = [
-            Str::from("minecraft:poison"),
-            Str::from("minecraft:nausea"),
-            Str::from("minecraft:blindness"),
-        ];
-        // SAFETY: all names in these arrays are valid static string borrows.
-        unsafe {
-            assert!(matches!(
-                checked_area_effect_ids(&names).as_deref(),
-                Some([first, second, third])
-                    if first.id != second.id && first.id != third.id && second.id != third.id
-            ));
-            assert!(
-                checked_area_effect_ids(&[names[0], Str::from("missing:no_such_status")]).is_none()
-            );
-            assert!(checked_area_effect_ids(&[names[0], Str::from("poison")]).is_none());
-            assert!(checked_area_effect_ids(&[]).is_none());
-            assert!(checked_area_effect_ids(&[Str::EMPTY]).is_none());
-            assert!(checked_area_effect_ids(&[names[0]; 9]).is_none());
-        }
-    }
-}
-
 pub unsafe extern "C" fn add_effect(
     raw: abi::EntityRef,
     effect: Str,
@@ -230,4 +202,32 @@ pub unsafe extern "C" fn has_effect(raw: abi::EntityRef, effect: Str) -> bool {
         },
         |player| player.has_effect(effect),
     )
+}
+
+#[cfg(test)]
+mod living_area_effect_tests {
+    use super::{Str, checked_area_effect_ids};
+    #[test]
+    fn mixed_invalid_and_alias_duplicates_never_admit_a_partial_pulse() {
+        let names = [
+            Str::from("minecraft:poison"),
+            Str::from("minecraft:nausea"),
+            Str::from("minecraft:blindness"),
+        ];
+        // SAFETY: all names in these arrays are valid static string borrows.
+        unsafe {
+            assert!(matches!(
+                checked_area_effect_ids(&names).as_deref(),
+                Some([first, second, third])
+                    if first.id != second.id && first.id != third.id && second.id != third.id
+            ));
+            assert!(
+                checked_area_effect_ids(&[names[0], Str::from("missing:no_such_status")]).is_none()
+            );
+            assert!(checked_area_effect_ids(&[names[0], Str::from("poison")]).is_none());
+            assert!(checked_area_effect_ids(&[]).is_none());
+            assert!(checked_area_effect_ids(&[Str::EMPTY]).is_none());
+            assert!(checked_area_effect_ids(&[names[0]; 9]).is_none());
+        }
+    }
 }
