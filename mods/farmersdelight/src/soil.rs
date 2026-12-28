@@ -432,6 +432,63 @@ fn moist(world: World<'_>, pos: Pos) -> bool {
     })
 }
 
+fn moisture_transition(
+    pos: Pos,
+    expected: u32,
+    next: u32,
+    compare: impl FnOnce(moddedmc_api::abi::BlockUpdate, u32) -> bool,
+) -> bool {
+    if expected == next {
+        return false;
+    }
+    let mut update = update(pos, next);
+    update.flags = moddedmc_api::abi::UPDATE_CLIENTS;
+    compare(update, expected)
+}
+
+fn set_moisture(world: World<'_>, pos: Pos, expected: u32, next: u32) -> bool {
+    moisture_transition(pos, expected, next, |update, expected| {
+        world.compare_transition(update, expected, None)
+    })
+}
+
+#[cfg(test)]
+mod moisture_transition_tests {
+    use super::moisture_transition;
+    use moddedmc_api::{Pos, abi::UPDATE_CLIENTS};
+
+    #[test]
+    fn moisture_transition_preserves_exact_expected_state_and_clients_only_flags() {
+        let pos = Pos { x: 1, y: 2, z: 3 };
+        let mut current = 17;
+        let mut calls = 0;
+        assert!(moisture_transition(pos, 17, 19, |update, expected| {
+            calls += 1;
+            assert_eq!(expected, current);
+            assert_eq!(update.state, 19);
+            assert_eq!(update.flags, UPDATE_CLIENTS);
+            assert_eq!(
+                (update.position.x, update.position.y, update.position.z),
+                (1, 2, 3)
+            );
+            current = update.state;
+            true
+        }));
+        assert_eq!(current, 19);
+        assert!(!moisture_transition(pos, 17, 18, |update, expected| {
+            calls += 1;
+            assert_eq!(update.flags, UPDATE_CLIENTS);
+            assert_ne!(expected, current);
+            false
+        }));
+        assert_eq!(current, 19);
+        assert_eq!(calls, 2);
+        assert!(!moisture_transition(pos, 19, 19, |_, _| {
+            panic!("unchanged moisture must not write")
+        }));
+    }
+}
+
 pub(super) fn random(world: World<'_>, pos: Pos, state: u32) -> Option<()> {
     let ids = states()?;
     let host = HOST.get()?;
@@ -456,10 +513,10 @@ pub(super) fn random(world: World<'_>, pos: Pos, state: u32) -> Option<()> {
             if moisture == MAX_MOISTURE {
                 boost(world, pos, host);
             } else {
-                world.compare_state(pos, state, ids.farmland[MAX_MOISTURE]?);
+                set_moisture(world, pos, state, ids.farmland[MAX_MOISTURE]?);
             }
         } else if moisture > 0 {
-            world.compare_state(pos, state, ids.farmland[moisture - 1]?);
+            set_moisture(world, pos, state, ids.farmland[moisture - 1]?);
         }
     } else if let Some((kind, age)) = colony(ids, state) {
         if age < MAX_COLONY_AGE
