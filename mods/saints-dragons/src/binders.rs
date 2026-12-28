@@ -322,17 +322,98 @@ fn cindervane_bindable(alive: bool, accelerating: bool) -> bool {
     alive && !accelerating
 }
 
-pub fn saved_name(mob: Entity<'_>) -> Option<String> {
-    let bytes = STORAGE.get()?.save(mob)?;
-    let nbt: Compound = fastnbt::from_bytes(&bytes).ok()?;
-    match nbt.get("CustomName")? {
+// Native 26.4.1 serializes text as a compact String or a text Compound
+// with optional style fields and an ordered list of extra components. Bound
+// the new traversal; unsupported input keeps the previous root-text fallback.
+const MAX_LITERAL_NAME_DEPTH: usize = 64;
+const MAX_LITERAL_NAME_NODES: usize = 4096;
+const MAX_LITERAL_NAME_BYTES: usize = 64 * 1024;
+
+fn literal_name_node(value: &Value) -> Option<(&str, &[Value])> {
+    match value {
+        Value::String(text) => Some((text, &[])),
+        Value::Compound(fields) => {
+            if !fields.iter().all(|(key, value)| {
+                matches!(
+                    (key.as_str(), value),
+                    ("text" | "color" | "insertion" | "font", Value::String(_))
+                        | ("extra", Value::List(_))
+                        | (
+                            "bold" | "italic" | "underlined" | "strikethrough" | "obfuscated",
+                            Value::Byte(0 | 1)
+                        )
+                        | ("shadow_color", Value::Int(_))
+                        | ("click_event" | "hover_event", Value::Compound(_))
+                )
+            }) {
+                return None;
+            }
+            let Value::String(text) = fields.get("text")? else {
+                return None;
+            };
+            let children = match fields.get("extra") {
+                Some(Value::List(children)) => children.as_slice(),
+                None => &[],
+                _ => return None,
+            };
+            Some((text, children))
+        }
+        _ => None,
+    }
+}
+
+fn literal_saved_name(value: &Value) -> Option<String> {
+    let mut pending = vec![(value, 0)];
+    let mut seen = 0usize;
+    let mut result = String::new();
+    while let Some((node, depth)) = pending.pop() {
+        seen += 1;
+        if depth > MAX_LITERAL_NAME_DEPTH || seen > MAX_LITERAL_NAME_NODES {
+            return None;
+        }
+        // The native NBT writer wraps compact strings in mixed-type lists
+        // as an exact one-key compound. Only list children can have this shape.
+        let node = match node {
+            Value::Compound(fields)
+                if depth > 0
+                    && fields.len() == 1
+                    && matches!(fields.get(""), Some(Value::String(_))) =>
+            {
+                fields.get("")?
+            }
+            _ => node,
+        };
+        let (text, children) = literal_name_node(node)?;
+        if text.len() > MAX_LITERAL_NAME_BYTES.saturating_sub(result.len())
+            || children.len()
+                > MAX_LITERAL_NAME_NODES
+                    .saturating_sub(seen)
+                    .saturating_sub(pending.len())
+            || (depth == MAX_LITERAL_NAME_DEPTH && !children.is_empty())
+        {
+            return None;
+        }
+        result.push_str(text);
+        pending.extend(children.iter().rev().map(|child| (child, depth + 1)));
+    }
+    Some(result)
+}
+
+fn saved_name_value(value: &Value) -> Option<String> {
+    match value {
         Value::String(name) => Some(name.clone()),
         Value::Compound(display) => match display.get("text") {
-            Some(Value::String(name)) => Some(name.clone()),
+            Some(Value::String(name)) => literal_saved_name(value).or_else(|| Some(name.clone())),
             _ => None,
         },
         _ => None,
     }
+}
+
+pub fn saved_name(mob: Entity<'_>) -> Option<String> {
+    let bytes = STORAGE.get()?.save(mob)?;
+    let nbt: Compound = fastnbt::from_bytes(&bytes).ok()?;
+    saved_name_value(nbt.get("CustomName")?)
 }
 
 /// Match the checkpoint (not just the outer binder's display data) to this click.
@@ -652,6 +733,122 @@ fn release_stacks(
 mod tests {
     use super::*;
     use fastnbt::ByteArray;
+
+    fn literal_component(text: &str, extra: Vec<Value>) -> Value {
+        Value::Compound(Compound::from([
+            ("text".into(), Value::String(text.into())),
+            ("extra".into(), Value::List(extra)),
+        ]))
+    }
+
+    #[test]
+    fn saved_literal_names_include_nested_extra_in_order() {
+        let child = Value::Compound(Compound::from([
+            ("text".into(), Value::String("B".into())),
+            ("extra".into(), Value::List(vec![Value::String("📘".into())])),
+            ("bold".into(), Value::Byte(1)),
+            ("color".into(), Value::String("red".into())),
+            (
+                "hover_event".into(),
+                Value::Compound(Compound::from([
+                    ("action".into(), Value::String("show_text".into())),
+                    ("value".into(), Value::String("not displayed".into())),
+                ])),
+            ),
+        ]));
+        // The heterogeneous logical extra list is serialized as a homogeneous
+        // Compound list with the compact String wrapped under an empty key.
+        let wrapped = Value::Compound(Compound::from([(
+            "".into(),
+            Value::String(" λ".into()),
+        )]));
+        let value = literal_component("A", vec![wrapped, child]);
+        let bytes = fastnbt::to_bytes(&Compound::from([("CustomName".into(), value)])).unwrap();
+        let saved: Compound = fastnbt::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            saved_name_value(&saved["CustomName"]).as_deref(),
+            Some("A λB📘")
+        );
+        assert_eq!(
+            saved_name_value(&literal_component("", vec![Value::String("Child".into())]))
+                .as_deref(),
+            Some("Child")
+        );
+        assert_eq!(
+            saved_name_value(&Value::String("{literal}".into())).as_deref(),
+            Some("{literal}")
+        );
+    }
+
+    #[test]
+    fn unsupported_or_malformed_components_keep_old_root_name() {
+        let translated = Value::Compound(Compound::from([(
+            "translate".into(),
+            Value::String("example.name".into()),
+        )]));
+        assert_eq!(saved_name_value(&translated), None);
+        let mixed = literal_component("Root", vec![Value::String(" partial".into()), translated]);
+        assert_eq!(saved_name_value(&mixed).as_deref(), Some("Root"));
+        for malformed in [
+            Value::Compound(Compound::from([
+                ("text".into(), Value::String("Root".into())),
+                ("extra".into(), Value::String("not a list".into())),
+            ])),
+            Value::Compound(Compound::from([
+                ("text".into(), Value::String("Root".into())),
+                ("selector".into(), Value::String("@s".into())),
+                ("extra".into(), Value::List(vec![Value::String(" ignored".into())])),
+            ])),
+            literal_component("Root", vec![Value::Int(5)]),
+            literal_component(
+                "Root",
+                vec![Value::Compound(Compound::from([(
+                    "".into(),
+                    literal_component("wrapped compound", vec![]),
+                )]))],
+            ),
+        ] {
+            assert_eq!(literal_saved_name(&malformed), None);
+            assert_eq!(saved_name_value(&malformed).as_deref(), Some("Root"));
+        }
+        assert_eq!(saved_name_value(&Value::Int(5)), None);
+    }
+
+    #[test]
+    fn literal_name_traversal_is_bounded_with_legacy_fallback() {
+        let mut nested = Value::String("end".into());
+        for _ in 0..MAX_LITERAL_NAME_DEPTH {
+            nested = literal_component("", vec![nested]);
+        }
+        assert_eq!(literal_saved_name(&nested).as_deref(), Some("end"));
+        let too_deep = literal_component("Root", vec![nested]);
+        assert_eq!(literal_saved_name(&too_deep), None);
+        assert_eq!(saved_name_value(&too_deep).as_deref(), Some("Root"));
+
+        let many = vec![Value::String("x".into()); MAX_LITERAL_NAME_NODES - 1];
+        assert_eq!(
+            literal_saved_name(&literal_component("", many)).map(|name| name.len()),
+            Some(MAX_LITERAL_NAME_NODES - 1)
+        );
+        let too_many = literal_component(
+            "Root",
+            vec![Value::String("x".into()); MAX_LITERAL_NAME_NODES],
+        );
+        assert_eq!(literal_saved_name(&too_many), None);
+        assert_eq!(saved_name_value(&too_many).as_deref(), Some("Root"));
+
+        let full = literal_component(
+            "",
+            vec![Value::String("é".repeat(MAX_LITERAL_NAME_BYTES / 2))],
+        );
+        assert_eq!(
+            literal_saved_name(&full).map(|name| name.len()),
+            Some(MAX_LITERAL_NAME_BYTES)
+        );
+        let too_long = literal_component("Root", vec![full]);
+        assert_eq!(literal_saved_name(&too_long), None);
+        assert_eq!(saved_name_value(&too_long).as_deref(), Some("Root"));
+    }
 
     fn snapshot(binder: &Binder, owner: [u8; 16]) -> Compound {
         let mut state = vec![1, 0, 1]; // Oldest supported tamed state, including a saddle.
