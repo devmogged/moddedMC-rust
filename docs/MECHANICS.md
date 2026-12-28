@@ -1202,6 +1202,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Create: Enchantment Industry
 - [x] Grindstone draining
 - [x] Experience fluids, hatch and basin
+- [ ] Experience Hatch configured plain fluid unit: an ordinary marked Water Bucket ghost is refused without its effective unit map, admitted without consuming the sample with a seven-millibucket unit, and keeps the released finite, unlimited and remainder-floor XP transfers through cold reopen; removing the map refuses exchange without deleting the saved filter or tank contents.
 - [x] Experience lantern
 - [x] Printer books, names, paper, capacity, fluid family, pipes and [client sound](../tests/client/cei-printer-sound.txt)
 - [x] [Printer schematics on depots](../tests/scenarios/cei-printer-schematic-normal.txt), including template components, ink cost, a full buffer and [overflow recovery](../tests/scenarios/cei-printer-schematic-after-drop-entity-persist.txt)

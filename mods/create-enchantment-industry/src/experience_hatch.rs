@@ -12,7 +12,6 @@ use moddedmc_api::{
 use std::{collections::HashMap, sync::OnceLock};
 
 const HATCH: Hatch = Hatch("create_enchantment_industry:experience_hatch");
-const XP: &str = "create_enchantment_industry:experience";
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static EXPERIENCE: OnceLock<PlayerExperience> = OnceLock::new();
 
@@ -61,6 +60,7 @@ unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, _: u64, bytes: abi::Str
 fn proposal(
     world: World<'_>,
     pos: Pos,
+    fluid: &str,
     amount: u32,
     drain: bool,
 ) -> Option<(Pos, EntitySnapshot, Vec<u8>, u32)> {
@@ -96,7 +96,7 @@ fn proposal(
             owner,
             old.state,
             abi::Str::new(&old.nbt),
-            abi::Str::from(XP),
+            abi::Str::from(fluid),
             amount,
             drain,
             abi::Sink {
@@ -134,39 +134,30 @@ pub fn use_block(ctx: &mut UseBlock<'_>) -> BlockUseResult {
     else {
         return BlockUseResult::Fail;
     };
-    // The currently registered ordinary experience fluid is the default,
-    // or may be selected by a ghost sample of a Bottle o' Enchanting.
-    if !crate::hatch_controls::ordinary_filter(&data) {
+    // Resolve the current effective map on every use. A removed map entry
+    // leaves the saved ghost intact but disables its exchange.
+    let Some((fluid, unit)) = crate::hatch_controls::selected_fluid(&data) else {
         return BlockUseResult::Fail;
-    }
+    };
     let scroll = match data.get("Scroll") {
         Some(Value::Int(value)) if *value >= 0 => *value as u32,
         None => 0,
         _ => return BlockUseResult::Fail,
     };
-    let limit = HatchLimit::experience(scroll);
-    let raw = if ctx.sneaking {
-        limit.drain_raw()
+    let limit = if unit == 1 {
+        HatchLimit::experience(scroll)
     } else {
-        limit.fill_raw(balance as u32)
+        HatchLimit { scroll, unit }
     };
-    let Ok(raw) = raw else {
+    let Ok(max) = limit.bounded_mb(balance, ctx.sneaking) else {
         return BlockUseResult::Fail;
     };
-    let max = (raw / RAW_PER_MB).min(i64::from(if ctx.sneaking {
-        i32::MAX - balance
-    } else {
-        balance
-    })) as u32;
     let pos = attached(ctx.position, facing);
-    let Some((owner, old, next, moved)) = proposal(ctx.world, pos, max, ctx.sneaking) else {
+    let Some((owner, old, next, moved)) = proposal(ctx.world, pos, &fluid, max, ctx.sneaking) else {
         return BlockUseResult::Pass;
     };
-    let delta = if ctx.sneaking {
-        moved as i32
-    } else {
-        -(moved as i32)
-    };
+    let points = (moved / unit) as i32;
+    let delta = if ctx.sneaking { points } else { -points };
     if !xp.compare(&player, balance, delta) {
         return BlockUseResult::Fail;
     }
@@ -201,6 +192,30 @@ impl HatchLimit {
         Self { scroll, unit: 1 }
     }
 
+    fn bounded_mb(self, balance: i32, drain: bool) -> Result<u32, ExperienceError> {
+        let available = u32::try_from(balance).map_err(|_| ExperienceError::Overflow)?;
+        if self.unit == 0 {
+            return Ok(0);
+        }
+        let raw = if drain {
+            self.drain_raw()?
+        } else {
+            self.fill_raw(available)?
+        };
+        // The release credits floor(mB / unit), including a possible
+        // nonzero fluid movement with zero points. Leave room for that
+        // remainder without overflowing the existing signed XP balance.
+        let cap = if drain {
+            u64::from(i32::MAX as u32 - available) * u64::from(self.unit)
+                + u64::from(self.unit - 1)
+        } else {
+            u64::from(available) * u64::from(self.unit)
+        };
+        Ok(((raw / RAW_PER_MB) as u64)
+            .min(cap)
+            .min(u64::from(u32::MAX)) as u32)
+    }
+
     pub fn drain_raw(self) -> Result<i64, ExperienceError> {
         if self.unit == 0 {
             return Ok(0);
@@ -228,5 +243,26 @@ impl HatchLimit {
                 .ok_or(ExperienceError::Overflow)?
         };
         mb.checked_mul(RAW_PER_MB).ok_or(ExperienceError::Overflow)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mapped_hatch_amounts_keep_release_unlimited_and_partial_rounding() {
+        let finite = HatchLimit { scroll: 1, unit: 7 };
+        let unlimited = HatchLimit { scroll: 0, unit: 7 };
+        assert_eq!(finite.bounded_mb(35, false), Ok(70));
+        assert_eq!(finite.bounded_mb(4, false), Ok(28));
+        assert_eq!(finite.bounded_mb(35, true), Ok(70));
+        assert_eq!(unlimited.bounded_mb(35, false), Ok(35));
+        assert_eq!(35 / unlimited.unit, 5);
+        assert_eq!(3 / finite.unit, 0);
+        assert_eq!(unlimited.bounded_mb(i32::MAX, true), Ok(6));
+        assert_eq!(HatchLimit::experience(1).bounded_mb(35, false), Ok(10));
+        assert_eq!(HatchLimit::experience(0).bounded_mb(35, false), Ok(35));
+        assert_eq!(HatchLimit::experience(0).bounded_mb(i32::MAX, true), Ok(0));
     }
 }
