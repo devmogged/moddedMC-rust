@@ -6,9 +6,10 @@ use std::collections::HashMap;
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    content::{self, Block, Content, ContentEvent, ShapeBox, State, World},
+    content::{self, Block, Content, ContentEvent, EntitySnapshot, ShapeBox, State, World},
     entities::{ENTITY_ALIVE, Entity},
     interaction::{BlockUseResult, UseBlock},
+    mobs, player_transactions,
 };
 
 use super::{network::FluidHandler, pipe_connection::FluidStack, smart_tank, tank::TankInventory};
@@ -19,7 +20,7 @@ use crate::{
     },
     depot, face_axis,
     kinetics::{Kind, Kinetics},
-    offset,
+    manual_machine_pickup, offset,
     processing_recipes::item_id,
 };
 
@@ -226,6 +227,122 @@ impl ItemDrain {
             Value::Int(self.processing_ticks),
         );
         Some(())
+    }
+
+    /// The ordinary paid retrieval path is limited to a stationary, completed
+    /// transport row. A dirty or changed saved image is a refusal, not a
+    /// second attempt through the detached legacy give.
+    fn ordinary_reclaim_candidate(&self) -> bool {
+        self.processing_ticks == 0
+            && self.held.as_ref().is_some_and(|held| {
+                held.pos.to_bits() == 1.0f32.to_bits()
+                    && [1.0f32, 1.0 - MOVEMENT]
+                        .into_iter()
+                        .any(|position| held.prev_pos.to_bits() == position.to_bits())
+                    && held.offset.is_finite()
+                    && held.prev_offset.is_finite()
+                    && (2..=5).contains(&held.in_direction)
+                    && !held.locked
+                    && !held.locked_externally
+                    && held.fan_processing.is_none()
+            })
+    }
+
+    fn prepare_ordinary_reclaim(&self, before: &EntitySnapshot) -> Option<(Value, Vec<u8>)> {
+        if self.dirty || !self.ordinary_reclaim_candidate() {
+            return None;
+        }
+        let held = self.held.as_ref()?;
+        let mut fields = fastnbt::from_bytes::<HashMap<String, Value>>(&before.nbt).ok()?;
+        if fields.get("ProcessingTicks") != Some(&Value::Int(0))
+            || !manual_machine_pickup::stack_shape(&held.item)
+        {
+            return None;
+        }
+        let live = fastnbt::to_value(held).ok()?;
+        let mut saved = fields.get("HeldItem")?.clone();
+        // Once an outlet refuses a stopped item, its next normal tick only
+        // settles PrevPos from the prior movement step; it need not save.
+        // Normalize just that exact interpolation, never the item or locks.
+        if let (Value::Compound(saved_fields), Value::Compound(live_fields)) = (&mut saved, &live)
+            && saved_fields.get("PrevPos") == Some(&Value::Float(1.0 - MOVEMENT))
+            && live_fields.get("PrevPos") == Some(&Value::Float(1.0))
+        {
+            saved_fields.insert("PrevPos".to_owned(), Value::Float(1.0));
+        }
+        if saved != live {
+            return None;
+        }
+        fields.remove("HeldItem")?;
+        Some((held.item.clone(), fastnbt::to_bytes(&fields).ok()?))
+    }
+
+    /// The staged and detached native callbacks must admit the same actual
+    /// ordinary actor. Once admitted, refusal must never retry legacy give.
+    fn ordinary_reclaim(&mut self, context: &UseBlock<'_>) -> Option<BlockUseResult> {
+        if !context.main_hand
+            || context.creative
+            || context.sneaking
+            || !self.ordinary_reclaim_candidate()
+        {
+            return None;
+        }
+        let player = context.player?;
+        if player.is_simulated_player()
+            || mobs::require().ok().and_then(|api| api.game_mode(player)) != Some(0)
+        {
+            return None;
+        }
+        let selected = player.player_selected_slot().filter(|slot| *slot < 9)?;
+        if player.player_inventory_item(selected).is_some()
+            || player.player_inventory_item(40).is_some()
+        {
+            return None;
+        }
+        // The staged use cannot publish an ordinary durable give through a
+        // borrowed hand copy. The exact Drain default dispatcher below
+        // admits the detached callback only for this same live actor.
+        if context.with_item {
+            return Some(BlockUseResult::TryEmptyHand);
+        }
+        let Some(inventory) = player_transactions::require_archive_transfers()
+            .ok()
+            .and_then(|api| api.snapshot(player))
+        else {
+            return Some(BlockUseResult::Consume);
+        };
+        if u32::from(inventory.selected) != selected
+            || !inventory
+                .slots
+                .get(usize::from(inventory.selected))
+                .is_some_and(Vec::is_empty)
+            || !inventory.slots.get(40).is_some_and(Vec::is_empty)
+            || !inventory.cursor.is_empty()
+        {
+            return Some(BlockUseResult::Consume);
+        }
+        Some(self.reclaim_player(context, player))
+    }
+
+    fn reclaim_player(&mut self, context: &UseBlock<'_>, player: Entity<'_>) -> BlockUseResult {
+        let (world, pos) = (context.world, context.position);
+        let Some(before) = world
+            .entity_snapshot(pos)
+            .filter(|before| before.state == context.state)
+        else {
+            return BlockUseResult::Consume;
+        };
+        let Some((item, replacement)) = self.prepare_ordinary_reclaim(&before) else {
+            return BlockUseResult::Consume;
+        };
+        if !manual_machine_pickup::give(world, pos, player, &before, &replacement, &item) {
+            return BlockUseResult::Consume;
+        }
+        if let Some(held) = self.held.take() {
+            remove_display(world, &held);
+        }
+        self.dirty = false;
+        BlockUseResult::Success
     }
 
     pub(crate) fn prepare_basin_arrival(
@@ -506,6 +623,22 @@ pub fn event(world: World<'_>, drains: &mut FxHashMap<Pos, ItemDrain>, event: &C
     }
 }
 
+/// The native default callback supplies a detached empty stack after
+/// TryEmptyHand. Never route this phase through ordinary fluid or legacy
+/// item return: a real nonempty/unsupported actor leaves it unhandled.
+pub(crate) fn use_ordinary_empty(
+    drains: &mut FxHashMap<Pos, ItemDrain>,
+    context: &UseBlock<'_>,
+) -> BlockUseResult {
+    if context.with_item || context.stack.count() != 0 || context.stack.read().is_some() {
+        return BlockUseResult::Pass;
+    }
+    drains
+        .get_mut(&context.position)
+        .and_then(|drain| drain.ordinary_reclaim(context))
+        .unwrap_or(BlockUseResult::Pass)
+}
+
 pub fn use_item_on(
     drains: &mut FxHashMap<Pos, ItemDrain>,
     context: &mut UseBlock<'_>,
@@ -515,6 +648,7 @@ pub fn use_item_on(
         .as_deref()
         .and_then(|bytes| fastnbt::from_bytes::<Value>(bytes).ok());
     let Some((fluid, output)) = item.as_ref().and_then(emptying) else {
+        let was_empty_handed = bytes.is_none() && context.stack.count() == 0;
         if let Some(bytes) = bytes
             && STACKS
                 .get()
@@ -526,6 +660,11 @@ pub fn use_item_on(
         let drain = drains
             .entry(context.position)
             .or_insert_with(|| ItemDrain::load(context.world, context.position));
+        if was_empty_handed
+            && let Some(result) = drain.ordinary_reclaim(context)
+        {
+            return result;
+        }
         if let Some(held) = &drain.held {
             if !held.bytes().is_some_and(|bytes| context.give(&bytes)) {
                 return BlockUseResult::Fail;
@@ -567,4 +706,113 @@ pub fn use_item_on(
         }
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod ordinary_reclaim_tests {
+    use super::*;
+
+    fn paid() -> ItemDrain {
+        let held = fastnbt::from_value(&fastnbt::nbt!({
+            "Item": {"id": "minecraft:copper_ingot", "count": 1i32,
+                "components": {"minecraft:custom_data": {"DrainReclaim": 9301i32}}},
+            "Pos": 1.0f32,
+            "PrevPos": 1.0f32,
+            "Offset": 0.015f32,
+            "PrevOffset": 0.015f32,
+            "InSegment": 0i32,
+            "InDirection": 3i32,
+            "Angle": 51i32,
+        }))
+        .unwrap();
+        ItemDrain {
+            held: Some(held),
+            ..ItemDrain::default()
+        }
+    }
+
+    fn saved(drain: &ItemDrain) -> HashMap<String, Value> {
+        let mut fields = HashMap::from([
+            (
+                "Tanks".to_owned(),
+                Value::List(vec![fastnbt::nbt!({"TankContent": {"Fluid": {
+                    "id": "minecraft:water", "amount": 1000i32,
+                }}})]),
+            ),
+            ("Other".to_owned(), Value::String("preserved".to_owned())),
+        ]);
+        drain.store_held(&mut fields).unwrap();
+        fields
+    }
+
+    fn snapshot(fields: &HashMap<String, Value>) -> EntitySnapshot {
+        EntitySnapshot {
+            state: 17,
+            incarnation: 3,
+            nbt: fastnbt::to_bytes(fields).unwrap(),
+        }
+    }
+
+    #[test]
+    fn ordinary_reclaim_removes_only_the_exact_saved_held_row() {
+        let drain = paid();
+        let mut fields = saved(&drain);
+        let (item, replacement) = drain.prepare_ordinary_reclaim(&snapshot(&fields)).unwrap();
+        assert_eq!(&item, &drain.held.as_ref().unwrap().item);
+        fields.remove("HeldItem");
+        assert_eq!(
+            fastnbt::from_bytes::<HashMap<String, Value>>(&replacement).unwrap(),
+            fields
+        );
+        assert!(drain.held.is_some());
+        assert!(!drain.dirty);
+    }
+
+    #[test]
+    fn ordinary_reclaim_allows_only_the_final_previous_position_settle() {
+        let drain = paid();
+        let mut fields = saved(&drain);
+        let Value::Compound(row) = fields.get_mut("HeldItem").unwrap() else {
+            panic!("transport row");
+        };
+        row.insert("PrevPos".to_owned(), Value::Float(1.0 - MOVEMENT));
+        assert!(drain.prepare_ordinary_reclaim(&snapshot(&fields)).is_some());
+        for (key, value) in [
+            ("PrevPos", Value::Float(0.5)),
+            ("Pos", Value::Float(1.0 - MOVEMENT)),
+            ("InDirection", Value::Int(2)),
+            (
+                "Item",
+                fastnbt::nbt!({"id": "minecraft:iron_ingot", "count": 1i32}),
+            ),
+        ] {
+            let mut changed = fields.clone();
+            let Value::Compound(row) = changed.get_mut("HeldItem").unwrap() else {
+                panic!("transport row");
+            };
+            row.insert(key.to_owned(), value);
+            assert!(
+                drain
+                    .prepare_ordinary_reclaim(&snapshot(&changed))
+                    .is_none()
+            );
+        }
+        fields.insert("ProcessingTicks".to_owned(), Value::Int(1));
+        assert!(drain.prepare_ordinary_reclaim(&snapshot(&fields)).is_none());
+    }
+
+    #[test]
+    fn ordinary_reclaim_refuses_dirty_and_active_transport() {
+        let mut drain = paid();
+        let before = snapshot(&saved(&drain));
+        drain.dirty = true;
+        assert!(drain.ordinary_reclaim_candidate());
+        assert!(drain.prepare_ordinary_reclaim(&before).is_none());
+        drain.dirty = false;
+        drain.processing_ticks = 1;
+        assert!(!drain.ordinary_reclaim_candidate());
+        drain.processing_ticks = 0;
+        drain.held.as_mut().unwrap().locked = true;
+        assert!(!drain.ordinary_reclaim_candidate());
+    }
 }
