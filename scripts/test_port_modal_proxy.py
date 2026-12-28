@@ -166,9 +166,12 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                      "source_verified_after": True, "metadata": [
                          {"path": artifact, "bytes": 0, "sha256": hashlib.sha256(b"").hexdigest()}]},
                 ]
+                cargo_raw = "".join(json.dumps(event) + "\n" for event in events[:-1]).encode()
+                events[-1].update(cargo_elapsed_ns=1_000_000, cargo_json_bytes=len(cargo_raw),
+                                  cargo_json_sha256=hashlib.sha256(cargo_raw).hexdigest())
                 return {"exit_code": 0, "terminal_exit_code": 0, "workspace_verified": True,
                         "sandbox": "fake-only", "stdout": "release: 1.100.0\nhost: x86_64-unknown-linux-gnu\n"
-                        "cargo 1.100.0 (fixture)\n" + "\n".join(json.dumps(event) for event in events),
+                        "cargo 1.100.0 (fixture)\n" + "\n".join(json.dumps(event) for event in events) + "\n",
                         "stderr": ""}
 
             invoker = mock.Mock(side_effect=invoke)
@@ -190,14 +193,28 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                 payload = invoker.call_args.args[0]
                 stale = dict(report["actual"], terminal_exit_code=None)
                 self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
-                stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace('"fresh": false',
-                                                                                       '"fresh": true'))
+                def bind_raw_receipt(stdout):
+                    lines = stdout.splitlines(keepends=True)
+                    cargo = "".join(line for line in lines if line.startswith("{")
+                                    and "reason" in json.loads(line)).encode()
+                    for i, line in enumerate(lines):
+                        if line.startswith("{") and json.loads(line).get("mmc_public_check") == 1:
+                            receipt = json.loads(line)
+                            receipt.update(cargo_json_bytes=len(cargo), cargo_json_sha256=hashlib.sha256(cargo).hexdigest())
+                            lines[i] = json.dumps(receipt) + "\n"
+                    return "".join(lines)
+
+                changed = report["actual"]["stdout"].replace('"fresh": false', '"fresh": true')
+                self.assertFalse(modal_proxy._validate_public_check_result(dict(report["actual"], stdout=changed),
+                                                                         payload))
+                stale = dict(report["actual"], stdout=bind_raw_receipt(changed))
                 self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
                 stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace(
                     '"source_verified_after": true', '"source_verified_after": false'))
                 self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
-                stale = dict(report["actual"], stdout=report["actual"]["stdout"].replace(
-                    "/tmp/mmc-public-target/debug/deps/libdemo.rmeta", "/tmp/mmc-public-target/../libdemo.rmeta"))
+                traversal = report["actual"]["stdout"].replace(
+                    "/tmp/mmc-public-target/debug/deps/libdemo.rmeta", "/tmp/mmc-public-target/../libdemo.rmeta")
+                stale = dict(report["actual"], stdout=bind_raw_receipt(traversal))
                 self.assertFalse(modal_proxy._validate_public_check_result(stale, payload))
                 with self.assertRaisesRegex(ValueError, "not independently public"):
                     modal_proxy.public_check(repo, manifest, sha, "acct-test", "workspace-test",

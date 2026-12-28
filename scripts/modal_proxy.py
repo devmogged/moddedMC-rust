@@ -984,6 +984,7 @@ src=/tmp/mmc-public-src
 target=/tmp/mmc-public-target
 home=/tmp/mmc-public-cargo-home
 bin=/usr/local/rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin
+export PATH="$bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 mkdir "$src" "$target" "$home"
 (cd /pilot && sha256sum --check --strict --quiet source.sha256)
 test "$(sha256sum /pilot/source.tar | cut -d ' ' -f 1)" = "$archive_sha"
@@ -999,26 +1000,30 @@ verify_source() {
 verify_source
 "$bin/rustc" -Vv
 "$bin/cargo" --version
+check_start=$(date +%s%N)
 set +e
-env -i PATH="$bin:/usr/bin:/bin" HOME="$home" CARGO_HOME="$home" CARGO_TARGET_DIR="$target" \
-    RUSTC="$bin/rustc" RUSTDOC="$bin/rustdoc" CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse \
-    CARGO_NET_RETRY=0 "$bin/cargo" check --locked --tests -p "$package" --message-format=json \
+env -i PATH="$PATH" HOME="$home" CARGO_HOME="$home" CARGO_TARGET_DIR="$target" \
+    RUSTC="$bin/rustc" RUSTDOC="$bin/rustdoc" RUSTUP_HOME=/usr/local/rustup \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse CARGO_NET_RETRY=0 CARGO_HTTP_TIMEOUT=30 \
+    CARGO_BUILD_JOBS=4 "$bin/cargo" check --locked --tests -p "$package" --message-format=json \
     > /tmp/mmc-public-cargo.json
 rc=$?
 set -e
+check_end=$(date +%s%N)
 cat /tmp/mmc-public-cargo.json
 if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 verify_source
-python3 - "$src/$manifest" "$target" "$count" "$archive_sha" "$lock_sha" "$checksums_sha" <<'PY'
+python - "$src/$manifest" "$target" "$count" "$archive_sha" "$lock_sha" "$checksums_sha" "$((check_end-check_start))" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
-manifest, target, count, archive_sha, lock_sha, checksums_sha = sys.argv[1:]
+manifest, target, count, archive_sha, lock_sha, checksums_sha, elapsed_ns = sys.argv[1:]
 target = Path(target)
+raw = Path("/tmp/mmc-public-cargo.json").read_bytes()
 selected = []
 finished = []
-for line in Path("/tmp/mmc-public-cargo.json").read_text().splitlines():
+for line in raw.splitlines():
     event = json.loads(line)
     if event.get("reason") == "build-finished":
         finished.append(event.get("success") is True)
@@ -1037,7 +1042,9 @@ if finished != [True] or not selected:
     raise SystemExit("no fresh selected successful Cargo test-check metadata")
 print(json.dumps({"mmc_public_check": 1, "files": int(count), "archive_sha256": archive_sha,
                   "lock_sha256": lock_sha, "checksums_sha256": checksums_sha,
-                  "source_verified_after": True, "metadata": selected}))
+                  "source_verified_after": True, "metadata": selected,
+                  "cargo_elapsed_ns": int(elapsed_ns), "cargo_json_bytes": len(raw),
+                  "cargo_json_sha256": hashlib.sha256(raw).hexdigest()}))
 PY
 '''
 
@@ -1156,8 +1163,9 @@ def _validate_public_check_result(actual: dict[str, Any], payload: dict[str, Any
             or "host: x86_64-unknown-linux-gnu" not in stdout.splitlines()
             or not any(line.startswith("cargo 1.100.0 ") for line in stdout.splitlines())):
         return False
+    json_lines = [line for line in stdout.splitlines(keepends=True) if line.startswith("{")]
     try:
-        events = [json.loads(line, object_pairs_hook=unique) for line in stdout.splitlines() if line.startswith("{")]
+        events = [json.loads(line, object_pairs_hook=unique) for line in json_lines]
     except (TypeError, ValueError):
         return False
     if not all(isinstance(event, dict) for event in events):
@@ -1167,6 +1175,12 @@ def _validate_public_check_result(actual: dict[str, Any], payload: dict[str, Any
                               if event.get("reason") == "build-finished"] != [True]:
         return False
     receipt = receipts[0]
+    cargo_raw = "".join(line for line, event in zip(json_lines, events, strict=True) if "reason" in event).encode()
+    elapsed_ns = receipt.get("cargo_elapsed_ns")
+    if (type(elapsed_ns) is not int or not 0 < elapsed_ns <= PUBLIC_CHECK_TIMEOUT * 1_000_000_000
+            or receipt.get("cargo_json_bytes") != len(cargo_raw)
+            or receipt.get("cargo_json_sha256") != hashlib.sha256(cargo_raw).hexdigest()):
+        return False
     if (receipt.get("files") != payload["file_count"]
             or receipt.get("archive_sha256") != payload["archive_sha256"]
             or receipt.get("lock_sha256") != payload["lock_sha256"]
