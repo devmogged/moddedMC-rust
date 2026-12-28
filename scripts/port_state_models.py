@@ -607,6 +607,11 @@ def select(jar, policy, *, expected=None):
                 raise ValueError(f"{pattern}: inconsistent {kind} domain for {axis}")
             if kind == "enum":
                 name = axis.title().replace("_", "")
+                # The ordinary model function always returns Option. The
+                # local multipart registration also returns Result when emitted.
+                # An enum with the same name shadows that prelude type in Rust.
+                if name == "Option" or (name == "Result" and projected is not None and projected[3]):
+                    raise ValueError(f"{pattern}: enum domain type {name} shadows a generated return type")
                 if enum_names.setdefault(name, axis) != axis:
                     raise ValueError(f"{pattern}: ambiguous Rust domain type {name}")
             bindings[axis] = binding
