@@ -641,7 +641,11 @@ fn default_golem_census_allows_one_existing_recruit() -> Result<(), &'static str
     let explicit = parse(r#"{"MaxSpawnRecruitsInVillage":1}"#).ok_or("explicit default")?;
     assert_eq!(absent.max_village_recruits, None);
     assert_eq!(explicit.max_village_recruits, Some(1));
-    for configured in [None, absent.max_village_recruits, explicit.max_village_recruits] {
+    for configured in [
+        None,
+        absent.max_village_recruits,
+        explicit.max_village_recruits,
+    ] {
         assert!(!golem_census_full_with_limit(0, configured));
         assert!(!golem_census_full_with_limit(1, configured));
         assert!(golem_census_full_with_limit(2, configured));
