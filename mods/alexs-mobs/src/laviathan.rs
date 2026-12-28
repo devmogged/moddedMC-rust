@@ -27,7 +27,7 @@ const TACK: &str = "alexsmobs:straddle_helmet";
 const SADDLE: &str = "alexsmobs:straddle_saddle";
 const MASS_TRANSIT: &str = "alexsmobs:laviathan_four_passengers";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct State {
     obsidian: bool,
@@ -46,14 +46,11 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
 
     fn save(&self, mob: Entity<'_>) -> bool {
-        let (Ok(m), Ok(b)) = (mobs::require(), serde_json::to_vec(self)) else {
-            return false;
-        };
-        m.set_state(mob, &b)
+        crate::save_mob_state_cached(mob, self)
     }
 
     fn equip(&mut self, item: &str, adult: bool) -> bool {

@@ -20,7 +20,7 @@ pub fn sync_hand(mob: Entity<'_>, stack: &[u8]) {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(super) struct Held {
     pub stack: Vec<u8>,
     pub thrower: Option<[u8; 16]>,
@@ -48,7 +48,7 @@ fn int(nbt: &MobNbt, key: &str) -> i32 {
     }
 }
 impl Held {
-    pub fn load(mob: Entity<'_>) -> Self {
+    pub fn load_uncached(mob: Entity<'_>) -> Self {
         if let Ok(mobs) = mobs::require()
             && matches!(
                 mobs.kind(mob),
@@ -61,6 +61,9 @@ impl Held {
         mob.data("alexsmobs:pack2_held")
             .as_deref()
             .map_or_else(Self::default, Self::decode)
+    }
+    pub fn load(mob: Entity<'_>) -> Self {
+        crate::load_mob_state_cached_custom(mob, Self::load_uncached)
     }
     pub fn decode(bytes: &[u8]) -> Self {
         let nbt = fastnbt::from_bytes::<MobNbt>(bytes).unwrap_or_default();
@@ -84,17 +87,19 @@ impl Held {
         }
     }
     pub fn save(&self, mob: Entity<'_>) -> bool {
-        self.encode().is_some_and(|bytes| {
-            if let Ok(mobs) = mobs::require()
-                && matches!(
-                    mobs.kind(mob),
-                    Some(super::pack2::CROW | super::pack2::RACCOON)
-                )
-            {
-                mobs.set_state(mob, &bytes)
-            } else {
-                mob.set_data("alexsmobs:pack2_held", &bytes)
-            }
+        crate::save_mob_state_cached_custom(mob, self, |mob, state| {
+            state.encode().is_some_and(|bytes| {
+                if let Ok(mobs) = mobs::require()
+                    && matches!(
+                        mobs.kind(mob),
+                        Some(super::pack2::CROW | super::pack2::RACCOON)
+                    )
+                {
+                    mobs.set_state(mob, &bytes)
+                } else {
+                    mob.set_data("alexsmobs:pack2_held", &bytes)
+                }
+            })
         })
     }
     pub fn encode(&self) -> Option<Vec<u8>> {
@@ -169,6 +174,37 @@ pub fn nearest(
         at.map(|v| v - range),
         at.map(|v| v + range),
         mob.id(),
+    )
+    .into_iter()
+    .filter_map(|id| {
+        api.with_entity(world, id, |e| {
+            let p = e.view()?.position;
+            let d2 = distance_squared(at, p);
+            (d2 <= max_d2 && accept(e)).then_some((id, p, d2))
+        })
+        .flatten()
+    })
+    .min_by(|a, b| a.2.total_cmp(&b.2))
+    .map(|(id, p, _)| (id, p))
+}
+pub fn nearest_mob(
+    world: World<'_>,
+    mob: Entity<'_>,
+    range: f64,
+    accept: impl Fn(Entity<'_>) -> bool,
+) -> Option<(i32, [f64; 3])> {
+    let api = entities::require().ok()?;
+    let at = mob.view()?.position;
+    let max_d2 = range * range;
+    api.entities_matching(
+        world,
+        at.map(|v| v - range),
+        at.map(|v| v + range),
+        mob.id(),
+        entities::ENTITY_HANGING
+            | entities::ENTITY_PUSH_IGNORED
+            | entities::ENTITY_NON_LIVING
+            | entities::ENTITY_IS_PLAYER,
     )
     .into_iter()
     .filter_map(|id| {

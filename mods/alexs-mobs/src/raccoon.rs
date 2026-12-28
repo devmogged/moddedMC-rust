@@ -218,7 +218,7 @@ struct MerchantRaid {
     flee_until: i64,
 }
 
-fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[u8]) -> bool {
+fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &Held) -> bool {
     let (Ok(mobs), Ok(ai), Ok(entities), Ok(offers), Some(now), Some(view)) = (
         mobs::require(),
         mob_ai::require(),
@@ -245,7 +245,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
         return false;
     }
     let golem_nearby = || {
-        items::nearest(world, mob, 25., |golem| {
+        items::nearest_mob(world, mob, 25., |golem| {
             golem.registry_id() == "minecraft:iron_golem" && golem.is_attackable() == Some(true)
         })
         .is_some()
@@ -256,7 +256,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
         }
         raid.next_search = now.saturating_add(150);
         if !golem_nearby() {
-            raid.target = items::nearest(world, mob, 20., |merchant| {
+            raid.target = items::nearest_mob(world, mob, 20., |merchant| {
                 matches!(
                     merchant.registry_id(),
                     "minecraft:villager" | "minecraft:wandering_trader"
@@ -317,7 +317,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
                         let Ok(stack) = fastnbt::to_bytes(&stack) else {
                             return false;
                         };
-                        if mobs.state(mob).as_deref().unwrap_or_default() != before {
+                        if Held::load_uncached(mob) != *before {
                             return false;
                         }
                         let mut held = state.clone();
@@ -326,10 +326,7 @@ fn merchant_raid(world: World<'_>, mob: Entity<'_>, state: &mut Held, before: &[
                         held.ticks = 0;
                         held.timer = 120 + random(60) as i32;
                         held.perch = None;
-                        if !held
-                            .encode()
-                            .is_some_and(|bytes| mobs.set_state(mob, &bytes))
-                        {
+                        if !held.save(mob) {
                             return false;
                         }
                         *state = held;
@@ -527,12 +524,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
         return;
     };
-    let before = mobs.state(mob).unwrap_or_default();
-    let mut s = if before.is_empty() {
-        Held::load(mob)
-    } else {
-        Held::decode(&before)
-    };
+    let mut s = Held::load(mob);
+    let before = s.clone();
     let previous_stack = s.stack.clone();
     let command = command(mob);
     let sitting = sitting(mob);
@@ -687,6 +680,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                         after.timer = 10;
                         after.ticks = 0;
                         after.perch = None;
+                        let before_bytes = mobs.state(mob).unwrap_or_default();
                         if after.encode().is_some_and(|state| {
                             extract.extract(
                                 mob,
@@ -695,10 +689,11 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
                                 slot,
                                 &expected,
                                 1,
-                                &before,
+                                &before_bytes,
                                 &state,
                             )
                         }) {
+                            crate::update_mob_state_cache(mob, &after);
                             items::sync_hand(mob, &after.stack);
                             ai.stop(mob);
                             return;
@@ -772,9 +767,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
             "",
         );
     }
-    if let Some(bytes) = s.encode()
-        && (bytes == before || mobs.set_state(mob, &bytes))
-    {
+    if s.save(mob) {
         if let Some(owner) = s.owner {
             mobs.update_native_pet(mob, owner, sitting);
         }
@@ -784,13 +777,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
 }
 pub(super) fn travel(mob: Entity<'_>) -> Option<[f64; 3]> {
-    let state = mobs::require()
-        .ok()?
-        .state(mob)
-        .filter(|state| !state.is_empty());
-    let held = state
-        .as_deref()
-        .map_or_else(|| Held::load(mob), Held::decode);
+    let held = Held::load(mob);
     (held.animation == 1 || (held.owner.is_some() && sitting(mob))).then_some([0.; 3])
 }
 pub(super) fn register(

@@ -34,7 +34,7 @@ pub(super) fn ensure_anaconda(world: World<'_>, head: Entity<'_>) {
 type Uuid = [u8; 16];
 static BONE_TRANSFERS: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Chain {
     pub count: usize,
