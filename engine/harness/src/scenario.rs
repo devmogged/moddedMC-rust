@@ -1573,7 +1573,10 @@ mod one_tunnel_scenario_tests {
             ))
             .err()
             .unwrap_or_default();
-            assert!(error.contains("relative destination"), "config-update {dest}");
+            assert!(
+                error.contains("relative destination"),
+                "config-update {dest}"
+            );
         }
         for dest in [
             "console.toml",
