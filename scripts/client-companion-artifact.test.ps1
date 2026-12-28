@@ -235,6 +235,78 @@ try {
     $noBuild = { throw 'unexpected second build' }
     $verified = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $prepared.Record.jar_sha256
     Assert-That ($verified.Origin -ceq 'local-cache') 'the actual launcher must reuse a valid prepared jar'
+    if ($PSVersionTable.PSEdition -ceq 'Core' -and -not $IsWindows) {
+        $linkCommand = (Get-Command ln -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        $expectedFailure = 'Companion Unix artifact must be a regular file with exactly one link.'
+        $buildCalls = [Collections.Generic.List[string]]::new()
+        $verifiedInput = $prepared.Record.input_sha256
+        Assert-That ($null -ne (Get-VerifiedCompanionReceipt $paths $verifiedInput $expected $true)) 'The direct owned cache control must qualify before alias tests.'
+        $forbiddenBuild = { $buildCalls.Add('build'); return 0 }
+        foreach ($kind in @('jar','receipt')) {
+            $artifactPath = if ($kind -ceq 'jar') { $paths.Jar } else { $paths.Receipt }
+            $alias = Join-Path $directory "hard-$kind"
+            $hash = Get-CompanionFileHash $artifactPath
+            & $linkCommand $artifactPath $alias
+            Assert-That ($LASTEXITCODE -eq 0) "Could not create the owned $kind hardlink fixture."
+            try {
+                $stat = (Get-Item -LiteralPath $alias -Force).UnixStat
+                Assert-That ([string]$stat.ItemType -ceq 'File' -and $stat.HardlinkCount -eq 2) "Not an actual $kind hardlink fixture."
+                foreach ($raw in @($artifactPath,$alias)) {
+                    # Unflagged source/toolchain checks retain their prior behavior.
+                    Assert-CompanionPlainItem $raw $false
+                    $failure = $null
+                    try { Assert-CompanionPlainItem $raw $false -ExclusiveArtifact }
+                    catch { $failure = $_.Exception.Message }
+                    Assert-That ($failure -ceq $expectedFailure) "Hardlinked $kind name passed custody."
+                }
+                $failure = $null
+                try {
+                    $null = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $forbiddenBuild
+                } catch { $failure = $_.Exception.Message }
+                Assert-That ($failure -ceq $expectedFailure -and $buildCalls.Count -eq 0) "Hardlinked $kind was accepted or requested a build."
+                Assert-That ($null -eq (Get-VerifiedCompanionReceipt $paths $verifiedInput $expected $true)) "Hardlinked $kind was accepted by direct cache verification."
+                if ($kind -ceq 'jar') {
+                    $failure = $null
+                    try { $null = Get-CompanionArtifactRecord $paths.Jar $verifiedInput $expected }
+                    catch { $failure = $_.Exception.Message }
+                    Assert-That ($failure -ceq $expectedFailure) 'Hardlinked JAR passed direct artifact verification.'
+                    $blockedRun = Join-Path $directory 'blocked-hard-jar-run'
+                    [void][IO.Directory]::CreateDirectory($blockedRun)
+                    $failure = $null
+                    try { $null = Copy-CompanionArtifactForRun $paths.Jar $blockedRun $prepared.Record }
+                    catch { $failure = $_.Exception.Message }
+                    Assert-That ($failure -ceq $expectedFailure) 'Hardlinked JAR passed staging.'
+                    Assert-That (@(Get-ChildItem -LiteralPath $blockedRun -Force).Count -eq 0) 'Hardlinked JAR staged an artifact.'
+                }
+                Assert-That ((Get-CompanionFileHash $artifactPath) -ceq $hash -and
+                    (Get-CompanionFileHash $alias) -ceq $hash) "Hardlinked $kind refusal changed bytes."
+            } finally { [IO.File]::Delete($alias) }
+        }
+        # Metadata-only FIFO probes. Never call a read/build path on these objects.
+        if ($IsLinux) {
+            $fifoCommand = (Get-Command mkfifo -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            foreach ($kind in @('jar','receipt')) {
+                $artifactPath = if ($kind -ceq 'jar') { $paths.Jar } else { $paths.Receipt }
+                $backup = Join-Path $directory "regular-$kind"
+                [IO.File]::Move($artifactPath, $backup)
+                try {
+                    & $fifoCommand $artifactPath
+                    Assert-That ($LASTEXITCODE -eq 0) "Could not create the owned $kind FIFO fixture."
+                    $fifoStat = (Get-Item -LiteralPath $artifactPath -Force).UnixStat
+                    Assert-That ([string]$fifoStat.ItemType -ceq 'NamedPipe') "Not an actual $kind FIFO fixture."
+                    $failure = $null
+                    try { $null = Get-CompanionArtifactPaths $project $expected }
+                    catch { $failure = $_.Exception.Message }
+                    Assert-That ($failure -ceq $expectedFailure) "Special $kind reached the pre-build path."
+                } finally {
+                    [IO.File]::Delete($artifactPath)
+                    [IO.File]::Move($backup, $artifactPath)
+                }
+            }
+        }
+        $verified = Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $prepared.Record.jar_sha256
+        Assert-That ($verified.Origin -ceq 'local-cache') 'Removing aliases or restoring ordinary files must preserve the valid cache.'
+    }
     Assert-Throws {
         Get-StockCompanionBuild $project $directory 'synthetic-java-version' $true $noBuild $freshRecord.jar_sha256
     } 'an older plan must fail before a game starts'

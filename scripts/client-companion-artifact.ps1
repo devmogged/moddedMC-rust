@@ -16,7 +16,7 @@ function Get-OptionalCompanionItem([string]$Path) {
     catch [System.Management.Automation.ItemNotFoundException] { return $null }
 }
 
-function Assert-CompanionPlainItem([string]$Path, [bool]$Directory, [switch]$Optional) {
+function Assert-CompanionPlainItem([string]$Path, [bool]$Directory, [switch]$Optional, [switch]$ExclusiveArtifact) {
     $item = Get-OptionalCompanionItem $Path
     if ($null -eq $item) {
         if ($Optional) { return }
@@ -25,6 +25,18 @@ function Assert-CompanionPlainItem([string]$Path, [bool]$Directory, [switch]$Opt
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
             $item.PSIsContainer -ne $Directory) {
         throw "Companion input is linked or has an unexpected type: $Path"
+    }
+    # Only shared raw artifacts opt into stable regular-file custody on Unix.
+    if ($ExclusiveArtifact -and -not $Directory -and
+            $PSVersionTable.PSEdition -ceq 'Core' -and -not $IsWindows) {
+        $statProperty = $item.PSObject.Properties['UnixStat']
+        if ($null -eq $statProperty -or $null -eq $statProperty.Value) {
+            throw 'Companion Unix artifact metadata is unavailable.'
+        }
+        $stat = $statProperty.Value
+        if ([string]$stat.ItemType -cne 'File' -or $stat.HardlinkCount -ne 1) {
+            throw 'Companion Unix artifact must be a regular file with exactly one link.'
+        }
     }
 }
 
@@ -235,13 +247,13 @@ function Get-CompanionArtifactPaths([string]$CompanionDir, $Expected) {
     Assert-CompanionPlainItem $libs $true -Optional
     $jar = Join-Path $libs "moddedmc-companion-$($Expected.version).jar"
     $receipt = "$jar.freshness.json"
-    Assert-CompanionPlainItem $jar $false -Optional
-    Assert-CompanionPlainItem $receipt $false -Optional
+    Assert-CompanionPlainItem $jar $false -Optional -ExclusiveArtifact
+    Assert-CompanionPlainItem $receipt $false -Optional -ExclusiveArtifact
     return [pscustomobject]@{ Jar = $jar; Receipt = $receipt }
 }
 
 function Get-CompanionArtifactRecord([string]$JarPath, [string]$InputSha, $Expected) {
-    Assert-CompanionPlainItem $JarPath $false
+    Assert-CompanionPlainItem $JarPath $false -ExclusiveArtifact
     $hash = Get-CompanionFileHash $JarPath
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($JarPath)
@@ -284,7 +296,7 @@ function Get-VerifiedCompanionReceipt($Paths, [string]$InputSha, $Expected, [boo
     # A malformed or stale receipt is a cache miss. Structural path checks have
     # already run outside this fallback; a linked output is not a build target.
     try {
-        Assert-CompanionPlainItem $Paths.Receipt $false
+        Assert-CompanionPlainItem $Paths.Receipt $false -ExclusiveArtifact
         if ((Get-Item -LiteralPath $Paths.Receipt).Length -gt 16KB) { return $null }
         $receipt = Get-Content -LiteralPath $Paths.Receipt -Raw | ConvertFrom-Json
         if ($receipt.schema -ne 1 -or $receipt.input_sha256 -cne $InputSha -or
@@ -316,7 +328,7 @@ function Write-CompanionReceipt([string]$ReceiptPath, $Record) {
 }
 
 function Copy-CompanionArtifactForRun([string]$JarPath, [string]$RunDir, $Record) {
-    Assert-CompanionPlainItem $JarPath $false
+    Assert-CompanionPlainItem $JarPath $false -ExclusiveArtifact
     Assert-CompanionPlainItem $RunDir $true
     $destination = Join-Path $RunDir "moddedmc-companion-$($Record.version).jar"
     [IO.File]::Copy($JarPath, $destination, $false)
