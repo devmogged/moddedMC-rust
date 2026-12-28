@@ -1,7 +1,7 @@
 use super::{
-    Bag, COMPACTING_SHAPES, CompactingShapes, PAGE, PAGE_SIZE, Plan, Stack, World, amount, crafting,
-    filters, item_id, ordinary_recipe, safe_stack, same_item, same_stack, shape_grid, stack_effects,
-    stacks, with_amount,
+    Bag, COMPACTING_SHAPES, CompactingShapes, PAGE, PAGE_SIZE, Plan, Stack, World, amount,
+    crafting, filters, item_id, ordinary_recipe, safe_stack, same_item, same_stack, shape_grid,
+    stack_effects, stacks, with_amount,
 };
 
 fn compacting_definition(

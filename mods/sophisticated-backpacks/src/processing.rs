@@ -4,11 +4,11 @@ use super::*;
 use moddedmc_api::stacks::{self, ItemStacks};
 
 mod compaction;
+pub use compaction::automatic_compaction;
 pub(super) use compaction::{
     can_compact, has_insert_compaction, schedule_extraction_compaction, schedule_gui_compaction,
     schedule_insert_compaction,
 };
-pub use compaction::automatic_compaction;
 mod workshop;
 pub use workshop::{
     SMITH_FIRST_PAGE, SMITH_OPEN, SMITH_TAKE, STONE_FIRST_PAGE, STONE_OPEN, STONE_REFILL,
