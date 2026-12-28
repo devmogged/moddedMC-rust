@@ -44,6 +44,13 @@ fn item_id(id: &str) -> Cow<'_, str> {
     }
 }
 
+// Java String.split uses a zero limit here, dropping trailing empty tokens
+// before the release checks for exactly two fields.
+fn repair_change(row: &str) -> Option<(&str, &str)> {
+    let (item, materials) = row.trim_end_matches('=').split_once('=')?;
+    (!materials.contains('=')).then_some((item, materials))
+}
+
 fn add_material(
     rules: &anvil::AnvilRules,
     reg: &mut Registry<'_>,
@@ -75,7 +82,7 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
             .map(|changes| changes.iter().filter_map(Value::as_str).collect())
             .unwrap_or_else(|| DIAMOND_REPAIRS.to_vec());
         for change in changes {
-            if let Some((item, materials)) = change.split_once('=') {
+            if let Some((item, materials)) = repair_change(change) {
                 for material in materials.split(',') {
                     add_material(&rules, reg, item, Some(material))?;
                 }
@@ -100,4 +107,42 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repair_change;
+
+    #[test]
+    fn repair_change_preserves_single_and_multiple_materials() {
+        assert_eq!(repair_change("sword=diamond"), Some(("sword", "diamond")));
+        assert_eq!(
+            repair_change("minecraft:sword=minecraft:diamond,emerald"),
+            Some(("minecraft:sword", "minecraft:diamond,emerald"))
+        );
+    }
+
+    #[test]
+    fn malformed_interior_separators_reject_the_whole_row() {
+        for row in [
+            "sword=diamond,emerald=invalid",
+            "sword==diamond",
+            "sword=diamond==emerald,iron",
+            "sword",
+            "sword=",
+            "sword===",
+            "",
+        ] {
+            assert_eq!(repair_change(row), None, "{row}");
+        }
+    }
+
+    #[test]
+    fn trailing_separator_empty_fields_are_discarded_like_java() {
+        assert_eq!(
+            repair_change("sword=diamond,emerald=="),
+            Some(("sword", "diamond,emerald"))
+        );
+        assert_eq!(repair_change("sword=diamond="), Some(("sword", "diamond")));
+    }
 }
