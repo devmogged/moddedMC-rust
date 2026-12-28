@@ -365,6 +365,40 @@ mod tests {
     }
 
     #[test]
+    fn versioned_current_probe_only_selects_its_own_pack_metadata() -> Result<(), String> {
+        let original = include_str!("../../../../tests/fixtures/ruined-portal-override/probe.txt");
+        let current =
+            include_str!("../../../../tests/fixtures/ruined-portal-override/probe-26.4.1.txt");
+        crate::scenario::parse(current)?;
+        assert_eq!(
+            current,
+            original.replace(
+                "datapack-file pack.mcmeta portal-probe/pack.mcmeta",
+                "datapack-file pack-26.4.1.mcmeta portal-probe/pack.mcmeta"
+            )
+        );
+        let legacy_pack: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/ruined-portal-override/pack.mcmeta"
+        ))
+        .map_err(|error| error.to_string())?;
+        let current_pack: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/ruined-portal-override/pack-26.4.1.mcmeta"
+        ))
+        .map_err(|error| error.to_string())?;
+        assert_eq!(legacy_pack["pack"]["min_format"], serde_json::json!(121));
+        assert_eq!(legacy_pack["pack"]["max_format"], serde_json::json!(121));
+        assert_eq!(
+            current_pack["pack"]["min_format"],
+            serde_json::json!([129, 0])
+        );
+        assert_eq!(
+            current_pack["pack"]["max_format"],
+            serde_json::json!([129, 0])
+        );
+        Ok(())
+    }
+
+    #[test]
     fn repeated_region_directory_is_refused_before_reading_chunks()
     -> Result<(), Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;

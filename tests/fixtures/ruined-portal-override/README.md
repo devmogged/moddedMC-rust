@@ -21,13 +21,18 @@ world format and loading/probe order, no mod packages, no existing
 worlds or profiles. Record exact binaries, source/engine pin, settings,
 staged authored bytes, actual enabled-pack and seed/locate receipts,
 normal exits and retained checkpoint paths. Do not fetch external
-media or bypass pack admission. The existing authored
-`pack.mcmeta` is specifically format 121 from the historical 26.3
-measurement; a current 26.4.1 override must first have an independently
-reviewed compatible authored pack and exact rule/format receipt.
-Never relabel an old pack or use the historical result as current
-acceptance. If the same setup cannot be admitted, stop with an
-unqualified result.
+media or bypass pack admission. The historical `probe.txt` and `pack.mcmeta` (format 121)
+remain unchanged. The separate `probe-26.4.1.txt` stages the new
+`pack-26.4.1.mcmeta` (DATA129.0) and the same authored structure JSON.
+Pinned `d06740eb` `assets/game_version.json` declares that exact data
+format. Its generated `Structure::RUINED_PORTAL_NETHER` declaration
+has the same biome tag, surface-structures step, terrain adaptation,
+empty spawn overrides and eight setup fields, except the intentional
+`replace_with_blackstone` true-to-false override. This is a current
+source-matched authored fixture, not a verified load. Require actual
+matching version, admission and rule receipts; do not relabel the old
+pack or substitute old runtime evidence. If the same setup cannot be
+admitted, stop with an unqualified result.
 
 With that authorized matched setup, use the existing manual runner
 with `--keep --json` for both the baseline and the reviewed override.
@@ -37,18 +42,17 @@ Keep the two reports and do not reuse a run directory:
 moddedmc-harness run tests/fixtures/ruined-portal-override/baseline.txt \
   --reference vanilla:/approved/matched/server.jar --subject /built/pack-dev \
   --bot /built/moddedmc-bot --keep --json
-moddedmc-harness run tests/fixtures/ruined-portal-override/probe.txt \
+moddedmc-harness run tests/fixtures/ruined-portal-override/probe-26.4.1.txt \
   --reference vanilla:/approved/matched/server.jar --subject /built/pack-dev \
   --bot /built/moddedmc-bot --keep --json
 ```
 
-The second command names the existing historical override fixture; use
-it only with its verified compatible matched runtime. A separately
-reviewed current-version fixture must be substituted if required, with
-identical baseline probes and no other behavioral change. Require the
-actual positive frame/masonry witness and strict saved comparisons
-documented in HARNESS.md, including the historical broad mismatch
-criteria.
+The second command names the current-version authored override; use it
+only with a verified 26.4.1 matched runtime (or independently review a
+future version). The 26.3 historical override is a separate fixture,
+never a substitute. Require the actual positive frame/masonry witness
+and strict saved comparisons documented in HARNESS.md, including the
+historical broad mismatch criteria.
 
 Then compare all four stopped Nether region directories (substitute
 the actual retained report paths):
@@ -65,7 +69,8 @@ moddedmc-harness compare-block-deltas \
 The diagnostic reuses the existing bounded area parser and saved
 coordinate/Full-chunk block-state reader, with a 524,288-cell cap for
 this four-map diagnostic (the full historical box). It refuses repeated canonical
-region directories, missing or invalid saved data. It does not itself
+region directories, missing terrain chunks and invalid records rejected
+by the existing reader. It does not itself
 prove seed, settings, pack or capture provenance. It counts baseline
 and override mismatches, changes on each side, each before/after
 transition class, and the first observed cell with all four states
