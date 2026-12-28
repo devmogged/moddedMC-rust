@@ -121,6 +121,27 @@ fn capacity(world: World<'_>, candidate: Entity<'_>, uuid: Uuid, stored: Option<
     )
 }
 
+// Ground-pack fallback considers the member's entire body, not a capped page.
+fn leader_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    member_id: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) = bounds else {
+        return Vec::new();
+    };
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - RADIUS).is_finite()
+            || !(hi + RADIUS).is_finite()
+    }) {
+        return Vec::new();
+    }
+    super::nearby_candidates(min, max, RADIUS, member_id, query)
+}
+
 fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
     let (Some(mobs), Some(entities)) = (MOBS.get(), ENTITIES.get()) else {
         return None;
@@ -140,7 +161,14 @@ fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
         .and_then(eligible)
         .or_else(|| {
             let mut best = (!me.female).then_some(me);
-            for candidate in nearby(world, mob, RADIUS).into_iter().filter_map(eligible) {
+            let candidates = leader_candidates(
+                mob.body().map(|body| (body.min, body.max)),
+                mob.id(),
+                |min, max, except, exclude| {
+                    entities.entities_matching(world, min, max, except, exclude)
+                },
+            );
+            for candidate in candidates.into_iter().filter_map(eligible) {
                 if best.is_none_or(|current| better(candidate, current)) {
                     best = Some(candidate);
                 }
@@ -299,6 +327,47 @@ mod capacity_tests {
                     |_| panic!("no candidate query"),
                 ));
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod leader_candidate_tests {
+    use super::leader_candidates;
+
+    #[test]
+    fn fallback_preserves_every_candidate_and_query_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let result = leader_candidates(
+            Some(([47.5, 80.0, -0.5], [48.5, 83.0, 0.5])),
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-0.5, 32.0, -48.5]);
+                assert_eq!(max, [96.5, 131.0, 48.5]);
+                assert_eq!(except, 42);
+                assert_eq!(
+                    exclude,
+                    moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                );
+                ids.clone()
+            },
+        );
+        assert_eq!(result.len(), 300);
+        assert_eq!(result.last(), Some(&1000));
+        assert_eq!(result, ids);
+    }
+
+    #[test]
+    fn malformed_member_body_has_no_fallback_candidates_or_query() {
+        for bounds in [
+            None,
+            Some(([0.0, f64::NAN, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([2.0, 0.0, 0.0], [1.0; 3])),
+        ] {
+            let candidates = leader_candidates(bounds, 42, |_, _, _, _| panic!("invalid bounds"));
+            assert!(candidates.is_empty());
         }
     }
 }
