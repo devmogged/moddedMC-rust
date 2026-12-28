@@ -54,6 +54,7 @@ class RelayDyeFixtureTests(unittest.TestCase):
             ("OFFHAND_PASS", "red_relay", True, ("red_dye", 1, 11)),
             ("BLOCK_FUNDS", "red_relay", True, ("polished_andesite", 2, 21)),
             ("ORDINARY_PLACED", "red_relay", True, ("polished_andesite", 1, 21)),
+            ("ORDINARY_MENU_PRE", "red_relay", True, ("polished_andesite", 1, 21)),
             ("ORDINARY_MENU", "red_relay", True, ("polished_andesite", 1, 21)),
             ("LOW_OFF", "red_relay", False, None),
             ("BLUE_FUNDS", "red_relay", False, ("blue_dye", 2, 31)),
@@ -77,11 +78,28 @@ class RelayDyeFixtureTests(unittest.TestCase):
             self.assertIn("if data block " + SITE + " " + PROOF, line)
             if item is not None:
                 self.assertIn(marked(*item), line)
+                selected = 8 if name.startswith(("OFFHAND_", "ORDINARY_MENU")) else 0
+                self.assertIn(f"if data entity alice {{SelectedItemSlot:{selected}}}", line)
         for name in ("OFFHAND_FUNDS", "OFFHAND_PASS"):
             line = steps[by_name[name]]
             self.assertIn(marked("stick", 2, 16, -106), line)
             self.assertIn("unless data entity alice Inventory[{Slot:8b}]", line)
             self.assertIn("unless data entity alice Inventory[2]", line)
+        selected8 = ("OFFHAND_FUNDS", "OFFHAND_PASS", "ORDINARY_MENU_PRE", "ORDINARY_MENU")
+        selected0 = ("RED_FUNDS", "BLOCK_FUNDS", "BLUE_FUNDS", "DEFAULT_FUNDS", "FINAL_FUNDS")
+        for name, slot in [(name, 8) for name in selected8] + [(name, 0) for name in selected0]:
+            offset = 4 if name == "OFFHAND_PASS" else 1
+            self.assertEqual(
+                steps[by_name[name] + offset],
+                f"await-cmd 8 following entity data: {slot}$ && data get entity alice SelectedItemSlot",
+            )
+        for name in ("ORDINARY_MENU_PRE", "ORDINARY_MENU"):
+            self.assertIn("unless data entity alice Inventory[{Slot:8b}]", steps[by_name[name]])
+        menu_use = next(i for i, line in enumerate(steps)
+                        if line == "bot expect inventory-within 12 menu-after 90")
+        self.assertLess(by_name["ORDINARY_MENU_PRE"], menu_use)
+        self.assertGreater(by_name["ORDINARY_MENU"], menu_use)
+
         self.assertIn("if block 1026 100 1024 minecraft:polished_andesite",
                       steps[by_name["ORDINARY_PLACED"]])
         self.assertLess(by_name["ORDINARY_PLACED"],

@@ -37,7 +37,7 @@ hand/target changes.
   unchanged. No menu is open according to the actual bot's closed-menu
   generation observation after its block ACK.
 - Distinct clicked-empty main hand control: the real prior red dye remains
-  in hotbar 0, selected hotbar 8 is empty, marked stick stack in actual
+  in hotbar 0, selected hotbar 8 is empty (typed actual SelectedItemSlot Int 8 before and after), marked stick stack in actual
   offhand (named slot weapon.offhand / saved Slot:-106b). The explicit
   main-hand use must preserve both real stacks, leave main empty, preserve
   the Relay and not open a menu. The fixture explicitly clears this
@@ -64,6 +64,8 @@ hand/target changes.
   All three actual raw UUID int-array observations must match, including
   cold. Native state and selected typed fields are not a proof of whole
   world or inventory equivalence.
+
+The independently authored conditional receipts distinguish actual selected slot0 on paid/no-op held actions and typed SelectedItemSlot Int8 before and after the clicked-empty offhand and ordinary empty-hand menu arms; raw selected-slot replies accompany those boundaries. No selected slot is inferred from only the authored hotbar command.
 
 All eight block-use receipts require real increasing bot ACKs in the
 same first boot. Current bot main324cbb6a prints them only under
