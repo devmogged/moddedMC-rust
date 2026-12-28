@@ -25,6 +25,10 @@ wait 0.5
 bot use 2307 100 2319 north
 wait 0.5
 bot click-label Forward
+# BEGIN railways-empty-frequency binding
+# Require the actual configured Forward transaction acknowledgement before the negative.
+await 8 Controller frequency bound
+# END railways-empty-frequency binding
 wait 0.5
 cmd setblock 2309 100 2316 create:andesite_casing
 cmd item replace entity tester hotbar.1 with railways:blue_conductor_cap
@@ -54,8 +58,16 @@ cmd setblock 2306 100 2317 minecraft:redstone_block
 await-cmd 12 \bRailEmptyWarmPower$ && execute if block 2306 100 2317 minecraft:redstone_block if block 2307 100 2317 create:redstone_link[receiver=false,powered=true,facing=up] if data block 2307 100 2317 {Transmit:15} if data block 2307 100 2317 FrequencyFirst if data block 2307 100 2317 FrequencyLast unless data block 2307 100 2317 FrequencyFirst.id unless data block 2307 100 2317 FrequencyLast.id if block 2307 100 2319 create:redstone_link[receiver=false,powered=false,facing=up] if data block 2307 100 2319 {Transmit:0} run say RailEmptyWarmPower
 cmd tick freeze
 await 8 The game is frozen
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] UUID
+await-cmd 15 ^Completed overworld game time 601: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 601
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
 cmd tick sprint 60t
-await 16 \[bot\].*commands.tick.sprint.report
+await 90 ^\[bot\] chat: [ -~]{0,120}(?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 15 ^Completed overworld game time 602: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 602
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] UUID
 await-cmd 6 entity data: \[ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] Pos
 await-cmd 6 \bRailEmptyWarmAnchor$ && execute if block 2306 100 2317 minecraft:redstone_block if block 2307 100 2317 create:redstone_link[receiver=false,powered=true,facing=up] if data block 2307 100 2317 {Transmit:15} if data block 2307 100 2317 FrequencyFirst if data block 2307 100 2317 FrequencyLast unless data block 2307 100 2317 FrequencyFirst.id unless data block 2307 100 2317 FrequencyLast.id if block 2307 100 2319 create:redstone_link[receiver=false,powered=false,facing=up] if data block 2307 100 2319 {Transmit:0} if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,x=2309.5,y=100,z=2316.5,distance=..1] run say RailEmptyWarmAnchor
 cmd setblock 2306 100 2317 minecraft:air
@@ -90,8 +102,16 @@ cmd setblock 2306 100 2317 minecraft:redstone_block
 await-cmd 12 \bRailEmptyColdPower$ && execute if block 2306 100 2317 minecraft:redstone_block if block 2307 100 2317 create:redstone_link[receiver=false,powered=true,facing=up] if data block 2307 100 2317 {Transmit:15} if data block 2307 100 2317 FrequencyFirst if data block 2307 100 2317 FrequencyLast unless data block 2307 100 2317 FrequencyFirst.id unless data block 2307 100 2317 FrequencyLast.id if block 2307 100 2319 create:redstone_link[receiver=false,powered=false,facing=up] if data block 2307 100 2319 {Transmit:0} run say RailEmptyColdPower
 cmd tick freeze
 await 8 The game is frozen
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] UUID
+await-cmd 15 ^Completed overworld game time 603: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 603
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
 cmd tick sprint 60t
-await 16 \[bot\].*commands.tick.sprint.report
+await 90 ^\[bot\] chat: [ -~]{0,120}(?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 15 ^Completed overworld game time 604: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 604
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject]
+await-cmd 8 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] UUID
 await-cmd 6 entity data: \[ && data get entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,limit=1] Pos
 await-cmd 6 \bRailEmptyColdAnchor$ && execute if block 2306 100 2317 minecraft:redstone_block if block 2307 100 2317 create:redstone_link[receiver=false,powered=true,facing=up] if data block 2307 100 2317 {Transmit:15} if data block 2307 100 2317 FrequencyFirst if data block 2307 100 2317 FrequencyLast unless data block 2307 100 2317 FrequencyFirst.id unless data block 2307 100 2317 FrequencyLast.id if block 2307 100 2319 create:redstone_link[receiver=false,powered=false,facing=up] if data block 2307 100 2319 {Transmit:0} if entity @e[type=minecraft:iron_golem,tag=RailEmptyFrequencySubject,x=2309.5,y=100,z=2316.5,distance=..1] run say RailEmptyColdAnchor
 cmd setblock 2306 100 2317 minecraft:air
