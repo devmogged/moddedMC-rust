@@ -111,17 +111,39 @@ pub(crate) fn clear_ineligible_link(mob: Entity<'_>) {
     }
 }
 
-fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64, vertical: f64) -> Vec<i32> {
-    let (Some(entities), Some(view)) = (ENTITIES.get(), mob.view()) else {
+// CindervaneTargetingBehaviour searches the dragon's entire inflated body.
+fn pack_threat_candidates(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    let Some((min, max)) =
+        bounds.and_then(|(min, max)| inflate_capacity_bounds(min, max, PACK_RADIUS))
+    else {
         return Vec::new();
     };
-    let extent = [radius, vertical, radius];
-    entities.entities_in(
-        world,
-        flight::offset(view.position, extent),
-        flight::add(view.position, extent),
-        mob.id(),
+    query(
+        min,
+        max,
+        source,
+        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
     )
+}
+
+// The stored leader's usable threat takes precedence; only then search the
+// complete nearby list, in the order returned by the existing entity API.
+fn first_pack_threat(
+    source: i32,
+    leader: Option<i32>,
+    query: impl FnOnce() -> Vec<i32>,
+    mut threat: impl FnMut(i32) -> Option<i32>,
+) -> Option<i32> {
+    if let Some(leader) = leader.filter(|&id| id != source)
+        && let Some(target) = threat(leader)
+    {
+        return Some(target);
+    }
+    query().into_iter().find_map(threat)
 }
 
 fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -612,27 +634,34 @@ pub fn defend(world: World<'_>, mob: Entity<'_>) -> Option<(bool, Option<i32>)> 
     if let Some(threat) = threat {
         return Some((true, threat));
     }
-    let mut pack = nearby(world, mob, PACK_RADIUS, PACK_RADIUS);
-    if let Some(leader) = link(mob, PACK).and_then(|uuid| mobs.by_uuid(world, &uuid))
-        && leader != mob.id()
-    {
-        pack.insert(0, leader);
-    }
-    for id in pack {
-        let Some(Some((target, attacker))) = entities.with_entity(world, id, |other| {
+    let leader = link(mob, PACK).and_then(|uuid| mobs.by_uuid(world, &uuid));
+    let threat_from = |id| {
+        let pair = entities.with_entity(world, id, |other| {
             pack_member(other).then(|| (ai.target(other), ai.last_hurt_by(other).map(|(id, _)| id)))
-        }) else {
-            continue;
-        };
-        if let Some(target) = [target, attacker]
+        });
+        let (target, attacker) = pair.flatten()?;
+        [target, attacker]
             .into_iter()
             .flatten()
             .find(|id| usable(*id, 72.0))
-        {
-            return Some((false, Some(target)));
-        }
-    }
-    Some((false, None))
+    };
+    Some((
+        false,
+        first_pack_threat(
+            mob.id(),
+            leader,
+            || {
+                pack_threat_candidates(
+                    mob.body().map(|body| (body.min, body.max)),
+                    mob.id(),
+                    |min, max, except, exclude| {
+                        entities.entities_matching(world, min, max, except, exclude)
+                    },
+                )
+            },
+            threat_from,
+        ),
+    ))
 }
 
 #[derive(Clone, Copy)]
@@ -1196,6 +1225,96 @@ mod pack_capacity_tests {
                 )
                 .is_empty()
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod pack_threat_tests {
+    use super::{first_pack_threat, pack_threat_candidates};
+
+    #[test]
+    fn pack_threat_fallback_keeps_the_complete_body_and_candidate_order() {
+        let ids: Vec<_> = (1000..1298).chain([1299, 1298]).collect();
+        let x = |id| if id >= 1298 { 49.0 } else { 0.0 };
+        let mut seen = Vec::new();
+        let target = first_pack_threat(
+            42,
+            Some(99),
+            || {
+                pack_threat_candidates(
+                    Some(([-1.0, 70.0, -1.0], [2.0, 73.0, 1.0])),
+                    42,
+                    |min, max, except, exclude| {
+                        assert_eq!(min, [-49.0, 22.0, -49.0]);
+                        assert_eq!(max, [50.0, 121.0, 49.0]);
+                        assert_eq!(except, 42);
+                        assert_eq!(
+                            exclude,
+                            moddedmc_api::abi::ENTITY_NON_LIVING
+                                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                        );
+                        ids.into_iter()
+                            .filter(|&id| x(id) >= min[0] && x(id) <= max[0])
+                            .collect()
+                    },
+                )
+            },
+            |id| {
+                seen.push(id);
+                match id {
+                    1299 => Some(88),
+                    1298 => Some(89),
+                    _ => None,
+                }
+            },
+        );
+        assert_eq!(target, Some(88));
+        let expected: Vec<_> = std::iter::once(99)
+            .chain(1000..1298)
+            .chain([1299])
+            .collect();
+        assert_eq!(seen, expected);
+    }
+
+    #[test]
+    fn stored_leader_short_circuits_fallback_and_self_is_not_a_leader() {
+        assert_eq!(
+            first_pack_threat(
+                42,
+                Some(99),
+                || panic!("stored leader already has a usable threat"),
+                |id| {
+                    assert_eq!(id, 99);
+                    Some(88)
+                },
+            ),
+            Some(88)
+        );
+        assert_eq!(
+            first_pack_threat(
+                42,
+                Some(42),
+                || vec![99],
+                |id| {
+                    assert_eq!(id, 99);
+                    Some(88)
+                }
+            ),
+            Some(88)
+        );
+    }
+
+    #[test]
+    fn missing_or_malformed_pack_threat_body_does_not_query() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            let candidates =
+                pack_threat_candidates(bounds, 42, |_, _, _, _| panic!("invalid body"));
+            assert!(candidates.is_empty());
         }
     }
 }
