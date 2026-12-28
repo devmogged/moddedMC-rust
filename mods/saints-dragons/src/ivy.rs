@@ -1880,6 +1880,25 @@ fn interrupt_downed_activity(id: i32) {
 }
 
 /// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
+// The released downed target-clear scan uses Ivy's full body inflated by 32.
+// Keep the existing target-only action and reject invalid query bounds.
+fn downed_target_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    ivy: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 32.0);
+    let max = max.map(|v| v + 32.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, ivy, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut state = downed_state(ivy);
     water_clutch(world, ivy, state.downed);
@@ -1928,12 +1947,10 @@ pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
             && let (Some(ai), Some(entities), Some(body)) =
                 (MOB_AI.get(), ENTITIES.get(), ivy.body())
         {
-            for id in entities.entities_in(
-                world,
-                body.min.map(|v| v - 32.0),
-                body.max.map(|v| v + 32.0),
-                ivy.id(),
-            ) {
+            let query = |min, max, except, exclude| {
+                entities.entities_matching(world, min, max, except, exclude)
+            };
+            for id in downed_target_candidates(body.min, body.max, ivy.id(), query) {
                 entities.with_entity(world, id, |other| {
                     if ai.target(other) == Some(ivy.id()) {
                         ai.set_target(world, other, None);
@@ -4901,6 +4918,46 @@ mod experience_query_tests {
         ] {
             assert!(
                 experience_orb_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod downed_target_query_tests {
+    use super::downed_target_candidates;
+
+    #[test]
+    fn ivy_downed_query_preserves_body_bounds_and_complete_candidate_order() {
+        let ids = downed_target_candidates(
+            [12.0, 3.0, -8.0],
+            [15.0, 6.0, -3.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-20.0, -29.0, -40.0]);
+                assert_eq!(max, [47.0, 38.0, 29.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        assert_eq!(ids.last(), Some(&300));
+    }
+
+    #[test]
+    fn malformed_downed_ivy_body_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                downed_target_candidates(min, max, 701, |_, _, _, _| {
                     panic!("invalid bounds must not query")
                 })
                 .is_empty()
