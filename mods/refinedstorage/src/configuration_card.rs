@@ -96,7 +96,12 @@ fn capture(kind: &str, role: Role, root: &Compound) -> Option<Card> {
             }
             .encode(&mut config)?;
         }
-        Role::Detector => Detector::decode(root)?.encode(&mut config)?,
+        Role::Detector => {
+            let mut state = Detector::decode(root)?;
+            // The native fluid-entry toggle belongs to the local editor, not the card.
+            state.fluid_edit = false;
+            state.encode(&mut config)?;
+        }
         Role::Relay => crate::relay::Config::decode(root)?.encode(&mut config)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(root)?;
@@ -198,7 +203,11 @@ fn apply(
             state.fluid_filters = copied.fluid_filters;
             state.encode(root)?;
         }
-        Role::Detector => Detector::decode(config)?.encode(root)?,
+        Role::Detector => {
+            let mut state = Detector::decode(config)?;
+            state.fluid_edit = Detector::decode(root)?.fluid_edit;
+            state.encode(root)?;
+        }
         Role::Relay => crate::relay::Config::decode(config)?.encode(root)?,
         Role::StorageMonitor => {
             let mut state = crate::storage_monitor::Monitor::decode(config)?;
@@ -955,4 +964,113 @@ fn applying_a_wireless_card_copies_mode_without_creating_unpaid_upgrades() {
     let saved = Transmitter::decode(&root).unwrap();
     assert_eq!(saved.redstone, Redstone::Ignore);
     assert_eq!(saved.upgrades.len(), 2);
+}
+
+#[test]
+fn detector_card_copies_typed_settings_without_replacing_the_local_editor_mode() {
+    use crate::{detector::Mode, fluid_storage::Resource};
+
+    let blank = Stack::of(ID).unwrap();
+    for source_edit in [false, true] {
+        let source = Detector {
+            filter: source_edit.then(|| Stack::of("minecraft:gold_ingot").unwrap()),
+            fluid: (!source_edit).then(|| Resource {
+                id: "minecraft:water".into(),
+                components: Compound::new(),
+            }),
+            fluid_edit: source_edit,
+            amount: 17,
+            fraction: 125,
+            mode: Mode::Above,
+            fuzzy: true,
+        };
+        let mut root = Compound::new();
+        source.encode(&mut root).unwrap();
+        let before = root.clone();
+        let mut card = capture("refinedstorage:blue_detector", Role::Detector, &root).unwrap();
+        assert_eq!(root, before);
+        assert!(!Detector::decode(&card.config).unwrap().fluid_edit);
+
+        // An existing version-one card may still carry the old editor flag.
+        let Value::Compound(config) = card.config.get_mut("refinedstorage_detector").unwrap()
+        else {
+            panic!("missing detector configuration");
+        };
+        config.insert("fluid_edit".into(), Value::Byte(i8::from(source_edit)));
+        let raw = encode(&blank, card).unwrap();
+        let card = decode(&Stack::parse(&raw).unwrap()).unwrap().unwrap();
+
+        let target = Detector {
+            fluid_edit: !source_edit,
+            amount: 99,
+            mode: Mode::Under,
+            ..Default::default()
+        };
+        target.encode(&mut root).unwrap();
+        let sentinel = Value::String("retain target".into());
+        root.insert("synthetic_witness".into(), sentinel.clone());
+        apply(
+            &card,
+            "refinedstorage:red_detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("detector has no upgrade template"),
+        )
+        .unwrap();
+
+        let mut expected = source.clone();
+        expected.fluid_edit = target.fluid_edit;
+        let mut expected_root = Compound::new();
+        expected.encode(&mut expected_root).unwrap();
+        assert_eq!(
+            root.get("refinedstorage_detector"),
+            expected_root.get("refinedstorage_detector")
+        );
+        assert_eq!(root.get("synthetic_witness"), Some(&sentinel));
+    }
+}
+
+#[test]
+fn detector_card_refuses_malformed_source_or_target_editor_data() {
+    let source = Detector {
+        fluid_edit: true,
+        ..Default::default()
+    };
+    let mut root = Compound::new();
+    source.encode(&mut root).unwrap();
+    let mut card = capture("refinedstorage:detector", Role::Detector, &root).unwrap();
+    let Value::Compound(config) = card.config.get_mut("refinedstorage_detector").unwrap() else {
+        panic!("missing detector configuration");
+    };
+    config.insert("fluid_edit".into(), Value::Byte(2));
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("invalid card must not offer upgrades"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
+
+    let card = capture("refinedstorage:detector", Role::Detector, &root).unwrap();
+    let Value::Compound(config) = root.get_mut("refinedstorage_detector").unwrap() else {
+        panic!("missing detector data");
+    };
+    config.insert("fluid_edit".into(), Value::Byte(2));
+    let before = root.clone();
+    assert!(
+        apply(
+            &card,
+            "refinedstorage:detector",
+            Role::Detector,
+            &mut root,
+            |_, _| panic!("invalid target must not offer upgrades"),
+        )
+        .is_none()
+    );
+    assert_eq!(root, before);
 }
