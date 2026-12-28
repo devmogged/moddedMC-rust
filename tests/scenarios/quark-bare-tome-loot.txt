@@ -1,0 +1,69 @@
+# Future matched deterministic bare loot-table registration proof; not a recorded run.
+# Only a uniquely named authored datapack is staged; no vanilla loot table is replaced.
+mods target/mods/quark.mmc
+datapack tests/fixtures/quark-bare-tome-loot/datapack quark-bare-tome-proof
+config-file ../fixtures/quark-bare-tome-loot/config.json quark/ancient-tomes.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 130.5 151 130.5 0 0
+await-cmd 40 ^Test passed$ && execute if loaded 128 150 128 if loaded 139 156 138
+cmd fill 128 150 128 139 150 138 minecraft:stone
+cmd fill 128 151 128 139 155 138 minecraft:air
+cmd setblock 128 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:dot_fixture/quark_bare_tome",LootTableSeed:1L}
+cmd setblock 134 151 132 minecraft:chest[facing=north]{LootTable:"minecraft:dot_fixture/quark_tome_control",LootTableSeed:2L}
+cmd gamemode survival tester
+wait 0.5
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_PENDING$ && execute if data block 128 151 132 {LootTable:"minecraft:dot_fixture/quark_bare_tome",LootTableSeed:1L} if data block 134 151 132 {LootTable:"minecraft:dot_fixture/quark_tome_control",LootTableSeed:2L} run say QT_PENDING
+
+# Real opening clears the pending table, creates exactly one transformed tome and one stick.
+bot use 128 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_TARGET_BEGIN$ && execute unless data block 128 151 132 LootTable if data block 128 151 132 Items[1] unless data block 128 151 132 Items[2] if data block 128 151 132 Items[{id:"quark:ancient_tome",count:1,components:{"minecraft:custom_data":{"quark:tome_enchantments":{"minecraft:fortune":3}}}}] if data block 128 151 132 Items[{id:"minecraft:stick",count:1}] if data block 134 151 132 {LootTable:"minecraft:dot_fixture/quark_tome_control",LootTableSeed:2L} run say QT_TARGET_BEGIN
+cmd data get block 128 151 132 Items[{id:"quark:ancient_tome"}].components."minecraft:custom_data"."quark:tome_enchantments"."minecraft:fortune"
+await 15 ^128, 151, 132 has the following block data: 3$
+cmd data get block 128 151 132 Items[{id:"quark:ancient_tome"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd say QT_TARGET_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_TARGET_END$
+bot inventory-close
+
+# Identical authored table shape but no Quark entry registered: only the stick sentinel.
+cmd tp tester 134.5 151 129.5 0 0
+await 15 \[bot\] teleported to .*134\.5.*129\.5
+wait 0.5
+bot use 134 151 132 north
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_CONTROL_BEGIN$ && execute unless data block 134 151 132 LootTable if data block 134 151 132 Items[0] unless data block 134 151 132 Items[1] unless data block 134 151 132 Items[{id:"quark:ancient_tome"}] if data block 134 151 132 Items[{id:"minecraft:stick",count:1}] run say QT_CONTROL_BEGIN
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^134, 151, 132 has the following block data: 1$
+cmd say QT_CONTROL_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_CONTROL_END$
+bot inventory-close
+
+# Retain the generated contents; neither chest is repopulated by commands or picked up.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 128 128
+await-cmd 30 ^Test passed$ && execute if loaded 128 151 132 if loaded 134 151 132
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_COLD_BEGIN$ && execute unless data block 128 151 132 LootTable if data block 128 151 132 Items[1] unless data block 128 151 132 Items[2] if data block 128 151 132 Items[{id:"quark:ancient_tome",count:1,components:{"minecraft:custom_data":{"quark:tome_enchantments":{"minecraft:fortune":3}}}}] if data block 128 151 132 Items[{id:"minecraft:stick",count:1}] unless data block 134 151 132 LootTable if data block 134 151 132 Items[0] unless data block 134 151 132 Items[1] unless data block 134 151 132 Items[{id:"quark:ancient_tome"}] if data block 134 151 132 Items[{id:"minecraft:stick",count:1}] run say QT_COLD_BEGIN
+cmd data get block 128 151 132 Items[{id:"quark:ancient_tome"}].components."minecraft:custom_data"."quark:tome_enchantments"."minecraft:fortune"
+await 15 ^128, 151, 132 has the following block data: 3$
+cmd data get block 128 151 132 Items[{id:"quark:ancient_tome"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd data get block 128 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^128, 151, 132 has the following block data: 1$
+cmd data get block 134 151 132 Items[{id:"minecraft:stick"}].count
+await 15 ^134, 151, 132 has the following block data: 1$
+cmd say QT_COLD_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QT_COLD_END$
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

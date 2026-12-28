@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Isolated Quark bare tome loot receipt",
+    "min_format": [
+      129,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ]
+  }
+}

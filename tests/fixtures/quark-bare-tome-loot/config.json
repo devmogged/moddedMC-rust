@@ -1,0 +1,11 @@
+{
+  "lootTables": [
+    "dot_fixture/quark_bare_tome,20",
+    "minecraft:dot_fixture/quark_bare_tome,0",
+    "minecraft:dot_fixture/quark_bare_tome,-7"
+  ],
+  "itemQuality": 0,
+  "enchantNames": [
+    "minecraft:fortune"
+  ]
+}
