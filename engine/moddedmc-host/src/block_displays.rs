@@ -550,9 +550,9 @@ mod tests {
                 physical
             })
         };
-        assert!(pose_eq(choose(true), requested));
+        assert!(pose_eq(&choose(true), &requested));
         assert!(!read.get());
-        assert!(pose_eq(choose(false), physical));
+        assert!(pose_eq(&choose(false), &physical));
         assert!(read.get());
     }
 }
