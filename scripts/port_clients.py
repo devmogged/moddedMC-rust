@@ -849,6 +849,272 @@ def launcher_signal(trial, directory, *, before_first_readiness=False, narrator_
     return max(errors)[1] if errors else None
 
 
+def _runtime_graphic_evidence(raw):
+    def unique_pairs(pairs):
+        result = {}
+        for name, value in pairs:
+            if name in result:
+                raise ValueError("duplicate graphics evidence field")
+            result[name] = value
+        return result
+    graphics = json.loads(raw, object_pairs_hook=unique_pairs)
+    if not isinstance(graphics, dict):
+        raise ValueError("actual graphics evidence object required")
+    def version_at_least(value,minimum):
+        return type(value) is list and len(value)==2 and all(type(x) is int and 0<=x<=99 for x in value) and tuple(value)>=minimum
+    pixels=graphics.get("pixel_rgba")
+    if (set(graphics)!={"status","egl","gl","vendor","renderer","version","pixel_rgba"}
+        or graphics.get("status")!="ACTUAL_EGL_LLVMPIPE_PASS"
+        or not version_at_least(graphics.get("egl"),(1,5)) or not version_at_least(graphics.get("gl"),(4,5))
+        or not all(type(graphics.get(k)) is str and 0<len(graphics[k])<=1024 and graphics[k].isascii()
+                   and graphics[k].isprintable() for k in ("vendor","renderer","version"))
+        or "llvmpipe" not in graphics["renderer"].lower()
+        or type(pixels) is not list or len(pixels)!=4
+        or not all(type(a) is int and 0<=a<=255 and abs(a-b)<=2 for a,b in zip(pixels,(64,128,191,255)))):
+        raise ValueError("actual authenticated software-renderer evidence mismatch")
+    return graphics
+
+
+def _runtime_graphic_probe(out, env, phase):
+    import pathlib
+    import shutil
+    phase("local-graphical-executables")
+    tools={n:shutil.which(n,path=env["PATH"]) for n in ("Xvfb","xauth","xvfb-run","openbox","pulseaudio","pactl")}
+    missing = sorted(name for name, path in tools.items() if not path)
+    if missing:
+        phase("local-graphical-executables", missing_tools=missing)
+        raise ValueError("required graphical/audio executables missing")
+    # The old XOpenDisplay-only gate passed even when the real Stock client
+    # could not load libEGL. Exercise the actual forced X11 EGL software path,
+    # including a real window context, GL 4.5 core and pixel readback.
+    probe=r'''"""Real software OpenGL/EGL context probe under the existing authenticated Xvfb supervisor."""
+import ctypes as c
+import json
+import os
+import pathlib
+import re
+
+def required(value, phase):
+    if not value:
+        raise RuntimeError("software EGL graphics preflight failed: " + phase)
+    return value
+
+display_name = os.environ.get("DISPLAY", "")
+authority = pathlib.Path(os.environ["XAUTHORITY"])
+required(re.fullmatch(r":\d+(?:\.\d+)?", display_name) and authority.is_file()
+         and not authority.is_symlink() and authority.stat().st_mode & 63 == 0,
+         "authenticated Xvfb")
+required(os.environ.get("EGL_PLATFORM") == "x11" and os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1"
+         and os.environ.get("GALLIUM_DRIVER") == "llvmpipe", "exact existing software renderer environment")
+
+P, I, U, L = c.c_void_p, c.c_int, c.c_uint, c.c_ulong
+x = c.CDLL("libX11.so.6")
+egl = c.CDLL("libEGL.so.1")
+
+def bind(lib, name, restype, args):
+    fn = getattr(lib, name)
+    fn.restype = restype
+    fn.argtypes = args
+    return fn
+
+XOpenDisplay = bind(x, "XOpenDisplay", P, [c.c_char_p])
+XDefaultScreen = bind(x, "XDefaultScreen", I, [P])
+XDefaultVisual = bind(x, "XDefaultVisual", P, [P, I])
+XVisualIDFromVisual = bind(x, "XVisualIDFromVisual", L, [P])
+XRootWindow = bind(x, "XRootWindow", L, [P, I])
+XCreateSimpleWindow = bind(x, "XCreateSimpleWindow", L, [P, L, I, I, U, U, U, L, L])
+XMapWindow = bind(x, "XMapWindow", I, [P, L])
+XSync = bind(x, "XSync", I, [P, I])
+XDestroyWindow = bind(x, "XDestroyWindow", I, [P, L])
+XCloseDisplay = bind(x, "XCloseDisplay", I, [P])
+
+eglGetDisplay = bind(egl, "eglGetDisplay", P, [P])
+eglInitialize = bind(egl, "eglInitialize", U, [P, c.POINTER(I), c.POINTER(I)])
+eglBindAPI = bind(egl, "eglBindAPI", U, [U])
+eglChooseConfig = bind(egl, "eglChooseConfig", U, [P, c.POINTER(I), c.POINTER(P), I, c.POINTER(I)])
+eglGetConfigAttrib = bind(egl, "eglGetConfigAttrib", U, [P, P, I, c.POINTER(I)])
+eglCreateWindowSurface = bind(egl, "eglCreateWindowSurface", P, [P, P, L, c.POINTER(I)])
+eglCreateContext = bind(egl, "eglCreateContext", P, [P, P, P, c.POINTER(I)])
+eglMakeCurrent = bind(egl, "eglMakeCurrent", U, [P, P, P, P])
+eglGetProcAddress = bind(egl, "eglGetProcAddress", P, [c.c_char_p])
+eglDestroyContext = bind(egl, "eglDestroyContext", U, [P, P])
+eglDestroySurface = bind(egl, "eglDestroySurface", U, [P, P])
+eglTerminate = bind(egl, "eglTerminate", U, [P])
+
+d = None
+window = 0
+edpy = None
+initialized = False
+surface = None
+ctx = None
+try:
+    d = required(XOpenDisplay(None), "XOpenDisplay")
+    screen = XDefaultScreen(d)
+    visual = XVisualIDFromVisual(required(XDefaultVisual(d, screen), "XDefaultVisual"))
+    root = required(XRootWindow(d, screen), "XRootWindow")
+    edpy = required(eglGetDisplay(d), "eglGetDisplay X11")
+    major, minor = I(), I()
+    required(eglInitialize(edpy, c.byref(major), c.byref(minor)), "eglInitialize")
+    initialized = True
+    required((major.value, minor.value) >= (1, 5), "EGL 1.5")
+    required(eglBindAPI(0x30A2), "eglBindAPI OpenGL")
+    # EGL_WINDOW_BIT, EGL_OPENGL_BIT, RGB8, depth24/stencil8.
+    attrs = (I * 15)(0x3033, 0x0004, 0x3040, 0x0008,
+                      0x3024, 8, 0x3023, 8, 0x3022, 8,
+                      0x3025, 24, 0x3026, 8, 0x3038)
+    count = I()
+    required(eglChooseConfig(edpy, attrs, None, 0, c.byref(count)), "eglChooseConfig count")
+    required(0 < count.value <= 1024, "bounded EGL window config count")
+    configs = (P * count.value)()
+    actual = I()
+    required(eglChooseConfig(edpy, attrs, configs, count.value, c.byref(actual)), "eglChooseConfig")
+    required(0 < actual.value <= count.value, "actual EGL window configs")
+    cfg = None
+    for candidate in configs[:actual.value]:
+        native = I()
+        required(eglGetConfigAttrib(edpy, candidate, 0x302E, c.byref(native)), "EGL_NATIVE_VISUAL_ID")
+        if native.value == visual:
+            cfg = candidate
+            break
+    required(cfg, "EGL config matching actual Xvfb visual")
+    window = required(XCreateSimpleWindow(d, root, 0, 0, 64, 64, 0, 0, 0), "XCreateSimpleWindow")
+    XMapWindow(d, window)
+    XSync(d, 0)
+    surface = required(eglCreateWindowSurface(edpy, cfg, window, (I * 1)(0x3038)), "eglCreateWindowSurface")
+    # Request genuine desktop core OpenGL, not GLES or a fabricated GPU.
+    context_attrs = (I * 7)(0x3098, 4, 0x30FB, 5, 0x30FD, 1, 0x3038)
+    ctx = required(eglCreateContext(edpy, cfg, None, context_attrs), "eglCreateContext OpenGL core 4.5")
+    required(eglMakeCurrent(edpy, surface, surface, ctx), "eglMakeCurrent")
+
+    def proc(name, restype, *args):
+        address = required(eglGetProcAddress(name.encode("ascii")), name)
+        return c.CFUNCTYPE(restype, *args)(address)
+
+    get_string = proc("glGetString", c.c_char_p, U)
+    get_int = proc("glGetIntegerv", None, U, c.POINTER(I))
+    gl_major, gl_minor = I(), I()
+    get_int(0x821B, c.byref(gl_major))
+    get_int(0x821C, c.byref(gl_minor))
+    vendor = required(get_string(0x1F00), "GL_VENDOR").decode("ascii")
+    renderer = required(get_string(0x1F01), "GL_RENDERER").decode("ascii")
+    version = required(get_string(0x1F02), "GL_VERSION").decode("ascii")
+    required("llvmpipe" in renderer.lower() and (gl_major.value, gl_minor.value) >= (4, 5),
+             "actual llvmpipe core capability")
+    clear_color = proc("glClearColor", None, c.c_float, c.c_float, c.c_float, c.c_float)
+    clear = proc("glClear", None, U)
+    finish = proc("glFinish", None)
+    read_pixel = proc("glReadPixels", None, I, I, I, I, U, U, P)
+    get_error = proc("glGetError", U)
+    clear_color(0.25, 0.5, 0.75, 1.0)
+    clear(0x00004000)
+    finish()
+    rgba = (c.c_ubyte * 4)()
+    read_pixel(0, 0, 1, 1, 0x1908, 0x1401, c.cast(rgba, P))
+    required(get_error() == 0 and all(abs(a - b) <= 2 for a, b in zip(rgba, (64, 128, 191, 255))),
+             "actual software rendered/read back RGBA")
+    print(json.dumps({"status": "ACTUAL_EGL_LLVMPIPE_PASS", "egl": [major.value, minor.value],
+                      "gl": [gl_major.value, gl_minor.value], "vendor": vendor,
+                      "renderer": renderer, "version": version, "pixel_rgba": list(rgba)},
+                     sort_keys=True))
+finally:
+    if initialized:
+        eglMakeCurrent(edpy, None, None, None)
+        if ctx:
+            eglDestroyContext(edpy, ctx)
+        if surface:
+            eglDestroySurface(edpy, surface)
+        eglTerminate(edpy)
+    if d:
+        if window:
+            XDestroyWindow(d, window)
+        XCloseDisplay(d)
+'''
+    if hashlib.sha256(probe.encode("utf-8")).hexdigest()!="6a29212633995d06db18621f8a5c6f389819c83bd0d719858de4774849a241f6":
+        raise ValueError("exact reviewed graphics probe mismatch")
+    phase("authenticated-xvfb-egl-pixel")
+    genv=dict(env,SDL_VIDEO_DRIVER="x11",SDL_VIDEO_FORCE_EGL="1",EGL_PLATFORM="x11",LIBGL_ALWAYS_SOFTWARE="1",GALLIUM_DRIVER="llvmpipe")
+    q=subprocess.run([tools["xvfb-run"],"-a","-s","-screen 0 1280x720x24 +extension GLX -nolisten tcp",sys.executable,"-I","-B","-c",probe],env=genv,capture_output=True,timeout=35)
+    if len(q.stdout) > 4096 or len(q.stderr) > 65536:
+        raise ValueError("bounded actual graphics evidence streams required")
+    for name, data in (("xvfb-probe.stdout", q.stdout), ("xvfb-probe.stderr", q.stderr)):
+        with os.fdopen(os.open(out / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(data); file.flush(); os.fsync(file.fileno())
+    if q.returncode or not q.stdout:
+        raise ValueError("actual authenticated Xvfb EGL llvmpipe preflight failed")
+    phase("typed-egl-pixel-evidence")
+    graphics = _runtime_graphic_evidence(q.stdout)
+    phase("private-pulse-null-sink")
+    # Same private null-sink configuration as current Stock launcher, no game
+    # or audio source is started, no system daemon modified.
+    with tempfile.TemporaryDirectory(prefix="mmc-stock-audio-") as t:
+        p=pathlib.Path(t);cookie=p/"cookie";cookie.write_bytes(os.urandom(256));cookie.chmod(0o600)
+        config=p/"client.conf";config.write_text("autospawn = no\n")
+        penv={"HOME":t,"XDG_RUNTIME_DIR":t,"XDG_CONFIG_HOME":t,"LANG":"C","PULSE_RUNTIME_PATH":t,"PULSE_STATE_PATH":t,
+             "PULSE_SERVER":"unix:"+str(p/"native"),"PULSE_COOKIE":str(cookie),"PULSE_CLIENTCONFIG":str(config)}
+        args=[tools["pulseaudio"],"-n","--daemonize=no","--exit-idle-time=-1","--use-pid-file=no","--log-target=stderr",
+              "--disallow-exit=yes","--disallow-module-loading=yes",
+              "--load=module-native-protocol-unix socket="+str(p/"native")+" auth-cookie="+str(cookie)+" auth-cookie-enabled=true",
+              "--load=module-null-sink sink_name=mmc_stock sink_properties=device.description=MMCTest rate=48000 channels=2"]
+        with os.fdopen(os.open(out / "pulse-probe.stderr", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as err:
+            proc=subprocess.Popen(args,env=penv,cwd=p,stdout=subprocess.DEVNULL,stderr=err,start_new_session=True)
+            try:
+                until=time.monotonic()+6;ok=False
+                while time.monotonic()<until and proc.poll() is None:
+                    q=subprocess.run([tools["pactl"],"--format=json","list","sinks"],env=penv,cwd=p,capture_output=True,timeout=2)
+                    if q.returncode==0:
+                        rows=json.loads(q.stdout)
+                        if len(rows)==1 and rows[0]["name"]=="mmc_stock" and rows[0]["driver"]=="module-null-sink.c" and rows[0]["mute"] is False:
+                            ok=True;break
+                    time.sleep(.08)
+                if not ok:raise ValueError("owned private Pulse null sink preflight failed")
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:proc.wait(timeout=4)
+                    except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=4)
+    return {"authenticated_xvfb":True,"actual_egl_llvmpipe":graphics,"private_pulse_null_sink":True,"game_audio_qualified":False}
+
+
+def verify_linux_stock_graphics(output):
+    """Actual local software EGL pixel and private Pulse sink; no game or audio playback."""
+    import platform
+    from port_stock_inputs import _code_input_private_root, _private_directory
+    if sys.platform != "linux" or platform.machine() != "x86_64":
+        raise ValueError("exact Linux x86-64 graphical capability mode required")
+    output = Path(output).absolute()
+    parent = _code_input_private_root(output.parent)
+    if output.parent != parent or os.path.lexists(output):
+        raise ValueError("new canonical private graphical capability output required")
+    _private_directory(output)
+    output.mkdir(mode=0o700, exist_ok=False)
+    result = {"status": "failed", "phase": "private-graphics-output", "runtime_ready": False,
+              "stock_gameplay_qualified": False, "game_audio_qualified": False}
+    def phase(label, **facts):
+        result.update(phase=label, **facts)
+    def record():
+        raw = (json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        with os.fdopen(os.open(output / "graphics-capability-terminal.json",
+                               os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(raw); file.flush(); os.fsync(file.fileno())
+    known_checks = {"required graphical/audio executables missing", "exact reviewed graphics probe mismatch",
+                    "bounded actual graphics evidence streams required", "actual authenticated Xvfb EGL llvmpipe preflight failed",
+                    "duplicate graphics evidence field", "actual graphics evidence object required",
+                    "actual authenticated software-renderer evidence mismatch", "owned private Pulse null sink preflight failed"}
+    try:
+        with tempfile.TemporaryDirectory(prefix="mmc-graphics-local-", dir=output) as tmp:
+            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": tmp, "TMPDIR": tmp, "LANG": "C", "LC_ALL": "C"}
+            result.update(_runtime_graphic_probe(output, env, phase))
+        result.update(status="actual_linux_graphical_capability_pass", phase="complete")
+    except Exception as exc:
+        result["error_type"] = type(exc).__name__
+        if isinstance(exc, ValueError) and str(exc) in known_checks:
+            result["failed_check"] = str(exc)
+        record()
+        raise RuntimeError("actual Linux graphical capability failed; see private bounded phase receipts") from None
+    record()
+    return result
+
+
 # Match the native failure receipt and diagnose display budget.
 _MAX_REPLIES = 3
 _REPLY_CHARS = 240

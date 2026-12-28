@@ -1384,6 +1384,205 @@ class StockRuntimeArchive(unittest.TestCase):
             verify.assert_not_called()
 
 
+
+class StockLinuxCapabilityTests(unittest.TestCase):
+    @staticmethod
+    def digest(rows):
+        return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+    def test_exact_narrator_order_is_derived_from_unique_pinned_code_rows(self):
+        self.assertEqual(len(stock._RUNTIME_NARRATOR_JAR_NAMES), 83)
+        self.assertEqual(len(set(stock._RUNTIME_NARRATOR_JAR_NAMES)), 83)
+        self.assertIn("text2speech-1.19.12.jar", stock._RUNTIME_NARRATOR_JAR_NAMES)
+        self.assertIn("guava-33.8.0-jre.jar", stock._RUNTIME_NARRATOR_JAR_NAMES)
+        self.assertNotIn("minecraft-merged-17175fa3e9-26.4.1.jar", stock._RUNTIME_NARRATOR_JAR_NAMES)
+        b = "caches/modules-2/files-2.1/example/a/1/" + "a"*40 + "/a.jar"
+        c = "caches/modules-2/files-2.1/example/b/1/" + "b"*40 + "/b.jar"
+        pins = {b: (7, "1"*64), c: (11, "2"*64)}
+        ordered = [("2"*64, 11, "b.jar"), ("1"*64, 7, "a.jar")]
+        with (patch.object(stock, "_RUNTIME_NARRATOR_JAR_NAMES", ("b.jar", "a.jar")),
+              patch.object(stock, "_RUNTIME_PROOF_UPSTREAM_ROWS", 2),
+              patch.object(stock, "_RUNTIME_NARRATOR_ORDER_SHA", self.digest(ordered)),
+              patch.object(stock, "_RUNTIME_PROOF_UPSTREAM_SHA", self.digest(sorted(ordered)))):
+            paths, values = stock._runtime_narrator_code_rows(pins)
+            self.assertEqual(paths, [(c, 11, "2"*64), (b, 7, "1"*64)])
+            self.assertEqual(values, ordered)
+            for bad in ({b: pins[b]},
+                        {**pins, c: (10, "2"*64)},
+                        {**pins, c.replace("/example/b/", "/another/b/"): pins[c]},
+                        {b: pins[b], c.replace("/files-2.1/", "/generated/"): pins[c]}):
+                with self.subTest(bad=bad):
+                    with self.assertRaises(ValueError):
+                        stock._runtime_narrator_code_rows(bad)
+
+    @unittest.skipUnless(sys.platform == "linux" and platform.machine() == "x86_64", "Linux private runtime file semantics")
+    def test_narrator_classpath_rechecks_real_regular_zip_and_refuses_noncode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve() / "gradle"
+            home.mkdir(mode=0o700)
+            relative = "caches/modules-2/files-2.1/example/a/1/" + "a"*40 + "/a.jar"
+            jar = home / relative
+            jar.parent.mkdir(parents=True)
+            manifest = home / stock._RUNTIME_RESTORED_MANIFEST
+            manifest.write_bytes(b"reviewed manifest test envelope")
+            manifest_pin = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            for entry, accepted in (("example/OnlyCode.class", True), ("not-code.ogg", False)):
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr(entry, b"synthetic non-musical test bytes")
+                data = jar.read_bytes()
+                pins = {relative: (len(data), hashlib.sha256(data).hexdigest())}
+                ordered = [(pins[relative][1], len(data), "a.jar")]
+                with (patch.object(stock, "_RUNTIME_PROOF_MANIFEST_BYTES", manifest.stat().st_size),
+                      patch.object(stock, "_RUNTIME_PROOF_MANIFEST_SHA", manifest_pin),
+                      patch.object(stock, "_RUNTIME_PROOF_CACHE_ROWS", 1),
+                      patch.object(stock, "_RUNTIME_PROOF_CACHE_BYTES", len(data)),
+                      patch.object(stock, "_runtime_manifest", return_value=pins),
+                      patch.object(stock, "_RUNTIME_NARRATOR_JAR_NAMES", ("a.jar",)),
+                      patch.object(stock, "_RUNTIME_PROOF_UPSTREAM_ROWS", 1),
+                      patch.object(stock, "_RUNTIME_NARRATOR_ORDER_SHA", self.digest(ordered)),
+                      patch.object(stock, "_RUNTIME_PROOF_UPSTREAM_SHA", self.digest(ordered))):
+                    if accepted:
+                        paths, receipt = stock._runtime_narrator_classpath(home)
+                        self.assertEqual(paths, [jar])
+                        self.assertEqual(receipt["ordinary_code_classpath_rows"], ordered)
+                        jar.write_bytes(data + b"changed")
+                        with self.assertRaisesRegex(ValueError, "changed exact runtime proof file"):
+                            stock._runtime_narrator_classpath(home)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "code-only archive"):
+                            stock._runtime_narrator_classpath(home)
+
+    def test_narrator_target_jdeps_only_exact_known_off_platform_rows(self):
+        linux = (
+            b"   com.mojang.text2speech.NarratorLinux -> com.google.common.util.concurrent.ThreadFactoryBuilder guava-33.8.0-jre.jar\n"
+            b"   com.mojang.text2speech.NarratorLinux -> com.sun.jna.Pointer jna-5.19.1-mojang.jar\n"
+        )
+        linux += b"".join(b"   com.mojang.text2speech." + name + b" -> com.sun.jna." + target +
+                          b" jna-5.19.1-mojang.jar\n" for name in (
+                              b"NarratorLinux$FliteLibrary", b"NarratorLinux$FliteLibrary$CmuUsKal16")
+                          for target in (b"Native", b"NativeLibrary", b"Pointer"))
+        names = (b"Client", b"NSObject", b"Proxy", b"RuntimeUtils", b"annotations.Msg")
+        lines = [b"   com.mojang.text2speech.NarratorMac -> ca.weblite.objc." + name + b" not found\n"
+                 for name in names]
+        heading = b"text2speech-1.19.12.jar -> not found\n"
+        full = linux + heading + b"".join(lines)
+        self.assertEqual(stock._runtime_narrator_target_dependencies(linux, b""), [])
+        self.assertEqual(stock._runtime_narrator_target_dependencies(full, b""),
+                         sorted("ca.weblite.objc." + n.decode() for n in names))
+        for output, error in ((linux + heading, b""), (linux + b"".join(lines), b""),
+                              (linux + heading + b"".join(lines[:-1]), b""),
+                              (full + lines[0], b""), (full + heading, b""),
+                              (full.replace(b"NarratorMac", b"NarratorLinux"), b""),
+                              (full.replace(b"RuntimeUtils", b"Unexpected"), b""),
+                              (full.replace(b"guava-33.8.0-jre.jar", b"other-guava.jar"), b""),
+                              (full.replace(b"jna-5.19.1-mojang.jar", b"other-jna.jar"), b""),
+                              (full.replace(b"com.sun.jna.Pointer", b"com.sun.jna.Unexpected", 1), b""),
+                              (full + linux, b""), (full, b"not found")):
+            with self.subTest(output=output[-100:], stderr=error):
+                with self.assertRaises(ValueError):
+                    stock._runtime_narrator_target_dependencies(output, error)
+
+    @unittest.skipUnless(sys.platform == "linux" and platform.machine() == "x86_64", "Linux exact original code file semantics")
+    def test_four_narrator_tools_match_actual_original_local_archive_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            jdk = root / "jdk-25.0.5+8"
+            tools = {name: ("inert exact " + name).encode() for name in ("java", "javac", "javap", "jdeps")}
+            (jdk / "bin").mkdir(parents=True)
+            for name, data in tools.items():
+                path = jdk / "bin" / name
+                path.write_bytes(data)
+                path.chmod(0o700)
+            raw = root / "jdk.tar.gz"
+            def archive(duplicate=False):
+                with tarfile.open(raw, "w:gz") as output:
+                    for name in tuple(tools) + (("java",) if duplicate else ()):
+                        member = tarfile.TarInfo("jdk-25.0.5+8/bin/" + name)
+                        member.size = len(tools[name])
+                        member.mode = 0o755
+                        output.addfile(member, io.BytesIO(tools[name]))
+                return ("jdk.tar.gz", "fixed-jdk.tar.gz", raw.stat().st_size,
+                        hashlib.sha256(raw.read_bytes()).hexdigest())
+            expected = {name: (len(tools[name]), hashlib.sha256(tools[name]).hexdigest())
+                        for name in ("java", "javac")}
+            with patch.object(stock, "_RUNTIME_NARRATOR_JAVA_TOOLS", expected):
+                with patch.object(stock, "STOCK_CODE_INPUTS", {"jdk": archive()}):
+                    got = stock._runtime_narrator_jdk_tools(jdk, raw)
+                    self.assertEqual(set(got), set(tools))
+                    self.assertEqual(got["java"][1], expected["java"])
+                    (jdk / "bin/javap").write_bytes(b"modified installed tool")
+                    with self.assertRaisesRegex(ValueError, "changed exact runtime proof file"):
+                        stock._runtime_narrator_jdk_tools(jdk, raw)
+                    (jdk / "bin/javap").write_bytes(tools["javap"])
+                with patch.object(stock, "STOCK_CODE_INPUTS", {"jdk": archive(duplicate=True)}):
+                    with self.assertRaisesRegex(ValueError, "exact original JDK tool archive member"):
+                        stock._runtime_narrator_jdk_tools(jdk, raw)
+
+    @unittest.skipUnless(sys.platform == "linux" and platform.machine() == "x86_64", "Linux private output semantics")
+    def test_explicit_local_capability_keeps_both_prereqs_and_never_claims_gameplay(self):
+        import port_clients
+        assets = {"client_verified": True, "index_verified": True, "objects_verified": 5404,
+                  "objects_expected": 5404, "missing": [], "changed": []}
+        graphic = {"authenticated_xvfb": True, "actual_egl_llvmpipe": {"status": "ACTUAL_EGL_LLVMPIPE_PASS"},
+                   "private_pulse_null_sink": True, "game_audio_qualified": False}
+        narrator = {"narrator_runtime_ready": True, "speech_audio_qualified": False,
+                    "ordinary_code_classpath_sha256": stock._RUNTIME_NARRATOR_ORDER_SHA}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            home = root / "gradle"
+            home.mkdir(mode=0o700)
+            jdk, raw = root / "jdk", root / "raw"
+            with (patch.object(stock, "verify_worker", side_effect=lambda _: dict(assets)),
+                  patch.object(port_clients, "verify_linux_stock_graphics", return_value=graphic) as gfx,
+                  patch.object(stock, "verify_linux_stock_narrator", return_value=narrator) as voice,
+                  patch.object(stock, "auto_recover") as recover, patch.object(stock, "stage") as stage):
+                out = root / "new"
+                report = stock.verify_linux_stock_client_capabilities(home, jdk, raw, out)
+                self.assertTrue(report["ok"])
+                self.assertFalse(report["runtime_ready"])
+                self.assertFalse(report["stock_gameplay_qualified"])
+                self.assertFalse(report["linux_client_capabilities"]["narrator"]["speech_audio_qualified"])
+                self.assertEqual(json.loads((out / "client-capabilities-terminal.json").read_bytes()), report)
+                gfx.assert_called_once_with(out / "graphics")
+                voice.assert_called_once_with(home, jdk, raw, out / "narrator")
+                with self.assertRaisesRegex(ValueError, "new owner-private"):
+                    stock.verify_linux_stock_client_capabilities(home, jdk, raw, out)
+                gfx.side_effect = ValueError("missing EGL")
+                voice.reset_mock()
+                red = stock.verify_linux_stock_client_capabilities(home, jdk, raw, root / "red")
+                self.assertFalse(red["ok"])
+                self.assertEqual(red["capability_failures"], ["graphics"])
+                self.assertIn("narrator", red["linux_client_capabilities"])
+                voice.assert_called_once_with(home, jdk, raw, root / "red/narrator")
+                recover.assert_not_called()
+                stage.assert_not_called()
+
+    def test_capability_cli_is_explicit_local_and_never_recovers(self):
+        from contextlib import redirect_stderr
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            home, jdk, raw, out = (root / k for k in ("home", "jdk", "raw", "out"))
+            args = ["stock-inputs", "--gradle-home", str(home), "--verify-linux-client-capabilities", str(out),
+                    "--capability-jdk", str(jdk), "--capability-jdk-archive", str(raw)]
+            ready = {"missing": [], "changed": [], "wrapper_present": True, "ok": True, "runtime_ready": False,
+                     "stock_gameplay_qualified": False, "status": "linux_client_capabilities_verified"}
+            with (patch.object(stock, "verify_linux_stock_client_capabilities", return_value=ready) as actual,
+                  patch.object(stock, "auto_recover") as recover,
+                  redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
+                self.assertEqual(mmc_port.main(args), 0)
+                actual.assert_called_once_with(home, jdk, raw, out)
+                actual.reset_mock()
+                for bad in (args[:-2], args + ["--modal-volume", "other"],
+                            args + ["--runtime-manifest-sha256", "a"*64],
+                            ["stock-inputs", "--gradle-home", str(home), "--capability-jdk", str(jdk)],
+                            args + ["--auto-recover"]):
+                    with self.assertRaises(SystemExit):
+                        mmc_port.main(bad)
+                actual.assert_not_called()
+                actual.return_value = {**ready, "ok": False, "status": "linux_client_capability_failed"}
+                self.assertEqual(mmc_port.main(args), 1)
+                recover.assert_not_called()
+
 class StockCodeInputAuthorityTests(unittest.TestCase):
     def test_named_raw_native_and_stock_inputs_keep_distinct_exact_pins(self):
         pins = stock.STOCK_CODE_INPUTS
@@ -1570,6 +1769,22 @@ class StockCodeInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "remote readback or staged copy mismatch"):
             stock._code_input_exchange(vol, self.Missing, fresh, "jdk", False)
         self.assertFalse((fresh / self.pin[0]).exists())
+
+    def test_explicit_asset_cli_profile_refuses_ambient_context_without_changing_legacy(self):
+        for key in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_SERVER_URL", "MODAL_ENVIRONMENT"):
+            with self.subTest(key=key), patch.dict(os.environ, {key: "inert-not-for-output"}, clear=True):
+                with patch.object(stock.subprocess, "run") as run:
+                    with self.assertRaises(ValueError) as error:
+                        stock._modal_cli_env("selected")
+                    self.assertEqual(str(error.exception), "clear ambient " + key + " before explicit Stock asset recovery")
+                    self.assertEqual(stock._modal_cli_env(), {key: "inert-not-for-output"})
+                    run.assert_not_called()
+        overrides = {"MODAL_PROFILE": "other", "MODAL_CONFIG_PATH": "explicit-config", "UNRELATED": "kept"}
+        with patch.dict(os.environ, overrides, clear=True):
+            self.assertEqual(stock._modal_cli_env("selected"), {**overrides, "MODAL_PROFILE": "selected"})
+            self.assertEqual(stock._modal_cli_env(), overrides)
+            with self.assertRaisesRegex(ValueError, "invalid Modal profile"):
+                stock._modal_cli_env("not valid")
 
     def test_explicit_code_input_profile_rejects_override_and_checks_receipt(self):
         with patch.dict(os.environ, {"MODAL_TOKEN_ID": "not-read"}, clear=True):

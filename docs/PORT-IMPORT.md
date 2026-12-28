@@ -86,6 +86,16 @@ For local verification use `--runtime-archive PATH --runtime-archive-sha256 SHA 
 python -B scripts/mmc_port.py stock-inputs --gradle-home /repo/cache/stock-gradle-home --verify-runtime-closure /repo/wt-current --runtime-source-head <exact-current-source-commit> --runtime-manifest-sha256 <approved-runtime-manifest-sha256> --runtime-standalone-log /repo/cache/standalone.stdout --runtime-linked-log /repo/cache/linked.stdout
 ``` Keep the original client/index 26.4.1-36 SHA-1 and all 5,404 asset object verification separate; no mutable Mojang manifest fetch or reconstruction. The JDK and wrapper are not in this runtime archive. Only then admit a previously approved real Stock scenario.
 
+On a newly restored Linux x86-64 Stock worker, explicitly check the local graphical and narrator prerequisites before its first paid graphical case (or after a real environment change), rather than discovering missing EGL/Flite during gameplay:
+
+```sh
+python -B scripts/mmc_port.py stock-inputs --gradle-home /repo/cache/stock-gradle-home --verify-linux-client-capabilities /repo/cache/new-private-capability-receipt --capability-jdk /repo/cache/jdk-25.0.5+8 --capability-jdk-archive /repo/cache/private-code/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5_8.tar.gz
+```
+
+Use a new private output directory and the already restored original JDK and exact runtime manifest. It verifies the actual authenticated X11 EGL 1.5 / llvmpipe OpenGL 4.5 pixel path, owned private Pulse null sink, and exact original 83 upstream code-only jars, required Java tools, signed Debian `libflite1:amd64` 2.2-5 runtime files and actual JNA/Mojang Linux Narrator initialization. Only the five observed Darwin-only dependency rows are permitted unresolved. Both local prerequisites are attempted independently; no installation, online hydration, playback, speech, or game starts. The result explicitly leaves `runtime_ready` and `stock_gameplay_qualified` false. Preserve the ordinary offline artifact proof and actual strict scenario/render assertion separately; absence of an authored render assertion is not a clean-render claim. Do not run a separate capability probe for every case on an unchanged independently qualified environment.
+
+For the legacy asset Modal CLI, an explicit profile is fail-closed if ambient token ID/secret, server URL, or environment keys would displace it. Use only the intended profile's authorized context; the helper does not discover alternative identities.
+
 ## Reclaim verification scratch space
 
 Use `python -B scripts/port_batch.py --prune --dry-run --json` first. Omit `--dry-run` to remove the listed kinds of disposable payloads. Bytes refer to file lengths. A shared filesystem can free a different amount of space.

@@ -669,10 +669,17 @@ _MODAL_REMOTE_PATH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 
 
 def _modal_cli_env(profile=None):
-    env = dict(os.environ)
     if profile:
         if not _MODAL_NAME_RE.fullmatch(profile):
             raise ValueError("invalid Modal profile name")
+        # Explicit profile selection must not be silently displaced by the
+        # SDK/CLI environment overlays. Refuse by key name before copying
+        # the environment; never read or expose a conflicting token value.
+        for key in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_SERVER_URL", "MODAL_ENVIRONMENT"):
+            if key in os.environ:
+                raise ValueError("clear ambient " + key + " before explicit Stock asset recovery")
+    env = dict(os.environ)
+    if profile:
         env["MODAL_PROFILE"] = profile
     return env
 
@@ -2020,6 +2027,540 @@ def verify_restored_runtime(home, root, standalone_log, linked_log, *, manifest_
                    "generated_member_proof": content, "companion_sha256": companion_row[0],
                    "standalone_log_sha256": a_sha, "linked_log_sha256": b_sha, "testkit_classes": testkit,
                    "next": "Retain the actual ordinary offline task/Companion success and strict Stock boot receipts; no gameplay is proved here."})
+    return report
+
+
+# Exact observed ordinary 26.4.1 upstream code-only classpath order from
+# both actual independent A6 homes and the first real R8 strict Stock pass.
+# Derive paths and raw pins from the reviewed pinned cache manifest instead
+# of duplicating its 572 rows or accepting arbitrary local library files.
+_RUNTIME_NARRATOR_ORDER_SHA = "9c0124b74e342b54b321748ba198005b6dc34878022e5e1dfb337e1667dede6c"
+_RUNTIME_NARRATOR_JAR_NAMES = (
+    "fabric-loader-0.20.1.jar",
+    "fabric-client-gametest-api-v1-6.0.27+d014d2f6ed.jar",
+    "fabric-lifecycle-events-v1-4.1.16+d014d2f6ed.jar",
+    "asm-9.10.1.jar",
+    "asm-analysis-9.10.1.jar",
+    "asm-commons-9.10.1.jar",
+    "asm-tree-9.10.1.jar",
+    "asm-util-9.10.1.jar",
+    "sponge-mixin-0.17.5+mixin.0.8.7.jar",
+    "mixinextras-fabric-0.5.5.jar",
+    "dev-launch-injector-0.2.1+build.8.jar",
+    "fabric-log4j-util-1.0.2.jar",
+    "lz4-java-1.12.1-mojang.jar",
+    "azure-json-1.4.0.jar",
+    "oshi-common-7.7.2.jar",
+    "oshi-core-ffm-7.7.2.jar",
+    "gson-2.15.0.jar",
+    "failureaccess-1.0.3.jar",
+    "guava-33.8.0-jre.jar",
+    "icu4j-78.3.jar",
+    "msal4j-1.24.1.jar",
+    "authlib-13.0.85.jar",
+    "blocklist-1.0.10.jar",
+    "brigadier-1.3.11.jar",
+    "datafixerupper-11.0.22.jar",
+    "jtracy-1.14.42.jar",
+    "jtracy-1.14.42-natives-linux.jar",
+    "logging-1.7.12.jar",
+    "patchy-2.2.10.jar",
+    "text2speech-1.19.12.jar",
+    "commons-codec-1.23.0.jar",
+    "commons-io-2.22.0.jar",
+    "netty-buffer-4.2.19.Final.jar",
+    "netty-codec-base-4.2.19.Final.jar",
+    "netty-codec-compression-4.2.19.Final.jar",
+    "netty-codec-http-4.2.19.Final.jar",
+    "netty-common-4.2.19.Final.jar",
+    "netty-handler-4.2.19.Final.jar",
+    "netty-resolver-4.2.19.Final.jar",
+    "netty-transport-classes-epoll-4.2.19.Final.jar",
+    "netty-transport-classes-kqueue-4.2.19.Final.jar",
+    "netty-transport-native-epoll-4.2.19.Final-linux-aarch_64.jar",
+    "netty-transport-native-epoll-4.2.19.Final-linux-x86_64.jar",
+    "netty-transport-native-unix-common-4.2.19.Final.jar",
+    "netty-transport-4.2.19.Final.jar",
+    "fastutil-8.5.19.jar",
+    "jna-platform-5.19.1-mojang.jar",
+    "jna-5.19.1-mojang.jar",
+    "jopt-simple-5.0.4.jar",
+    "commons-compress-1.28.0.jar",
+    "commons-lang3-3.22.0.jar",
+    "log4j-api-2.26.0.jar",
+    "log4j-core-2.26.0.jar",
+    "log4j-slf4j2-impl-2.26.0.jar",
+    "jorbis-0.0.17.jar",
+    "joml-1.10.9.jar",
+    "jspecify-1.0.1.jar",
+    "lwjgl-freetype-3.4.3-mojang-2.15.0.jar",
+    "lwjgl-freetype-3.4.3-mojang-2.15.0-natives-linux.jar",
+    "lwjgl-jemalloc-3.4.3-mojang.jar",
+    "lwjgl-jemalloc-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-openal-3.4.3-mojang.jar",
+    "lwjgl-openal-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-opengl-3.4.3-mojang.jar",
+    "lwjgl-opengl-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-sdl-3.4.3-mojang.jar",
+    "lwjgl-sdl-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-shaderc-3.4.3-mojang.jar",
+    "lwjgl-shaderc-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-spvc-3.4.3-mojang.jar",
+    "lwjgl-spvc-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-stb-3.4.3-mojang.jar",
+    "lwjgl-stb-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-vma-3.4.3-mojang.jar",
+    "lwjgl-vma-3.4.3-mojang-natives-linux.jar",
+    "lwjgl-vulkan-3.4.3-mojang.jar",
+    "lwjgl-3.4.3-mojang.jar",
+    "lwjgl-3.4.3-mojang-natives-linux.jar",
+    "slf4j-api-2.0.20.jar",
+    "netty-transport-native-kqueue-4.2.19.Final-osx-x86_64.jar",
+    "netty-transport-native-kqueue-4.2.19.Final-osx-aarch_64.jar",
+    "fabric-networking-api-v1-6.4.11+d014d2f6ed.jar",
+    "fabric-api-base-2.2.0+d014d2f6ed.jar",
+)
+
+
+def _runtime_narrator_code_rows(pins):
+    names = _RUNTIME_NARRATOR_JAR_NAMES
+    if len(names) != _RUNTIME_PROOF_UPSTREAM_ROWS or len(set(names)) != len(names):
+        raise ValueError("exact ordinary Narrator upstream dependency order required")
+    by_name = {}
+    for path, pin in pins.items():
+        if _RUNTIME_FILE.fullmatch(path) and path.endswith(".jar"):
+            by_name.setdefault(PurePosixPath(path).name, []).append((path, pin))
+    rows = []
+    for name in names:
+        found = by_name.get(name, [])
+        if len(found) != 1:
+            raise ValueError("ordinary Narrator code dependency is not uniquely reviewed")
+        path, (size, digest) = found[0]
+        rows.append((path, size, digest))
+    ordered = [(digest, size, PurePosixPath(path).name) for path, size, digest in rows]
+    digest = lambda x: hashlib.sha256(json.dumps(x, separators=(",",":"), ensure_ascii=True).encode()).hexdigest()
+    if digest(ordered) != _RUNTIME_NARRATOR_ORDER_SHA or digest(sorted(ordered)) != _RUNTIME_PROOF_UPSTREAM_SHA:
+        raise ValueError("exact ordinary Narrator upstream artifact pins changed")
+    return rows, ordered
+
+
+def _runtime_narrator_classpath(home):
+    """Exact actual code-only dependency files, not a game asset or generated client JAR."""
+    home = _runtime_private_home(home)
+    manifest = _runtime_pinned_file(home / _RUNTIME_RESTORED_MANIFEST,
+                                    _RUNTIME_PROOF_MANIFEST_BYTES, _RUNTIME_PROOF_MANIFEST_SHA)
+    raw = manifest.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != _RUNTIME_PROOF_MANIFEST_SHA:
+        raise ValueError("changed restored runtime manifest")
+    pins = _runtime_manifest(raw)
+    if len(pins) != _RUNTIME_PROOF_CACHE_ROWS or sum(size for size, _ in pins.values()) != _RUNTIME_PROOF_CACHE_BYTES:
+        raise ValueError("changed reviewed portable runtime inventory")
+    rows, ordered = _runtime_narrator_code_rows(pins)
+    paths = []; entry_count = 0
+    for relative, size, digest in rows:
+        path = _runtime_pinned_file(home / relative, size, digest)
+        with zipfile.ZipFile(path, "r") as archive:
+            names = archive.namelist()
+            entry_count += len(names)
+            if (not 0 < len(names) <= 100000 or entry_count > 500000 or len(names) != len(set(names))
+                    or any(PurePosixPath(name).suffix.lower() in
+                           {".ogg", ".wav", ".mp3", ".flac", ".mid", ".midi", ".opus", ".aac", ".m4a", ".aiff", ".aif"} for name in names)):
+                raise ValueError("exact ordinary Narrator code-only archive required")
+        _runtime_pinned_file(path, size, digest)
+        paths.append(path)
+    return paths, {"ordinary_code_classpath_rows": ordered, "ordinary_code_classpath_sha256": _RUNTIME_NARRATOR_ORDER_SHA,
+                   "exact_code_jars": len(paths)}
+
+# Exact thirteen Debian signed libflite1 2.2-5 runtime files independently
+# verified on the successful R8 strict Stock environment. No private image IDs.
+_RUNTIME_FLITE_SIGNED_FILES = {
+    "libflite.so.2.2": (247808, "35bec492db716f26ad12de26e1fe6bfd2519972a9f735d7205f732edd72a101d", "88f6bce83ab441d56ee1098114d7ed5c", "libflite.so.1"),
+    "libflite_cmu_grapheme_lang.so.2.2": (30792, "8c23e8d963eae346e03bcc445a04f58967e352570b81679ca8bac7146d8b84cb", "c161b1b8aa9984c703eb53fda9b9e082", "libflite_cmu_grapheme_lang.so.1"),
+    "libflite_cmu_grapheme_lex.so.2.2": (2234440, "e105bc9dde788dcc7d6396b6466a502020d0b9deaa1569555a19b3c8a0a0e37d", "cd99745dafcba18b44f225f35f46281d", "libflite_cmu_grapheme_lex.so.1"),
+    "libflite_cmu_indic_lang.so.2.2": (157768, "9517e1d2d7d0339912c6d3780c504714900542fa87a3d3102584d2d8169b4114", "da0f93056bd5d1d0c36d62eacad2f362", "libflite_cmu_indic_lang.so.1"),
+    "libflite_cmu_indic_lex.so.2.2": (51272, "fc64f1fa3e0b5f40eb28b7424f00998e03728541e94db3c890cae04e6f2b273a", "ff97c2d20e86f01cd0f4a396219079b6", "libflite_cmu_indic_lex.so.1"),
+    "libflite_cmu_time_awb.so.2.2": (4921656, "a757fe800ddbbccb84ce56ad5b693fdb022563e52574ab36c558ce6687cf1e33", "bc33f4c17309c4d944d17fcb254673cb", "libflite_cmu_time_awb.so.1"),
+    "libflite_cmu_us_awb.so.2.2": (4151280, "d6d4d9c247d33abc016328df805faf91e64cfddf7895552fd06e9267bf7bd583", "b5ecdbdf2ae8829588b3e4362bb3abb7", "libflite_cmu_us_awb.so.1"),
+    "libflite_cmu_us_kal.so.2.2": (1460248, "3b7e07ab650adba6c9c38a056e865e34b357a98af1103e278e3fedb53e5e38c8", "b0f60aaaaf8c3e9ecd88bd74cb349c76", "libflite_cmu_us_kal.so.1"),
+    "libflite_cmu_us_kal16.so.2.2": (4032536, "e4e439812daa2f2c3094b096895629eca787fbde0f3a8f030e05ddc5b2a9316e", "4f4b274727e3f2e02ac17bc752967997", "libflite_cmu_us_kal16.so.1"),
+    "libflite_cmu_us_rms.so.2.2": (4823024, "cde623e852070bf3a34aa43dee7951fb6c24538bde0642cae586cd7b77807e19", "9e4f31b35d27b4fe9e0400f3f16d7cd0", "libflite_cmu_us_rms.so.1"),
+    "libflite_cmu_us_slt.so.2.2": (4159472, "eade61da04628c79737acdd7924e656bfce0b4ede63d593ea1b936897c131334", "680c55a4f44a7159fca38575f3964a77", "libflite_cmu_us_slt.so.1"),
+    "libflite_cmulex.so.2.2": (612424, "c956f8c4e2076152dd1b761444947787d9a46f7dd69b46b6cae9004a78854ce0", "eac0e587cffdc929017f5effdda145ec", "libflite_cmulex.so.1"),
+    "libflite_usenglish.so.2.2": (174152, "045dbfd35918b4a597d85823832dbfbfdf5fda13414ae8a4c73d6d4170bad20f", "0c210d304136ecdb818cffe076e9e071", "libflite_usenglish.so.1"),
+}
+
+def _runtime_verify_exact_flite(run,require,sha_bytes,record,phase):
+    """Independently retain actual system filter and signed runtime custody facts."""
+    import fnmatch
+    actual_names = list(_RUNTIME_FLITE_SIGNED_FILES)
+    missing_paths=("/usr/share/doc/libflite1/changelog.Debian.gz","/usr/share/lintian/overrides/libflite1")
+    expected_missing=b"".join(b"missing     "+p.encode("ascii")+b"\n" for p in missing_paths)
+    runtime_base="/usr/lib/x86_64-linux-gnu/"
+    runtime_files={runtime_base+n for n in actual_names}
+    sonames={runtime_base+n.removesuffix(".2.2")+".1" for n in actual_names}
+    phase("flite-dpkg-version")
+    out,err=run("flite-dpkg-version",["dpkg-query","-W","-f=${Version}\\t${db:Status-Status}\\n","libflite1:amd64"])
+    require(out==b"2.2-5\tinstalled\n" and not err,"exact signed Flite installed version")
+    phase("flite-dpkg-verify")
+    out,err=run("flite-dpkg-verify",["dpkg","-V","libflite1:amd64"])
+    verification_exact=not err and out in (b"",expected_missing)
+    omitted=list(missing_paths) if out==expected_missing and not err else []
+    # Actual retained Docker config uses the narrower lintian/overrides
+    # pattern, not the previously guessed lintian/* expression. Record
+    # the explanation independently; exact runtime bytes are the authority.
+    phase("flite-system-config-facts")
+    config=Path("/etc/dpkg/dpkg.cfg");frags=Path("/etc/dpkg/dpkg.cfg.d")
+    rules=[];configs=[];issues=[];paths=[config]
+    try:
+        ds=frags.lstat()
+        if stat.S_ISDIR(ds.st_mode) and ds.st_uid==0 and not(ds.st_mode&0o022) and frags.resolve(strict=True)==frags:
+            fragments=sorted((p for p in frags.iterdir() if re.fullmatch(r"[0-9a-zA-Z_-]+",p.name)),key=lambda p:p.name)
+            if len(fragments)<=63:paths.extend(fragments)
+            else:issues.append("fragment-count")
+        else:issues.append("fragment-directory-custody")
+    except OSError:issues.append("fragment-directory-unavailable")
+    for path in paths:
+        item={"name":str(path)}
+        try:
+            st=path.lstat()
+            item.update(mode=oct(stat.S_IMODE(st.st_mode)),uid=st.st_uid,links=st.st_nlink,bytes=st.st_size)
+            if not(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not(st.st_mode&0o022)
+                   and path.resolve(strict=True)==path and 0<=st.st_size<=65536):
+                issues.append("config-file-custody");configs.append(item);continue
+            raw=path.read_bytes()
+            if len(raw)!=st.st_size:
+                issues.append("config-file-size");configs.append(item);continue
+            item.update(sha256=sha_bytes(raw),path_filters=0,unparsed_path_filters=0)
+            # No unrelated config contents or arbitrary malformed lines are emitted.
+            for line in raw.decode("ascii").splitlines():
+                line=line.strip()
+                if not line.startswith(("path-exclude","path-include")):continue
+                item["path_filters"]+=1
+                q=re.fullmatch(r"path-(exclude|include)(?:=|[ \t]+)(/[A-Za-z0-9_./+*?\[\]!-]+)",line)
+                if q is None:
+                    item["unparsed_path_filters"]+=1;issues.append("unparsed-path-filter");continue
+                action,pattern=q.groups();rules.append((action,pattern,str(path)))
+        except (OSError,UnicodeError):issues.append("config-file-unavailable-or-nonascii")
+        configs.append(item)
+    matched=[]
+    for target,explicit in zip(missing_paths,("/usr/share/doc/*","/usr/share/lintian/overrides/*")):
+        hits=[row for row in rules if fnmatch.fnmatchcase(target,row[1])]
+        matched.append({"path":target,"observed_omitted":target in omitted,
+                        "matching_filters":[{"action":r[0],"pattern":r[1],"config":r[2]} for r in hits],
+                        "documented_exclusion_explained":bool(hits) and hits[-1][0]=="exclude" and any(r[:2]==("exclude",explicit) for r in hits)})
+    runtime_exclusions=[{"action":action,"pattern":pattern,"config":cfg}
+        for action,pattern,cfg in rules if action=="exclude" and any(fnmatch.fnmatchcase(p,pattern) for p in runtime_files|sonames)]
+    config_facts={"system_configs":configs,"inspection_issues":sorted(set(issues)),
+        "nonruntime_omissions":matched,"dpkg_verify_exact":verification_exact,
+        "runtime_path_exclusions":runtime_exclusions,"runtime_filter_inspection_complete":not issues}
+    record("flite-config-facts",config_facts)
+
+    phase("flite-dpkg-md5sums")
+    out,err=run("flite-dpkg-md5sums",["dpkg-query","--control-show","libflite1:amd64","md5sums"])
+    require(not err and 0<len(out)<=65536,"actual installed Flite checksum metadata")
+    checks={}
+    for line in out.decode("ascii").splitlines():
+        m=re.fullmatch(r"([0-9a-f]{32})  (\S+)",line)
+        require(m is not None,"canonical installed Flite checksum row")
+        pin,rel=m.groups()
+        require(rel not in checks and not rel.startswith("/") and all(x not in ("",".","..") for x in rel.split("/")),
+                "canonical unique package checksum path")
+        checks[rel]=pin
+    require({"/"+p for p in checks if p.startswith(runtime_base[1:]+"libflite")}==runtime_files,
+            "all thirteen exact signed Flite runtime checksum rows")
+    md5_control_sha=sha_bytes(out)
+    phase("flite-dpkg-filelist")
+    out,err=run("flite-dpkg-filelist",["dpkg-query","-L","libflite1:amd64"])
+    require(not err and 0<len(out)<=65536,"actual installed Flite file list")
+    listed={p for p in out.decode("ascii").splitlines() if p.startswith(runtime_base+"libflite")}
+    require(listed==runtime_files|sonames,"exact installed thirteen versioned files and aliases")
+    filelist_sha=sha_bytes(out);evidence=[];observations=[]
+    phase("flite-all-thirteen-runtime-files")
+    for name in actual_names:
+        p=Path(runtime_base+name);alias=Path(runtime_base+name.removesuffix(".2.2")+".1")
+        item={"name":name,"alias":alias.name,"file_custody":False,"checksum_exact":False,"alias_exact":False}
+        try:
+            st=p.lstat()
+            item.update(bytes=st.st_size,uid=st.st_uid,links=st.st_nlink,mode=oct(stat.S_IMODE(st.st_mode)))
+            item["file_custody"]=stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and not(st.st_mode&0o022) and p.resolve(strict=True)==p
+            if item["file_custody"]:
+                h=hashlib.md5(usedforsecurity=False);raw_sha=hashlib.sha256();count=0
+                with p.open("rb") as f:
+                    for chunk in iter(lambda:f.read(1<<20),b""):
+                        h.update(chunk);raw_sha.update(chunk);count+=len(chunk)
+                item.update(sha256=raw_sha.hexdigest(),signed_md5=h.hexdigest(),expected_md5=checks[str(p)[1:]])
+                after=p.lstat()
+                item["checksum_exact"]=count==st.st_size and h.hexdigest()==checks[str(p)[1:]] and after.st_ino==st.st_ino and after.st_mtime_ns==st.st_mtime_ns
+        except OSError:item["file_unavailable"]=True
+        try:
+            a=alias.lstat()
+            item["alias_exact"]=stat.S_ISLNK(a.st_mode) and a.st_uid==0 and alias.resolve(strict=True)==p
+        except OSError:item["alias_unavailable"]=True
+        expected=_RUNTIME_FLITE_SIGNED_FILES[name]
+        item["known_signed_bytes_exact"]=(item.get("bytes"),item.get("sha256"),item.get("signed_md5"),item["alias"])==expected
+        observations.append(item)
+        if all(item[k] for k in ("file_custody","checksum_exact","alias_exact","known_signed_bytes_exact")):
+            evidence.append({k:item[k] for k in ("name","bytes","sha256","signed_md5","alias")})
+    record("flite-runtime-facts",{"expected_files":13,"verified_files":len(evidence),"observations":observations,
+        "installed_md5sums_sha256":md5_control_sha,"installed_filelist_sha256":filelist_sha})
+    require(len(evidence)==13,"all thirteen actual signed runtime files and aliases exact")
+    require(md5_control_sha=="6117693559750ebf7400625b937b24063daed6dd57977d053bb26d011ba100a6"
+            and filelist_sha=="9e35b2e03a939048a8dd9362c2297d5b65b462892e61af6d7dea5e522e1444a4",
+            "exact observed signed Flite package control evidence")
+    require(verification_exact,"no unknown signed Flite file mismatch")
+    require(not runtime_exclusions,"no actual dpkg runtime path exclusion")
+    main=next(x for x in evidence if x["name"]=="libflite.so.2.2")
+    return {"version":"2.2-5","real_name":main["name"],"bytes":main["bytes"],"sha256":main["sha256"],
+            "verified_runtime_files":evidence,"nonruntime_omissions":matched,"system_configs":configs,
+            "installed_md5sums_sha256":md5_control_sha,"installed_filelist_sha256":filelist_sha,
+            "config_inspection_issues":config_facts["inspection_issues"],
+            "runtime_filter_inspection_complete":config_facts["runtime_filter_inspection_complete"]}
+
+_RUNTIME_NARRATOR_JAVA_SOURCE=r'''import com.sun.jna.Native;
+import com.sun.jna.NativeLibrary;
+import com.mojang.text2speech.Narrator;
+import java.nio.file.Path;
+
+class NarratorProbe {
+    public static void main(String[] args) throws Exception {
+        if (args.length != 0 || !Native.VERSION.startsWith("5.19.1")) {
+            throw new IllegalStateException("unexpected actual JNA version");
+        }
+        // Same unqualified library name loaded by the actual Mojang client.
+        // No jna.library.path or synthetic unversioned symlink.
+        NativeLibrary flite = NativeLibrary.getInstance("flite");
+        if (flite.getFile() == null || !flite.getFile().isAbsolute()) {
+            throw new IllegalStateException("actual JNA system library path missing");
+        }
+        Path loaded = flite.getFile().toPath().toRealPath();
+        Path expected = Path.of("/usr/lib/x86_64-linux-gnu/libflite.so.2.2").toRealPath();
+        if (!loaded.equals(expected) || flite.getFunction("flite_init") == null) {
+            throw new IllegalStateException("actual versioned Flite system library mismatch");
+        }
+        Narrator narrator = Narrator.getNarrator();
+        try {
+            if (narrator == null ||
+                !narrator.getClass().getName().equals("com.mojang.text2speech.NarratorLinux") ||
+                !narrator.active()) {
+                throw new IllegalStateException("actual Linux narrator inactive");
+            }
+        } finally {
+            if (narrator != null) narrator.destroy();
+        }
+        // No speech is requested, played, generated or captured.
+        System.out.println("ACTUAL_NARRATOR_INIT_PASS " + Native.VERSION + " " + loaded.getFileName());
+    }
+}
+'''
+
+
+def _runtime_narrator_target_dependencies(dependency_output, dependency_err):
+    # Actual exact Linux classpath target analysis includes all platform
+    # implementations in text2speech. Only these five observed Darwin-only
+    # edges and their one aggregate heading may be unresolved. The Linux
+    # entry point and every other dependency remain strict.
+    darwin_only={b"ca.weblite.objc.Client",b"ca.weblite.objc.NSObject",
+                 b"ca.weblite.objc.Proxy",b"ca.weblite.objc.RuntimeUtils",
+                 b"ca.weblite.objc.annotations.Msg"}
+    unresolved=[];aggregate=0
+    for line in dependency_output.splitlines():
+        if b"not found" not in line:continue
+        if line==b"text2speech-1.19.12.jar -> not found":
+            aggregate+=1;continue
+        match=re.fullmatch(rb"[ \t]+com\.mojang\.text2speech\.NarratorMac[ \t]+->[ \t]+(ca\.weblite\.objc\.[A-Za-z.]+)[ \t]+not found",line)
+        if match is None or match.group(1) not in darwin_only:
+            raise ValueError("unknown actual Mojang target unresolved class")
+        unresolved.append(match.group(1))
+    linux_guava=[line for line in dependency_output.splitlines() if re.fullmatch(
+        rb"[ \t]+com\.mojang\.text2speech\.NarratorLinux[ \t]+->[ \t]+com\.google\.common\.util\.concurrent\.ThreadFactoryBuilder[ \t]+guava-33\.8\.0-jre\.jar",line)]
+    # Seven exact Linux-to-JNA edges observed on the actual pinned runtime.
+    linux_jna = []
+    for line in dependency_output.splitlines():
+        match = re.fullmatch(rb"[ \t]+com\.mojang\.text2speech\.(NarratorLinux(?:\$[A-Za-z0-9]+)*)[ \t]+->[ \t]+com\.sun\.jna\.([A-Za-z0-9]+)[ \t]+jna-5\.19\.1-mojang\.jar", line)
+        if match:
+            linux_jna.append(match.groups())
+    expected_linux_jna = {(b"NarratorLinux", b"Pointer")}
+    expected_linux_jna.update((name, target) for name in
+        (b"NarratorLinux$FliteLibrary", b"NarratorLinux$FliteLibrary$CmuUsKal16")
+        for target in (b"Native", b"NativeLibrary", b"Pointer"))
+    if ((unresolved and (len(unresolved)!=5 or set(unresolved)!=darwin_only or aggregate!=1))
+            or (not unresolved and aggregate!=0) or b"not found" in dependency_err
+            or len(linux_guava)!=1 or len(linux_jna)!=7 or set(linux_jna)!=expected_linux_jna):
+        raise ValueError("actual Linux Mojang Narrator direct class dependency closure incomplete")
+    return [x.decode("ascii") for x in sorted(unresolved)]
+
+
+_RUNTIME_NARRATOR_JAVA_TOOLS = {
+    "java": (16264, "1bf1aaef01e4f8d7c85d913c60fb2ee4624cbe54d4053254c59657b7ea913b25"),
+    "javac": (16360, "269e2dff1d0b1c34e2ea0a801b5456aaf19024ed3542f947b995fc3ec36a5ca9"),
+}
+
+
+def _runtime_narrator_jdk_tools(jdk, raw_archive):
+    """Check the four used tools against the exact original local JDK input."""
+    jdk = safe_path(Path(jdk).absolute(), directory=True)
+    _, _, archive_size, archive_sha = _code_input_pin("jdk")
+    raw_archive = _runtime_pinned_file(Path(raw_archive).absolute(), archive_size, archive_sha)
+    _private_directory(raw_archive.parent)
+    expected = {"jdk-25.0.5+8/bin/" + name: name for name in ("java", "javac", "javap", "jdeps")}
+    rows = {}
+    # Read only the four actual original code members, never unpack another
+    # JDK or read unrelated asset/media input. No provider or network.
+    with tarfile.open(raw_archive, "r|gz") as archive:
+        for member in archive:
+            if member.name not in expected:
+                continue
+            name = expected[member.name]
+            if name in rows or member.type != tarfile.REGTYPE or not 0 < member.size <= 1 << 20:
+                raise ValueError("exact original JDK tool archive member required")
+            with archive.extractfile(member) as stream:
+                raw = stream.read(member.size + 1)
+            if len(raw) != member.size:
+                raise ValueError("exact original JDK tool archive size changed")
+            pin = (member.size, hashlib.sha256(raw).hexdigest())
+            path = _runtime_pinned_file(jdk / "bin" / name, *pin)
+            if not os.access(path, os.X_OK):
+                raise ValueError("exact JDK tool executable required")
+            rows[name] = (path, pin)
+    if set(rows) != set(expected.values()) or any(rows[name][1]!=pin for name,pin in _RUNTIME_NARRATOR_JAVA_TOOLS.items()):
+        raise ValueError("exact actual original Java 25 tool pins changed")
+    _runtime_pinned_file(raw_archive, archive_size, archive_sha)
+    return rows
+
+
+def verify_linux_stock_narrator(home, jdk, raw_jdk, output):
+    """Actual exact original Linux narrator capability, no speech/gameplay or online hydration."""
+    if sys.platform != "linux" or platform.machine() != "x86_64":
+        raise ValueError("exact Linux x86-64 narrator capability mode required")
+    output = Path(output).absolute()
+    parent = _code_input_private_root(output.parent)
+    if output.parent != parent or os.path.lexists(output):
+        raise ValueError("new canonical private capability output required")
+    _private_directory(output)
+    output.mkdir(mode=0o700, exist_ok=False)
+    result = {"status": "failed", "narrator_runtime_ready": False, "speech_audio_qualified": False,
+              "runtime_ready": False, "stock_gameplay_qualified": False, "stages": []}
+    def write(name, raw):
+        path = output / name
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(raw); file.flush(); os.fsync(file.fileno())
+    def record(name, facts):
+        write(name+".json", (json.dumps(facts, sort_keys=True, separators=(",",":"))+"\n").encode())
+    def phase(label):
+        result["phase"] = label
+    class CapabilityGuard(ValueError):
+        pass
+    def require(value, message):
+        if not value:
+            raise CapabilityGuard(message)
+    try:
+        phase("ordinary-code-classpath")
+        paths, classpath = _runtime_narrator_classpath(home)
+        cp = ":".join(str(p) for p in paths)
+        phase("exact-original-jdk-tools")
+        tools = _runtime_narrator_jdk_tools(jdk, raw_jdk)
+        result["jdk_tools"] = [{"name": name, "bytes": pin[0], "sha256": pin[1]} for name, (_, pin) in sorted(tools.items())]
+        java, javap, jdeps = (str(tools[name][0]) for name in ("java","javap","jdeps"))
+        with tempfile.TemporaryDirectory(prefix="mmc-narrator-local-code-", dir=output) as temp:
+            work = Path(temp).resolve(strict=True)
+            env = {"HOME": str(work), "TMPDIR": str(work), "PATH": "/usr/local/bin:/usr/bin:/bin",
+                   "LANG": "C", "LC_ALL": "C", "JAVA_HOME": str(Path(jdk).resolve(strict=True))}
+            def run(label, argv, timeout=40):
+                q = subprocess.run(argv, cwd=work, env=env, capture_output=True, timeout=timeout)
+                require(len(q.stdout) <= 262144 and len(q.stderr) <= 262144, "bounded actual capability probe streams")
+                write(label+".stdout",q.stdout);write(label+".stderr",q.stderr)
+                result["stages"].append({"stage":label,"rc":q.returncode,"stdout_bytes":len(q.stdout),
+                    "stdout_sha256":hashlib.sha256(q.stdout).hexdigest(),"stderr_bytes":len(q.stderr),
+                    "stderr_sha256":hashlib.sha256(q.stderr).hexdigest()})
+                require(q.returncode==0,"actual narrator capability stage exit")
+                return q.stdout,q.stderr
+            phase("java-version")
+            _,version=run("java-version",[java,"-version"])
+            require(b"25.0.5" in version and b"+8" in version,"actual original Java version required")
+            flite = _runtime_verify_exact_flite(run, require, lambda raw: hashlib.sha256(raw).hexdigest(), record, phase)
+            result["flite"] = flite
+            phase("narrator-jdeps")
+            text2speech=next(str(p) for p in paths if p.name=="text2speech-1.19.12.jar")
+            dependency_output,dependency_err=run("narrator-jdeps",[jdeps,"--multi-release","25","-verbose:class","-filter:none","--class-path",cp,text2speech],60)
+            unresolved = _runtime_narrator_target_dependencies(dependency_output, dependency_err)
+            phase("narrator-javap")
+            output_api,_=run("narrator-javap",[javap,"-classpath",cp,"-public",
+                "com.mojang.text2speech.Narrator","com.google.common.util.concurrent.ThreadFactoryBuilder",
+                "com.google.common.util.concurrent.internal.InternalFutureFailureAccess","org.jspecify.annotations.Nullable"])
+            require(all(token in output_api for token in (b"getNarrator();",b"boolean active();",b"void destroy();",
+                b"com.google.common.util.concurrent.ThreadFactoryBuilder",b"java.util.concurrent.ThreadFactory build();",
+                b"com.google.common.util.concurrent.internal.InternalFutureFailureAccess",b"org.jspecify.annotations.Nullable")),
+                "actual Narrator and ordinary Guava dependency APIs")
+            require(hashlib.sha256(_RUNTIME_NARRATOR_JAVA_SOURCE.encode()).hexdigest()=="2d6dfd6076ba8fe7e8aac39c843a67af27b9b81947357ff8f1c6a77fe93d4838","exact reviewed Narrator Java source")
+            probe=work/"NarratorProbe.java"
+            with os.fdopen(os.open(probe,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as code:
+                code.write(_RUNTIME_NARRATOR_JAVA_SOURCE.encode())
+            phase("actual-narrator-init")
+            out,err=run("narrator-init",[java,"-classpath",cp,str(probe)],60)
+            markers=[line for line in out.splitlines() if line.startswith(b"ACTUAL_NARRATOR_INIT_PASS ")]
+            require(len(markers)==1 and re.fullmatch(rb"ACTUAL_NARRATOR_INIT_PASS 5\.19\.1(?:-mojang)? libflite\.so\.2\.2",markers[0])
+                    and not any(bad in out+err for bad in (b"Error while loading the narrator",b"UnsatisfiedLinkError",b"InitializeException")),
+                    "actual versioned JNA loading and active Linux Narrator")
+            result["actual_java_narrator_initialization_passed"]=True
+            phase("final-exact-runtime-filter")
+            require(flite["runtime_filter_inspection_complete"] and all(not row["observed_omitted"] or row["documented_exclusion_explained"] for row in flite["nonruntime_omissions"]),
+                    "complete exact actual runtime filter and known omission explanation")
+            for path,row in zip(paths,classpath["ordinary_code_classpath_rows"]):
+                _runtime_pinned_file(path,row[1],row[0])
+            for path,pin in tools.values():_runtime_pinned_file(path,*pin)
+            result.update(status="actual_linux_narrator_capability_pass",narrator_runtime_ready=True,
+                actual_marker=markers[0].decode("ascii"),target_jdeps_darwin_only_unresolved=unresolved,
+                target_jdeps_linux_guava_resolved=True, **classpath)
+    except Exception as exc:
+        result["error_type"]=type(exc).__name__
+        if isinstance(exc,CapabilityGuard):result["failed_check"]=str(exc)
+        record("narrator-capability-terminal",result)
+        raise RuntimeError("actual Linux narrator capability failed; see private bounded phase receipts") from None
+    record("narrator-capability-terminal",result)
+    return result
+
+def verify_linux_stock_client_capabilities(home, jdk, raw_jdk, output):
+    """Explicit actual local Linux prerequisites; never start the game or claim Stock readiness."""
+    home = _runtime_private_home(home)
+    report = verify_worker(home)
+    if (not report["client_verified"] or not report["index_verified"]
+            or report["objects_verified"] != 5404 or report["objects_expected"] != 5404
+            or report["missing"] or report["changed"]):
+        raise ValueError("complete original 5,404 Stock assets and offline wrapper required")
+    output = Path(output).absolute()
+    parent = _code_input_private_root(output.parent)
+    if parent != output.parent or os.path.lexists(output):
+        raise ValueError("new owner-private Linux client capability output required")
+    _private_directory(output)
+    output.mkdir(mode=0o700, exist_ok=False)
+    outcomes = {}; failures = []
+    from port_clients import verify_linux_stock_graphics
+    # Independently attempt both bounded actual prerequisite gates so one
+    # setup failure cannot hide the other. Never launch an actual game here.
+    try:
+        outcomes["graphics"] = verify_linux_stock_graphics(output / "graphics")
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile):
+        failures.append("graphics")
+    try:
+        outcomes["narrator"] = verify_linux_stock_narrator(home, jdk, raw_jdk, output / "narrator")
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, tarfile.TarError):
+        failures.append("narrator")
+    graphics = outcomes.get("graphics", {})
+    narrator = outcomes.get("narrator", {})
+    ready = (not failures and graphics.get("authenticated_xvfb") is True and
+             graphics.get("actual_egl_llvmpipe", {}).get("status") == "ACTUAL_EGL_LLVMPIPE_PASS" and
+             graphics.get("private_pulse_null_sink") is True and graphics.get("game_audio_qualified") is False and
+             narrator.get("narrator_runtime_ready") is True and narrator.get("speech_audio_qualified") is False and
+             narrator.get("ordinary_code_classpath_sha256") == _RUNTIME_NARRATOR_ORDER_SHA)
+    if not ready and not failures:
+        failures.append("incomplete-capability-evidence")
+    report.update(status="linux_client_capabilities_verified" if ready else "linux_client_capability_failed",
+                  ok=ready, wrapper_present=True, runtime_ready=False, stock_gameplay_qualified=False,
+                  capability_failures=failures, linux_client_capabilities=outcomes,
+                  next="Retain the current ordinary offline launcher and actual strict Stock proof; a prerequisite check is not gameplay.")
+    raw = (json.dumps(report,sort_keys=True,separators=(",",":"))+"\n").encode()
+    with os.fdopen(os.open(output/"client-capabilities-terminal.json",os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as f:
+        f.write(raw);f.flush();os.fsync(f.fileno())
     return report
 
 
