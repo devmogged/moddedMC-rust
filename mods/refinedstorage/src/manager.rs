@@ -38,6 +38,12 @@ pub(crate) enum SearchMode {
     AutocrafterNames,
 }
 
+// Java String.trim removes only characters at or below U+0020. In
+// particular NBSP and wider spaces are actual nonempty search characters.
+fn normalize_query(query: &str) -> String {
+    query.trim_matches(|c: char| c <= '\u{20}').to_lowercase()
+}
+
 impl SearchMode {
     pub(crate) fn decode(value: Option<&Value>) -> Option<Self> {
         match value {
@@ -65,6 +71,12 @@ impl SearchMode {
             Self::PatternOutputs => "Search Pattern Outputs",
             Self::AutocrafterNames => "Search Autocrafter Names",
         }
+    }
+
+    fn matches_all_slots(self, query: &str, name: &str) -> bool {
+        query.is_empty()
+            || (matches!(self, Self::All | Self::AutocrafterNames)
+                && name.to_lowercase().contains(query))
     }
 
     fn matches_resource(self, query: &str, layout: &task::Layout<autocrafting::Resource>) -> bool {
@@ -206,7 +218,7 @@ pub(crate) fn render(
     let view = preferences.manager_view;
     let search = preferences.manager_search;
     let (page, query) = selection;
-    let query = query.trim().to_lowercase();
+    let query = normalize_query(query);
     button(
         slots,
         controls,
@@ -254,9 +266,7 @@ pub(crate) fn render(
         if view.includes(&state) {
             let (root, chain) = network::chain_status(|at| loaded_node(api, world, at), position);
             let name = autocrafter_name(api, world, root, chain);
-            let all = query.is_empty()
-                || (matches!(search, SearchMode::All | SearchMode::AutocrafterNames)
-                    && name.to_lowercase().contains(&query));
+            let all = search.matches_all_slots(&query, &name);
             let mut visible = [all; MAX_PATTERNS];
             if !all && search != SearchMode::AutocrafterNames {
                 for (&index, pattern) in state.pattern_slots.iter().zip(&state.patterns) {
@@ -602,5 +612,86 @@ pub(crate) fn refresh_active(api: Runtime, world: World<'_>, site: Pos, state: u
         && state != next
     {
         world.compare_state(site, state, next);
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn manager_query_preserves_non_ascii_spaces_instead_of_showing_all_slots() {
+        for blank in ["", " ", "\t \r\n"] {
+            let query = normalize_query(blank);
+            assert!(query.is_empty());
+            for mode in [
+                SearchMode::All,
+                SearchMode::PatternInputs,
+                SearchMode::PatternOutputs,
+                SearchMode::AutocrafterNames,
+            ] {
+                assert!(mode.matches_all_slots(&query, "Ordinary Press"));
+            }
+        }
+        assert_eq!(normalize_query("  Ore PRESS  "), "ore press");
+        assert_eq!(normalize_query(" \u{a0}Ore\u{2003} "), "\u{a0}ore\u{2003}");
+        for (space, matching, nonmatching) in [
+            ("\u{a0}", "Ore\u{a0}Press", "Ore\u{2003}Press"),
+            ("\u{2003}", "Ore\u{2003}Press", "Ore\u{a0}Press"),
+        ] {
+            let query = normalize_query(&format!(" {space} "));
+            assert_eq!(query, space);
+            for mode in [SearchMode::All, SearchMode::AutocrafterNames] {
+                assert!(!mode.matches_all_slots(&query, "Ordinary Press"));
+                assert!(!mode.matches_all_slots(&query, nonmatching));
+                assert!(mode.matches_all_slots(&query, matching));
+            }
+            for mode in [SearchMode::PatternInputs, SearchMode::PatternOutputs] {
+                assert!(!mode.matches_all_slots(&query, matching));
+            }
+        }
+    }
+
+    fn named_item(id: &str, name: &str) -> autocrafting::Resource {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": id, "count": 1, "components": {"minecraft:custom_name": name}
+        }))
+        .unwrap();
+        autocrafting::Resource::Item(Stack::parse(&raw).unwrap())
+    }
+
+    #[test]
+    fn manager_pattern_inputs_and_outputs_keep_distinct_non_ascii_space_searches() {
+        let layout = task::Layout {
+            ingredients: vec![task::Ingredient {
+                amount: 1,
+                inputs: vec![named_item("minecraft:iron_ingot", "Crushed\u{a0}Ore")],
+            }],
+            outputs: vec![(named_item("minecraft:iron_block", "Pressed\u{2003}Plate"), 1)],
+            byproducts: Vec::new(),
+            external: false,
+        };
+        for (query, matched, unmatched) in [
+            (
+                " \u{a0} ",
+                SearchMode::PatternInputs,
+                SearchMode::PatternOutputs,
+            ),
+            (
+                " \u{2003} ",
+                SearchMode::PatternOutputs,
+                SearchMode::PatternInputs,
+            ),
+        ] {
+            let query = normalize_query(query);
+            assert!(matched.matches_resource(&query, &layout));
+            assert!(!unmatched.matches_resource(&query, &layout));
+            assert!(SearchMode::All.matches_resource(&query, &layout));
+            assert!(!SearchMode::AutocrafterNames.matches_resource(&query, &layout));
+        }
+        let ore = normalize_query("  ORE  ");
+        assert!(SearchMode::PatternInputs.matches_resource(&ore, &layout));
+        assert!(!SearchMode::PatternOutputs.matches_resource(&ore, &layout));
+        assert!(!SearchMode::All.matches_resource("missing", &layout));
     }
 }
