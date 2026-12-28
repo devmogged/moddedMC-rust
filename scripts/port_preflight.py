@@ -3,7 +3,8 @@
 
 Catches bad fixtures, impossible matchers, teleport-centering contradictions, UUID
 shape errors, kit mismatches, and missing screen art BEFORE a job enters the VM queue
-and burns 60-110s on a worker slot.
+and burns 60-110s on a worker slot. An explicitly pinned public donor plan can
+also check selected source objects before a cofit, with an opt-in bounded fetch.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -294,14 +297,276 @@ def preflight_cohort(
     )
 
 
+# These are selected, independently reviewed public app donor files, not
+# release archives, media, private inputs, or a recipe for applying a cofit.
+_PUBLIC_SOURCE_REPO = "devmogged/moddedMC-rust"
+_PUBLIC_SOURCE_ORIGINS = (
+    b"https://github.com/devmogged/moddedMC-rust\n",
+    b"https://github.com/devmogged/moddedMC-rust.git\n",
+)
+_PUBLIC_SOURCE_HEX = re.compile(r"[0-9a-f]{40}")
+_PUBLIC_SOURCE_SHA = re.compile(r"[0-9a-f]{64}")
+_PUBLIC_SOURCE_PATH = re.compile(
+    r"(?:mods/[a-z0-9_.-]+/src/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.rs"
+    r"|tests/(?:scenarios|client)/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.txt"
+    r"|tests/fixtures/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:json|txt)"
+    r"|docs/MECHANICS\.md)"
+)
+
+
+def _public_source_rows(plan: dict) -> list[dict]:
+    import port_delta as delta
+
+    if (not isinstance(plan, dict) or set(plan) != {"version", "repo", "head", "rootTree", "rows"}
+            or type(plan["version"]) is not int or plan["version"] != 1
+            or plan["repo"] != _PUBLIC_SOURCE_REPO
+            or not all(isinstance(plan[key], str) and _PUBLIC_SOURCE_HEX.fullmatch(plan[key])
+                       for key in ("head", "rootTree"))):
+        raise ValueError("expected exact public app donor plan")
+    rows = plan["rows"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 128:
+        raise ValueError("public source donor requires 1..128 reviewed rows")
+    previous, total, pins = "", 0, {}
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != {"path", "mode", "git_blob", "bytes", "sha256"}:
+            raise ValueError("invalid reviewed public source row")
+        path, mode, oid, size, digest = (row[k] for k in ("path", "mode", "git_blob", "bytes", "sha256"))
+        if (not isinstance(path, str) or path <= previous or not _PUBLIC_SOURCE_PATH.fullmatch(path)
+                or any(part.startswith(".") for part in path.split("/")) or mode != "100644"
+                or not isinstance(oid, str) or not _PUBLIC_SOURCE_HEX.fullmatch(oid)
+                or type(size) is not int or not 0 <= size <= delta.DEFAULT_MAX_FILE_BYTES
+                or not isinstance(digest, str) or not _PUBLIC_SOURCE_SHA.fullmatch(digest)):
+            raise ValueError("unsafe or unordered reviewed public source row")
+        if pins.setdefault(oid, (size, digest)) != (size, digest):
+            raise ValueError("conflicting reviewed public source blob identity")
+        previous = path
+        total += size
+        if total > delta.DEFAULT_MAX_DELTA_BYTES:
+            raise ValueError("reviewed public source bytes exceed the existing delta bound")
+    return rows
+
+
+def _public_source_headers(root: Path, oids: list[str]) -> dict[str, tuple[str, int] | None]:
+    """Read only selected original object headers. A partial store can stop at one absent OID."""
+    import port_delta as delta
+
+    pending, headers = sorted(set(oids)), {}
+    while pending:
+        result = delta._public_git(root, "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)",
+                                   input_bytes=("".join(oid + "\n" for oid in pending)).encode("ascii"))
+        lines = result.stdout.splitlines()
+        if (len(lines) > len(pending) or (result.stdout and not result.stdout.endswith(b"\n"))):
+            raise ValueError("ambiguous selected public Git object headers")
+        for oid, line in zip(pending, lines):
+            if line == (oid + " missing").encode("ascii"):
+                headers[oid] = None
+                continue
+            match = re.fullmatch(rb"([0-9a-f]{40}) (commit|tree|blob|tag) (0|[1-9][0-9]{0,19})", line)
+            if not match or match[1].decode("ascii") != oid:
+                raise ValueError("unexpected selected public Git object header")
+            headers[oid] = (match[2].decode("ascii"), int(match[3]))
+        pending = pending[len(lines):]
+        if not result.returncode:
+            if pending or result.stderr:
+                raise ValueError("incomplete selected public Git object headers")
+            break
+        # Git's original no-lazy reader in a promisor store can return the
+        # complete prefix and fail at the first missing object, not "missing".
+        # Only that exact observed absent-OID error admits the remaining suffix.
+        error = result.stderr.splitlines()
+        fatal = ("fatal: could not fetch " + pending[0] + " from promisor remote").encode("ascii") if pending else b""
+        if (result.returncode != 128 or not pending
+                or error not in ([fatal], [b"warning: lazy fetching disabled; some objects may not be available", fatal])):
+            raise ValueError("unreadable selected public Git object headers")
+        headers[pending.pop(0)] = None
+    return headers
+
+
+def _public_source_membership(root: Path, plan: dict, rows: list[dict]) -> None:
+    import port_delta as delta
+
+    if delta.public_check_git_tree(root, plan["head"]) != plan["rootTree"]:
+        raise ValueError("reviewed public donor tree mismatch")
+    tree = _public_source_headers(root, [plan["rootTree"]])[plan["rootTree"]]
+    if tree is None or tree[0] != "tree":
+        raise ValueError("reviewed donor tree metadata is unavailable; no blob fetch")
+    # No -l: size queries on a partial store can implicitly require bodies.
+    result = delta._public_git(root, "--literal-pathspecs", "ls-tree", "-z", "--full-tree",
+                               plan["head"], "--", *(row["path"] for row in rows))
+    expected = sorted((row["mode"] + " blob " + row["git_blob"] + "\t" + row["path"]).encode("ascii")
+                      for row in rows)
+    if (result.returncode or result.stderr or not result.stdout.endswith(b"\0")
+            or sorted(result.stdout[:-1].split(b"\0")) != expected):
+        raise ValueError("reviewed public selected path/blob membership mismatch")
+
+
+def _public_source_fetch(root: Path, oids: list[str], *, commit: bool) -> None:
+    """Explicit allowance for the verified canonical public partial origin only."""
+    import port_delta as delta
+
+    if (not oids or len(oids) > 128 or oids != sorted(set(oids))
+            or any(not _PUBLIC_SOURCE_HEX.fullmatch(oid) for oid in oids) or (commit and len(oids) != 1)):
+        raise ValueError("invalid exact public source fetch selection")
+
+    def config(*args: str) -> bytes:
+        result = delta._public_git(root, *args)
+        if result.returncode or result.stderr:
+            raise ValueError("cannot verify canonical public origin configuration")
+        return result.stdout
+
+    # A legitimate linked worktree has a regular .git file. Bind object writes
+    # to its actual plain Git directories rather than an ambient or linked path.
+    marker = root / ".git"
+    if marker.is_symlink() or not (marker.is_file() or marker.is_dir()):
+        raise ValueError("unverified public source checkout marker")
+    git_dirs = [Path(config("rev-parse", "--path-format=absolute", flag).decode("utf-8").rstrip("\r\n"))
+                for flag in ("--git-dir", "--git-common-dir")]
+    if any(not path.is_absolute() or not path.is_dir() for path in git_dirs):
+        raise ValueError("unverified public source object store")
+    _, common = (safe_path(path, directory=True) for path in git_dirs)
+    safe_path(common / "objects", directory=True)
+    safe_path(common / "objects/pack", directory=True)
+    safe_path(common / "config")
+    if commit:
+        safe_path(common / "shallow")
+
+    # Query only configuration key names, never unrelated values or credentials.
+    unsafe = (r"^(include\.|includeif\.|url\.|http\.|credential\.|protocol\.|trace2\."
+              r"|fetch\.bundleuri$|core\.(askpass|gitproxy|sshcommand|hookspath|alternaterefscommand|fsmonitor)$)")
+    nearby = delta._public_git(root, "config", "--name-only", "--get-regexp", unsafe)
+    if nearby.returncode != 1 or nearby.stdout or nearby.stderr:
+        raise ValueError("ambiguous public origin configuration; no exact fetch")
+    allowed_origin = {"remote.origin.url", "remote.origin.fetch", "remote.origin.promisor",
+                      "remote.origin.partialclonefilter", "remote.origin.tagopt"}
+    keys = config("config", "--name-only", "--get-regexp", r"^remote\.origin\.").decode("utf-8").splitlines()
+    if set(keys) - allowed_origin:
+        raise ValueError("ambiguous public origin configuration; no exact fetch")
+    origin = config("config", "--get-all", "remote.origin.url")
+    if (origin not in _PUBLIC_SOURCE_ORIGINS
+            or config("remote", "get-url", "--all", "origin") != origin
+            or config("config", "--get-all", "remote.origin.promisor") != b"true\n"
+            or config("config", "--get-all", "remote.origin.partialclonefilter") != b"blob:none\n"):
+        raise ValueError("expected canonical public blob-filtered promisor origin")
+    if commit and config("rev-parse", "--is-shallow-repository") != b"true\n":
+        raise ValueError("missing donor commit requires the reviewed shallow source store")
+
+    # Explicit network phase only. No credential helper, ambient Git/proxy
+    # settings, alternate protocol, ref mapping, tags, FETCH_HEAD, maintenance
+    # or submodule fetch. A missing commit can add shallow/tree metadata; never
+    # checkout, reset, cherry-pick, restore, apply, or update a reference.
+    inherited = {"PATH", "SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR"}
+    with tempfile.TemporaryDirectory(prefix="mmc-public-source-fetch-") as home:
+        env = {k: v for k, v in os.environ.items() if k.upper() in inherited}
+        env.update(HOME=home, USERPROFILE=home, XDG_CONFIG_HOME=home,
+                   LC_ALL="C", LANG="C", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0",
+                   GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="https", GIT_PROTOCOL_FROM_USER="0")
+        args = ["git", "--no-optional-locks", "--no-replace-objects",
+                "-c", "fetch.negotiationAlgorithm=noop", "-c", "fetch.writeCommitGraph=false",
+                "-c", "credential.helper=",
+                "-c", "http.extraHeader=", "-c", "http.proxy=", "-c", "http.followRedirects=false",
+                "-c", "http.sslVerify=true", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                "--no-prune", "--no-prune-tags", "--recurse-submodules=no",
+                "--no-auto-maintenance", "--filter=blob:none", "--refmap="]
+        if commit:
+            args.append("--depth=1")
+        result = subprocess.run([*args, "origin", *oids], cwd=root, env=env, capture_output=True,
+                                check=False, timeout=90)
+        if result.returncode:
+            raise ValueError("exact public donor object provision failed; inspect before another attempt")
+
+
+def preflight_public_source(root: Path, plan: dict, *, provision: bool = False) -> dict[str, Any]:
+    """Check selected donor objects without source application; optionally provision exact missing OIDs."""
+    import port_delta as delta
+
+    rows = _public_source_rows(plan)
+    root = delta._public_checkout_root(safe_path(root.absolute(), directory=True))
+    oids = sorted({row["git_blob"] for row in rows})
+    verified_public, fetched_commit, fetched_blobs = False, False, []
+
+    def authorize_fetch() -> None:
+        nonlocal verified_public
+        if not verified_public:
+            from modal_proxy import _verify_public_git
+            _verify_public_git(plan)
+            verified_public = True
+
+    head = plan["head"]
+    header = _public_source_headers(root, [head])[head]
+    if header is None and provision:
+        authorize_fetch()
+        _public_source_fetch(root, [head], commit=True)
+        fetched_commit = True
+        header = _public_source_headers(root, [head])[head]
+        if header is None:
+            raise ValueError("approved donor commit still absent after exact fetch")
+    if header is None:
+        return dict(ok=False, head=head, rootTree=plan["rootTree"], rows=len(rows),
+                    missing_commit=True, missing_blobs=None, verified_rows=0,
+                    fetched_commit=False, fetched_blobs=[])
+    if header[0] != "commit":
+        raise ValueError("reviewed public donor is not a commit")
+    _public_source_membership(root, plan, rows)
+
+    def verify_present(headers: dict) -> tuple[list[str], int]:
+        missing = [oid for oid in oids if headers[oid] is None]
+        present = []
+        for row in rows:
+            entry = headers[row["git_blob"]]
+            if entry is None:
+                continue
+            if entry != ("blob", row["bytes"]):
+                raise ValueError("reviewed public source blob type or size mismatch")
+            present.append(row)
+        # Reuse exact original-object byte/SHA-1 reader; the independently
+        # reviewed SHA-256 is required too, not the worktree or a same-name file.
+        if present:
+            for row, body in delta._public_blob_bodies(root, present):
+                if hashlib.sha256(body).hexdigest() != row["sha256"]:
+                    raise ValueError("reviewed public source blob SHA-256 mismatch")
+        return missing, len(present)
+
+    missing, count = verify_present(_public_source_headers(root, oids))
+    if missing and provision:
+        authorize_fetch()
+        _public_source_fetch(root, missing, commit=False)
+        fetched_blobs = missing
+        missing, count = verify_present(_public_source_headers(root, oids))
+        if missing:
+            raise ValueError("reviewed source blobs still absent after exact fetch")
+    return dict(ok=not missing, head=head, rootTree=plan["rootTree"], rows=len(rows),
+                missing_commit=False, missing_blobs=missing, verified_rows=count,
+                fetched_commit=fetched_commit, fetched_blobs=fetched_blobs)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("targets", nargs="+", type=Path, help="cohort.json plan(s) or scenario .txt file(s)")
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("targets", nargs="+", type=Path, help="cohort JSON, scenario text, or one pinned public donor JSON")
     parser.add_argument("--root", type=Path, default=None, help="checkout root (defaults to repo root)")
     parser.add_argument("--harness", type=Path, default=None, help="optional moddedmc-harness for stock syntax check")
     parser.add_argument("--check-pins", action="store_true", help="verify pinned binary/mod SHA-256 digests")
+    parser.add_argument("--public-source-plan-sha256",
+                        help="Read one independently reviewed public donor JSON plan by exact SHA-256")
+    parser.add_argument("--provision-public-source", action="store_true",
+                        help="Explicitly fetch only exact missing approved public donor objects")
     args = parser.parse_args(argv)
     root = (args.root or nb.ROOT).resolve()
+
+    if args.public_source_plan_sha256 is not None or args.provision_public_source:
+        if (not args.public_source_plan_sha256 or not _PUBLIC_SOURCE_SHA.fullmatch(args.public_source_plan_sha256)
+                or len(args.targets) != 1 or args.targets[0].suffix.lower() != ".json"
+                or args.harness is not None or args.check_pins):
+            parser.error("public source preflight requires one JSON target and its exact reviewed SHA-256")
+        try:
+            target = safe_path(args.targets[0].absolute())
+            plan, digest = cohort.read_pinned_json(target, args.public_source_plan_sha256)
+            report = preflight_public_source(args.root or nb.ROOT, plan, provision=args.provision_public_source)
+            report["plan_sha256"] = digest
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            report = dict(ok=False, error=str(exc)[:400])
+        print(json.dumps(report, indent=2))
+        return 0 if report["ok"] else 1
 
     t0 = time.monotonic()
     all_issues: list[dict[str, Any]] = []
