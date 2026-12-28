@@ -1,0 +1,83 @@
+# Future strict native direct mature-placement receipt, not a support or growth test.
+# Both floors must resolve to the existing positive native tag, independently of #5739.
+mods target\mods\farmersdelight.mmc
+start
+expect-all registered content block farmersdelight:brown_mushroom_colony && registered content block farmersdelight:red_mushroom_colony
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1020 1020 1030 1030
+await-cmd 60 ^Test passed$ && execute if loaded 1020 104 1020 if loaded 1030 104 1030 if loaded 1020 109 1030 if loaded 1030 109 1020
+cmd fill 1020 105 1020 1030 109 1030 minecraft:air
+cmd fill 1020 104 1020 1030 104 1030 minecraft:stone
+cmd setblock 1024 105 1027 farmersdelight:rich_soil
+cmd setblock 1026 105 1027 farmersdelight:rich_soil
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 105 1025.5
+cmd clear tester
+cmd item replace entity tester hotbar.0 with farmersdelight:brown_mushroom_colony 2
+cmd item replace entity tester hotbar.1 with farmersdelight:red_mushroom_colony 2
+bot hotbar 0
+
+# One direct brown item placement, no direct setblock for either colony.
+await-cmd 8 \b(?-i:FD5750BrownBefore)$ && execute positioned 1025.5 105 1025.5 if entity @a[name=tester,distance=..0.25] if loaded 1024 105 1027 if loaded 1024 106 1027 if block 1024 105 1027 farmersdelight:rich_soil if block 1024 105 1027 #minecraft:mushroom_grow_block if block 1024 106 1027 minecraft:air if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 105 1027 #minecraft:mushroom_grow_block if block 1026 106 1027 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:2},{Slot:1b,id:"farmersdelight:red_mushroom_colony",count:2}]}] run say FD5750BrownBefore
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 2
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+bot expect inventory-within 8 slot 37 farmersdelight:red_mushroom_colony 2
+await 12 ^\[bot\] expect inventory ok slot 37 farmersdelight:red_mushroom_colony 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:red_mushroom_colony 0
+bot use 1024 105 1027 up
+await 10 ^\[bot\] block ack 1$
+await-cmd 8 \b(?-i:FD5750BrownMature)$ && execute if loaded 1024 105 1027 if loaded 1024 106 1027 if block 1024 105 1027 farmersdelight:rich_soil if block 1024 105 1027 #minecraft:mushroom_grow_block if block 1024 106 1027 farmersdelight:brown_mushroom_colony[age=3] if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 105 1027 #minecraft:mushroom_grow_block if block 1026 106 1027 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:1},{Slot:1b,id:"farmersdelight:red_mushroom_colony",count:2}]}] run say FD5750BrownMature
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 1
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 1$
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+bot expect inventory-within 8 slot 37 farmersdelight:red_mushroom_colony 2
+await 12 ^\[bot\] expect inventory ok slot 37 farmersdelight:red_mushroom_colony 2$
+await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:red_mushroom_colony 0
+
+# Switch to the red item and prove the independent same-kind mature result.
+bot hotbar 1
+await-cmd 8 \b(?-i:FD5750RedBefore)$ && execute positioned 1025.5 105 1025.5 if entity @a[name=tester,distance=..0.25] if loaded 1024 105 1027 if loaded 1024 106 1027 if block 1024 105 1027 farmersdelight:rich_soil if block 1024 105 1027 #minecraft:mushroom_grow_block if block 1024 106 1027 farmersdelight:brown_mushroom_colony[age=3] if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 105 1027 #minecraft:mushroom_grow_block if block 1026 106 1027 minecraft:air if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:1},{Slot:1b,id:"farmersdelight:red_mushroom_colony",count:2}]}] run say FD5750RedBefore
+bot use 1026 105 1027 up
+await 10 ^\[bot\] block ack 2$
+await-cmd 8 \b(?-i:FD5750RedMature)$ && execute if loaded 1024 105 1027 if loaded 1024 106 1027 if block 1024 105 1027 farmersdelight:rich_soil if block 1024 105 1027 #minecraft:mushroom_grow_block if block 1024 106 1027 farmersdelight:brown_mushroom_colony[age=3] if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 105 1027 #minecraft:mushroom_grow_block if block 1026 106 1027 farmersdelight:red_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:1,Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:1},{Slot:1b,id:"farmersdelight:red_mushroom_colony",count:1}]}] run say FD5750RedMature
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 1
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 1$
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+bot expect inventory-within 8 slot 37 farmersdelight:red_mushroom_colony 1
+await 12 ^\[bot\] expect inventory ok slot 37 farmersdelight:red_mushroom_colony 1$
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:red_mushroom_colony 0
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+
+# Cold same-player receipt; there is deliberately no new grant or direct colony mutation.
+start
+cmd forceload add 1020 1020 1030 1030
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 \b(?-i:FD5750Cold)$ && execute if loaded 1024 105 1027 if loaded 1024 106 1027 if block 1024 105 1027 farmersdelight:rich_soil if block 1024 105 1027 #minecraft:mushroom_grow_block if block 1024 106 1027 farmersdelight:brown_mushroom_colony[age=3] if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 105 1027 #minecraft:mushroom_grow_block if block 1026 106 1027 farmersdelight:red_mushroom_colony[age=3] if entity @a[name=tester,nbt={Inventory:[{Slot:0b,id:"farmersdelight:brown_mushroom_colony",count:1},{Slot:1b,id:"farmersdelight:red_mushroom_colony",count:1}]}] run say FD5750Cold
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
+bot expect inventory-within 8 slot 36 farmersdelight:brown_mushroom_colony 1
+await 12 ^\[bot\] expect inventory ok slot 36 farmersdelight:brown_mushroom_colony 1$
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:brown_mushroom_colony 0
+bot expect inventory-within 8 slot 37 farmersdelight:red_mushroom_colony 1
+await 12 ^\[bot\] expect inventory ok slot 37 farmersdelight:red_mushroom_colony 1$
+await-cmd 8 ^Found 1 matching item(?:s|\(s\))? on player tester$ && clear tester farmersdelight:red_mushroom_colony 0
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
