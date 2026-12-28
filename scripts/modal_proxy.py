@@ -703,6 +703,8 @@ class ModalAccountPool:
                 source = port_delta._delta_source(root, rel, explicit=True)
                 if source is None or not stat.S_ISREG(source[1].st_mode):
                     return None
+                if source[1].st_size > port_delta.DEFAULT_MAX_PLAN_BYTES:
+                    raise ValueError(f"selected staged plan exceeds byte limit: {rel}")
                 seen.add(rel)
                 staged.append(rel)
                 return source[0]
@@ -713,8 +715,16 @@ class ModalAccountPool:
             if resolved_plan is None:
                 continue
             try:
-                plan_doc = json.loads(resolved_plan.read_text(encoding="utf-8-sig"))
+                with resolved_plan.open("rb") as stream:
+                    plan_bytes = stream.read(port_delta.DEFAULT_MAX_PLAN_BYTES + 1)
             except (OSError, ValueError):
+                continue
+            if len(plan_bytes) > port_delta.DEFAULT_MAX_PLAN_BYTES:
+                rel = resolved_plan.relative_to(root).as_posix()
+                raise ValueError(f"selected staged plan exceeds byte limit: {rel}")
+            try:
+                plan_doc = json.loads(plan_bytes.decode("utf-8-sig"))
+            except ValueError:
                 continue
             for task in (plan_doc.get("tasks") or ()):
                 if not isinstance(task, dict):
