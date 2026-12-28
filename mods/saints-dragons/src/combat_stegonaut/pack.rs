@@ -76,19 +76,49 @@ fn has_capacity(followers: usize, already_assigned: bool) -> bool {
     }
 }
 
+// Ground pack capacity counts every linked follower around the candidate.
+// Invalid geometry must not masquerade as an empty, available pack.
+fn capacity_from_query(
+    bounds: Option<([f64; 3], [f64; 3])>,
+    candidate_id: i32,
+    already_assigned: bool,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+    mut linked: impl FnMut(i32) -> bool,
+) -> bool {
+    let Some((min, max)) = bounds else {
+        return false;
+    };
+    if min.into_iter().zip(max).any(|(lo, hi)| {
+        !lo.is_finite()
+            || !hi.is_finite()
+            || lo > hi
+            || !(lo - RADIUS).is_finite()
+            || !(hi + RADIUS).is_finite()
+    }) {
+        return false;
+    }
+    let followers = super::nearby_candidates(min, max, RADIUS, candidate_id, query)
+        .into_iter()
+        .filter(|&id| linked(id))
+        .count();
+    has_capacity(followers, already_assigned)
+}
+
 fn capacity(world: World<'_>, candidate: Entity<'_>, uuid: Uuid, stored: Option<Uuid>) -> bool {
     let Some(entities) = ENTITIES.get() else {
         return false;
     };
-    let followers = nearby(world, candidate, RADIUS)
-        .into_iter()
-        .filter(|&id| {
+    capacity_from_query(
+        candidate.body().map(|body| (body.min, body.max)),
+        candidate.id(),
+        stored == Some(uuid),
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
+        |id| {
             entities.with_entity(world, id, |other| {
                 stegonaut(other) && leader(other) == Some(uuid)
             }) == Some(true)
-        })
-        .count();
-    has_capacity(followers, stored == Some(uuid))
+        },
+    )
 }
 
 fn resolve(world: World<'_>, mob: Entity<'_>, me: Member) -> Option<Uuid> {
@@ -211,5 +241,64 @@ pub(crate) fn follow(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             false
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use super::capacity_from_query;
+
+    #[test]
+    fn complete_candidate_census_counts_late_linked_followers() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let bounds = Some(([47.5, 80.0, -0.5], [48.5, 83.0, 0.5]));
+        for (first_linked, assigned, expected) in [
+            (1298, false, true),
+            (1297, false, false),
+            (1297, true, true),
+            (1296, true, false),
+        ] {
+            assert_eq!(
+                capacity_from_query(
+                    bounds,
+                    42,
+                    assigned,
+                    |min, max, except, exclude| {
+                        assert_eq!(min, [-0.5, 32.0, -48.5]);
+                        assert_eq!(max, [96.5, 131.0, 48.5]);
+                        assert_eq!(except, 42);
+                        assert_eq!(
+                            exclude,
+                            moddedmc_api::abi::ENTITY_NON_LIVING
+                                | moddedmc_api::abi::ENTITY_IS_PLAYER
+                        );
+                        ids.clone()
+                    },
+                    |id| id >= first_linked,
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn unavailable_or_malformed_candidate_body_refuses_capacity_without_query() {
+        for bounds in [
+            None,
+            Some(([0.0, f64::NAN, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([2.0, 0.0, 0.0], [1.0; 3])),
+        ] {
+            for assigned in [false, true] {
+                assert!(!capacity_from_query(
+                    bounds,
+                    42,
+                    assigned,
+                    |_, _, _, _| panic!("no usable candidate body"),
+                    |_| panic!("no candidate query"),
+                ));
+            }
+        }
     }
 }
