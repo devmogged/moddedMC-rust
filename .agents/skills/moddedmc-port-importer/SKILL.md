@@ -27,6 +27,7 @@ python scripts/port_batch.py cache/changed.json --methods
 ## Pipeline and verify
 
 - **Preflight**: `mmc_port.py preflight` / `checks` before builds. Stock: `# packages:`, not `mods`; use trusted `--harness`. Recover authorized private inputs only.
+- **Native paid timing**: an online sprint report is not a frozen boundary. For each measured strict tick window, keep its report/acknowledgement and use a distinct read-only `tick query completed` receipt for the exact intended absolute age before the next mutation; see [timing](../../../docs/PORT-IMPORT.md#dispatch-an-admitted-cohort). No extra tick, repeated gesture or clock tolerance.
 - **Async 2-3 item pipeline**: never block on `queue wait`; submit -> switch worktree -> `queue pipeline --lane LANE --ack`.
 - **Local-only**: `MMC_PORT_BACKEND=local` (default) beats job hints; no remote discovery/spillover or unapproved laptop heavy jobs. Authorize remote separately; warm isn't cold proof.
 - Use the [isolated client](../../../docs/PORT-IMPORT.md#run-a-batch-on-the-real-client) for stock qualification; never count native-only passes as stock-qualified. Report release, artifact, checks, failures and gaps.

@@ -44,6 +44,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             "docs/MECHANICS.md": b"- [ ] selected test\n",
             "mods/demo/src/lib.rs": b"pub fn test() {}\n",
             "tests/client/paid.txt": b"start\nstop\n",
+            "tests/fixtures/demo/datapack/pack.mcmeta": b'{"pack":{"description":"reviewed","min_format":[129,0],"max_format":129}}\n',
             "tests/scenarios/paid.txt": b"start\nstop\n",
         }
         for path, body in files.items():
@@ -60,7 +61,17 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         ]
         plan = dict(version=1, repo="devmogged/moddedMC-rust", head=head, rootTree=tree, rows=rows)
         # Shared bytes in two different selected paths are only one Git object.
-        self.assertEqual(rows[2]["git_blob"], rows[3]["git_blob"])
+        by_path = {row["path"]: row for row in rows}
+        self.assertEqual(by_path["tests/client/paid.txt"]["git_blob"], by_path["tests/scenarios/paid.txt"]["git_blob"])
+        # The reviewed literal nested pack.mcmeta is ordinary source metadata,
+        # not permission for arbitrary .mcmeta, media, or hidden paths.
+        for invalid in ("tests/fixtures/demo/datapack/not-pack.mcmeta",
+                        "tests/fixtures/demo/datapack/pack.mcmeta.ogg",
+                        "tests/fixtures/.hidden/pack.mcmeta", "tests/fixtures/pack.mcmeta",
+                        "tests/client/pack.mcmeta"):
+            wrong = dict(plan, rows=[{**by_path["tests/fixtures/demo/datapack/pack.mcmeta"], "path": invalid}])
+            with self.assertRaisesRegex(ValueError, "unsafe or unordered"):
+                port_preflight._public_source_rows(wrong)
         # The reviewed donor is not the current local checkout or ref.
         git("checkout", "--detach", base)
         git("update-ref", "refs/heads/main", base, head)
@@ -73,7 +84,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
             report = port_preflight.preflight_public_source(root, plan)
             self.assertTrue(report["ok"])
-            self.assertEqual(report["verified_rows"], 4)
+            self.assertEqual(report["verified_rows"], 5)
             public.assert_not_called()
             fetch.assert_not_called()
             wrong = json.loads(json.dumps(plan))
@@ -94,15 +105,22 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
 
         # Deliberately remove only two loose objects from this disposable
         # fixture, then emulate a provider-free exact fetch by restoring them.
-        blob = rows[2]["git_blob"]
-        bodies = {head: ("commit", git("cat-file", "commit", head)), blob: ("blob", files[rows[2]["path"]])}
-        (root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        selected_text = by_path["tests/client/paid.txt"]
+        selected_pack = by_path["tests/fixtures/demo/datapack/pack.mcmeta"]
+        blob, pack_blob = selected_text["git_blob"], selected_pack["git_blob"]
+        missing = sorted({blob, pack_blob})
+        self.assertEqual(len(missing), 2)
+        bodies = {head: ("commit", git("cat-file", "commit", head)),
+                  blob: ("blob", files[selected_text["path"]]),
+                  pack_blob: ("blob", files[selected_pack["path"]])}
+        for oid in missing:
+            (root / ".git/objects" / oid[:2] / oid[2:]).unlink()
         with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
                 mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
             report = port_preflight.preflight_public_source(root, plan)
             self.assertFalse(report["ok"])
             self.assertFalse(report["missing_commit"])
-            self.assertEqual(report["missing_blobs"], [blob])
+            self.assertEqual(report["missing_blobs"], missing)
             self.assertEqual(report["verified_rows"], 2)
             (root / ".git/objects" / head[:2] / head[2:]).unlink()
             report = port_preflight.preflight_public_source(root, plan)
@@ -130,10 +148,10 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
                 mock.patch.object(port_preflight, "_public_source_fetch", side_effect=restore):
             report = port_preflight.preflight_public_source(root, plan, provision=True)
             public.assert_called_once_with(plan)
-        self.assertEqual(calls, [([head], True), ([blob], False)])
-        self.assertEqual(report["fetched_blobs"], [blob])
+        self.assertEqual(calls, [([head], True), (missing, False)])
+        self.assertEqual(report["fetched_blobs"], missing)
         self.assertTrue(report["fetched_commit"])
-        self.assertEqual(report["verified_rows"], 4)
+        self.assertEqual(report["verified_rows"], 5)
         self.assertTrue(report["ok"])
         with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
                 mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
@@ -154,7 +172,7 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             result = port_preflight.main([str(path), "--root", str(root),
                                           "--public-source-plan-sha256", hashlib.sha256(source).hexdigest()])
         self.assertEqual(result, 0)
-        self.assertEqual(json.loads(out.getvalue())["verified_rows"], 4)
+        self.assertEqual(json.loads(out.getvalue())["verified_rows"], 5)
         with redirect_stdout(io.StringIO()) as out:
             result = port_preflight.main([str(path), "--root", str(root),
                                           "--public-source-plan-sha256", "0" * 64,
@@ -192,6 +210,40 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
         with mock.patch.object(port_delta, "_public_git", return_value=bad):
             with self.assertRaisesRegex(ValueError, "unreadable"):
                 port_preflight._public_source_headers(Path("."), [first, missing])
+
+        # Real Git 2.43 no-lazy promisor behavior: rc=0 plus one canonical
+        # complete missing row (including a donor commit that is not local).
+        missing_line = (missing + " missing\n").encode("ascii")
+        complete = (first + " blob 1\n").encode("ascii") + missing_line + (last + " blob 2\n").encode("ascii")
+        for selected, raw, expected in (([missing], missing_line, {missing: None}),
+                                        ([last, first, missing], complete,
+                                         {first: ("blob", 1), missing: None, last: ("blob", 2)})):
+            with mock.patch.object(port_delta, "_public_git", return_value=subprocess.CompletedProcess([], 0, raw, warning)) as git:
+                self.assertEqual(port_preflight._public_source_headers(Path("."), selected), expected)
+                git.assert_called_once()
+                self.assertEqual(git.call_args.kwargs["input_bytes"], ("\n".join(sorted(selected)) + "\n").encode("ascii"))
+        invalid = (
+            ([first, missing], missing_line, warning),  # wrong or incomplete selected rows
+            ([missing, last], missing_line, warning),   # missing suffix
+            ([missing, last], missing_line + missing_line, warning),  # duplicate row
+            ([first], (first + " blob 1\n").encode("ascii"), warning),  # no absent OID
+            ([missing], missing_line.replace(b"\n", b"\r\n"), warning),  # not canonical new shape
+            ([missing], missing_line, warning + b"unexpected\n"),
+            ([missing], missing_line, warning + warning),
+            ([missing], missing_line, warning.rstrip(b"\n")),
+        )
+        for selected, raw, stderr in invalid:
+            with self.subTest(selected=selected, raw=raw, stderr=stderr), \
+                    mock.patch.object(port_delta, "_public_git", return_value=subprocess.CompletedProcess([], 0, raw, stderr)) as git:
+                with self.assertRaises(ValueError):
+                    port_preflight._public_source_headers(Path("."), selected)
+                git.assert_called_once()
+        # Do not let a prior rc=128 miss justify the warning in another call.
+        replies = [subprocess.CompletedProcess([], 128, (first + " blob 1\n").encode("ascii"), warning + fatal),
+                   subprocess.CompletedProcess([], 0, (last + " blob 2\n").encode("ascii"), warning)]
+        with mock.patch.object(port_delta, "_public_git", side_effect=replies):
+            with self.assertRaisesRegex(ValueError, "incomplete selected public Git object headers"):
+                port_preflight._public_source_headers(Path("."), [first, missing, last])
 
     def test_public_source_fetch_is_explicit_canonical_and_bounded(self):
         import subprocess

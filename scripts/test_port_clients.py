@@ -1082,6 +1082,88 @@ class ClientTrials(unittest.TestCase):
             path.symlink_to(other)
             self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
 
+
+    def test_exact_forced_egl_signal_only_on_first_readiness_failure(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        log = run / "launcher.log"
+        observed = (
+            b"[21:28:05] [Render thread/WARN] (Minecraft) Graphics backend forced to opengl by launch argument, in-game preferred graphics backend setting is ignored\n"
+            b"[21:28:05] [Render thread/ERROR] (Minecraft) Failed to create backend OpenGL\n\n"
+            b"com.mojang.renderpearl.api.device.BackendCreationException: OpenGL is not supported: Could not load EGL library\n"
+        )
+        # A separate fallback warning is not the forced OpenGL EGL signal.
+        fallback = b"com.mojang.renderpearl.api.device.BackendCreationException: Vulkan loader library is missing\n"
+        private = b"unrelated private content\n"
+        log.write_bytes(observed + fallback + private)
+        step = dict(step="start", status="FAIL", line=8, detail="client readiness deadline exceeded")
+        case = self.tests / "suite" / "cold.txt"
+        report = dict(directory=str(run), scenario=str(case), status="FAIL", steps=[step])
+        first = port_clients.outcome(report, 2, trial)["first"]
+        self.assertEqual(first["launcher_signal"], "MissingEGL")
+        self.assertNotIn("private", str(first))
+        self.assertIsNone(port_clients.launcher_signal(trial, str(run)))
+        (run / "report.json").write_text(json.dumps(report))
+        self.assertEqual(port_clients.prior_context(trial, str(run), case, first)["launcher_signal"], "MissingEGL")
+        # The log marker alone does not make an unrelated assertion or later
+        # client disconnect a first-boot graphics failure.
+        later = dict(step, step="client entity_bounds", detail="client disconnected before replying")
+        self.assertNotIn("launcher_signal", port_clients.outcome(dict(report, steps=[later]), 1, trial)["first"])
+        self.assertNotIn("launcher_signal", port_clients.outcome(dict(report, steps=[
+            dict(step="client wait_chunks", status="PASS", line=7), step]), 1, trial)["first"])
+        for body in (fallback, b"private text Could not load EGL library\n",
+                     observed.replace(b"forced to opengl", b"forced to vulkan"),
+                     observed.replace(b"BackendCreationException", b"OtherException")):
+            log.write_bytes(body)
+            self.assertNotIn("launcher_signal", port_clients.outcome(report, 2, trial)["first"])
+        log.write_bytes(observed + b"Caused by: java.lang.NoSuchMethodError: private later exception\n")
+        self.assertEqual(port_clients.outcome(report, 2, trial)["first"]["launcher_signal"], "NoSuchMethodError")
+        log.write_bytes(observed)
+        (run / "report.json").unlink()
+        self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+
+
+    def test_exact_narrator_render_failure_requires_retained_native_load_cause(self):
+        trial = self.root / "trial"
+        run = trial / "run"
+        run.mkdir(parents=True)
+        log = run / "launcher.log"
+        actual = (
+            b"[21:53:41] [Render thread/ERROR] (Minecraft) Error while loading the narrator\n\n"
+            b"com.mojang.text2speech.Narrator$InitializeException: Failed to load library flite\n"
+            b"\tat knot//com.mojang.text2speech.NarratorLinux$FliteLibrary.loadNative(NarratorLinux.java:82)\n"
+            b"Caused by: java.lang.UnsatisfiedLinkError: Unable to load library 'flite':\n"
+            b"libflite.so: cannot open shared object file: No such file or directory\n"
+        )
+        log.write_bytes(actual + b"unrelated private content\n")
+        step = dict(step="client assert_no_render_errors", line=668, status="FAIL",
+                    detail="ASSERTION: Render diagnostics: [ERROR com.mojang.text2speech.Narrator: Error while loading the narrator]")
+        paid = dict(step="client wait_chunks", line=12, status="PASS")
+        case = self.tests / "suite" / "cold.txt"
+        report = dict(directory=str(run), scenario=str(case), status="FAIL", steps=[paid, step])
+        first = port_clients.outcome(report, 2, trial)["first"]
+        self.assertEqual(first["launcher_signal"], "MissingFlite")
+        self.assertNotIn("private", str(first))
+        self.assertIsNone(port_clients.launcher_signal(trial, str(run)))
+        (run / "report.json").write_text(json.dumps(report))
+        self.assertEqual(port_clients.prior_context(trial, str(run), case, first)["launcher_signal"], "MissingFlite")
+        success = port_clients.outcome(dict(report, status="PASS", steps=[paid]), 0, trial)
+        self.assertEqual(success["status"], "passed")
+        self.assertNotIn("first", success)
+        for unrelated in (dict(step, step="client entity_bounds"),
+                          dict(step, detail=step["detail"][:-1] + ", ERROR other]"),
+                          dict(step, detail="client disconnected before replying")):
+            self.assertNotIn("launcher_signal", port_clients.outcome(dict(report, steps=[paid, unrelated]), 2, trial)["first"])
+        for body in (b"private text libflite.so: cannot open shared object file\n",
+                     actual.replace(b"Failed to load library flite", b"other library failure"),
+                     actual.replace(b"No such file or directory", b"other failure")):
+            log.write_bytes(body)
+            self.assertNotIn("launcher_signal", port_clients.outcome(report, 2, trial)["first"])
+        log.write_bytes(actual)
+        (run / "report.json").unlink()
+        self.assertEqual(port_clients.prior_context(trial, str(run), case, first), {})
+
     def test_disconnect_keeps_only_a_local_exception_category(self):
         trial = self.root / "trial"
         run = trial / "run"
