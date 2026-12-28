@@ -363,23 +363,13 @@ mod sort_tests {
                 named("minecraft:dirt", "0", 2),
                 named("minecraft:stone", "A\u{1f642}", 1),
             ];
-            sort_requests_with_name(
-                &mut requests,
-                sort,
-                Direction::Ascending,
-                Stack::sort_name,
-            );
+            sort_requests_with_name(&mut requests, sort, Direction::Ascending, Stack::sort_name);
             assert_eq!(
                 names(&requests),
                 ["A\u{1f642}", "A\u{1f642}", "A\u{e000}", "0"]
             );
             assert!(requests[0].sample.raw < requests[1].sample.raw);
-            sort_requests_with_name(
-                &mut requests,
-                sort,
-                Direction::Descending,
-                Stack::sort_name,
-            );
+            sort_requests_with_name(&mut requests, sort, Direction::Descending, Stack::sort_name);
             assert_eq!(
                 names(&requests),
                 ["0", "A\u{e000}", "A\u{1f642}", "A\u{1f642}"]
