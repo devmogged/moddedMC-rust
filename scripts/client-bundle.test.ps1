@@ -317,6 +317,31 @@ try {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$parseErrors)
         Assert-Bundle ($parseErrors.Count -eq 0) "PowerShell syntax error in $name."
         if ($name -ceq 'prepare-client-bundle.ps1') {
+            # Inspect the exact producer Git argv without invoking Git or reading a checkout.
+            $gitCalls = @($ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and
+                    $node.GetCommandName() -ceq 'git'
+            }, $true))
+            $actualGitArgv = @($gitCalls | ForEach-Object {
+                $argv = @($_.CommandElements | ForEach-Object {
+                    if ($_ -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $_.Value }
+                    else { $_.Extent.Text }
+                })
+                $argv -join '|'
+            })
+            $expectedGitArgv = @(
+                'git|--no-replace-objects|-C|$source|rev-parse|--show-toplevel'
+                'git|--no-replace-objects|-C|$source|rev-parse|--verify|HEAD'
+                'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|status|--porcelain=v1|--untracked-files=all|--ignore-submodules=all'
+                'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|ls-files|-v|--|companion|client-testkit'
+                'git|--no-replace-objects|-c|core.fsmonitor=|-C|$source|ls-files|--others|--ignored|--exclude-standard|--|companion|client-testkit'
+            )
+            Assert-Bundle ($actualGitArgv.Count -eq $expectedGitArgv.Count) 'Unexpected producer Git call count.'
+            for ($i = 0; $i -lt $expectedGitArgv.Count; $i++) {
+                Assert-Bundle ($actualGitArgv[$i] -ceq $expectedGitArgv[$i]) 'Producer Git argv or monitor override changed.'
+            }
+
             # Inspect the actual producer call, without running its build or opening any artifact.
             $artifactLookups = @($ast.FindAll({
                 param($node)
