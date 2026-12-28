@@ -196,6 +196,162 @@ class DriveFreeModalStockRecoveryTests(unittest.TestCase):
             self.assertTrue((pilot / "wt-recent-clean").is_dir())
             self.assertTrue((pilot / "wt-queue").is_dir())
 
+    def _init_prune_repo(self, repo):
+        repo.mkdir(parents=True)
+        for args in (["init", "-b", "main"], ["config", "user.name", "Fixture"],
+                     ["config", "user.email", "fixture@example.invalid"],
+                     ["config", "core.autocrlf", "false"]):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+        (repo / "tracked.txt").write_bytes(b"original\n")
+        for args in (["add", "tracked.txt"], ["commit", "-qm", "fixture"]):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    def test_prune_refuses_ambient_or_local_redirects_dirty_and_unverified_status(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_prune_checkout_identity)
+
+    def _exercise_prune_checkout_identity(self, root):
+        # The shared helper owns this second clean repository and verifies its
+        # HEAD, refs, index, config, status and bytes again after our exercise.
+        caller = root.parent / "caller"
+        pilot = root / "pilot"
+        entry = pilot / "wt-old"
+        self._init_prune_repo(entry)
+        entry.joinpath("tracked.txt").write_bytes(b"dirty\n")
+        real_run = subprocess.run
+
+        def refuse(*, failure=None, expect_status=True):
+            observed_status = []
+
+            def checked_run(argv, *args, **kwargs):
+                env = kwargs["env"]
+                self.assertFalse({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT"}
+                                 & {key.upper() for key in env})
+                self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+                self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+                self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+                if "status" in argv:
+                    observed_status.append(argv)
+                    self.assertIn("--untracked-files=all", argv)
+                    if failure == "error":
+                        return subprocess.CompletedProcess(argv, 2, "", "status unavailable")
+                    if failure == "timeout":
+                        raise subprocess.TimeoutExpired(argv, 15)
+                if "worktree" in argv and "remove" in argv:
+                    raise AssertionError("unverified worktree must not be removed")
+                return real_run(argv, *args, **kwargs)
+
+            with (mock.patch.object(colab_bootstrap.subprocess, "run", side_effect=checked_run),
+                  mock.patch.object(colab_bootstrap.shutil, "rmtree") as erase):
+                report = colab_bootstrap.prune_stale_worktrees(pilot, min_age_hours=0, apply=True)
+            erase.assert_not_called()
+            self.assertEqual(report["candidates"], [])
+            self.assertEqual(report["removed"], [])
+            self.assertEqual(report["skipped_dirty"], ["wt-old"])
+            self.assertEqual(bool(observed_status), expect_status)
+            self.assertTrue(entry.is_dir())
+
+        with mock.patch.dict(os.environ, {
+            "GIT_DIR": str(caller / ".git"), "GIT_WORK_TREE": str(caller),
+            "GIT_INDEX_FILE": str(caller / ".git/index"), "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "status.showUntrackedFiles", "GIT_CONFIG_VALUE_0": "no",
+        }):
+            refuse()
+        self.assertEqual(entry.joinpath("tracked.txt").read_bytes(), b"dirty\n")
+
+        entry.joinpath("tracked.txt").write_bytes(b"original\n")
+        untracked = entry / "untracked.txt"
+        untracked.write_bytes(b"preserve\n")
+        real_run(["git", "config", "status.showUntrackedFiles", "no"], cwd=entry, check=True)
+        refuse()
+        self.assertEqual(untracked.read_bytes(), b"preserve\n")
+        untracked.unlink()
+
+        # Local core.worktree redirects are also not a proof of this checkout.
+        real_run(["git", "config", "core.worktree", str(caller)], cwd=entry, check=True)
+        refuse(expect_status=False)
+        real_run(["git", "config", "--unset", "core.worktree"], cwd=entry, check=True)
+        refuse(failure="error")
+        refuse(failure="timeout")
+
+        lock = entry / ".git/index.lock"
+        lock.write_bytes(b"owned lock fixture")
+        refuse(expect_status=False)
+        self.assertEqual(lock.read_bytes(), b"owned lock fixture")
+        lock.unlink()
+
+    def test_linked_prune_checks_actual_gitdir_and_never_deletes_after_failed_git_remove(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_linked_prune_refusal)
+
+    def _exercise_linked_prune_refusal(self, root):
+        pilot = root / "pilot"
+        source = pilot / "source"
+        entry = pilot / "wt-old-linked"
+        self._init_prune_repo(source)
+        subprocess.run(["git", "worktree", "add", "--detach", str(entry), "HEAD"],
+                       cwd=source, check=True, capture_output=True)
+        gitdir = Path(subprocess.check_output(
+            ["git", "rev-parse", "--absolute-git-dir"], cwd=entry, text=True).strip()).resolve()
+        common = source / ".git"
+        lock = gitdir / "index.lock"
+        lock.write_bytes(b"owned linked lock")
+        real_run = subprocess.run
+
+        def check(mode, *, apply):
+            removals = []
+            statuses = []
+
+            def checked_run(argv, *args, **kwargs):
+                env = kwargs["env"]
+                self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+                self.assertNotIn("GIT_DIR", env)
+                if "rev-parse" in argv and mode == "foreign-common":
+                    outside = root.parent / "caller/.git"
+                    return subprocess.CompletedProcess(argv, 0, f"{entry}\n{gitdir}\n{outside}\n", "")
+                if "status" in argv:
+                    statuses.append(argv)
+                if "worktree" in argv and "remove" in argv:
+                    removals.append(argv)
+                    self.assertEqual(mode, "refused-remove")
+                    self.assertIn(f"--git-dir={common}", argv)
+                    self.assertEqual(argv[-1], str(entry))
+                    return subprocess.CompletedProcess(argv, 1, "", "owned simulated refusal")
+                return real_run(argv, *args, **kwargs)
+
+            with (mock.patch.object(colab_bootstrap.subprocess, "run", side_effect=checked_run),
+                  mock.patch.object(colab_bootstrap.shutil, "rmtree") as erase):
+                report = colab_bootstrap.prune_stale_worktrees(pilot, min_age_hours=0, apply=apply)
+            erase.assert_not_called()
+            self.assertEqual(report["removed"], [])
+            self.assertEqual(entry.joinpath("tracked.txt").read_bytes(), b"original\n")
+            return report, removals, statuses
+
+        report, removals, statuses = check("linked-lock", apply=True)
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((removals, statuses), ([], []))
+        self.assertEqual(lock.read_bytes(), b"owned linked lock")
+        lock.unlink()
+
+        report, removals, statuses = check("foreign-common", apply=True)
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((removals, statuses), ([], []))
+
+        report, removals, statuses = check("dry-clean", apply=False)
+        self.assertEqual(report["candidates"], ["wt-old-linked"])
+        self.assertEqual(report["skipped_dirty"], [])
+        self.assertEqual((len(removals), len(statuses)), (0, 1))
+
+        report, removals, statuses = check("refused-remove", apply=True)
+        self.assertEqual(report["candidates"], ["wt-old-linked"])
+        self.assertEqual(report["skipped_dirty"], ["wt-old-linked"])
+        self.assertEqual((len(removals), len(statuses)), (1, 2))
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,7 @@ if str(_THIS_DIR) not in sys.path:
     sys.path.insert(0, str(_THIS_DIR))
 
 import port_stock_inputs
+from port_jar import safe_path
 
 DEFAULT_GRADLES_SUBPATH = Path("/content/mmc-public-pilot/inputs/stock-gradle-home")
 DEFAULT_PILOT_DIR = Path("/content/mmc-public-pilot")
@@ -176,6 +177,79 @@ def ensure_modal_sdk() -> dict[str, Any]:
     }
 
 
+def _prune_git_env() -> dict[str, str]:
+    # The working directory is not a repository boundary when Git inherits
+    # another checkout, index or configuration from its caller.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+               GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+    return env
+
+
+def _prune_git(directory: Path, env: dict[str, str], *args: str, timeout: int = 15):
+    return subprocess.run(
+        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
+         "-c", f"core.excludesFile={os.devnull}", *args],
+        cwd=str(directory), env=env, capture_output=True, text=True, timeout=timeout,
+    )
+
+
+def _prune_absent(path: Path) -> bool:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _prune_checkout(entry: Path, base: Path, env: dict[str, str]) -> tuple[Path, Path, bool] | None:
+    """Return the actual clean, unlocked, pilot-owned checkout context."""
+    try:
+        safe_path(entry, directory=True)
+        marker = entry / ".git"
+        standalone = marker.is_dir()
+        safe_path(marker, directory=standalone)
+        if not (standalone or marker.is_file()):
+            return None
+        identity = _prune_git(entry, env, "rev-parse", "--show-toplevel", "--absolute-git-dir",
+                              "--path-format=absolute", "--git-common-dir")
+        paths = [Path(line) for line in identity.stdout.splitlines()]
+        if identity.returncode or len(paths) != 3 or not all(
+                path.is_absolute() and safe_path(path, directory=True).is_dir() for path in paths):
+            return None
+        top, gitdir, common = (path.resolve(strict=True) for path in paths)
+        if top != entry or not gitdir.is_relative_to(base) or not common.is_relative_to(base):
+            return None
+        if standalone:
+            # A directory named wt-* is not enough to authorize local removal.
+            if gitdir != marker or common != marker:
+                return None
+        else:
+            if common.name != ".git" or gitdir.parent != common / "worktrees":
+                return None
+            # A linked worktree must belong to this pilot and this exact entry.
+            # Read only its own bounded registration backlink, not other worktrees.
+            backlink = safe_path(gitdir / "gitdir")
+            if not backlink.is_file() or backlink.stat().st_size > 65536:
+                return None
+            registered = Path(backlink.read_text(encoding="utf-8").rstrip("\r\n"))
+            if not registered.is_absolute():
+                registered = gitdir / registered
+            if registered.resolve(strict=True) != marker:
+                return None
+        lock = gitdir / "index.lock"
+        if not _prune_absent(lock):
+            return None
+        status = _prune_git(entry, env, "status", "--porcelain=v1", "--untracked-files=all",
+                            "--ignore-submodules=none")
+        if status.returncode or status.stdout.strip() or not _prune_absent(lock):
+            return None
+        return gitdir, common, standalone
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None
+
+
 def prune_stale_worktrees(
     pilot_dir: Path,
     *,
@@ -185,13 +259,16 @@ def prune_stale_worktrees(
 ) -> dict[str, Any]:
     """Identify (and with `apply=True`, safely remove) stale clean `wt-*` worktrees older than `min_age_hours`.
 
-    Never removes dirty worktrees (uncommitted tracked/untracked changes), recent worktrees,
-    `wt-queue`, or directories with an active `.git/index.lock`.
+    Skip recent/kept, dirty, locked or unverified checkouts. The existing
+    skipped_dirty field includes failed verification/removal. Recheck clean
+    checkout identity before removal; a failed linked Git removal never falls
+    back to deleting its directory.
     """
     base = Path(pilot_dir).resolve()
     if not base.is_dir():
         return {"pilot_dir": str(base), "scanned": 0, "candidates": [], "removed": [], "skipped_dirty": []}
 
+    git_env = _prune_git_env()
     keep = {"wt-queue"} | set(keep_names or ())
     cutoff = time.time() - max(0.0, min_age_hours) * 3600.0
     scanned = 0
@@ -212,28 +289,35 @@ def prune_stale_worktrees(
             continue
         if not (entry / ".git").exists():
             continue
-        status = subprocess.run(
-            ["git", "--no-optional-locks", "status", "--porcelain"],
-            cwd=str(entry), capture_output=True, text=True, timeout=15,
-        )
-        if status.returncode != 0 or status.stdout.strip():
+        context = _prune_checkout(entry, base, git_env)
+        if context is None:
             skipped_dirty.append(entry.name)
             continue
         candidates.append(entry.name)
         if apply:
-            rm = subprocess.run(
-                ["git", "worktree", "remove", str(entry)],
-                cwd=str(base / "source") if (base / "source" / ".git").exists() else str(entry),
-                capture_output=True, text=True, timeout=60,
-            )
-            if rm.returncode != 0:
-                def _onexc(func, path, exc):
-                    try:
-                        os.chmod(path, 0o700)
-                        func(path)
-                    except OSError:
-                        raise exc
-                shutil.rmtree(entry, onexc=_onexc)
+            # This is a fresh clean-state/identity observation, not an atomic
+            # filesystem lock spanning the subsequent removal.
+            if _prune_checkout(entry, base, git_env) != context:
+                skipped_dirty.append(entry.name)
+                continue
+            _, common, standalone = context
+            try:
+                if standalone:
+                    # Preserve the existing local-repository cleanup, only
+                    # after proving its own .git directory and clean status.
+                    shutil.rmtree(entry)
+                else:
+                    rm = _prune_git(common.parent, git_env, f"--git-dir={common}", "worktree",
+                                    "remove", "--", str(entry), timeout=60)
+                    if rm.returncode:
+                        skipped_dirty.append(entry.name)
+                        continue
+                if not _prune_absent(entry):
+                    skipped_dirty.append(entry.name)
+                    continue
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                skipped_dirty.append(entry.name)
+                continue
             removed.append(entry.name)
 
     return {
