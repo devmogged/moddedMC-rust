@@ -55,6 +55,7 @@ NATIVE_MEMORY_MIB = (4096, 8192)  # 4 GiB floor, bursts to 8 GiB for native serv
 STOCK_CPU_SPEC = (2.0, 4.0)       # 2 guaranteed physical cores, bursts to 4 cores (8 vCPUs) for Java client + server
 STOCK_MEMORY_MIB = (4096, 10240)  # 4 GiB floor, bursts to 10 GiB for Minecraft 26.4.1 client + Xvfb/Pulse
 PREBUILT_TARGET_PROFILES = ("pack", "release", "debug")
+PREBUILT_MANIFEST_NAME = ".mmc-prebuilt-manifest.json"
 PREBUILT_BINARY_NAMES = (
     "pack-dev",
     "moddedmc-bot",
@@ -197,30 +198,123 @@ def _is_safe_forward_env(key: str, value: str) -> bool:
     return any(key.startswith(prefix) for prefix in _SAFE_FORWARD_ENV_PREFIXES)
 
 
-def stage_prebuilt_binaries(cargo_cache_dir: Path, ephemeral_target_dir: Path) -> list[str]:
-    """Symlink (or copy) prebuilt common binaries from read-only cargo cache into an ephemeral target dir."""
-    staged: list[str] = []
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def delta_touches_rust_sources(delta: dict[str, Any] | None) -> bool:
+    """Return True if a worktree delta modifies Rust/Cargo sources that could invalidate prebuilt binaries."""
+    if not isinstance(delta, dict):
+        return False
+    paths: list[str] = []
+    for key in ("files", "deleted", "modified", "added"):
+        val = delta.get(key)
+        if isinstance(val, dict):
+            paths.extend(str(k) for k in val.keys())
+        elif isinstance(val, list):
+            for entry in val:
+                if isinstance(entry, str):
+                    paths.append(entry)
+                elif isinstance(entry, dict) and entry.get("path"):
+                    paths.append(str(entry["path"]))
+    for raw in paths:
+        norm = raw.replace("\\", "/").lstrip("./")
+        base = norm.rsplit("/", 1)[-1]
+        if norm.endswith(".rs") or base in ("Cargo.toml", "Cargo.lock") or norm.startswith("engine/pumpkin/"):
+            return True
+    return False
+
+
+def write_prebuilt_manifest(
+    cargo_cache_dir: Path,
+    *,
+    base_commit: str,
+    submodules: dict[str, Any] | None = None,
+) -> Path | None:
+    """Record verified build identity (base_commit, submodules, binary sha256s) for cached prebuilt binaries."""
     cache_target = Path(cargo_cache_dir) / "target"
-    if not cache_target.is_dir():
-        return staged
+    if not cache_target.is_dir() or not base_commit:
+        return None
+    binaries: dict[str, str] = {}
     for profile in PREBUILT_TARGET_PROFILES:
-        src_profile_dir = cache_target / profile
-        if not src_profile_dir.is_dir():
+        src_dir = cache_target / profile
+        if not src_dir.is_dir():
             continue
         for name in PREBUILT_BINARY_NAMES:
-            src_bin = src_profile_dir / name
-            if not src_bin.is_file():
+            src_bin = src_dir / name
+            if src_bin.is_file() and not src_bin.is_symlink():
+                binaries[f"{profile}/{name}"] = _sha256_file(src_bin)
+    if not binaries:
+        return None
+    manifest_path = cache_target / PREBUILT_MANIFEST_NAME
+    payload = {
+        "schema_version": 1,
+        "base_commit": base_commit,
+        "submodules": dict(submodules or {}),
+        "binaries": binaries,
+    }
+    tmp_path = cache_target / f"{PREBUILT_MANIFEST_NAME}.{os.getpid()}.tmp"
+    tmp_path.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+    os.replace(tmp_path, manifest_path)
+    return manifest_path
+
+
+def stage_prebuilt_binaries(
+    cargo_cache_dir: Path,
+    ephemeral_target_dir: Path,
+    *,
+    expected_base_commit: str | None = None,
+    expected_submodules: dict[str, Any] | None = None,
+    delta_invalidates_rust: bool = False,
+) -> list[str]:
+    """Symlink (or copy) prebuilt common binaries only when verified against the build identity manifest."""
+    staged: list[str] = []
+    if delta_invalidates_rust or not expected_base_commit:
+        return staged
+    cache_target = Path(cargo_cache_dir) / "target"
+    manifest_path = cache_target / PREBUILT_MANIFEST_NAME
+    if not manifest_path.is_file():
+        return staged
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return staged
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("base_commit") != expected_base_commit
+        or (manifest.get("submodules") or {}) != (expected_submodules or {})
+        or not isinstance(manifest.get("binaries"), dict)
+    ):
+        return staged
+    for rel_key, expected_sha in manifest["binaries"].items():
+        if not isinstance(rel_key, str) or not isinstance(expected_sha, str) or not _SHA256_RE.match(expected_sha):
+            continue
+        parts = rel_key.split("/")
+        if len(parts) != 2 or parts[0] not in PREBUILT_TARGET_PROFILES or parts[1] not in PREBUILT_BINARY_NAMES:
+            continue
+        profile, name = parts
+        src_bin = cache_target / profile / name
+        if not src_bin.is_file() or src_bin.is_symlink():
+            continue
+        try:
+            if _sha256_file(src_bin) != expected_sha:
                 continue
-            dst_profile_dir = Path(ephemeral_target_dir) / profile
-            dst_profile_dir.mkdir(parents=True, exist_ok=True)
-            dst_bin = dst_profile_dir / name
-            if dst_bin.exists() or dst_bin.is_symlink():
-                continue
-            try:
-                dst_bin.symlink_to(src_bin)
-            except OSError:
-                shutil.copy2(src_bin, dst_bin)
-            staged.append(f"{profile}/{name}")
+        except OSError:
+            continue
+        dst_dir = Path(ephemeral_target_dir) / profile
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        dst_bin = dst_dir / name
+        if dst_bin.exists() or dst_bin.is_symlink():
+            continue
+        try:
+            dst_bin.symlink_to(src_bin)
+        except OSError:
+            shutil.copy2(src_bin, dst_bin)
+        staged.append(rel_key)
     return staged
 
 
@@ -231,6 +325,9 @@ def build_remote_env(
     stock_assets_dir: Path,
     cpus: int = 8,
     ephemeral_target_dir: Path | None = None,
+    expected_base_commit: str | None = None,
+    expected_submodules: dict[str, Any] | None = None,
+    delta_invalidates_rust: bool = False,
 ) -> dict[str, str]:
     """Configure persistent Cargo target/home, sccache, fast linker, and read-only stock assets."""
     env = dict(os.environ)
@@ -248,7 +345,12 @@ def build_remote_env(
         cargo_home.mkdir(parents=True, exist_ok=True)
         sccache_dir.mkdir(parents=True, exist_ok=True)
     else:
-        stage_prebuilt_binaries(cargo_root, target_dir)
+        stage_prebuilt_binaries(
+            cargo_root, target_dir,
+            expected_base_commit=expected_base_commit,
+            expected_submodules=expected_submodules,
+            delta_invalidates_rust=delta_invalidates_rust,
+        )
 
     env["CARGO_TARGET_DIR"] = str(target_dir)
     if cargo_home.is_dir():
@@ -356,16 +458,30 @@ def execute_remote_job(
         if resolved_cmd and resolved_cmd[0] == "python3" and shutil.which("python3") is None:
             resolved_cmd[0] = sys.executable
 
+        rust_dirty = delta_touches_rust_sources(delta)
+        submodules = delta.get("submodules") or {}
         env = build_remote_env(
             payload.get("env") or {},
             cargo_cache_dir=Path(cargo_cache_dir),
             stock_assets_dir=Path(stock_assets_dir),
             cpus=cpus,
             ephemeral_target_dir=(tmp_path / "cargo-target") if read_only_caches else None,
+            expected_base_commit=base_commit,
+            expected_submodules=submodules,
+            delta_invalidates_rust=rust_dirty,
         )
         rc, stdout, stderr, timed_out = run_bounded_command(
             resolved_cmd, cwd=exec_cwd, env=env, timeout_s=timeout_s,
         )
+        if not read_only_caches:
+            manifest_path = Path(cargo_cache_dir) / "target" / PREBUILT_MANIFEST_NAME
+            if rc == 0 and not timed_out and not rust_dirty:
+                write_prebuilt_manifest(Path(cargo_cache_dir), base_commit=base_commit, submodules=submodules)
+            elif rust_dirty and manifest_path.is_file():
+                try:
+                    manifest_path.unlink()
+                except OSError:
+                    pass
         receipts, receipts_dropped = port_delta.collect_receipts_with_stats(wt_dir, before_snap)
 
     elapsed = round(time.monotonic() - t0, 3)
