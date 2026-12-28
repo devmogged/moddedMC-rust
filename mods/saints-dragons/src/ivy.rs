@@ -530,14 +530,7 @@ pub fn trade_resume_tick(world: World<'_>) {
                     let Some(memory) = checked_memory(world, viewer) else {
                         return;
                     };
-                    show(
-                        world,
-                        viewer,
-                        ivy,
-                        &resume.path,
-                        Some(&resume.node),
-                        memory,
-                    );
+                    show(world, viewer, ivy, &resume.path, Some(&resume.node), memory);
                 }
             });
         });
@@ -676,7 +669,9 @@ mod memory_admission_tests {
         ] {
             assert!(select_memory(Some([1; 16]), || decode_memories(Some(malformed))).is_none());
         }
-        assert!(select_memory(None, || panic!("unavailable identity must not load memory")).is_none());
+        assert!(
+            select_memory(None, || panic!("unavailable identity must not load memory")).is_none()
+        );
         assert!(select_memory(Some([1; 16]), || None).is_none());
     }
 
