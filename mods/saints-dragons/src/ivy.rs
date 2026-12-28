@@ -3415,6 +3415,25 @@ fn clear_friendly_reaction(world: World<'_>, ivy: Entity<'_>, attacker: i32) {
     }
 }
 
+// The pinned reactive Evoker lookup uses Ivy's complete body expanded by 16.
+// Keep the existing candidate type/visibility/priority predicates.
+fn reactive_evoker_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    ivy: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    if (0..3).any(|i| !min[i].is_finite() || !max[i].is_finite() || min[i] > max[i]) {
+        return Vec::new();
+    }
+    let min = min.map(|v| v - 16.0);
+    let max = max.map(|v| v + 16.0);
+    if min.iter().chain(&max).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    query(min, max, ivy, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 /// IvyCombatBrain.resolveReactiveTarget: prioritize nearby evokers and a committed pillager.
 fn reactive_target(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> Option<i32> {
     if !enemy(world, ivy, attacker) {
@@ -3427,13 +3446,10 @@ fn reactive_target(world: World<'_>, ivy: Entity<'_>, attacker: Entity<'_>) -> O
     let entities = ENTITIES.get()?;
     let body = ivy.body()?;
     let from = ivy.view()?.position;
-    let evoker = entities
-        .entities_in(
-            world,
-            body.min.map(|v| v - 16.0),
-            body.max.map(|v| v + 16.0),
-            ivy.id(),
-        )
+    let query =
+        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude);
+    let candidates = reactive_evoker_candidates(body.min, body.max, ivy.id(), query);
+    let evoker = candidates
         .into_iter()
         .filter_map(|id| {
             entities
@@ -4958,6 +4974,46 @@ mod downed_target_query_tests {
         ] {
             assert!(
                 downed_target_candidates(min, max, 701, |_, _, _, _| {
+                    panic!("invalid bounds must not query")
+                })
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod reactive_evoker_query_tests {
+    use super::reactive_evoker_candidates;
+
+    #[test]
+    fn reactive_evoker_query_preserves_body_bounds_and_complete_candidate_order() {
+        let ids = reactive_evoker_candidates(
+            [12.0, 3.0, -8.0],
+            [15.0, 6.0, -3.0],
+            701,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-4.0, -13.0, -24.0]);
+                assert_eq!(max, [31.0, 22.0, 13.0]);
+                assert_eq!(except, 701);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                (1..=300).collect()
+            },
+        );
+        assert_eq!(ids, (1..=300).collect::<Vec<_>>());
+        assert_eq!(ids.last(), Some(&300));
+    }
+
+    #[test]
+    fn malformed_reactive_evoker_bounds_never_query() {
+        for (min, max) in [
+            ([f64::NAN, 0.0, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([0.0, 2.0, 0.0], [1.0; 3]),
+        ] {
+            assert!(
+                reactive_evoker_candidates(min, max, 701, |_, _, _, _| {
                     panic!("invalid bounds must not query")
                 })
                 .is_empty()
