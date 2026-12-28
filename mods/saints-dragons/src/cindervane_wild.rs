@@ -996,7 +996,7 @@ mod parent_search_tests {
 
 #[cfg(test)]
 mod pack_capacity_tests {
-    use super::{Member, capacity, inflate_capacity_bounds};
+    use super::{Member, capacity, inflate_capacity_bounds, leader_candidates};
 
     fn test_member(id: i32, key: u8, leader: Option<[u8; 16]>) -> Member {
         Member {
@@ -1121,5 +1121,53 @@ mod pack_capacity_tests {
         let extremes = ([-f64::MAX, 0.0, 0.0], [f64::MAX, 1.0, 1.0]);
         assert!(inflate_capacity_bounds(extremes.0, extremes.1, f64::MAX).is_none());
         assert!(inflate_capacity_bounds([0.0; 3], [1.0; 3], -1.0).is_none());
+    }
+
+    #[test]
+    fn initial_leader_discovery_preserves_complete_candidate_order() {
+        // Two qualifying candidates after 298 unrelated IDs lie outside the old
+        // x<=48 point box, but within the member's actual inflated body.
+        let ids: Vec<_> = (1000..1298).chain([1299, 1298]).collect();
+        let x = |id| if id >= 1298 { 49.0 } else { 0.0 };
+        let actual = leader_candidates(
+            Some(([-1.0, 70.0, -1.0], [2.0, 73.0, 1.0])),
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-49.0, 22.0, -49.0]);
+                assert_eq!(max, [50.0, 121.0, 49.0]);
+                assert_eq!(except, 42);
+                assert_eq!(
+                    exclude,
+                    moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                );
+                ids.into_iter()
+                    .filter(|&id| x(id) >= min[0] && x(id) <= max[0])
+                    .collect()
+            },
+            |id| (id >= 1298).then(|| test_member(id, u8::try_from(id - 1297).unwrap(), None)),
+        );
+        assert_eq!(
+            actual.iter().map(|member| member.id).collect::<Vec<_>>(),
+            vec![1299, 1298]
+        );
+    }
+
+    #[test]
+    fn initial_leader_discovery_does_not_query_missing_or_invalid_bounds() {
+        for bounds in [
+            None,
+            Some(([f64::NAN, 0.0, 0.0], [1.0; 3])),
+            Some(([0.0, 2.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(
+                leader_candidates(
+                    bounds,
+                    42,
+                    |_, _, _, _| panic!("no valid member body"),
+                    |_| panic!("no candidate query"),
+                )
+                .is_empty()
+            );
+        }
     }
 }
