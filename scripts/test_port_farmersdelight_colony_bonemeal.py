@@ -1,6 +1,8 @@
 """Static checks for the held colony paid-range/cold fixture; no server launch."""
 
+import hashlib
 from pathlib import Path
+import struct
 import sys
 import unittest
 
@@ -77,7 +79,17 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
             if step.startswith("await-cmd "):
                 command, pattern = assertion(step)
                 queries.append((i, command, pattern))
-        self.assertEqual(len(queries), 11)
+        self.assertEqual(len(queries), 23)
+
+        # Match the exact offline Java identity derived by the pinned engine,
+        # not merely a UUID-shaped reply. Raw inventory remains a separate
+        # receipt from the more precise typed phase predicate.
+        digest = bytearray(hashlib.md5(b"OfflinePlayer:tester", usedforsecurity=False).digest())
+        digest[6] = (digest[6] & 0x0f) | 0x30
+        digest[8] = (digest[8] & 0x3f) | 0x80
+        uuid_ints = struct.unpack(">4i", digest)
+        self.assertEqual(uuid_ints, (-578668020, -1186318689, -1395204654, -2015160306))
+        uuid_text = ", ".join(str(value) for value in uuid_ints)
 
         positions = {}
         for phase, age, count in PHASES:
@@ -92,12 +104,28 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
                 f"[Server] {marker} extra", f"[Server] x{marker}", "[Server] FD5733Other",
             )
 
+            command, uuid = assertion(steps[index + 1])
+            self.assertEqual(command, "data get entity tester UUID")
+            matches(
+                uuid, f"tester has the following entity data: [I; {uuid_text}]",
+                "tester has the following entity data: [I; 0, 0, 0, 0]",
+                f"tester has the following entity data: [I; {uuid_text} extra]",
+            )
+            command, inventory = assertion(steps[index + 2])
+            self.assertEqual(command, "data get entity tester Inventory")
+            matches(
+                inventory, f'tester has the following entity data: [{{id:"{ITEM}",count:{count},Slot:0b}}]',
+                "tester has the following entity data: []",
+                f"tester has the following entity data: [I; {uuid_text}]",
+                f"tester has the following entity data: {count}",
+            )
+
             if phase == "CapReady":
                 continue
             self.assertEqual(
-                steps[index + 1], f"bot expect inventory-within 8 slot 36 {ITEM} {count}"
+                steps[index + 3], f"bot expect inventory-within 8 slot 36 {ITEM} {count}"
             )
-            command, wire = assertion(steps[index + 2])
+            command, wire = assertion(steps[index + 4])
             self.assertIsNone(command)
             matches(
                 wire, f"[bot] expect inventory ok slot 36 bone_meal {count}",
@@ -105,7 +133,7 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
                 f"[bot] expect inventory ok slot 37 bone_meal {count}",
                 f"[bot] expect inventory ok slot 36 wheat {count}",
             )
-            command, total = assertion(steps[index + 3])
+            command, total = assertion(steps[index + 5])
             self.assertEqual(command, f"clear tester {ITEM} 0")
             matches(
                 total, f"Found {count} matching item(s) on player tester",
@@ -127,30 +155,42 @@ class ColonyBonemealFixtureTest(unittest.TestCase):
             )
             self.assertEqual(positions[phase], index + 2)
 
-        self.assertLess(positions["Before"] + 3, uses[0])
+        self.assertLess(positions["Before"] + 5, uses[0])
         cap_setup = (
             f"cmd execute if block {POS} {COLONY}[age=1] "
             f"run setblock {POS} {COLONY}[age=2]"
         )
-        self.assertEqual(steps[positions["Range"] + 4], cap_setup)
+        self.assertEqual(steps[positions["Range"] + 6], cap_setup)
         self.assertEqual(positions["CapReady"], steps.index(cap_setup) + 1)
-        self.assertEqual(uses[1], positions["CapReady"] + 1)
-        self.assertLess(positions["Capped"] + 3, uses[2])
-        self.assertEqual(steps[positions["MatureNoDebit"] + 4:stop], ["bot quit"])
+        self.assertEqual(uses[1], positions["CapReady"] + 3)
+        self.assertLess(positions["Capped"] + 5, uses[2])
+        save = positions["MatureNoDebit"] + 6
+        self.assertEqual(steps[save], "cmd save-all flush")
+        self.assertEqual(steps.count("cmd save-all flush"), 1)
+        command, saved = assertion(steps[save + 1])
+        self.assertIsNone(command)
+        matches(saved, "Saved the game", "Saving the game", "Saved the game extra")
+        self.assertEqual(steps[save + 2:stop], ["bot quit"])
         self.assertLess(stop, cold)
         self.assertLess(cold, positions["Cold"])
-        self.assertLess(positions["Cold"] + 3, end)
-        self.assertEqual(steps[positions["Cold"] + 4:end], ["bot quit"])
+        self.assertLess(positions["Cold"] + 5, end)
+        self.assertEqual(steps[positions["Cold"] + 6:end], ["bot quit"])
         self.assertEqual(
             [step for step in steps[cold + 1:end] if step.startswith("cmd ")],
             ["cmd forceload add 1020 1020 1030 1030"],
         )
         self.assertFalse(any(step.startswith(("bot use ", "bot hotbar ")) for step in steps[cold:end]))
         self.assertEqual(
-            steps[-2:],
-            ["stop", r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error"],
+            steps[-3:],
+            ["stop", r"reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error",
+             r"reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)"],
         )
-        self.assertEqual(fast_scenario._trailing_reject_start(steps), len(steps) - 1)
+        self.assertEqual(fast_scenario._trailing_reject_start(steps), len(steps) - 2)
+        failures = fast_scenario._compile_rx(steps[-1].split(None, 1)[1])
+        for line in ("Failed to save server data", "Failed to flush player data",
+                     "Failed to write chunk", "Failed to write region"):
+            self.assertIsNotNone(failures.search(line))
+        self.assertIsNone(failures.search("Saved the game"))
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ cmd clear tester
 cmd item replace entity tester hotbar.0 with minecraft:bone_meal 4
 bot hotbar 0
 await-cmd 8 \b(?-i:FD5733Before)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:4}]}] run say FD5733Before
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot expect inventory-within 8 slot 36 minecraft:bone_meal 4
 await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 4$
 await-cmd 8 ^Found 4 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
@@ -28,6 +30,8 @@ await-cmd 8 ^Found 4 matching item(?:s|\(s\))? on player tester$ && clear tester
 bot use 1026 106 1027 north
 await 10 ^\[bot\] block ack 1$
 await-cmd 8 \b(?-i:FD5733Range)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony unless block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=0] unless block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:3}]}] run say FD5733Range
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot expect inventory-within 8 slot 36 minecraft:bone_meal 3
 await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 3$
 await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
@@ -36,9 +40,13 @@ await-cmd 8 ^Found 3 matching item(?:s|\(s\))? on player tester$ && clear tester
 # A prior age2 outcome is already the desired control; do not rewrite it.
 cmd execute if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=1] run setblock 1026 106 1027 farmersdelight:brown_mushroom_colony[age=2]
 await-cmd 8 \b(?-i:FD5733CapReady)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=2] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:3}]}] run say FD5733CapReady
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot use 1026 106 1027 north
 await 10 ^\[bot\] block ack 2$
 await-cmd 8 \b(?-i:FD5733Capped)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733Capped
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
 await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
 await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
@@ -47,9 +55,13 @@ await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester
 bot use 1026 106 1027 north
 await 10 ^\[bot\] block ack 3$
 await-cmd 8 \b(?-i:FD5733MatureNoDebit)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733MatureNoDebit
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
 await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
 await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
 bot quit
 stop
 
@@ -59,9 +71,12 @@ cmd forceload add 1020 1020 1030 1030
 botstart tester
 await 30 \[bot\] joined as tester
 await-cmd 8 \b(?-i:FD5733Cold)$ && execute if loaded 1026 105 1027 if loaded 1026 106 1027 if block 1026 105 1027 farmersdelight:rich_soil if block 1026 106 1027 farmersdelight:brown_mushroom_colony[age=3] if entity @a[name=tester,nbt={SelectedItemSlot:0,Inventory:[{Slot:0b,id:"minecraft:bone_meal",count:2}]}] run say FD5733Cold
+await-cmd 8 following entity data: \[I;\s*-578668020,\s*-1186318689,\s*-1395204654,\s*-2015160306\]$ && data get entity tester UUID
+await-cmd 8 following entity data: \[\s*\{.*\}\s*\]$ && data get entity tester Inventory
 bot expect inventory-within 8 slot 36 minecraft:bone_meal 2
 await 12 ^\[bot\] expect inventory ok slot 36 bone_meal 2$
 await-cmd 8 ^Found 2 matching item(?:s|\(s\))? on player tester$ && clear tester minecraft:bone_meal 0
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|invalid definition|\[bot\] error
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
