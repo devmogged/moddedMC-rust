@@ -308,6 +308,37 @@ class ThroughputPreflightAndPipelineTests(unittest.TestCase):
             unsharded = run_port_tests.discover_modules(scripts_dir, "test_port_*.py")
             self.assertEqual(unsharded, ["test_port_big_multi", "test_port_big_single", "test_port_small"])
 
+    def test_java_fixture_reuses_warm_reader_scope_by_default_and_honors_opt_out(self):
+        import port_classfile
+        from port_test_fixture import JavaFixture
+
+        class DefaultFixture(JavaFixture):
+            pass
+
+        class ColdFixture(JavaFixture):
+            REUSE_READER_PROCESS = False
+
+        self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+        DefaultFixture.setUpClass()
+        try:
+            self.assertIsNotNone(port_classfile._REGISTRATION_PROCESS.get())
+        finally:
+            DefaultFixture.tearDownClass()
+        self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+
+        ColdFixture.setUpClass()
+        try:
+            self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+        finally:
+            ColdFixture.tearDownClass()
+
+        with mock.patch.dict(os.environ, {"MMC_TEST_COLD_READER": "1"}):
+            DefaultFixture.setUpClass()
+            try:
+                self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+            finally:
+                DefaultFixture.tearDownClass()
+
 
 if __name__ == "__main__":
     unittest.main()

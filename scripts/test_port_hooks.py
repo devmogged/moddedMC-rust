@@ -718,6 +718,8 @@ class OfferAdmissionTest(unittest.TestCase):
 
 
 class WarmHookReaderProof(JavaFixture):
+    REUSE_READER_PROCESS = False
+
     def test_warm_hook_reader_matches_cold_across_option_sets_and_recovers(self):
         self.compile_fixture(SOURCES)
         raw = (self.root / "demo/Handlers.class").read_bytes()

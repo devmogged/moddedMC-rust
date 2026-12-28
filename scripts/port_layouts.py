@@ -8,7 +8,14 @@ import re
 from pathlib import Path
 
 import port_menu_slots
-from port_classfile import dense_array_rows, method_parameters, owner_method_items, parameter_slots, straight_line
+from port_classfile import (
+    dense_array_rows,
+    method_parameters,
+    owner_method_items,
+    parameter_slots,
+    reuse_registration_process,
+    straight_line,
+)
 from port_inventory_widths import (
     HANDLER,
     HANDLER_IFACE,
@@ -1010,6 +1017,11 @@ def render_locked_native_screen_slots(raw, before, after):
 
 
 def select(jar, policy, expected=None):
+    with reuse_registration_process():
+        return _select_inner(jar, policy, expected=expected)
+
+
+def _select_inner(jar, policy, expected=None):
     if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "inventory_limits", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "fixed_saved_banks", "native_screen_slots", "value_box_targets", "value_box_library"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
