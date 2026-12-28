@@ -196,6 +196,14 @@ def check_uuid_assertion(line, path, number):
         return
     prefix, start, body = pattern.partition(r"following entity data: \[I;")
     if not start or not re.fullmatch(r"await-cmd \d+(?:\.\d+)? ", prefix) or not body.endswith(r"\]$"):
+        # The reviewed Armor Stand scalar reply has a literal display-name
+        # prefix. Share the strict runner's exact new matcher without changing
+        # the original direct-cardinality diagnostic or arbitrary NBT paths.
+        match = re.fullmatch(r"await-cmd \d+(?:\.\d+)? (.+)", pattern)
+        if match:
+            from fast_scenario import named_three_word_uuid_matcher
+            if named_three_word_uuid_matcher(match[1]):
+                raise ValueError(f"{path}:{number}: entity UUID needs 4 signed integers, assertion expects 3")
         return
     fields = body[:-3].split(",")
     if len(fields) != 4 and all(f.strip() in (r"\s*-?\d+", r"-?\d+") for f in fields):

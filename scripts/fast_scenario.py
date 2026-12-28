@@ -338,6 +338,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                 continue
             expanded.append((f"scenario-steps/{helper.name}", j, step))
     booted, first_boot = False, False
+    bot_started_this_boot = False
     configs, bots, datapacks = set(), set(), set()
     for index, (source, n, line) in enumerate(expanded):
         parts = line.split(None, 1)
@@ -372,6 +373,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if booted or arg not in ("", "frozen"):
                 raise ValueError("unsupported strict fast boot sequence; use scenario.ps1")
             booted, first_boot = True, True
+            bot_started_this_boot = False
         elif verb == "stop":
             if booted and arg == "keep":
                 raise OtherProfile("stop keep", "unsupported strict fast stop sequence; use scenario.ps1")
@@ -389,10 +391,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
                     if issue:
                         raise ValueError(issue)
                 # The owner sends the completed sprint report only to connected
-                # players. Before the first botstart, its immediate console ACK
-                # is distinct from completion. Recognize only the two observed
-                # literal wait forms after a direct positive sprint command.
-                if (verb == "await" and not bots and index
+                # players. Before the first botstart in this boot, its immediate
+                # console ACK is distinct from completion. Recognize only the two
+                # observed literal wait forms after a direct positive sprint command.
+                if (verb == "await" and not bot_started_this_boot and index
                         and re.fullmatch(r"cmd tick sprint [1-9][0-9]*t", expanded[index - 1][2])
                         and patterns[0] in (r"commands\.tick\.sprint\.report",
                                             r"(?:commands\.tick\.sprint\.report|Sprint completed with )")):
@@ -412,6 +414,7 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             raise ValueError(f"{source}:{n}: {verb} needs an argument")
         elif verb == "botstart":
             bots.add(arg)
+            bot_started_this_boot = True
         elif (verb == "botselect" and arg not in bots) or (verb == "bot" and not bots):
             raise ValueError(f"{source}:{n}: {line[:120]} requires an earlier botstart for this bot")
     if not first_boot or booted:
@@ -445,11 +448,19 @@ def item_replace_feedback_issue(command: str | None, pattern: str) -> str | None
     return None
 
 
+def named_three_word_uuid_matcher(pattern: str) -> bool:
+    """Recognize only the observed literal display prefix and exact three UUID words."""
+    suffix = r" has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$"
+    return (pattern.endswith(suffix)
+            and re.fullmatch(r"\^?[A-Za-z0-9_](?:[A-Za-z0-9_ ]{0,62}[A-Za-z0-9_])?",
+                             pattern[:-len(suffix)]) is not None)
+
+
 def uuid_cardinality_feedback_issue(command: str | None, pattern: str) -> str | None:
-    """The two observed exact three-word matchers cannot match entity UUIDs."""
-    if command is None or pattern not in (
+    """The observed exact three-word matchers cannot match entity UUIDs."""
+    if command is None or (pattern not in (
             r"following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$",
-            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]"):
+            r"\[I; -?[0-9]+, -?[0-9]+, -?[0-9]+\]") and not named_three_word_uuid_matcher(pattern)):
         return None
     words = command.split(None, 3)
     if len(words) != 4 or words[:3] != ["data", "get", "entity"]:
