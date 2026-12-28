@@ -1,0 +1,19 @@
+# Future opt-in strict matched Ivy name metadata receipt; no actual dialogue content or GUI test.
+mods target/mods/saints-ivy-name/saints-dragons.mmc
+start
+steps saints-ivy-name-setup
+bot screen-click name_action IvyProbeA IvyProbeB
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/8/0)
+cmd save-all flush
+await 30 \b(?-i:Saved the game)$
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+start
+steps saints-ivy-name-cold
+bot quit
+stop
+expect ^\[scenario\] normal-stop exit-code=0$
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)
+reject-log (?i)panic|panicked|trapped|failed to register|invalid definition|\[bot\] error
+reject-log (?i)moddedmc: cannot read local asset JAR|moddedmc: using local(?:\s|$)

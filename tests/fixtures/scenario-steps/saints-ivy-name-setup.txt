@@ -1,0 +1,40 @@
+# Fresh synthetic actor and player; no user save or original dialogue text fixture.
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+await-cmd 30 IVYN_LOADED$ && execute if loaded 1024 223 1024 run say IVYN_LOADED
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd summon saintsdragons:ivy_oleander 1027.5 224 1026.5 {UUID:[I;5755,20261228,6,1],NoAI:1b,Tags:["ivy_name_actor"]}
+botstart ivy_name_probe
+await 30 \[bot\] joined as ivy_name_probe at .+
+cmd gamemode survival ivy_name_probe
+bot physics manual
+cmd tp ivy_name_probe 1026.5 224 1027.5 0 0
+await 20 \[bot\] teleported to
+await-cmd 15 IVYN_PRE_PLAYER$ && execute positioned 1026.5 224 1027.5 if entity @a[name=ivy_name_probe,distance=..0.25] run say IVYN_PRE_PLAYER
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity ivy_name_probe UUID
+await-cmd 15 IVYN_PRE_ACTOR$ && execute if entity @e[tag=ivy_name_actor,nbt={UUID:[I;5755,20261228,6,1],data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] run say IVYN_PRE_ACTOR
+await-cmd 15 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[tag=ivy_name_actor]
+await-cmd 15 following entity data: \[I;\s*5755,\s*20261228,\s*6,\s*1\]$ && data get entity @e[tag=ivy_name_actor,limit=1] UUID
+bot expect entity-within 15 minecraft:villager near 1027.5 224 1026.5 within 0.25 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:villager near 1027\.5 224 1026\.5 within 0\.25 count 1$
+bot screen-enable
+await 10 \[bot\] did: screen-enable$
+bot use-entity villager 1027.5 224 1026.5 main
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/1/0)
+bot screen-close
+await 10 \[bot\] did: screen-close$
+bot use-entity villager 1027.5 224 1026.5 main
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/2/0)
+bot screen-click choice_0
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/3/0)
+bot screen-click choice_0
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/4/0)
+bot screen-click choice_0
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/5/0)
+bot screen-click choice_0
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*saintsdragons:ivy/6/0)
+bot screen-click choice_1
+await 15 \[bot\] screen: (?=.*saintsdragons:ivy_dialogue)(?=.*"name_input":\s*true)(?=.*"name_action":\s*"saintsdragons:ivy/7/0/name")
