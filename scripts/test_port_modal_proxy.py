@@ -883,6 +883,258 @@ class ModalProxyAndRouterTests(unittest.TestCase):
                     port_delta.writeback_receipts(root, [broken])
                 self.assertEqual((root / second).read_bytes(), b"123")
 
+    def test_writeback_rejects_linked_ancestry_and_leaf_before_decoding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside_prefix = outside / "importer-cohorts"
+            outside_prefix.mkdir(parents=True)
+            foreign = outside_prefix / "result.json"
+            foreign.write_bytes(b"separate inert file")
+            rel = "run/importer-cohorts/result.json"
+            row = self.receipt_row(rel, b"replacement")
+
+            def link(path, target, *, directory=True):
+                try:
+                    path.symlink_to(target, target_is_directory=directory)
+                except (OSError, NotImplementedError):
+                    self.skipTest("symlinks are not supported in this fixture")
+
+            def reject():
+                with (mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(port_delta.tempfile, "mkstemp", side_effect=AssertionError("temp"))):
+                    with self.assertRaisesRegex(ValueError, "symlink or reparse"):
+                        port_delta.writeback_receipts(root, [row])
+
+            run = root / "run"
+            link(run, outside)
+            reject()
+            run.unlink()
+            run.mkdir()
+            prefix = run / "importer-cohorts"
+            link(prefix, outside_prefix)
+            reject()
+            prefix.unlink()
+            prefix.mkdir()
+            leaf = prefix / "result.json"
+            link(leaf, foreign, directory=False)
+            reject()
+            self.assertTrue(leaf.is_symlink())
+            self.assertEqual(foreign.read_bytes(), b"separate inert file")
+
+    def test_writeback_refuses_stable_reparse_and_wrong_existing_shapes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            prefix = root / "run" / "native-batches"
+            prefix.mkdir(parents=True)
+            leaf = prefix / "result.json"
+            leaf.write_bytes(b"ordinary prior")
+            row = self.receipt_row("run/native-batches/result.json", b"replacement")
+            original_lstat = Path.lstat
+
+            def reject_before_side_effects(expected):
+                with (mock.patch.object(port_delta.gzip, "GzipFile", side_effect=AssertionError("decode")),
+                      mock.patch.object(Path, "mkdir", side_effect=AssertionError("mkdir")),
+                      mock.patch.object(port_delta.tempfile, "mkstemp", side_effect=AssertionError("temp"))):
+                    with self.assertRaisesRegex(ValueError, expected):
+                        port_delta.writeback_receipts(root, [row])
+
+            # Simulate a Windows junction-like directory and a reparse file
+            # without following them or requiring actual Windows privileges.
+            for redirected in (root / "run", prefix, leaf):
+                def lstat(path):
+                    if path != redirected and path.is_relative_to(redirected):
+                        raise AssertionError("looked beneath redirected component")
+                    info = original_lstat(path)
+                    if path == redirected:
+                        return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                    return info
+
+                with (self.subTest(redirected=redirected),
+                      mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                      mock.patch.object(Path, "lstat", autospec=True, side_effect=lstat)):
+                    reject_before_side_effects("symlink or reparse")
+            self.assertEqual(leaf.read_bytes(), b"ordinary prior")
+
+            leaf.unlink()
+            leaf.mkdir()
+            sentinel = leaf / "owned"
+            sentinel.write_bytes(b"directory prior")
+            reject_before_side_effects("nonregular")
+            self.assertEqual(sentinel.read_bytes(), b"directory prior")
+            sentinel.unlink()
+            leaf.rmdir()
+
+            if hasattr(os, "mkfifo"):
+                os.mkfifo(leaf)
+                reject_before_side_effects("nonregular")
+                leaf.unlink()
+            prefix.rmdir()
+            prefix.write_bytes(b"not a directory")
+            reject_before_side_effects("non-directory")
+            self.assertEqual(prefix.read_bytes(), b"not a directory")
+
+    def test_writeback_keeps_ordinary_creation_and_local_atomic_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, outside = base / "checkout", base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            rel = "run/importer-cohorts/sub/result.json"
+            dest = root / rel
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"one")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"one")
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"two")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"two")
+
+            # Atomic replacement of a file name need not reject a hardlink:
+            # it creates a new inode rather than writing through the old one.
+            other = outside / "owned.json"
+            other.write_bytes(b"other link")
+            dest.unlink()
+            try:
+                os.link(other, dest)
+            except (OSError, NotImplementedError):
+                self.skipTest("hardlinks are not supported in this fixture")
+            self.assertEqual(port_delta.writeback_receipts(root, [self.receipt_row(rel, b"new link")]), [rel])
+            self.assertEqual(dest.read_bytes(), b"new link")
+            self.assertEqual(other.read_bytes(), b"other link")
+            self.assertFalse(os.path.samestat(dest.stat(), other.stat()))
+
+    def test_delta_source_custody_uses_owned_git_fixture(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_delta_source_custody)
+
+    def _exercise_delta_source_custody(self, base):
+        repo = _make_git_repo(base)
+        outside = base / "separate"
+        outside.mkdir()
+        outside_file = outside / "inert.json"
+        outside_file.write_bytes(b'{"tasks":[]}')
+        ordinary = repo / "ordinary.py"
+        ordinary.write_bytes(b"OWNED = True\n")
+        cache = repo / "cache"
+        cache.mkdir()
+        manifest = cache / "manifest.json"
+        manifest.write_bytes(b"{}")
+        plan = cache / "cohort.json"
+        plan.write_text(json.dumps({"tasks": [{"manifest": {"path": str(manifest)}}]}), encoding="utf-8")
+        pool = object.__new__(modal_proxy.ModalAccountPool)
+        expected = ["cache/cohort.json", "cache/manifest.json"]
+        self.assertEqual(pool._collect_cohort_stage_paths(repo, repo, [], str(plan)), expected)
+        delta = port_delta.pack_delta(repo, extra_stage_paths=expected + ["cache/missing.json"])
+        self.assertEqual([row["path"] for row in delta["untracked"]], ["ordinary.py"])
+        self.assertEqual([row["path"] for row in delta["staged_plans"]], expected)
+        self.assertEqual([
+            gzip.decompress(base64.b64decode(row["data_b64"]))
+            for row in delta["untracked"] + delta["staged_plans"]
+        ], [ordinary.read_bytes(), plan.read_bytes(), manifest.read_bytes()])
+
+        untracked_alias, staged_alias = repo / "alias.py", cache / "alias.json"
+        try:
+            os.link(outside_file, untracked_alias)
+        except (OSError, NotImplementedError):
+            self.skipTest("hardlinks are not supported in this fixture")
+        original_read = Path.read_bytes
+
+        def package_read(path):
+            # Git identity may hash an untracked alias earlier. This spy
+            # specifically guards the later payload byte-read boundary.
+            self.assertNotIn(path, (untracked_alias, staged_alias))
+            return original_read(path)
+
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=package_read):
+            with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                port_delta.pack_delta(repo)
+        untracked_alias.unlink()
+        os.link(outside_file, staged_alias)
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=package_read):
+            with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                port_delta.pack_delta(repo, extra_stage_paths=["cache/alias.json"])
+
+        # The plan collector must check the actual selected file custody
+        # BEFORE parsing its plan text.
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("aliased plan read")):
+            with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                pool._collect_cohort_stage_paths(repo, repo, [], str(staged_alias))
+        plan.write_text(json.dumps({"tasks": [{"manifest": str(staged_alias)}]}), encoding="utf-8")
+        original_text = Path.read_text
+
+        def ordinary_plan_text(path, *args, **kwargs):
+            self.assertEqual(path, plan)
+            return original_text(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "read_text", autospec=True, side_effect=ordinary_plan_text):
+            with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                pool._collect_cohort_stage_paths(repo, repo, [], str(plan))
+        self.assertEqual(outside_file.read_bytes(), b'{"tasks":[]}')
+
+    def test_delta_source_custody_refuses_stable_redirects_and_preserves_skip(self):
+        from test_port_fast_tooling import PackModTests
+
+        PackModTests()._with_isolated_git_fixture(self._exercise_delta_source_redirects)
+
+    def _exercise_delta_source_redirects(self, base):
+        repo = _make_git_repo(base)
+        outside = base / "outside"
+        outside.mkdir()
+        foreign = outside / "plan.json"
+        foreign.write_bytes(b"{}")
+        cache = repo / "cache"
+        cache.mkdir()
+        regular = cache / "plan.json"
+        regular.write_bytes(b"{}")
+
+        def link(path, target, *, directory=False):
+            try:
+                path.symlink_to(target, target_is_directory=directory)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are not supported in this fixture")
+
+        leaf_link = repo / "linked.py"
+        link(leaf_link, foreign)
+        delta = port_delta.pack_delta(repo)
+        self.assertEqual(delta["untracked"], [])
+        self.assertEqual(delta["skipped_untracked_count"], 1)
+        link(cache / "linked.json", foreign)
+        link(cache / "linked-dir", outside, directory=True)
+        original_read = Path.read_bytes
+
+        def no_redirected_bytes(path):
+            self.assertNotIn(path, (cache / "linked.json", cache / "linked-dir" / "plan.json"))
+            return original_read(path)
+
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=no_redirected_bytes):
+            for rel in ("cache/linked.json", "cache/linked-dir/plan.json"):
+                with self.subTest(rel=rel), self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                    port_delta.pack_delta(repo, extra_stage_paths=[rel])
+
+        # Modeled reparse ancestors or leaves must be refused without
+        # enumerating further components or opening the staged file.
+        original_lstat = Path.lstat
+        for redirected in (cache, regular):
+            def lstat(path):
+                if path != redirected and path.is_relative_to(redirected):
+                    raise AssertionError("examined descendant of redirected component")
+                info = original_lstat(path)
+                if path == redirected:
+                    return mock.Mock(st_mode=info.st_mode, st_file_attributes=0x400)
+                return info
+
+            with (self.subTest(redirected=redirected),
+                  mock.patch.object(port_delta.stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400, create=True),
+                  mock.patch.object(Path, "lstat", autospec=True, side_effect=lstat),
+                  mock.patch.object(Path, "read_bytes", side_effect=AssertionError("redirected staged bytes"))):
+                with self.assertRaisesRegex(ValueError, "ambiguous delta source custody"):
+                    port_delta.pack_delta(repo, extra_stage_paths=["cache/plan.json"])
+        clean = port_delta.pack_delta(repo, extra_stage_paths=["cache/plan.json"])
+        self.assertEqual([row["path"] for row in clean["staged_plans"]], ["cache/plan.json"])
+        self.assertEqual(gzip.decompress(base64.b64decode(clean["staged_plans"][0]["data_b64"])), b"{}")
+        self.assertEqual(foreign.read_bytes(), b"{}")
+
     def test_hard_timeout_kills_hung_remote_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             cwd = Path(tmp)

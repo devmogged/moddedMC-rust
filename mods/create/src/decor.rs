@@ -260,6 +260,116 @@ fn set_full_palette_map_colors(
     Ok(())
 }
 
+// These released blocks have explicit map colors outside the seven stone
+// palette families. Their physical donors are retained; only map IDs change.
+const SPECIAL_DECOR_MAP_COLORS: [(&str, &str); 6] = [
+    ("brass_block", "terracotta_yellow"),
+    ("industrial_iron_block", "color_gray"),
+    ("rose_quartz_block", "terracotta_pink"),
+    ("rose_quartz_tiles", "terracotta_pink"),
+    ("small_rose_quartz_tiles", "terracotta_pink"),
+    ("weathered_iron_block", "color_gray"),
+];
+
+fn special_decor_map_overrides<'a>(
+    path: &str,
+    properties: impl IntoIterator<Item = &'a str>,
+) -> Vec<(String, &'static str)> {
+    let Some((_, color)) = SPECIAL_DECOR_MAP_COLORS
+        .iter()
+        .copied()
+        .find(|(name, _)| *name == path)
+    else {
+        return Vec::new();
+    };
+    properties
+        .into_iter()
+        .map(|property| {
+            let selector = if property.is_empty() {
+                format!("create:{path}")
+            } else {
+                format!("create:{path}[{property}]")
+            };
+            (selector, color)
+        })
+        .collect()
+}
+
+fn set_special_decor_map_colors(
+    content: Content,
+    registry: &mut Registry<'_>,
+    path: &str,
+    states: &[State<'_>],
+) -> Result<(), RegistrationError> {
+    for (selector, color) in
+        special_decor_map_overrides(path, states.iter().map(|state| state.properties))
+    {
+        content.set_state_map_color(registry, &selector, color)?;
+    }
+    Ok(())
+}
+
+// Keep the actual physical carriers, geometry and map IDs. These are only
+// the three released special decor material/tool and sound metadata profiles.
+// In particular, netherite_block supplies a sound profile, not its strength.
+type SpecialDecorPhysics = (f32, f32, bool, &'static str);
+const SPECIAL_DECOR_PHYSICS: [(&str, &str, SpecialDecorPhysics); 3] = [
+    (
+        "industrial_iron_block",
+        "minecraft:iron_block",
+        (3.0, 6.0, true, "minecraft:netherite_block"),
+    ),
+    (
+        "rose_quartz_block",
+        "minecraft:amethyst_block",
+        (1.5, 1.5, true, "minecraft:deepslate"),
+    ),
+    (
+        "weathered_iron_block",
+        "minecraft:iron_block",
+        (3.0, 6.0, true, "minecraft:netherite_block"),
+    ),
+];
+
+fn special_decor_physics_override(
+    path: &str,
+    physical: &str,
+) -> Result<Option<SpecialDecorPhysics>, RegistrationError> {
+    let Some((_, donor, physics)) = SPECIAL_DECOR_PHYSICS
+        .iter()
+        .copied()
+        .find(|(name, ..)| *name == path)
+    else {
+        return Ok(None);
+    };
+    if donor != physical {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    Ok(Some(physics))
+}
+
+fn set_special_decor_physics(
+    registry: &mut Registry<'_>,
+    path: &str,
+    physical: &str,
+    id: &str,
+) -> Result<(), RegistrationError> {
+    let Some((hardness, blast_resistance, tool_required, sound_from)) =
+        special_decor_physics_override(path, physical)?
+    else {
+        return Ok(());
+    };
+    let physics = PHYSICS.get().ok_or(RegistrationError::InvalidDefinition)?;
+    physics.set(
+        registry,
+        id,
+        hardness,
+        blast_resistance,
+        tool_required,
+        sound_from,
+    )
+}
+
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     register_cardboard(content, registry)?;
     for &(path, name, physical, model) in data::BLOCKS {
@@ -283,7 +393,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             None,
         )?;
         set_full_palette_map_colors(content, registry, path, &states)?;
+        set_special_decor_map_colors(content, registry, path, &states)?;
         set_full_palette_hardness(registry, path, physical, &id)?;
+        set_special_decor_physics(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, vertical, horizontal) in data::PILLARS {
@@ -305,7 +417,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             Some(crate::placed_state),
         )?;
         set_full_palette_map_colors(content, registry, path, &states)?;
+        set_special_decor_map_colors(content, registry, path, &states)?;
         set_full_palette_hardness(registry, path, physical, &id)?;
+        set_special_decor_physics(registry, path, physical, &id)?;
         content.skip_tick_events(registry, &id)?;
     }
     for &(path, name, physical, double) in slab_data::SLABS {
@@ -1047,5 +1161,167 @@ mod palette_hardness_tests {
         }
         assert!(full_palette_hardness_override("asurine", "minecraft:calcite").is_err());
         assert!(full_palette_hardness_override("ochrum_pillar", "minecraft:stone").is_err());
+    }
+}
+
+#[cfg(test)]
+mod special_decor_map_tests {
+    use super::{AXIS_PROPERTIES, data, full_palette_map_overrides, special_decor_map_overrides};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn all_six_special_decor_blocks_use_eight_exact_disjoint_map_selectors() {
+        let expected = BTreeMap::from([
+            ("create:brass_block".to_owned(), "terracotta_yellow"),
+            ("create:industrial_iron_block".to_owned(), "color_gray"),
+            ("create:weathered_iron_block".to_owned(), "color_gray"),
+            (
+                "create:rose_quartz_block[axis=x]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=y]".to_owned(),
+                "terracotta_pink",
+            ),
+            (
+                "create:rose_quartz_block[axis=z]".to_owned(),
+                "terracotta_pink",
+            ),
+            ("create:rose_quartz_tiles".to_owned(), "terracotta_pink"),
+            (
+                "create:small_rose_quartz_tiles".to_owned(),
+                "terracotta_pink",
+            ),
+        ]);
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, ..) in data::BLOCKS {
+            let overrides = special_decor_map_overrides(path, [""]);
+            if !overrides.is_empty() {
+                blocks += 1;
+                assert!(full_palette_map_overrides(path, [""]).is_empty());
+            }
+            for (selector, color) in overrides {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        for &(path, ..) in data::PILLARS {
+            let overrides = special_decor_map_overrides(path, AXIS_PROPERTIES);
+            if !overrides.is_empty() {
+                blocks += 1;
+                assert!(full_palette_map_overrides(path, AXIS_PROPERTIES).is_empty());
+            }
+            for (selector, color) in overrides {
+                assert!(actual.insert(selector, color).is_none());
+            }
+        }
+        assert_eq!(blocks, 6);
+        assert_eq!(actual.len(), 8);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_materials_and_partial_names_have_no_special_map_override() {
+        for path in [
+            "andesite_alloy_block",
+            "brass_bars",
+            "zinc_block",
+            "cut_asurine",
+            "rose_quartz_tiles_slab",
+            "small_rose_quartz_tiles_wall",
+            "rose_quartz_block_stairs",
+            "weathered_iron_window",
+            "create:brass_block",
+        ] {
+            assert!(special_decor_map_overrides(path, [""]).is_empty(), "{path}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod special_decor_physics_tests {
+    use super::{
+        AXIS_PROPERTIES, data, full_palette_hardness_override, special_decor_physics_override,
+    };
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn three_special_decor_blocks_use_exact_disjoint_physics_profiles() {
+        let metal = (3.0, 6.0, true, "minecraft:netherite_block");
+        let rose = (1.5, 1.5, true, "minecraft:deepslate");
+        let expected = BTreeMap::from([
+            ("create:industrial_iron_block".to_owned(), metal),
+            ("create:weathered_iron_block".to_owned(), metal),
+            ("create:rose_quartz_block[axis=x]".to_owned(), rose),
+            ("create:rose_quartz_block[axis=y]".to_owned(), rose),
+            ("create:rose_quartz_block[axis=z]".to_owned(), rose),
+        ]);
+        let mut actual = BTreeMap::new();
+        let mut blocks = 0;
+        for &(path, _, physical, _) in data::BLOCKS {
+            if let Some(profile) = special_decor_physics_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(
+                    full_palette_hardness_override(path, physical)
+                        .unwrap()
+                        .is_none()
+                );
+                assert!(
+                    actual
+                        .insert(format!("create:{path}"), profile)
+                        .is_none()
+                );
+            }
+        }
+        for &(path, _, physical, ..) in data::PILLARS {
+            if let Some(profile) = special_decor_physics_override(path, physical).unwrap() {
+                blocks += 1;
+                assert!(
+                    full_palette_hardness_override(path, physical)
+                        .unwrap()
+                        .is_none()
+                );
+                for property in AXIS_PROPERTIES {
+                    assert!(
+                        actual
+                            .insert(format!("create:{path}[{property}]"), profile)
+                            .is_none()
+                    );
+                }
+            }
+        }
+        assert_eq!(blocks, 3);
+        assert_eq!(actual.len(), 5);
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn unrelated_special_map_and_partial_paths_keep_their_physics() {
+        for path in [
+            "brass_block",
+            "rose_quartz_tiles",
+            "small_rose_quartz_tiles",
+            "asurine",
+            "cut_asurine",
+            "rose_quartz_block_slab",
+            "industrial_iron_window",
+            "weathered_iron_block_stairs",
+            "create:industrial_iron_block",
+        ] {
+            assert!(
+                special_decor_physics_override(path, "minecraft:iron_block")
+                    .unwrap()
+                    .is_none(),
+                "{path}"
+            );
+        }
+        assert!(
+            special_decor_physics_override("industrial_iron_block", "minecraft:gold_block")
+                .is_err()
+        );
+        assert!(
+            special_decor_physics_override("rose_quartz_block", "minecraft:deepslate")
+                .is_err()
+        );
     }
 }

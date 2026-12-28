@@ -1,4 +1,4 @@
-"""Diagnose only the released material and sound metadata for three decor blocks.
+"""Guard the released material and sound metadata for three decor blocks.
 
 This reads existing source tables and the checked-in engine block/sound
 registry, not audio files, textures, a package, or an in-world mining run.
@@ -29,7 +29,7 @@ SOUND_NAMES = {
 
 
 class CreateSpecialDecorPhysicsTests(unittest.TestCase):
-    def test_inherited_special_decor_physics_matches_released_properties(self):
+    def test_special_decor_physics_matches_released_properties(self):
         # Create's palettesIronBlock starts with SharedProperties.softMetal
         # (GOLD_BLOCK), then sets NETHERITE_BLOCK sound and requires a correct
         # tool. ROSE_QUARTZ_BLOCK starts with AMETHYST_BLOCK and explicitly
@@ -102,14 +102,44 @@ class CreateSpecialDecorPhysicsTests(unittest.TestCase):
                 },
             }
 
-        # All three current full/pillar registrations inherit their material
-        # and sound from the physical donor. The released material and
-        # explicit sound can come from different vanilla definitions.
+        # The actual original diagnostic 411af235/job 161699931115
+        # proved differences for all three registered blocks. Keep that
+        # immutable donor receipt. Verify the explicit field policy against
+        # the raw released material and sound donors, not the disproved
+        # inherited profiles. The physical carriers themselves are unchanged.
+        product = (ROOT / "mods" / "create" / "src" / "decor.rs").read_text(
+            encoding="utf-8"
+        )
+        policy = product.split("const SPECIAL_DECOR_PHYSICS", 1)[1].split(
+            "];", 1
+        )[0]
+        authored = {}
+        for path, physical, hardness, blast, tool, sound in re.findall(
+            r'\(\s*"([^"]+)",\s*"minecraft:([^"]+)",\s*'
+            r'\(\s*([0-9.]+),\s*([0-9.]+),\s*(true|false),\s*'
+            r'"minecraft:([^"]+)"\s*,?\s*\),\s*\)',
+            policy,
+        ):
+            self.assertNotIn(path, authored)
+            authored[path] = (physical, float(hardness), float(blast), tool == "true", sound)
+        self.assertEqual(set(authored), set(TARGETS))
+
         observed = {}
         expected = {}
+        inherited = {}
         fields = ("hardness", "blast_resistance", "tool_required", "sound")
         for path, (physical, material, sound, _) in TARGETS.items():
-            observed[path] = {key: facts[physical][key] for key in fields}
+            source, hardness, blast, tool, sound_from = authored[path]
+            self.assertEqual(source, physical, path)
+            self.assertEqual(sound_from, sound, path)
+            self.assertIn(sound_from, facts, path)
+            inherited[path] = {key: facts[physical][key] for key in fields}
+            observed[path] = {
+                "hardness": hardness,
+                "blast_resistance": blast,
+                "tool_required": tool,
+                "sound": facts[sound_from]["sound"],
+            }
             expected[path] = {
                 "hardness": facts[material]["hardness"],
                 "blast_resistance": facts[material]["blast_resistance"],
@@ -120,7 +150,8 @@ class CreateSpecialDecorPhysicsTests(unittest.TestCase):
         self.assertEqual(
             observed, expected,
             f"pinned blocks.json={blob}; exact donor facts={json.dumps(facts, sort_keys=True)}; "
-            f"actual inherited physics={json.dumps(observed, sort_keys=True)}; "
+            f"actual inherited physics={json.dumps(inherited, sort_keys=True)}; "
+            f"authored explicit physics={json.dumps(observed, sort_keys=True)}; "
             f"released donor-based target={json.dumps(expected, sort_keys=True)}",
         )
 
