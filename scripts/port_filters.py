@@ -90,6 +90,8 @@ def prerequisite_paths(release, port, deferred):
         native = decode(safe_path(path).read_bytes(), name)[0]
         if not isinstance(native, dict) or native.get("type") != raw.get("type"):
             raise ValueError(f"{name}: release and port recipe serializers differ")
+        if not isinstance(raw.get("type"), str) or not raw["type"]:
+            raise ValueError(f"{name}: invalid release and port recipe serializer")
         local_guard = packaged_prerequisites(native, deferred)
         if native.keys() & CONDITIONS:
             retained = {k: native[k] for k in native.keys() & CONDITIONS}
