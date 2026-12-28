@@ -614,7 +614,7 @@ fn trapdoor_registration(id: &str) -> (usize, Registration) {
 
 #[test]
 fn dedicated_trapdoor_wire_power_is_family_identity_not_logical_power() -> io::Result<()> {
-    use pumpkin_data::block_properties::{BlockProperties, OakTrapdoorLikeProperties};
+    use pumpkin_data::block_properties::OakTrapdoorLikeProperties;
 
     let mut blocks = [
         trapdoor_registration("create:framed_glass_trapdoor"),
