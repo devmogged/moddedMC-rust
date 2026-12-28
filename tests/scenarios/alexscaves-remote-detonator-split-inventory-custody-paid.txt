@@ -1,0 +1,236 @@
+# Remote Detonator ordinary noncreative command-expanded custody. Real block use only; actual one-count bound inventory or ordinary full-inventory player drop. No ignition, Creative, plugin cancellation, or crash claim.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1071 1055
+await-cmd 90 ^Test passed$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1064 149 1032 if loaded 1032 149 1048 if loaded 1048 149 1048 if loaded 1064 149 1048
+cmd fill 1024 149 1024 1071 149 1055 minecraft:smooth_stone
+await 30 ^Successfully filled 1536 block\(s\)$
+cmd fill 1024 150 1024 1071 158 1055 minecraft:air
+cmd setblock 1048 150 1030 minecraft:diamond_block
+botstart remote_split
+await 30 \[bot\] joined as remote_split
+bot physics manual
+cmd gamemode survival remote_split
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity remote_split UUID
+cmd tp remote_split 1032.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1032 149 1032 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 4820001: [0-9]+ tick\(s\)$ && tick query completed 4820001
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 25t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4820002: [0-9]+ tick\(s\)$ && tick query completed 4820002
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 \bREMOTE_SPLIT_ARENA_READY$ && execute if loaded 1032 150 1032 if loaded 1048 150 1032 if loaded 1064 150 1032 if entity @a[name=remote_split,gamemode=survival] unless data entity remote_split Inventory[0] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] run say REMOTE_SPLIT_ARENA_READY
+cmd item replace entity remote_split hotbar.8 with minecraft:tnt[minecraft:custom_data={RemoteTarget:4821}] 3
+await 30 Replaced a slot on remote_split
+bot hotbar 8
+await 10 ^\[bot\] did: hotbar 8$
+cmd tp remote_split 1032.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1032 149 1032 minecraft:smooth_stone$
+bot expect block-within 25 1032 149 1034 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1032 149 1034 minecraft:smooth_stone$
+bot look-at 1032.5 150 1034.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_TARGET_1_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:8b,id:"minecraft:tnt",count:3,components:{"minecraft:custom_data":{RemoteTarget:4821}}}] if block 1032 150 1034 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:8} run say REMOTE_SPLIT_TARGET_1_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820003: [0-9]+ tick\(s\)$ && tick query completed 4820003
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1032 149 1034 up
+await 12 ^\[bot\] did: use 1032 149 1034 up$
+await-cmd 30 \bREMOTE_SPLIT_TARGET_1_PAID$ && execute if block 1032 150 1034 minecraft:tnt if data entity remote_split Inventory[{Slot:8b,id:"minecraft:tnt",count:2,components:{"minecraft:custom_data":{RemoteTarget:4821}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] run say REMOTE_SPLIT_TARGET_1_PAID
+cmd tp remote_split 1048.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1048 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1048 149 1032 minecraft:smooth_stone$
+bot expect block-within 25 1048 149 1034 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1048 149 1034 minecraft:smooth_stone$
+bot look-at 1048.5 150 1034.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_TARGET_2_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:8b,id:"minecraft:tnt",count:2,components:{"minecraft:custom_data":{RemoteTarget:4821}}}] if block 1048 150 1034 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:8} run say REMOTE_SPLIT_TARGET_2_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820004: [0-9]+ tick\(s\)$ && tick query completed 4820004
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1048 149 1034 up
+await 12 ^\[bot\] did: use 1048 149 1034 up$
+await-cmd 30 \bREMOTE_SPLIT_TARGET_2_PAID$ && execute if block 1048 150 1034 minecraft:tnt if data entity remote_split Inventory[{Slot:8b,id:"minecraft:tnt",count:1,components:{"minecraft:custom_data":{RemoteTarget:4821}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] run say REMOTE_SPLIT_TARGET_2_PAID
+cmd tp remote_split 1064.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1064 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1064 149 1032 minecraft:smooth_stone$
+bot expect block-within 25 1064 149 1033 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1064 149 1033 minecraft:smooth_stone$
+bot look-at 1064.5 150 1033.5
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_TARGET_3_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:8b,id:"minecraft:tnt",count:1,components:{"minecraft:custom_data":{RemoteTarget:4821}}}] if block 1064 150 1033 minecraft:air unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:8} run say REMOTE_SPLIT_TARGET_3_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820005: [0-9]+ tick\(s\)$ && tick query completed 4820005
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1064 149 1033 up
+await 12 ^\[bot\] did: use 1064 149 1033 up$
+await-cmd 30 \bREMOTE_SPLIT_TARGET_3_PAID$ && execute if block 1064 150 1033 minecraft:tnt unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteTarget:4821}}}] unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] run say REMOTE_SPLIT_TARGET_3_PAID
+cmd fill 1063 150 1031 1063 151 1033 minecraft:smooth_stone
+await 30 ^Successfully filled 6 block\(s\)$
+cmd fill 1065 150 1031 1065 151 1033 minecraft:smooth_stone
+await 30 ^Successfully filled 6 block\(s\)$
+cmd fill 1064 150 1031 1064 151 1031 minecraft:smooth_stone
+await 30 ^Successfully filled 2 block\(s\)$
+cmd fill 1064 151 1033 1064 151 1033 minecraft:smooth_stone
+await 30 ^Successfully filled 1 block\(s\)$
+cmd fill 1063 152 1031 1065 152 1033 minecraft:smooth_stone
+await 30 ^Successfully filled 9 block\(s\)$
+cmd tp remote_split 1032.5 150 1032.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1032 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1032 149 1032 minecraft:smooth_stone$
+cmd item replace entity remote_split hotbar.0 with alexscaves:remote_detonator[minecraft:custom_data={RemoteCustody:4811}] 1
+await 30 Replaced a slot on remote_split
+bot hotbar 0
+await 10 ^\[bot\] did: hotbar 0$
+bot expect block-within 25 1032 150 1034 minecraft:tnt
+await 30 ^\[bot\] did: expect block-within 25 1032 150 1034 minecraft:tnt$
+bot look-at 1032.5 150.5 1034.001
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_SINGLE_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld"}}}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:0} if data entity remote_split Inventory[0] unless data entity remote_split Inventory[1] run say REMOTE_SPLIT_SINGLE_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820006: [0-9]+ tick\(s\)$ && tick query completed 4820006
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1032 150 1034 north
+await 12 ^\[bot\] did: use 1032 150 1034 north$
+await-cmd 30 \bREMOTE_SPLIT_SINGLE_IN_PLACE$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split Inventory[0] unless data entity remote_split Inventory[1] run say REMOTE_SPLIT_SINGLE_IN_PLACE
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 45 ^Completed overworld game time 4820007: [0-9]+ tick\(s\)$ && tick query completed 4820007
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp remote_split 1048.5 150 1032.5 180 0
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1048 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1048 149 1032 minecraft:smooth_stone$
+cmd item replace entity remote_split hotbar.1 with alexscaves:remote_detonator[minecraft:custom_data={RemoteCustody:4812}] 2
+await 30 Replaced a slot on remote_split
+bot hotbar 1
+await 10 ^\[bot\] did: hotbar 1$
+bot expect block-within 25 1048 150 1030 minecraft:diamond_block
+await 30 ^\[bot\] did: expect block-within 25 1048 150 1030 minecraft:diamond_block$
+bot look-at 1048.5 150.5 1030.999
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_WRONG_BLOCK_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld"}}}] if block 1048 150 1030 minecraft:diamond_block unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:1} if data entity remote_split Inventory[1] unless data entity remote_split Inventory[2] run say REMOTE_SPLIT_WRONG_BLOCK_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820008: [0-9]+ tick\(s\)$ && tick query completed 4820008
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1048 150 1030 south
+await 12 ^\[bot\] did: use 1048 150 1030 south$
+await-cmd 30 \bREMOTE_SPLIT_WRONG_BLOCK_REFUSED$ && execute if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if block 1048 150 1030 minecraft:diamond_block if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split Inventory[1] unless data entity remote_split Inventory[2] run say REMOTE_SPLIT_WRONG_BLOCK_REFUSED
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 45 ^Completed overworld game time 4820009: [0-9]+ tick\(s\)$ && tick query completed 4820009
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot expect block-within 25 1048 150 1034 minecraft:tnt
+await 30 ^\[bot\] did: expect block-within 25 1048 150 1034 minecraft:tnt$
+bot look-at 1048.5 150.5 1034.001
+await 12 ^\[bot\] did: look-at
+await-cmd 30 \bREMOTE_SPLIT_FREE_SLOT_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:2b}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split {SelectedItemSlot:1} if data entity remote_split Inventory[1] unless data entity remote_split Inventory[2] run say REMOTE_SPLIT_FREE_SLOT_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820010: [0-9]+ tick\(s\)$ && tick query completed 4820010
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1048 150 1034 north
+await 12 ^\[bot\] did: use 1048 150 1034 north$
+await-cmd 30 \bREMOTE_SPLIT_FREE_SLOT_BOUND_ONE$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if data entity remote_split Inventory[2] unless data entity remote_split Inventory[3] run say REMOTE_SPLIT_FREE_SLOT_BOUND_ONE
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 45 ^Completed overworld game time 4820011: [0-9]+ tick\(s\)$ && tick query completed 4820011
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tp remote_split 1064.5 150 1032.5 0 25
+await 20 \[bot\] teleported to .*
+bot expect block-within 25 1064 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1064 149 1032 minecraft:smooth_stone$
+cmd item replace entity remote_split hotbar.3 with alexscaves:remote_detonator[minecraft:custom_data={RemoteCustody:4813}] 2
+await 30 Replaced a slot on remote_split
+bot hotbar 3
+await 10 ^\[bot\] did: hotbar 3$
+cmd give remote_split minecraft:cobblestone[minecraft:custom_data={RemoteFiller:4820}] 2048
+await 30 Gave 2048 \[Cobblestone\] to remote_split
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+bot expect block-within 25 1064 150 1033 minecraft:tnt
+await 30 ^\[bot\] did: expect block-within 25 1064 150 1033 minecraft:tnt$
+bot look-at 1064.5 150.5 1033.001
+await 12 ^\[bot\] did: look-at
+await-cmd 30 ^Found 2048 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_FULL_SLOT_PREIMAGE$ && execute if entity @a[name=remote_split,gamemode=survival] if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:2,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split {SelectedItemSlot:3} if data entity remote_split Inventory[35] unless data entity remote_split Inventory[36] run say REMOTE_SPLIT_FULL_SLOT_PREIMAGE
+await-cmd 45 ^Completed overworld game time 4820012: [0-9]+ tick\(s\)$ && tick query completed 4820012
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+bot use 1064 150 1033 north
+await 12 ^\[bot\] did: use 1064 150 1033 north$
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31]
+cmd tag @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31,limit=1] add remotect_ground
+await 30 [Aa]dded tag
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Pos
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Motion
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Item
+await-cmd 30 following entity data: 40s$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] PickupDelay
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 30 ^Found 2048 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_FULL_ONE_GROUND$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] if data entity @e[type=minecraft:item,tag=remotect_ground,limit=1] {Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld",BombPos:{X:1064,Y:150,Z:1033},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}},PickupDelay:40s} if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split Inventory[35] unless data entity remote_split Inventory[36] run say REMOTE_SPLIT_FULL_ONE_GROUND
+await-cmd 45 ^Completed overworld game time 4820013: [0-9]+ tick\(s\)$ && tick query completed 4820013
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity remote_split UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity remote_split Pos
+cmd save-all flush
+stop
+start frozen
+botstart remote_split
+await 30 \[bot\] joined as remote_split
+bot physics manual
+bot expect block-within 25 1064 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1064 149 1032 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 4820014: [0-9]+ tick\(s\)$ && tick query completed 4820014
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity remote_split UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity remote_split Pos
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31]
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Pos
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Motion
+await-cmd 30 following entity data: \{.*\}$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] Item
+await-cmd 30 following entity data: 40s$ && data get entity @e[type=minecraft:item,tag=remotect_ground,limit=1] PickupDelay
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 30 ^Found 2048 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_COLD_FULL_SAME_CUSTODY$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] if data entity @e[type=minecraft:item,tag=remotect_ground,limit=1] {Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld",BombPos:{X:1064,Y:150,Z:1033},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}},PickupDelay:40s} if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split Inventory[35] unless data entity remote_split Inventory[36] run say REMOTE_SPLIT_COLD_FULL_SAME_CUSTODY
+cmd item replace entity remote_split hotbar.4 with minecraft:air
+await 30 Replaced a slot on remote_split
+await-cmd 30 ^Found 1984 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_FREE_ONE_FOR_REAL_PICKUP$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] unless data entity remote_split Inventory[{Slot:4b}] if data entity @e[type=minecraft:item,tag=remotect_ground,limit=1] {Item:{id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld",BombPos:{X:1064,Y:150,Z:1033},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}},PickupDelay:40s} if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split Inventory[34] unless data entity remote_split Inventory[35] run say REMOTE_SPLIT_FREE_ONE_FOR_REAL_PICKUP
+await-cmd 45 ^Completed overworld game time 4820015: [0-9]+ tick\(s\)$ && tick query completed 4820015
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+cmd tick sprint 45t
+await 90 commands\.tick\.sprint\.report
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 4820016: [0-9]+ tick\(s\)$ && tick query completed 4820016
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 30 ^Found 1984 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_REAL_PICKUP_EXACT_ONE$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] if data entity remote_split Inventory[{Slot:4b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld",BombPos:{X:1064,Y:150,Z:1033},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split Inventory[35] unless data entity remote_split Inventory[36] run say REMOTE_SPLIT_REAL_PICKUP_EXACT_ONE
+await-cmd 45 ^Completed overworld game time 4820017: [0-9]+ tick\(s\)$ && tick query completed 4820017
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity remote_split UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity remote_split Pos
+reject (?i)panicked
+cmd save-all flush
+stop
+start frozen
+botstart remote_split
+await 30 \[bot\] joined as remote_split
+bot physics manual
+bot expect block-within 25 1064 149 1032 minecraft:smooth_stone
+await 30 ^\[bot\] did: expect block-within 25 1064 149 1032 minecraft:smooth_stone$
+await-cmd 45 ^Completed overworld game time 4820018: [0-9]+ tick\(s\)$ && tick query completed 4820018
+await-cmd 30 The game time is \d+ tick\(s\)$ && time query gametime
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity remote_split UUID
+await-cmd 30 following entity data: \[-?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d, -?[0-9.]+(?:[Ee][+-]?\d+)?d\]$ && data get entity remote_split Pos
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity remote_split Inventory
+await-cmd 30 ^Found 1984 matching item\(s\) on player remote_split$ && clear remote_split minecraft:cobblestone 0
+await-cmd 30 \bREMOTE_SPLIT_PICKED_COLD_NO_COPY$ && execute if data entity remote_split Inventory[{Slot:0b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4811,BombDimension:"minecraft:overworld",BombPos:{X:1032,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:1b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812}}}] unless data entity remote_split Inventory[{Slot:1b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] if data entity remote_split Inventory[{Slot:2b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4812,BombDimension:"minecraft:overworld",BombPos:{X:1048,Y:150,Z:1034},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if data entity remote_split Inventory[{Slot:3b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813}}}] unless data entity remote_split Inventory[{Slot:3b,components:{"minecraft:custom_data":{BombDimension:"minecraft:overworld"}}}] unless data entity remote_split Inventory[{Slot:100b}] unless data entity remote_split Inventory[{Slot:101b}] unless data entity remote_split Inventory[{Slot:102b}] unless data entity remote_split Inventory[{Slot:103b}] unless data entity remote_split Inventory[{Slot:-106b}] if data entity remote_split Inventory[{Slot:4b,id:"alexscaves:remote_detonator",count:1,components:{"minecraft:custom_data":{RemoteCustody:4813,BombDimension:"minecraft:overworld",BombPos:{X:1064,Y:150,Z:1033},BombTracked:1b},"minecraft:item_model":"alexscaves:moddedmc/remote_detonator_active"}}] if block 1032 150 1034 minecraft:tnt if block 1048 150 1034 minecraft:tnt if block 1064 150 1033 minecraft:tnt unless entity @e[type=minecraft:item,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] unless entity @e[type=minecraft:tnt,x=1024,y=148,z=1024,dx=47,dy=11,dz=31] if entity @a[name=remote_split,gamemode=survival,x=1064.5,y=150,z=1032.5,distance=..0.2] if block 1064 149 1032 minecraft:smooth_stone if block 1063 150 1032 minecraft:smooth_stone if block 1065 150 1032 minecraft:smooth_stone if block 1064 150 1031 minecraft:smooth_stone if block 1064 151 1033 minecraft:smooth_stone if block 1064 152 1032 minecraft:smooth_stone if data entity remote_split Inventory[35] unless data entity remote_split Inventory[36] run say REMOTE_SPLIT_PICKED_COLD_NO_COPY
+reject (?i)panicked
+stop

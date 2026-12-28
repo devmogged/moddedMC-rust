@@ -1,11 +1,15 @@
 //! Candy Cane Hook 2.0.2: a checked held hook, actual collision, then one paid reel.
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{
-        ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, PLAYER_INPUT_SNEAK, SET_MOTION, SOUND_NEUTRAL,
+        ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_SNEAKING, EntityChange, PLAYER_INPUT_SNEAK,
+        SET_MOTION, SOUND_NEUTRAL,
     },
     content::{Content, World, WorldExtension},
     effects,
@@ -18,6 +22,12 @@ use moddedmc_api::{
     stacks,
 };
 use serde::{Deserialize, Serialize};
+
+// The release's Damage accessor is live only, and is not written into saved Hook NBT.
+// Keep the single contact payment separate from the persisted custody payload.
+type ContactKey = (&'static str, [u8; 16]);
+static SHARP_CONTACT: LazyLock<Mutex<HashMap<ContactKey, f32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) const ID: &str = "alexscaves:candy_cane_hook";
 const LAST: &str = "LastLaunchedHookUUID";
@@ -58,10 +68,14 @@ impl Hook {
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ClipColliders)?;
     content.require_extension(WorldExtension::Raycast)?;
-    entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    content.require_extension(WorldExtension::Dimension)?;
+    let entities = entities::require()?;
+    entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::RidingQueries)?;
     interaction::require()?.require_extension(interaction::InteractionExtension::BlockUse)?;
     equipment::require()?.require_living_hands()?;
     native_entity::require()?.require_seats()?;
+    mobs::require()?.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
     stacks::require()?.require_damage()?;
     Ok(())
 }
@@ -152,6 +166,18 @@ fn length(v: [f64; 3]) -> f64 {
     v.into_iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
+fn sharp_damage(stack: &[u8]) -> f32 {
+    crate::weapon_enchantments::level_in_archive(stack, "alexscaves:sharp_cane").clamp(0, 2) as f32
+        * 3.0
+}
+
+fn sharp_contact(key: ContactKey) -> Option<f32> {
+    SHARP_CONTACT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&key)
+}
+
 fn launch(
     ctx: &mut ItemUse<'_, ItemUseStagePhase>,
     owner: Entity<'_>,
@@ -187,12 +213,39 @@ fn launch(
     let uuid = crate::abyssal_waves::new_uuid(world)?;
     let bytes = fastnbt::to_bytes(&hook).ok()?;
     let before = ctx.stack.read()?;
+    let sharp = sharp_damage(&before);
+    let sharp_key = if sharp > 0.0 {
+        Some((world.dimension_id()?, uuid))
+    } else {
+        None
+    };
     let after = set_hook_state(&before, uuid, false)?;
     let actor = projectile_world::require_named().ok()?;
     if !ctx.stack.write(&after) {
         return None;
     }
+    // Attach the live enchantment before publishing the actor, so even its
+    // first ordinary tick sees the captured stack level. A rejected spawn
+    // cannot leave a live payment entry behind.
+    if let Some(key) = sharp_key {
+        let inserted = {
+            let mut contacts = SHARP_CONTACT.lock().unwrap_or_else(PoisonError::into_inner);
+            if let std::collections::hash_map::Entry::Vacant(entry) = contacts.entry(key) {
+                entry.insert(sharp);
+                true
+            } else {
+                false
+            }
+        };
+        if !inserted {
+            ctx.stack.write(&before);
+            return None;
+        }
+    }
     if !actor.spawn(world, ID, uuid, position, &bytes) {
+        if let Some(key) = sharp_key {
+            let _ = sharp_contact(key);
+        }
         ctx.stack.write(&before);
         return None;
     }
@@ -315,6 +368,7 @@ fn fly(
     world: World<'_>,
     actor: Entity<'_>,
     owner: Entity<'_>,
+    key: Option<ContactKey>,
     hook: &mut Hook,
     at: [f64; 3],
 ) -> Option<()> {
@@ -334,15 +388,34 @@ fn fly(
                     {
                         return None;
                     }
-                    let uuid = crate::gum_worm::hooked_head(world, victim)
-                        .or_else(|| mobs::require().ok()?.uuid(victim))?;
-                    Some((uuid, victim.view()?.position))
+                    let head = crate::gum_worm::hooked_head(world, victim);
+                    let uuid = head.or_else(|| mobs::require().ok()?.uuid(victim))?;
+                    Some((uuid, victim.view()?.position, victim.id(), head.is_none()))
                 })?
         });
-    if let Some((target, pos)) = target {
+    if let Some((target, pos, direct, ordinary)) = target {
         hook.target = Some(crate::gum_worm::words(target));
         hook.anchor = Some(pos);
         actor.set_position(pos);
+        // Contact is single-shot even if the native hit is rejected or the next
+        // saved payload write fails. Mapped worm and mounted contact stay on
+        // their previous path; only an actual ordinary living target is paid.
+        if let Some(damage) = key.and_then(sharp_contact)
+            && ordinary
+            && let (Ok(actors), Ok(native)) = (entities::require(), mobs::require())
+        {
+            actors.with_entity(world, direct, |victim| {
+                if native.uuid(victim) == Some(target)
+                    && victim.flags() & (ENTITY_ALIVE | ENTITY_NON_LIVING) == ENTITY_ALIVE
+                    && victim.vehicle().is_none()
+                    && owner.as_player().is_some()
+                    && owner.flags() & ENTITY_ALIVE != 0
+                    && owner.vehicle().is_none()
+                {
+                    let _ = native.hurt_from(victim, actor, owner, "minecraft:thrown", damage);
+                }
+            });
+        }
     } else {
         let clip = world.clip_colliders(at, next)?;
         actor.set_position(clip.location.0);
@@ -488,12 +561,27 @@ fn advance(event: &Event<'_>, owner: Entity<'_>, hook: &mut Hook) -> Option<()> 
             hook.flung = true;
         }
     } else if !hook.reel && hook.anchor.is_none() {
-        fly(event.world, actor, owner, hook, at)?;
+        fly(
+            event.world,
+            actor,
+            owner,
+            event
+                .world
+                .dimension_id()
+                .map(|dimension| (dimension, event.actor.uuid)),
+            hook,
+            at,
+        )?;
     }
     Some(())
 }
 
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
+    if matches!(event.phase, Phase::Unloaded | Phase::Removed)
+        && let Some(dimension) = event.world.dimension_id()
+    {
+        let _ = sharp_contact((dimension, event.actor.uuid));
+    }
     let Some(mut hook) = event.actor.data().and_then(|bytes| Hook::decode(&bytes)) else {
         return false;
     };
@@ -513,4 +601,34 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         event.actor.set_data(&data);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sharp_cane_uses_only_released_live_levels() {
+        for (level, expected) in [(-1, 0.0), (0, 0.0), (1, 3.0), (2, 6.0), (3, 6.0)] {
+            let archive = fastnbt::to_bytes(&fastnbt::nbt!({
+                "id": ID,
+                "count": 1_i32,
+                "components": {"minecraft:enchantments":{"alexscaves:sharp_cane":level}},
+            }))
+            .expect("valid test stack");
+            assert_eq!(sharp_damage(&archive), expected);
+        }
+        assert_eq!(sharp_damage(&[]), 0.0);
+    }
+
+    #[test]
+    fn sharp_contact_can_be_consumed_only_once() {
+        let key = ("minecraft:overworld", [42; 16]);
+        SHARP_CONTACT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, 6.0);
+        assert_eq!(sharp_contact(key), Some(6.0));
+        assert_eq!(sharp_contact(key), None);
+    }
 }
