@@ -480,13 +480,26 @@ pub(super) fn random(world: World<'_>, pos: Pos, state: u32) -> Option<()> {
     Some(())
 }
 
+// The released colony's bonemeal increase uses Level.random, not the
+// random source supplied to randomTick.
+fn colony_bonemeal_age(age: usize, draw: impl FnOnce(i32) -> Option<i32>) -> Option<usize> {
+    if age >= MAX_COLONY_AGE {
+        return None;
+    }
+    let growth = match draw(2)? {
+        0 => 1,
+        1 => 2,
+        _ => return None,
+    };
+    Some((age + growth).min(MAX_COLONY_AGE))
+}
+
 pub(super) fn bonemeal(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let ids = states()?;
     let (kind, age) = colony(ids, state)?;
-    if age == MAX_COLONY_AGE {
+    let Some(next) = colony_bonemeal_age(age, |bound| world.random_int(bound)) else {
         return Some(false);
-    }
-    let next = (age + rand::rng().random_range(1..=2)).min(MAX_COLONY_AGE);
+    };
     Some(world.compare_state(pos, state, ids.colonies[kind][next]?))
 }
 
@@ -581,7 +594,7 @@ fn center(pos: Pos) -> [f64; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{allows_tilling_above, compost_roll};
+    use super::{MAX_COLONY_AGE, allows_tilling_above, colony_bonemeal_age, compost_roll};
 
     #[test]
     fn rich_soil_tilling_checks_all_builtin_air_and_rejects_unknown_states() {
@@ -595,6 +608,44 @@ mod tests {
             Some("test:cave_air"),
         ] {
             assert!(!allows_tilling_above(blocked));
+        }
+    }
+
+    #[test]
+    fn colony_bonemeal_draws_once_at_bound_two_and_caps_growth() {
+        for age in 0..MAX_COLONY_AGE {
+            for (roll, increase) in [(0, 1), (1, 2)] {
+                let mut calls = 0;
+                let next = colony_bonemeal_age(age, |bound| {
+                    calls += 1;
+                    assert_eq!(bound, 2);
+                    Some(roll)
+                });
+                assert_eq!(next, Some((age + increase).min(MAX_COLONY_AGE)));
+                assert_eq!(calls, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn colony_bonemeal_refuses_mature_age_and_invalid_world_draws() {
+        for age in [MAX_COLONY_AGE, MAX_COLONY_AGE + 1] {
+            assert_eq!(
+                colony_bonemeal_age(age, |_| panic!("mature colony drew RNG")),
+                None
+            );
+        }
+        for roll in [None, Some(-1), Some(2), Some(i32::MAX)] {
+            let mut calls = 0;
+            assert_eq!(
+                colony_bonemeal_age(0, |bound| {
+                    calls += 1;
+                    assert_eq!(bound, 2);
+                    roll
+                }),
+                None
+            );
+            assert_eq!(calls, 1);
         }
     }
 
