@@ -3,12 +3,13 @@
 use crate::{InterfaceUnavailable, Player, RegistrationError, Registry, abi, content::World};
 
 use super::{
-    Access, Capacity, CloseInputs, Conversion, Infinity, Managed, ManagedSlots, MenuKind, ON_ACCEPT,
-    ON_CAPACITY, ON_CONVERSION, ON_MANAGED_ACTION, ON_MANAGED_CHANGE, ON_MANAGED_VALIDITY, ON_ROUTE,
-    OnAccept, OnAction, OnManagedChange, OnRoute, OnValidity, dispatch_accept, dispatch_capacity,
-    dispatch_conversion, dispatch_managed, dispatch_managed_action, dispatch_managed_validity,
-    dispatch_route, display_name_api, dropping_api, encode_access, infinity_api, open_menu,
-    persist_external, recovery_api, return_api,
+    Access, Capacity, CloseInputs, Conversion, Infinity, Managed, ManagedSlots, MenuKind,
+    ON_ACCEPT, ON_CAPACITY, ON_CONVERSION, ON_MANAGED_ACTION, ON_MANAGED_CHANGE,
+    ON_MANAGED_VALIDITY, ON_ROUTE, OnAccept, OnAction, OnManagedChange, OnRoute, OnValidity,
+    dispatch_accept, dispatch_capacity, dispatch_conversion, dispatch_managed,
+    dispatch_managed_action, dispatch_managed_validity, dispatch_route, display_name_api,
+    dropping_api, encode_access, infinity_api, open_menu, persist_external, recovery_api,
+    return_api,
 };
 
 impl Managed {
