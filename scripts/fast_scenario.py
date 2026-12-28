@@ -361,6 +361,10 @@ def read_strict_scenario(path: Path) -> tuple[list[str], dict[str, str | int]]:
             if (verb == "config-file" and (first_boot or key in configs or len(configs) >= 16)
                     or verb == "config-update" and (not booted or key not in configs)):
                 raise ValueError("invalid strict config staging")
+            if verb == "config-file" and any(
+                    key.startswith(other + os.sep) or other.startswith(key + os.sep)
+                    for other in configs):
+                raise ValueError("overlapping strict config destinations")
             configs.add(key)
         elif verb == "datapack":
             if first_boot:

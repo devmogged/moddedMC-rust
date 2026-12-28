@@ -904,6 +904,50 @@ class TestFastScenario(unittest.TestCase):
             self.assertIn("staged package set or bytes changed during gameplay", result.failures)
             self.assertEqual(sorted(p.name for p in kit.iterdir()), ["create.mmc", "createaddition.mmc"])
 
+    def test_strict_config_destinations_cannot_be_each_others_parent(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td).resolve()
+            fixtures = root / "tests" / "fixtures"
+            fixtures.mkdir(parents=True)
+            (fixtures / "first.toml").write_text("first = 1\n", encoding="utf-8")
+            (fixtures / "second.toml").write_text("second = 2\n", encoding="utf-8")
+            scene = root / "tests" / "scenarios" / "config-paths.txt"
+            scene.parent.mkdir()
+
+            def parse(*steps):
+                scene.write_text("\n".join(steps) + "\n", encoding="utf-8")
+                return fast_scenario.read_strict_scenario(scene)[0]
+
+            def setup(first, second):
+                return (f"config-file ../fixtures/first.toml {first}",
+                        f"config-file ../fixtures/second.toml {second}", "start", "stop")
+
+            with patch.object(fast_scenario, "ROOT", root):
+                for first, second in (("tree", "tree/leaf.toml"), ("tree/leaf.toml", "tree")):
+                    with self.subTest(first=first, second=second):
+                        with self.assertRaisesRegex(ValueError, "overlapping strict config destinations"):
+                            parse(*setup(first, second))
+                with self.assertRaisesRegex(ValueError, "invalid strict config staging"):
+                    parse(*setup("tree", "tree"))
+                for first, second in (("tree/a.toml", "tree/b.toml"), ("tree", "treehouse/leaf.toml")):
+                    steps = setup(first, second)
+                    self.assertEqual(parse(*steps), list(steps))
+
+                # Preserve the parser's existing platform normcase policy.
+                case_steps = setup("Tree", "tree/leaf.toml")
+                if os.path.normcase("Tree") == os.path.normcase("tree"):
+                    with self.assertRaisesRegex(ValueError, "overlapping strict config destinations"):
+                        parse(*case_steps)
+                else:
+                    self.assertEqual(parse(*case_steps), list(case_steps))
+
+                staged = "config-file ../fixtures/first.toml tree/leaf.toml"
+                update = "config-update ../fixtures/second.toml tree/leaf.toml"
+                with self.assertRaisesRegex(ValueError, "invalid strict config staging"):
+                    parse(staged, "start", "config-update ../fixtures/second.toml tree", "stop")
+                self.assertEqual(parse(staged, "start", update, "stop"),
+                                 [staged, "start", update, "stop"])
+
     def test_authored_defaults_and_unsupported_scenario(self):
         with tempfile.TemporaryDirectory() as td:
             scene = Path(td) / "settings.txt"
