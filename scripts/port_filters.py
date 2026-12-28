@@ -116,6 +116,14 @@ def prerequisite_paths(release, port, deferred):
                     raise ValueError(f"{name}: invalid migrated crafting result count")
                 if counts[0] != counts[1]:
                     raise ValueError(f"{name}: migrated crafting result count differs from release")
+            # Each shapeless ingredient represents one occupied crafting slot.
+            # Preserve reviewed migrations of the ingredient representations themselves.
+            if raw["type"] in ("minecraft:crafting_shapeless", "crafting_shapeless"):
+                inputs = (raw.get("ingredients"), native.get("ingredients"))
+                if any(not isinstance(values, list) or not 1 <= len(values) <= 9 for values in inputs):
+                    raise ValueError(f"{name}: invalid migrated shapeless ingredient slots")
+                if len(inputs[0]) != len(inputs[1]):
+                    raise ValueError(f"{name}: migrated shapeless ingredient slot count differs from release")
         paths[name] = guard
     return paths
 
