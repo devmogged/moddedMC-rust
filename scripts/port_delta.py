@@ -84,6 +84,27 @@ def _git(root: Path, *args: str, input_bytes: bytes | None = None, timeout: floa
     )
 
 
+def _public_git(root: Path, *args: str, input_bytes: bytes | None = None,
+                timeout: float = 60.0) -> subprocess.CompletedProcess[bytes]:
+    # Only original public tree membership authorizes these blob bytes. A
+    # replacement tree can retain the public OID while changing its entries.
+    # Keep the ordinary private delta reader unchanged.
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(LC_ALL="C", LANG="C", GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1",
+               GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0",
+               GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="")
+    return subprocess.run(
+        ["git", "--no-optional-locks", "--no-replace-objects", *args],
+        cwd=str(root),
+        input=input_bytes,
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=timeout,
+    )
+
+
 def _public_rows_sha(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
@@ -146,15 +167,19 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
     if (data and _public_rows_sha(data) != compile_data_sha) or (not data and compile_data_sha is not None):
         raise ValueError("public compile data requires its own exact approved row digest")
     root = Path(checkout_root).resolve(strict=True)
-    actual_commit = _git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
-    actual_tree = _git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
+    top = _public_git(root, "rev-parse", "--show-toplevel")
+    if (top.returncode or not top.stdout.strip()
+            or Path(top.stdout.decode("utf-8").rstrip("\r\n")).resolve(strict=True) != root):
+        raise ValueError("public Git checkout does not match the selected root")
+    actual_commit = _public_git(root, "rev-parse", "--verify", f"{head}^{{commit}}")
+    actual_tree = _public_git(root, "rev-parse", "--verify", f"{head}^{{tree}}")
     if (actual_commit.returncode or actual_commit.stdout.strip().decode("ascii") != head
             or actual_tree.returncode or actual_tree.stdout.strip().decode("ascii") != tree):
         raise ValueError("public Git commit/tree not available exactly")
     # Read only the chosen paths in the pinned commit, not working files or submodule contents.
     for first in range(0, len(rows), 32):
         chunk = rows[first:first + 32]
-        found = _git(root, "--literal-pathspecs", "ls-tree", "-z", "-l", head,
+        found = _public_git(root, "--literal-pathspecs", "ls-tree", "-z", "-l", head,
                      "--", *(r["path"] for r in chunk))
         if found.returncode:
             raise ValueError("cannot inspect exact public Git source paths")
@@ -169,7 +194,7 @@ def pack_public_check(checkout_root: Path, plan: dict[str, Any], *,
             reported[path.decode("ascii")] = (found_mode, oid, int(size))
         if reported != {r["path"]: (r["mode"], r["git_blob"], r["bytes"]) for r in chunk}:
             raise ValueError("public source rows disagree with the pinned Git tree")
-    source = _git(root, "cat-file", "--batch", input_bytes="".join(
+    source = _public_git(root, "cat-file", "--batch", input_bytes="".join(
         r["git_blob"] + "\n" for r in rows).encode("ascii"))
     if source.returncode:
         raise ValueError("cannot read exact public Git blobs")
