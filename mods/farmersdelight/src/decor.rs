@@ -229,9 +229,8 @@ mod tests {
     #[test]
     fn signal_smoke_carries_exact_target_and_preserves_other_properties() {
         for kind in ["minecraft:campfire", "minecraft:soul_campfire"] {
-            let before = format!(
-                "{kind}[facing=west,lit=false,signal_fire=false,waterlogged=true]"
-            );
+            let before =
+                format!("{kind}[facing=west,lit=false,signal_fire=false,waterlogged=true]");
             let after = format!("{kind}[facing=west,lit=false,signal_fire=true,waterlogged=true]");
             assert_eq!(
                 signal_smoke_plan(
