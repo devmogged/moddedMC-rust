@@ -585,7 +585,36 @@ const BIRD_STILL: &str = "alexsmobs:humming_still";
 const BIRD_DEST: &str = "alexsmobs:humming_destination";
 const FLY_DEST: &str = "alexsmobs:fly_wander_destination";
 
+fn air_state_ids() -> Option<[Option<u32>; 3]> {
+    static AIR_IDS: std::sync::OnceLock<[Option<u32>; 3]> = std::sync::OnceLock::new();
+    if let Some(&ids) = AIR_IDS.get() {
+        return Some(ids);
+    }
+    let content = moddedmc_api::content::require().ok()?;
+    let ids = [
+        content.state("minecraft:air"),
+        content.state("minecraft:cave_air"),
+        content.state("minecraft:void_air"),
+    ];
+    let _ = AIR_IDS.set(ids);
+    Some(ids)
+}
+
+fn is_air_state(state: u32, air_ids: [Option<u32>; 3]) -> Option<bool> {
+    if state == moddedmc_api::content::UNLOADED_STATE {
+        return None;
+    }
+    Some(air_ids.contains(&Some(state)))
+}
+
 fn air(world: World<'_>, pos: moddedmc_api::Pos) -> Option<bool> {
+    if let Some(air_ids) = air_state_ids() {
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        if !world.read(&[pos], &mut state) {
+            return None;
+        }
+        return is_air_state(state[0], air_ids);
+    }
     super::pack5::block_at(world, pos).map(|id| {
         matches!(
             id.as_str(),
@@ -614,30 +643,82 @@ fn offset_y(pos: moddedmc_api::Pos, dy: i32) -> moddedmc_api::Pos {
     }
 }
 
+fn descend_through_air(world: World<'_>, start: moddedmc_api::Pos) -> moddedmc_api::Pos {
+    let Some(air_ids) = air_state_ids() else {
+        let mut pos = start;
+        while pos.y > 0 && air(world, pos) == Some(true) {
+            pos.y -= 1;
+        }
+        return pos;
+    };
+    const CHUNK_STEP: usize = 32;
+    let mut pos = start;
+    let mut probes = [moddedmc_api::Pos::default(); CHUNK_STEP];
+    let mut states = [moddedmc_api::content::UNLOADED_STATE; CHUNK_STEP];
+    while pos.y > 0 {
+        let count = (pos.y as usize).min(CHUNK_STEP);
+        for (i, slot) in probes[..count].iter_mut().enumerate() {
+            *slot = moddedmc_api::Pos {
+                x: pos.x,
+                y: pos.y - i as i32,
+                z: pos.z,
+            };
+        }
+        if !world.read(&probes[..count], &mut states[..count]) {
+            break;
+        }
+        let mut stopped = false;
+        for &state in &states[..count] {
+            if is_air_state(state, air_ids) == Some(true) {
+                pos.y -= 1;
+            } else {
+                stopped = true;
+                break;
+            }
+        }
+        if stopped {
+            break;
+        }
+    }
+    pos
+}
+
 fn bird_destination(world: World<'_>, mob: Entity<'_>, at: [f64; 3]) -> Option<[f64; 3]> {
     let origin = super::feeder::remembered_feeder(mob).unwrap_or_else(|| block_pos(at));
     let mut eye = at;
     eye[1] += mob.eye_height().unwrap_or(0.225);
+    let air_ids = air_state_ids();
     let mut result = None;
     for _ in 0..15 {
-        let mut pos = moddedmc_api::Pos {
+        let start = moddedmc_api::Pos {
             x: origin.x.saturating_add(super::random(16) as i32 - 8),
             y: origin.y.saturating_add(1),
             z: origin.z.saturating_add(super::random(16) as i32 - 8),
         };
-        while pos.y > 0 && air(world, pos) == Some(true) {
-            pos.y -= 1;
-        }
-        pos = offset_y(pos, 1 + super::random(3) as i32);
-        let target = center(pos);
-        if air(world, pos) == Some(true)
-            && air(world, offset_y(pos, -1)) == Some(true)
-            && air(world, offset_y(pos, -2)) == Some(false)
-            && world
+        let pos = offset_y(
+            descend_through_air(world, start),
+            1 + super::random(3) as i32,
+        );
+        let clear = if let Some(air_ids) = air_ids {
+            let check = [pos, offset_y(pos, -1), offset_y(pos, -2)];
+            let mut states = [moddedmc_api::content::UNLOADED_STATE; 3];
+            world.read(&check, &mut states)
+                && is_air_state(states[0], air_ids) == Some(true)
+                && is_air_state(states[1], air_ids) == Some(true)
+                && is_air_state(states[2], air_ids) == Some(false)
+        } else {
+            air(world, pos) == Some(true)
+                && air(world, offset_y(pos, -1)) == Some(true)
+                && air(world, offset_y(pos, -2)) == Some(false)
+        };
+        if clear {
+            let target = center(pos);
+            if world
                 .raycast(eye, target, Some(mob.id()))
                 .is_some_and(|(hit, _)| hit.is_none())
-        {
-            result = Some(target);
+            {
+                result = Some(target);
+            }
         }
     }
     result

@@ -228,6 +228,7 @@ pub enum WorldExtension {
     RingBell,
     EntityTicking,
     StateLightEmission,
+    FindTaggedBlock,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -477,6 +478,10 @@ impl WorldExtension {
             Self::StateLightEmission => (
                 std::mem::offset_of!(abi::BlockWorldV1, state_light_emission),
                 "moddedmc:block_world.state_light_emission",
+            ),
+            Self::FindTaggedBlock => (
+                std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block),
+                "moddedmc:block_world.find_tagged_block",
             ),
             Self::EntityTicking => (
                 std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
@@ -3655,6 +3660,43 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, entity_ticking))?;
         // SAFETY: the field is size-checked and the world is borrowed for this call.
         Some(unsafe { ((&raw const (*table).entity_ticking).read())(self.raw, pos) })
+    }
+
+    /// Find the nearest loaded block matching a block tag within horizontal Chebyshev `radius`
+    /// across `y_offsets`, ordered by `(radius, offset_idx, dx, dz)`.
+    /// Returns `None` when the host does not support the query or inputs are invalid,
+    /// `Some(Some(pos))` when found, or `Some(None)` when no loaded matching block exists.
+    pub fn find_tagged_block(
+        self,
+        origin: Pos,
+        radius: i32,
+        y_offsets: &[i32],
+        tag: &str,
+    ) -> Option<Option<Pos>> {
+        if !(0..=64).contains(&radius) || y_offsets.is_empty() || y_offsets.len() > 64 {
+            return None;
+        }
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block))?;
+        let mut out = Pos::default();
+        // SAFETY: the field is size-checked and the world, slices, and out pointer are live.
+        let status = unsafe {
+            ((&raw const (*table).find_tagged_block).read())(
+                self.raw,
+                origin,
+                radius,
+                y_offsets.as_ptr(),
+                y_offsets.len(),
+                abi::Str::new(tag.as_bytes()),
+                &raw mut out,
+            )
+        };
+        match status {
+            1 => Some(Some(out)),
+            0 => Some(None),
+            _ => None,
+        }
     }
 
     pub fn id(self) -> usize {

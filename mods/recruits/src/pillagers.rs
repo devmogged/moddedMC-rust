@@ -134,6 +134,11 @@ fn combat_monster(kind: &str) -> bool {
     )
 }
 
+fn can_match_non_recruit(r: Rules, attacker: &str) -> bool {
+    (ILLAGERS.contains(&attacker) && (r.attack_monsters || r.raid_animals))
+        || (r.monsters_attack && combat_monster(attacker))
+}
+
 fn accepts(r: Rules, attacker: &str, target: &str, recruit: bool) -> bool {
     if recruit {
         return true;
@@ -261,7 +266,7 @@ pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), Registra
                 kind: &format!("minecraft:{kind}"),
                 key: TARGET,
                 priority: 3,
-                controls: goal_control::TARGET,
+                controls: goal_control::TARGET | goal_control::CHECK_DORMANT,
             },
         )?;
     }
@@ -277,7 +282,7 @@ pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), Registra
                     kind,
                     key: SHIELD,
                     priority: 0,
-                    controls: 0,
+                    controls: goal_control::CHECK_DORMANT,
                 },
             )?;
         }
@@ -289,7 +294,7 @@ pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), Registra
                 kind: "minecraft:pillager",
                 key: SHOUT,
                 priority: 2,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::CHECK_DORMANT,
             },
         )?;
     }
@@ -309,16 +314,11 @@ pub(crate) fn register(ai: MobAi, reg: &mut Registry<'_>) -> Result<(), Registra
 fn candidate(world: World<'_>, mob: Entity<'_>, id: i32, range: f64, sight: bool) -> Option<f64> {
     let entities = crate::ENTITIES.get()?;
     let mobs = crate::MOBS.get()?;
-    let control = mob_ai::require_goal_control().ok()?;
-    let flags = control.target_predicates(mob, id);
-    let required = flag::VALID | flag::CAN_ATTACK | flag::WITHIN_HOME;
-    if flags & required != required
-        || (sight && (flags & flag::LINE_OF_SIGHT == 0 || flags & flag::INVISIBLE != 0))
-    {
-        return None;
-    }
     let origin = mob.view()?.position;
-    entities
+    let attacker = mob.type_id();
+    let attacker = attacker.trim_start_matches("minecraft:");
+    let rules = crate::config::pillagers();
+    let distance = entities
         .with_entity(world, id, |other| {
             let logical = mobs.kind(other);
             let recruit = logical.and_then(crate::model::Class::from_id).is_some();
@@ -326,8 +326,8 @@ fn candidate(world: World<'_>, mob: Entity<'_>, id: i32, range: f64, sight: bool
                 return None;
             }
             if !accepts(
-                crate::config::pillagers(),
-                mob.type_id().trim_start_matches("minecraft:"),
+                rules,
+                attacker,
                 other.type_id().trim_start_matches("minecraft:"),
                 recruit,
             ) {
@@ -337,7 +337,16 @@ fn candidate(world: World<'_>, mob: Entity<'_>, id: i32, range: f64, sight: bool
             let distance = (0..3).map(|i| (pos[i] - origin[i]).powi(2)).sum::<f64>();
             (distance <= range * range).then_some(distance)
         })
-        .flatten()
+        .flatten()?;
+    let control = mob_ai::require_goal_control().ok()?;
+    let flags = control.target_predicates(mob, id);
+    let required = flag::VALID | flag::CAN_ATTACK | flag::WITHIN_HOME;
+    if flags & required != required
+        || (sight && (flags & flag::LINE_OF_SIGHT == 0 || flags & flag::INVISIBLE != 0))
+    {
+        return None;
+    }
+    Some(distance)
 }
 
 fn nearest(world: World<'_>, mob: Entity<'_>, range: f64) -> Option<i32> {
@@ -370,6 +379,22 @@ fn target_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if crate::MOBS.get().and_then(|m| m.kind(mob)).is_some() {
+        return phase == goal_phase::IS_DORMANT;
+    }
+    if phase == goal_phase::IS_DORMANT {
+        let attacker = mob.type_id();
+        let attacker = attacker.trim_start_matches("minecraft:");
+        return ai.target(mob).is_some()
+            || (!crate::ai::has_live_recruits()
+                && !can_match_non_recruit(crate::config::pillagers(), attacker));
+    }
+    if phase == goal_phase::CAN_START
+        && !crate::ai::has_live_recruits()
+        && !can_match_non_recruit(
+            crate::config::pillagers(),
+            mob.type_id().trim_start_matches("minecraft:"),
+        )
+    {
         return false;
     }
     let range = mob
@@ -407,11 +432,14 @@ fn shield_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if crate::MOBS.get().and_then(|m| m.kind(mob)).is_some() {
-        return false;
+        return phase == goal_phase::IS_DORMANT;
     }
     let offhand_shield = eq
         .living_held_item(mob, false)
         .is_some_and(|item| item == "minecraft:shield");
+    if phase == goal_phase::IS_DORMANT {
+        return !offhand_shield || ai.target(mob).is_none();
+    }
     let threat = offhand_shield
         && ai.target(mob).is_some_and(|target| {
             let Some(origin) = mob.view().map(|view| view.position) else {
@@ -480,7 +508,10 @@ fn shout_goal(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         return false;
     };
     if mobs.kind(mob).is_some() {
-        return false;
+        return phase == goal_phase::IS_DORMANT;
+    }
+    if phase == goal_phase::IS_DORMANT {
+        return ai.target(mob).is_none() || mob.flags() & moddedmc_api::abi::ENTITY_AGGRESSIVE != 0;
     }
     let Some(target) = ai.target(mob) else {
         return false;
@@ -612,5 +643,43 @@ fn spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>
         && let Ok(control) = mob_ai::require_goal_control()
     {
         let _ = control.add(mob, native_goal_kind::MELEE_ATTACK, 0, 1.15, "");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn can_match_non_recruit_covers_every_accepts_pair() {
+        let kinds: Vec<&str> = ILLAGERS
+            .iter()
+            .chain(MONSTERS)
+            .chain(RAID_ANIMALS)
+            .chain(&["player", "villager", "iron_golem"])
+            .copied()
+            .collect();
+        for attack_monsters in [false, true] {
+            for monsters_attack in [false, true] {
+                for raid_animals in [false, true] {
+                    let rules = Rules {
+                        attack_monsters,
+                        monsters_attack,
+                        raid_animals,
+                        ..Rules::default()
+                    };
+                    for &attacker in &kinds {
+                        let any = kinds
+                            .iter()
+                            .any(|&target| accepts(rules, attacker, target, false));
+                        assert_eq!(
+                            can_match_non_recruit(rules, attacker),
+                            any,
+                            "mismatch for {attacker} with attack_monsters={attack_monsters} monsters_attack={monsters_attack} raid_animals={raid_animals}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
