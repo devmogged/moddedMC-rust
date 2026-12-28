@@ -34,6 +34,56 @@ public final class Observations {
     private static LandingObservation landing;
     private static ClientLevel landingLevel;
     private static LocalPlayer landingPlayer;
+    private static PlayerTeleportObservation playerTeleport;
+    private static ClientLevel teleportLevel;
+    private static LocalPlayer teleportPlayer;
+    private static Object teleportConnection;
+
+    static synchronized JsonObject armPlayerTeleport(Minecraft client, Boolean expectedRiding) {
+        if (!ENABLED || client.level == null || client.player == null || client.getConnection() == null)
+            throw new IllegalStateException("Teleport observation requires a connected test client");
+        if (playerTeleport != null) throw new IllegalStateException("Teleport observation already armed");
+        boolean riding = client.player.isPassenger();
+        if (expectedRiding != null && riding != expectedRiding)
+            throw new IllegalStateException("Local player riding preimage changed before teleport arm");
+        playerTeleport = new PlayerTeleportObservation(tick);
+        teleportLevel = client.level;
+        teleportPlayer = client.player;
+        teleportConnection = client.getConnection();
+        return Wire.object("armed", true, "armed_tick", tick, "riding", riding,
+                "player_uuid", client.player.getUUID().toString());
+    }
+
+    private static boolean sameTeleportClient(Minecraft client) {
+        return client.level == teleportLevel && client.player == teleportPlayer
+                && client.getConnection() == teleportConnection;
+    }
+
+    /** Called only after the actual client player-position handler has applied the received move. */
+    public static synchronized void playerTeleportApplied(Minecraft client) {
+        if (!ENABLED || playerTeleport == null) return;
+        if (!sameTeleportClient(client)) {
+            playerTeleport.invalidate("Client player, level or connection changed");
+            return;
+        }
+        var player = client.player;
+        playerTeleport.receive(new PlayerTeleportObservation.Sample(tick, player.getX(), player.getY(),
+                player.getZ(), player.isPassenger(), player.getUUID().toString()));
+    }
+
+    static synchronized PlayerTeleportObservation.Snapshot playerTeleportSnapshot(Minecraft client) {
+        if (playerTeleport == null) return null;
+        if (!sameTeleportClient(client)) playerTeleport.invalidate("Client player, level or connection changed");
+        else playerTeleport.expire(tick);
+        return playerTeleport.snapshot();
+    }
+
+    static synchronized void clearPlayerTeleport() {
+        playerTeleport = null;
+        teleportLevel = null;
+        teleportPlayer = null;
+        teleportConnection = null;
+    }
 
     static synchronized void armLanding(Minecraft client, LandingObservation next) {
         if (!ENABLED || client.level == null || client.player == null || client.getConnection() == null)
@@ -78,6 +128,10 @@ public final class Observations {
     public static synchronized void tick(Minecraft client) {
         if (!ENABLED) return;
         tick++;
+        if (playerTeleport != null) {
+            if (!sameTeleportClient(client)) playerTeleport.invalidate("Client player, level or connection changed");
+            else playerTeleport.expire(tick);
+        }
         if (landing != null && !landing.done()) {
             var player = client.player;
             if (client.level != landingLevel || player != landingPlayer || client.getConnection() == null) {

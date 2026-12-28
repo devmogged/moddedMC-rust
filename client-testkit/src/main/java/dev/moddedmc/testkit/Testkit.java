@@ -58,7 +58,7 @@ import java.util.*;
 /** One long-lived Fabric gametest; its own thread drives only Fabric's in-client input. */
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
-        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_landing", "landing_trace", "assert_landing", "look_at", "camera", "wait_chunks", "move",
+        "disconnect", "reconnect", "wait_ticks", "wait_position", "arm_player_teleport", "assert_player_teleport", "arm_landing", "landing_trace", "assert_landing", "look_at", "camera", "wait_chunks", "move",
         "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part", "assert_map_waypoint",
@@ -164,6 +164,7 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
             Observations.clearLanding();
+            Observations.clearPlayerTeleport();
             MovingAudioObservation.clear();
             // Clearing the level alone leaves the play connection alive until keepalive timeout.
             if (mc.level != null) mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
@@ -2003,6 +2004,53 @@ public final class Testkit implements FabricClientGameTest {
             case "wait_ticks" -> {
                 int n = Wire.integer(a, "ticks", 0, 100000); waitTicks(r, n);
                 yield Wire.object("elapsed_ticks", n);
+            }
+            case "arm_player_teleport" -> {
+                requireConnected();
+                if (a.has("riding") && (!a.get("riding").isJsonPrimitive()
+                        || !a.getAsJsonPrimitive("riding").isBoolean()))
+                    throw new IllegalArgumentException("Expected actual riding boolean");
+                Boolean riding = a.has("riding") ? a.get("riding").getAsBoolean() : null;
+                if (riding != null) {
+                    while (!ctx.computeOnClient(mc -> mc.player != null && mc.player.isPassenger() == riding)) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "Actual local player riding preimage was not ready");
+                        tick();
+                    }
+                }
+                yield ctx.computeOnClient(mc -> Observations.armPlayerTeleport(mc, riding));
+            }
+            case "assert_player_teleport" -> {
+                requireConnected();
+                Vec3 target = position(a);
+                if (!a.has("riding") || !a.get("riding").isJsonPrimitive()
+                        || !a.getAsJsonPrimitive("riding").isBoolean())
+                    throw new IllegalArgumentException("Expected actual riding boolean");
+                boolean riding = a.get("riding").getAsBoolean();
+                var receipt = ctx.computeOnClient(Observations::playerTeleportSnapshot);
+                if (receipt == null) throw new IllegalStateException("No player teleport observation armed");
+                try {
+                    while (!receipt.finished()) {
+                        checkActive(r);
+                        if (System.nanoTime() >= r.deadline())
+                            throw fail("ASSERTION", "No actual player teleport receipt");
+                        tick();
+                        receipt = ctx.computeOnClient(Observations::playerTeleportSnapshot);
+                        if (receipt == null) throw fail("ASSERTION", "Player teleport observation was cleared");
+                    }
+                    // Before returning evidence, recheck the live client identity on its own thread.
+                    receipt = ctx.computeOnClient(Observations::playerTeleportSnapshot);
+                    if (receipt == null) throw fail("ASSERTION", "Player teleport observation was cleared");
+                    if (receipt.error() != null) throw fail("ASSERTION", receipt.error());
+                    var sample = receipt.sample();
+                    if (!sample.matches(target.x, target.y, target.z, riding))
+                        throw fail("ASSERTION", "Actual player teleport did not match " + target + " / riding="
+                                + riding + "; observed " + receipt.evidence());
+                    yield receipt.evidence();
+                } finally {
+                    Observations.clearPlayerTeleport();
+                }
             }
             case "arm_landing" -> {
                 requireConnected();

@@ -111,6 +111,8 @@ struct FixedSeat {
     rider_bias: f64,
     #[serde(default)]
     allow_actor_pickup: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    player_dismount_rise: Option<f64>,
 }
 
 fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
@@ -141,11 +143,24 @@ fn fixed_position(mut base: [f64; 3], bias: f64) -> [f64; 3] {
     base
 }
 
-fn set_fixed(entity: Entity<'_>, base: [f64; 3], bias: f64) -> bool {
+/// The release centers its .35f-high SeatEntity box on the block's Y and
+/// adds .5 to the vanilla vehicle-top dismount. Our invisible Item Display
+/// has zero height and is anchored at RIDING_HEIGHT plus the rider bias.
+fn fixed_player_dismount_rise(bias: f64) -> f64 {
+    f64::from(0.35_f32) / 2.0 + 0.5 - RIDING_HEIGHT - bias
+}
+
+fn set_fixed(
+    entity: Entity<'_>,
+    base: [f64; 3],
+    bias: f64,
+    player_dismount_rise: Option<f64>,
+) -> bool {
     let rule = FixedSeat {
         support_tag: "create:seats".into(),
         rider_bias: bias,
         allow_actor_pickup: true,
+        player_dismount_rise,
     };
     if !fastnbt::to_bytes(&rule).is_ok_and(|tag| entity.set_data(STATIONARY_KEY, &tag)) {
         return false;
@@ -196,7 +211,7 @@ pub(crate) fn mark_train_carrier(world: World<'_>, entity: Entity<'_>, active: b
     let set = if active {
         set_moving(entity, base)
     } else {
-        set_fixed(entity, base, current_rider_bias(world, entity))
+        set_fixed(entity, base, current_rider_bias(world, entity), None)
     };
     if !set {
         entity.set_data(TRAIN_KEY, before.as_deref().unwrap_or_default());
@@ -410,7 +425,7 @@ pub(crate) fn set_contraption_seat(
         entities.with_entity(world, id, |entity| {
             if !is_train_carrier(entity) {
                 if let Some(base) = placed_at {
-                    set_fixed(entity, base, current_rider_bias(world, entity));
+                    set_fixed(entity, base, current_rider_bias(world, entity), None);
                 } else {
                     set_moving(entity, before);
                 }
@@ -630,7 +645,14 @@ fn ride(
     }
     if let Some(bias) = fixed_bias
         && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, carrier, |seat| set_fixed(seat, base, bias))
+            // Only a real, newly boarded ordinary fixed player receives the
+            // optional released rise. Returning a previously moving carrier
+            // to stationary geometry is not this boarded-player path.
+            entities.with_entity(world, carrier, |seat| {
+                let rise = (rider.as_player().is_some() && !is_train_carrier(seat))
+                    .then(|| fixed_player_dismount_rise(bias));
+                set_fixed(seat, base, bias, rise)
+            })
         }) != Some(true)
     {
         rider.stop_riding();
@@ -801,7 +823,45 @@ pub fn event(world: World<'_>, ids: &StateIds, event: &ContentEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::configured_hostile_seating;
+    use super::{FixedSeat, configured_hostile_seating, fixed_player_dismount_rise, fixed_position, position};
+    use moddedmc_api::Pos;
+
+    #[test]
+    fn ordinary_fixed_player_dismount_reaches_the_released_centered_box_top() {
+        for y in [-32, 151] {
+            let base = position(Pos { x: 0, y, z: 0 });
+            for bias in [0.0, 0.0625, 0.125] {
+                let carrier = fixed_position(base, bias);
+                assert_eq!(
+                    carrier[1] + fixed_player_dismount_rise(bias),
+                    f64::from(y) + f64::from(0.35_f32) / 2.0 + 0.5
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_stationary_rule_without_rise_remains_readable() {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "support_tag": "create:seats", "rider_bias": 0.0_f64, "allow_actor_pickup": 1_i8
+        }))
+        .unwrap();
+        let rule: FixedSeat = fastnbt::from_bytes(&raw).unwrap();
+        assert_eq!(rule.player_dismount_rise, None);
+        assert_eq!(rule.rider_bias, 0.0);
+        assert!(rule.allow_actor_pickup);
+        let old: fastnbt::Value = fastnbt::from_bytes(&fastnbt::to_bytes(&rule).unwrap()).unwrap();
+        let fastnbt::Value::Compound(old) = old else { panic!("seat rule is not a compound") };
+        assert!(!old.contains_key("player_dismount_rise"));
+        let rule = FixedSeat { player_dismount_rise: Some(fixed_player_dismount_rise(0.0)), ..rule };
+        let new: fastnbt::Value = fastnbt::from_bytes(&fastnbt::to_bytes(&rule).unwrap()).unwrap();
+        let fastnbt::Value::Compound(mut new) = new else { panic!("seat rule is not a compound") };
+        assert_eq!(
+            new.remove("player_dismount_rise"),
+            Some(fastnbt::Value::Double(fixed_player_dismount_rise(0.0)))
+        );
+        assert_eq!(new, old);
+    }
 
     #[test]
     fn hostile_seat_setting_uses_the_release_section_and_default() {
