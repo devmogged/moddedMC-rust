@@ -26,7 +26,7 @@ fn water(world: World<'_>, p: Pos) -> bool {
 
 pub fn spawn_rule(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     let p = check.position;
-    water(world, p) && water(world, Pos { y: p.y + 1, ..p })
+    water(world, p) && water(world, Pos { y: p.y + 1, ..p }) && super::config::spawn_allowed(KIND)
 }
 
 // EntityFrilledShark.java:142-155 descends through any nonempty fluid.
