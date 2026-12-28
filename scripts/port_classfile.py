@@ -600,6 +600,7 @@ _REGISTRATION_CHUNK = 65536
 _REGISTRATION_FENCE = struct.pack(">i", -1)
 _REGISTRATION_END = bytes(4)
 _STREAM_READER_LIMITS = {
+    "CompareMethods": (0, 0),
     "ReadRegistrations": (8, 128),
     "ReadStructureRefs": (0, 0),
     "ReadPortHooks": (512, 1024),
