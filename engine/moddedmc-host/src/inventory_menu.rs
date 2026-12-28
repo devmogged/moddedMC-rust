@@ -39,8 +39,8 @@ pub use presentation::{
 };
 pub use registration::register;
 use registration::{
-    stage_action, stage_catalogue_insert, stage_catalogue_preview, stage_catalogue_wheel, stage_kind,
-    stage_managed,
+    stage_action, stage_catalogue_insert, stage_catalogue_preview, stage_catalogue_wheel,
+    stage_kind, stage_managed,
 };
 
 /// Resolve a GUI hover to the current server-owned stack. Managed screen
