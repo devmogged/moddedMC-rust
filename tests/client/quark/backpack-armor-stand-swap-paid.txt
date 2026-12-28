@@ -1,0 +1,363 @@
+# packages: quark.mmc
+# Quark 4.1-490 ordinary default Armor Stand chest exchange: genuine marked paid stand, dyed empty offer (color preimage, not a dyeing claim), paid marked cargo, actual binding, two reciprocal real chest swaps, distinct vanilla hand/pose controls and disabled config. No source change or general Armor Stand/Backpack spill claim.
+config-file ../../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../../fixtures/quark-oddities/backpack-stand-enabled.json quark/backpack.json
+seed 81491
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 4.5 150 2.5 0 0
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.02}
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with quark:backpack[minecraft:custom_data={BagSwap:814911},minecraft:custom_name={text:"Dyed Stand Satchel",color:"aqua"},minecraft:dyed_color=11546150,minecraft:enchantments={"minecraft:unbreaking":3}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:armor_stand[minecraft:custom_data={PaidStand:814914}] 1
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_chestplate[minecraft:custom_data={StandChest:814915},minecraft:custom_name={text:"Stand Guard",color:"gold"},minecraft:damage=7,minecraft:enchantments={"minecraft:protection":2}] 1
+cmd item replace entity TestClient hotbar.3 with minecraft:stick[minecraft:custom_data={StandHandControl:814916}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:armor_stand",count:1,components:{"minecraft:custom_data":{PaidStand:814914}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity TestClient Inventory[{Slot:102b}] unless data entity TestClient Inventory[{Slot:-106b}] unless entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_FUNDS
+expect \bQBS_REAL_FUNDS$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":1}
+client look_at {"pos":[4.5,149.99,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,149,4]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 41 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:1b}] if entity @e[type=minecraft:armor_stand,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_STAND_PAID
+expect \bQBS_REAL_STAND_PAID$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd tag @e[type=minecraft:armor_stand,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] add qbagstand
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[{Slot:102b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_STAND_PREIMAGE
+expect \bQBS_REAL_STAND_PREIMAGE$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest unless data entity TestClient Inventory[{Slot:102b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_PLATE_PRE
+expect \bQBS_REAL_PLATE_PRE$
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{Slot:2b}] unless data entity TestClient Inventory[{Slot:102b}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand if data entity TestClient Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_PLATE_PAID
+expect \bQBS_REAL_PLATE_PAID$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,159.5,2.5]}
+client assert_pick {"expected":null}
+client-step 5 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 58 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity TestClient Inventory[{Slot:0b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:enchantments"."minecraft:binding_curse" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_DYED_OFFER_EQUIPPED
+expect \bQBS_REAL_DYED_OFFER_EQUIPPED$
+cmd item replace entity TestClient inventory.0 with minecraft:diamond[minecraft:custom_data={BagSwapCargo:814912}] 3
+cmd item replace entity TestClient inventory.1 with minecraft:emerald[minecraft:custom_data={BagSwapCargo:814913}] 5
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] if data entity TestClient Inventory[{Slot:10b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_CARGO_REAL_FUND
+expect \bQBS_CARGO_REAL_FUND$
+client-step 5 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 63 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/count","equals":3}
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":5}
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:emerald"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/count","equals":0}
+client-step 5 slot_click {"slot":9,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 68 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/count","equals":3}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:diamond"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/count","equals":0}
+client-step 5 slot_click {"slot":10,"button":0,"mode":"quick_move"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 73 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/count","equals":5}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:emerald"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client close_screen
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 78 tick\(s\)$
+client read_screen {"expected_class":null}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:9b}] unless data entity TestClient Inventory[{Slot:10b}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[2] run say QBS_REAL_BOUND_CARGO_PAID
+expect \bQBS_REAL_BOUND_CARGO_PAID$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+# The nonempty main-hand stick follows vanilla Armor Stand hand equipment, not the backpack exchange. The new stand's actual armed default is checked, and the chest piece and bound bag must remain distinct.
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[2] run say QBS_HELD_MAIN_PRE
+expect \bQBS_HELD_MAIN_PRE$
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 90 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:3b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}} unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[1] run say QBS_HELD_MAIN_ORDINARY_PAID
+expect \bQBS_HELD_MAIN_ORDINARY_PAID$
+# With the main hand now empty, crouching makes custom chest exchange ineligible. The empty-head hit falls back to the occupied real mainhand and vanilla returns the same marked stick.
+client hotbar_select {"slot":4}
+client-step 8 sneak {"phase":"hold"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 98 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:-106b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}} unless data entity TestClient Inventory[1] run say QBS_CROUCH_HAND_RECOVERY_PRE
+expect \bQBS_CROUCH_HAND_RECOVERY_PRE$
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 110 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[2] run say QBS_CROUCH_ORDINARY_RETURN
+expect \bQBS_CROUCH_ORDINARY_RETURN$
+client-step 8 sneak {"phase":"release"}
+completed-clock
+cmd time query gametime
+expect ^The game time is 118 tick\(s\)$
+# Unnamed marked Name Tag is an ordinary offhand nonempty control. Its actual item behavior requires an explicit custom name; the vanilla Armor Stand refuses Name Tag equipment. Actual main empty use at the empty-head band cannot exchange the chest.
+cmd item replace entity TestClient weapon.offhand with minecraft:name_tag[minecraft:custom_data={StandOffhandControl:814917}] 1
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_name" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_OFFHAND_NONEMPTY_PRE
+expect \bQBS_OFFHAND_NONEMPTY_PRE$
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 130 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity TestClient Inventory[{Slot:0b}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_name" if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_OFFHAND_NONEMPTY_REFUSED
+expect \bQBS_OFFHAND_NONEMPTY_REFUSED$
+# Move the original offhand control to an empty ordinary hotbar cell using the real current worn InventoryMenu. No command deletion or duplicate control offer.
+client-step 5 key_press {"mapping":"key.inventory","ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 135 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/6/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/6/properties/model","equals":"quark:backpack"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/count","equals":1}
+client assert_result {"pointer":"/slots/45/item","equals":"minecraft:name_tag"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+client-step 5 slot_click {"slot":45,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 140 tick\(s\)$
+client-step 5 slot_click {"slot":41,"button":0}
+completed-clock
+cmd time query gametime
+expect ^The game time is 145 tick\(s\)$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/45/count","equals":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/41/count","equals":1}
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:name_tag"}
+client close_screen
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 150 tick\(s\)$
+client read_screen {"expected_class":null}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_EMPTY_HANDS_REAL_READY
+expect \bQBS_EMPTY_HANDS_REAL_READY$
+# Native alone sends the explicit offhand-specific event; this Stock interval is a no-action frozen-clock control, not an offhand-packet claim.
+tick 12
+completed-clock
+cmd time query gametime
+expect ^The game time is 162 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_NO_MAIN_EVENT_CONTROL
+expect \bQBS_NO_MAIN_EVENT_CONTROL$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+# The identical empty-head target now receives the genuine eligible main-hand interaction; the bound loaded bag and nonempty marked plate exchange inverse chest custody.
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 174 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}} unless data entity TestClient Inventory[{id:"quark:backpack"}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest.components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_FIRST_RECIPROCAL_CHEST_SWAP
+expect \bQBS_FIRST_RECIPROCAL_CHEST_SWAP$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 174 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 4.5 150 2.5 0 0
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.02}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 179 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}} unless data entity TestClient Inventory[{id:"quark:backpack"}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest.components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_COLD_STAND_OWNS_ORIGINAL_BAG
+expect \bQBS_COLD_STAND_OWNS_ORIGINAL_BAG$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+client hotbar_select {"slot":0}
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 191 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_SECOND_RECIPROCAL_CHEST_SWAP
+expect \bQBS_SECOND_RECIPROCAL_CHEST_SWAP$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+config-update ../../fixtures/quark-oddities/backpack-stand-disabled.json quark/backpack.json
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 191 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 4.5 150 2.5 0 0
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.02}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 196 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_DISABLED_COLD_REAL_PREIMAGE
+expect \bQBS_DISABLED_COLD_REAL_PREIMAGE$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+client hotbar_select {"slot":0}
+# Exact same empty-head hit and both empty hands, but allowArmorStandUnloading=false. Vanilla head/hand selection is empty and cannot move the chest piece; the disabled Quark exchange must not occur.
+client look_at {"pos":[4.5,151.8,4.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 208 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity TestClient Inventory[{id:"minecraft:iron_chestplate"}] unless data entity TestClient Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity TestClient Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity TestClient Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity TestClient Inventory[{Slot:-106b}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity TestClient Inventory[3] run say QBS_DISABLED_REFUSES_CUSTOM_EXCHANGE
+expect \bQBS_DISABLED_REFUSES_CUSTOM_EXCHANGE$
+cmd execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+expect Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+expect Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$
+cmd data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+expect Armor Stand has the following entity data: \{.*\}$
+reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_oak_chest (24 states)","moddedmc: registered content block quark:trapped_spruce_chest (24 states)","moddedmc: registered content block quark:trapped_birch_chest (24 states)","moddedmc: registered content block quark:trapped_jungle_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_dark_oak_chest (24 states)","moddedmc: registered content block quark:trapped_mangrove_chest (24 states)","moddedmc: registered content block quark:trapped_cherry_chest (24 states)","moddedmc: registered content block quark:trapped_bamboo_chest (24 states)","moddedmc: registered content block quark:trapped_crimson_chest (24 states)","moddedmc: registered content block quark:trapped_warped_chest (24 states)","moddedmc: registered content block quark:trapped_ancient_chest (24 states)","moddedmc: registered content block quark:trapped_azalea_chest (24 states)","moddedmc: registered content block quark:trapped_blossom_chest (24 states)","moddedmc: registered content block quark:trapped_nether_brick_chest (24 states)","moddedmc: registered content block quark:trapped_purpur_chest (24 states)","moddedmc: registered content block quark:trapped_prismarine_chest (24 states)"]}
+client assert_no_render_errors
+client disconnect
+stop

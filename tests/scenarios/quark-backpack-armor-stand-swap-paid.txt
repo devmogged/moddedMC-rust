@@ -1,0 +1,344 @@
+# -Seed 81491
+# Quark 4.1-490 ordinary default Armor Stand chest exchange: genuine marked paid stand, dyed empty offer (color preimage, not a dyeing claim), paid marked cargo, actual binding, two reciprocal real chest swaps, distinct vanilla hand/pose controls and disabled config. No source change or general Armor Stand/Backpack spill claim.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-oddities/enabled.json quark/oddities.json
+config-file ../fixtures/quark-oddities/backpack-stand-enabled.json quark/backpack.json
+start frozen
+await 30 moddedmc: loaded quark
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 8149101: 0 tick\(s\)$ && tick query completed 8149101
+await-cmd 30 ^The game time is 0 tick\(s\)$ && time query gametime
+cmd tick sprint 5t
+await 45 The game is sprinting
+await-cmd 45 ^Completed overworld game time 8149102: 5 tick\(s\)$ && tick query completed 8149102
+await-cmd 30 ^The game time is 5 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 4 150 1
+botstart BagKeeper
+await 30 \[bot\] joined as BagKeeper
+bot physics manual
+cmd gamemode survival BagKeeper
+cmd tp BagKeeper 4.5 150 2.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 24t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149103: 29 tick\(s\)$ && tick query completed 8149103
+await-cmd 30 ^The game time is 29 tick\(s\)$ && time query gametime
+cmd item replace entity BagKeeper hotbar.0 with quark:backpack[minecraft:custom_data={BagSwap:814911},minecraft:custom_name={text:"Dyed Stand Satchel",color:"aqua"},minecraft:dyed_color=11546150,minecraft:enchantments={"minecraft:unbreaking":3}] 1
+cmd item replace entity BagKeeper hotbar.1 with minecraft:armor_stand[minecraft:custom_data={PaidStand:814914}] 1
+cmd item replace entity BagKeeper hotbar.2 with minecraft:iron_chestplate[minecraft:custom_data={StandChest:814915},minecraft:custom_name={text:"Stand Guard",color:"gold"},minecraft:damage=7,minecraft:enchantments={"minecraft:protection":2}] 1
+cmd item replace entity BagKeeper hotbar.3 with minecraft:stick[minecraft:custom_data={StandHandControl:814916}] 1
+await-cmd 30 \bQBS_REAL_FUNDS$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity BagKeeper Inventory[{Slot:1b,id:"minecraft:armor_stand",count:1,components:{"minecraft:custom_data":{PaidStand:814914}}}] if data entity BagKeeper Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity BagKeeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity BagKeeper Inventory[{Slot:102b}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_FUNDS
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+bot hotbar 1
+await 15 ^\[bot\] did: hotbar 1$
+bot look-at 4.5 149.99 4.5
+await 15 ^\[bot\] did: look-at 4\.5 149\.99 4\.5$
+bot use 4 149 4 up
+await 15 ^\[bot\] did: use 4 149 4 up$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149104: 41 tick\(s\)$ && tick query completed 8149104
+await-cmd 30 ^The game time is 41 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_REAL_STAND_PAID$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] unless data entity BagKeeper Inventory[{Slot:1b}] if entity @e[type=minecraft:armor_stand,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] if data entity BagKeeper Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity BagKeeper Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity BagKeeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_STAND_PAID
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+cmd tag @e[type=minecraft:armor_stand,x=4.5,y=150,z=4.5,distance=..0.5,limit=1] add qbagstand
+await-cmd 30 \bQBS_REAL_STAND_PREIMAGE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[{Slot:102b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_STAND_PREIMAGE
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+bot hotbar 2
+await 15 ^\[bot\] did: hotbar 2$
+await-cmd 30 \bQBS_REAL_PLATE_PRE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:2b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest unless data entity BagKeeper Inventory[{Slot:102b}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_PLATE_PRE
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149105: 53 tick\(s\)$ && tick query completed 8149105
+await-cmd 30 ^The game time is 53 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_REAL_PLATE_PAID$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{Slot:2b}] unless data entity BagKeeper Inventory[{Slot:102b}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand if data entity BagKeeper Inventory[{Slot:0b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity BagKeeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_PLATE_PAID
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 159.5 2.5
+await 15 ^\[bot\] did: look-at 4\.5 159\.5 2\.5$
+bot use-item main
+await 15 ^\[bot\] did: use-item main$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149106: 58 tick\(s\)$ && tick query completed 8149106
+await-cmd 30 ^The game time is 58 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_REAL_DYED_OFFER_EQUIPPED$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data entity BagKeeper Inventory[{Slot:0b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:enchantments"."minecraft:binding_curse" unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_REAL_DYED_OFFER_EQUIPPED
+cmd item replace entity BagKeeper inventory.0 with minecraft:diamond[minecraft:custom_data={BagSwapCargo:814912}] 3
+cmd item replace entity BagKeeper inventory.1 with minecraft:emerald[minecraft:custom_data={BagSwapCargo:814913}] 5
+await-cmd 30 \bQBS_CARGO_REAL_FUND$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] if data entity BagKeeper Inventory[{Slot:9b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] if data entity BagKeeper Inventory[{Slot:10b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QBS_CARGO_REAL_FUND
+bot worn-cargo-open quark:backpack quark:backpack_open
+await 15 ^\[bot\] did: worn-cargo-open quark:backpack quark:backpack_open$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149107: 63 tick\(s\)$ && tick query completed 8149107
+await-cmd 30 ^The game time is 63 tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu 73
+await 15 ^\[bot\] did: expect inventory-within 8 menu 73$
+bot expect inventory-within 8 slot 6 quark:backpack 1
+await 15 ^\[bot\] did: expect inventory-within 8 slot 6 quark:backpack 1$
+bot expect inventory-within 8 slot 9 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:diamond 3$
+bot expect inventory-within 8 slot 10 minecraft:emerald 5
+await 15 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:emerald 5$
+bot expect inventory-within 8 slot 46 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:air 0$
+bot expect inventory-within 8 slot 47 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:air 0$
+bot inventory-click 9 shift-left
+await 15 ^\[bot\] did: inventory-click 9 shift-left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149108: 68 tick\(s\)$ && tick query completed 8149108
+await-cmd 30 ^The game time is 68 tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 46 minecraft:diamond 3
+await 15 ^\[bot\] did: expect inventory-within 8 slot 46 minecraft:diamond 3$
+bot expect inventory-within 8 slot 9 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 9 minecraft:air 0$
+bot inventory-click 10 shift-left
+await 15 ^\[bot\] did: inventory-click 10 shift-left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149109: 73 tick\(s\)$ && tick query completed 8149109
+await-cmd 30 ^The game time is 73 tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 47 minecraft:emerald 5
+await 15 ^\[bot\] did: expect inventory-within 8 slot 47 minecraft:emerald 5$
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 10 minecraft:air 0$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149110: 78 tick\(s\)$ && tick query completed 8149110
+await-cmd 30 ^The game time is 78 tick\(s\)$ && time query gametime
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+await-cmd 30 \bQBS_REAL_BOUND_CARGO_PAID$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity BagKeeper Inventory[{Slot:9b}] unless data entity BagKeeper Inventory[{Slot:10b}] if data entity BagKeeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[2] run say QBS_REAL_BOUND_CARGO_PAID
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+# The nonempty main-hand stick follows vanilla Armor Stand hand equipment, not the backpack exchange. The new stand's actual armed default is checked, and the chest piece and bound bag must remain distinct.
+bot hotbar 3
+await 15 ^\[bot\] did: hotbar 3$
+await-cmd 30 \bQBS_HELD_MAIN_PRE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:3b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[2] run say QBS_HELD_MAIN_PRE
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149111: 90 tick\(s\)$ && tick query completed 8149111
+await-cmd 30 ^The game time is 90 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_HELD_MAIN_ORDINARY_PAID$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity BagKeeper Inventory[{Slot:3b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}} unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[1] run say QBS_HELD_MAIN_ORDINARY_PAID
+# With the main hand now empty, crouching makes custom chest exchange ineligible. The empty-head hit falls back to the occupied real mainhand and vanilla returns the same marked stick.
+bot hotbar 4
+await 15 ^\[bot\] did: hotbar 4$
+bot input sneak
+await 15 ^\[bot\] did: input sneak$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149112: 98 tick\(s\)$ && tick query completed 8149112
+await-cmd 30 ^The game time is 98 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_CROUCH_HAND_RECOVERY_PRE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity BagKeeper Inventory[{Slot:4b}] unless data entity BagKeeper Inventory[{Slot:-106b}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}} unless data entity BagKeeper Inventory[1] run say QBS_CROUCH_HAND_RECOVERY_PRE
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149113: 110 tick\(s\)$ && tick query completed 8149113
+await-cmd 30 ^The game time is 110 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_CROUCH_ORDINARY_RETURN$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[2] run say QBS_CROUCH_ORDINARY_RETURN
+bot input none
+await 15 ^\[bot\] did: input none$
+cmd tick sprint 8t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149114: 118 tick\(s\)$ && tick query completed 8149114
+await-cmd 30 ^The game time is 118 tick\(s\)$ && time query gametime
+# Unnamed marked Name Tag is an ordinary offhand nonempty control. Its actual item behavior requires an explicit custom name; the vanilla Armor Stand refuses Name Tag equipment. Actual main empty use at the empty-head band cannot exchange the chest.
+cmd item replace entity BagKeeper weapon.offhand with minecraft:name_tag[minecraft:custom_data={StandOffhandControl:814917}] 1
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bQBS_OFFHAND_NONEMPTY_PRE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity BagKeeper Inventory[{Slot:0b}] if data entity BagKeeper Inventory[{Slot:-106b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}].components."minecraft:custom_name" if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_OFFHAND_NONEMPTY_PRE
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149115: 130 tick\(s\)$ && tick query completed 8149115
+await-cmd 30 ^The game time is 130 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_OFFHAND_NONEMPTY_REFUSED$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] unless data entity BagKeeper Inventory[{Slot:0b}] if data entity BagKeeper Inventory[{Slot:-106b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}].components."minecraft:custom_name" if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_OFFHAND_NONEMPTY_REFUSED
+# Move the original offhand control to an empty ordinary hotbar cell using the real current worn InventoryMenu. No command deletion or duplicate control offer.
+bot worn-cargo-open quark:backpack quark:backpack_open
+await 15 ^\[bot\] did: worn-cargo-open quark:backpack quark:backpack_open$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149116: 135 tick\(s\)$ && tick query completed 8149116
+await-cmd 30 ^The game time is 135 tick\(s\)$ && time query gametime
+bot expect inventory-within 8 menu 73
+await 15 ^\[bot\] did: expect inventory-within 8 menu 73$
+bot expect inventory-within 8 slot 6 quark:backpack 1
+await 15 ^\[bot\] did: expect inventory-within 8 slot 6 quark:backpack 1$
+bot expect inventory-within 8 slot 45 minecraft:name_tag 1
+await 15 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:name_tag 1$
+bot expect inventory-within 8 slot 41 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 41 minecraft:air 0$
+bot inventory-click 45 left
+await 15 ^\[bot\] did: inventory-click 45 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149117: 140 tick\(s\)$ && tick query completed 8149117
+await-cmd 30 ^The game time is 140 tick\(s\)$ && time query gametime
+bot inventory-click 41 left
+await 15 ^\[bot\] did: inventory-click 41 left$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149118: 145 tick\(s\)$ && tick query completed 8149118
+await-cmd 30 ^The game time is 145 tick\(s\)$ && time query gametime
+bot expect inventory-within 8 slot 45 minecraft:air 0
+await 15 ^\[bot\] did: expect inventory-within 8 slot 45 minecraft:air 0$
+bot expect inventory-within 8 slot 41 minecraft:name_tag 1
+await 15 ^\[bot\] did: expect inventory-within 8 slot 41 minecraft:name_tag 1$
+bot inventory-close
+await 15 ^\[bot\] did: inventory-close$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149119: 150 tick\(s\)$ && tick query completed 8149119
+await-cmd 30 ^The game time is 150 tick\(s\)$ && time query gametime
+bot menu-mark closed
+await 15 ^\[bot\] menu mark ok closed generation \d+$
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+await-cmd 30 \bQBS_EMPTY_HANDS_REAL_READY$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_EMPTY_HANDS_REAL_READY
+# Native alone sends the explicit offhand-specific event with both hands empty; Stock does not invent such a packet. Stock only advances the same frozen comparison interval.
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 off 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 off 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149120: 162 tick\(s\)$ && tick query completed 8149120
+await-cmd 30 ^The game time is 162 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_NO_MAIN_EVENT_CONTROL$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_NO_MAIN_EVENT_CONTROL
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+# The identical empty-head target now receives the genuine eligible main-hand interaction; the bound loaded bag and nonempty marked plate exchange inverse chest custody.
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149121: 174 tick\(s\)$ && tick query completed 8149121
+await-cmd 30 ^The game time is 174 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_FIRST_RECIPROCAL_CHEST_SWAP$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}} unless data entity BagKeeper Inventory[{id:"quark:backpack"}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest.components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_FIRST_RECIPROCAL_CHEST_SWAP
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded quark
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 8149122: 174 tick\(s\)$ && tick query completed 8149122
+await-cmd 30 ^The game time is 174 tick\(s\)$ && time query gametime
+botstart BagKeeper
+await 30 \[bot\] joined as BagKeeper
+bot physics manual
+cmd tp BagKeeper 4.5 150 2.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149123: 179 tick\(s\)$ && tick query completed 8149123
+await-cmd 30 ^The game time is 179 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+await-cmd 30 \bQBS_COLD_STAND_OWNS_ORIGINAL_BAG$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}} unless data entity BagKeeper Inventory[{id:"quark:backpack"}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest.components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_COLD_STAND_OWNS_ORIGINAL_BAG
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149124: 191 tick\(s\)$ && tick query completed 8149124
+await-cmd 30 ^The game time is 191 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_SECOND_RECIPROCAL_CHEST_SWAP$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_SECOND_RECIPROCAL_CHEST_SWAP
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+config-update ../fixtures/quark-oddities/backpack-stand-disabled.json quark/backpack.json
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded quark
+cmd forceload add 0 0 15 15
+await-cmd 45 ^Completed overworld game time 8149125: 191 tick\(s\)$ && tick query completed 8149125
+await-cmd 30 ^The game time is 191 tick\(s\)$ && time query gametime
+botstart BagKeeper
+await 30 \[bot\] joined as BagKeeper
+bot physics manual
+cmd tp BagKeeper 4.5 150 2.5 0 0
+await 20 \[bot\] teleported to .*
+bot expect pos 4.5 150 2.5 within 0.02
+await 15 ^\[bot\] expect pos ok .*$
+cmd tick sprint 5t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149126: 196 tick\(s\)$ && tick query completed 8149126
+await-cmd 30 ^The game time is 196 tick\(s\)$ && time query gametime
+await-cmd 30 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 150 4
+await-cmd 30 \bQBS_DISABLED_COLD_REAL_PREIMAGE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_DISABLED_COLD_REAL_PREIMAGE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+bot hotbar 0
+await 15 ^\[bot\] did: hotbar 0$
+# Exact same empty-head hit and both empty hands, but allowArmorStandUnloading=false. Vanilla head/hand selection is empty and cannot move the chest piece; the disabled Quark exchange must not occur.
+bot look-at 4.5 151.8 4.5
+await 15 ^\[bot\] did: look-at 4\.5 151\.8 4\.5$
+bot use-entity armor_stand 4.5 150 4.5 main 0 1.8 0
+await 15 ^\[bot\] did: use-entity armor_stand 4\.5 150 4\.5 main 0 1\.8 0$
+cmd tick sprint 12t
+await 45 (?:commands\.tick\.sprint\.report|Sprint completed with )
+await-cmd 45 ^Completed overworld game time 8149127: 208 tick\(s\)$ && tick query completed 8149127
+await-cmd 30 ^The game time is 208 tick\(s\)$ && time query gametime
+await-cmd 30 \bQBS_DISABLED_REFUSES_CUSTOM_EXCHANGE$ && execute if entity @a[name=BagKeeper,gamemode=survival,limit=1] if data entity BagKeeper Inventory[{Slot:102b,id:"quark:backpack",count:1,components:{"minecraft:custom_data":{BagSwap:814911},"minecraft:custom_name":{text:"Dyed Stand Satchel",color:"aqua"},"minecraft:dyed_color":11546150,"minecraft:enchantments":{"minecraft:unbreaking":3,"minecraft:binding_curse":1},"minecraft:container":[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagSwapCargo:814912}}}},{slot:1,item:{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{BagSwapCargo:814913}}}}]}}] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.chest{id:"minecraft:iron_chestplate",count:1,components:{"minecraft:custom_data":{StandChest:814915},"minecraft:custom_name":{text:"Stand Guard",color:"gold"},"minecraft:damage":7,"minecraft:enchantments":{"minecraft:protection":2}}} unless data entity BagKeeper Inventory[{id:"minecraft:iron_chestplate"}] unless data entity BagKeeper Inventory[{id:"quark:backpack"}].components."minecraft:container"[2] unless data entity BagKeeper Inventory[{id:"minecraft:diamond",components:{"minecraft:custom_data":{BagSwapCargo:814912}}}] unless data entity BagKeeper Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BagSwapCargo:814913}}}] if entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] if data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] {ShowArms:1b,Small:0b,DisabledSlots:0} unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.head unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.feet unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.legs unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if data entity BagKeeper Inventory[{Slot:4b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StandHandControl:814916}}}] if data entity BagKeeper Inventory[{Slot:5b,id:"minecraft:name_tag",count:1,components:{"minecraft:custom_data":{StandOffhandControl:814917}}}] unless data entity BagKeeper Inventory[{Slot:-106b}] unless data entity BagKeeper Inventory[{Slot:0b}] unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.mainhand unless data entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment.offhand unless data entity BagKeeper Inventory[3] run say QBS_DISABLED_REFUSES_CUSTOM_EXCHANGE
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:armor_stand,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+await-cmd 30 BagKeeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity BagKeeper UUID
+await-cmd 30 BagKeeper has the following entity data: \[(?:\{.*\})?\]$ && data get entity BagKeeper Inventory
+await-cmd 30 Armor Stand has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] UUID
+await-cmd 30 Armor Stand has the following entity data: \[4\.5d, 150(?:\.0)?d, 4\.5d\]$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] Pos
+await-cmd 30 Armor Stand has the following entity data: \{.*\}$ && data get entity @e[type=minecraft:armor_stand,tag=qbagstand,limit=1] equipment
+reject-log (?i)panicked|^(?!(?-i:\x1b\[2m[0-9]{2}:[0-9]{2}:[0-9]{2}\x1b\[0m \x1b\[32m INFO\x1b\[0m moddedmc: registered content block quark:trapped_(?:oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|bamboo|crimson|warped|ancient|azalea|blossom|nether_brick|purpur|prismarine)_chest \(24 states\))$).*trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop
