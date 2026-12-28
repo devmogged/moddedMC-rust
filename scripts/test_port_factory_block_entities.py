@@ -241,6 +241,7 @@ class LocalServiceFactories(JavaFixture):
         report, _ = port_factories.scan(self.archive("trial.Provider\n"))
         # The second direct registration uses GETSTATIC instead of a lambda
         # at the call site, so it has no separate discover row.
+        self.assertEqual(len(report["factories"]), 4)
         self.assertEqual({r["path"] for r in report["factories"]},
                          {"pair", "dynamic", "computed", "different_holder"})
         self.assertNotIn("block_entity_factory_links", report)
