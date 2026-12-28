@@ -9,7 +9,10 @@ use moddedmc_api::{
     abi::{self, MobNavigator},
     content::{self, Difficulty, World, WorldExtension},
     effects::SOUND_NEUTRAL,
-    entities::{self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, Entity},
+    entities::{
+        self, ENTITY_ALIVE, ENTITY_LIVING, ENTITY_NON_LIVING, ENTITY_PLAYER, Entity,
+        EntitiesExtension,
+    },
     equipment::SpawnRandom,
     interaction::{UseMob, UseResult},
     mob_ai::{self, MobAiExtension, native_goal_kind},
@@ -85,6 +88,7 @@ impl State {
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     mobs::require_environment()?;
+    entities::require()?.require_extension(EntitiesExtension::Carriers)?;
     content::require()?.require_extension(WorldExtension::BlockEntities)?;
     mob_ai::require()?.require_extension(MobAiExtension::AquaticControl)
 }
@@ -313,8 +317,21 @@ fn remember_aggressor(mob: i32, attacker: i32) {
     attackers.insert(mob, (now, attacker));
 }
 
-fn stomp(host: &Host, world: World<'_>, mob: Entity<'_>, center: [f64; 3]) {
+/// Keep the existing stomp envelope, but discover every living candidate.
+fn stomp_candidates(
+    center: [f64; 3],
+    query: impl FnOnce([f64; 3], [f64; 3], u32) -> Vec<i32>,
+) -> Vec<i32> {
     let [x, y, z] = center;
+    let min = [x - 3., y - 1., z - 3.];
+    let max = [x + 3., y + 1., z + 3.];
+    if !min.into_iter().chain(max).all(f64::is_finite) {
+        return Vec::new();
+    }
+    query(min, max, ENTITY_NON_LIVING)
+}
+
+fn stomp(host: &Host, world: World<'_>, mob: Entity<'_>, center: [f64; 3]) {
     host.effects
         .particles(world, "minecraft:cloud", center, [3., 0.5, 3.], 0., 200);
     world.emit_game_event("minecraft:entity_action", center, Some(mob.id()));
@@ -326,12 +343,10 @@ fn stomp(host: &Host, world: World<'_>, mob: Entity<'_>, center: [f64; 3]) {
         .filter(|id| host.entities.with_entity(world, *id, |_| ()).is_some())
         .unwrap_or(mob.id());
     let difficulty = world.difficulty().unwrap_or(Difficulty::Normal);
-    for id in host.entities.entities_in(
-        world,
-        [x - 3., y - 1., z - 3.],
-        [x + 3., y + 1., z + 3.],
-        mob.id(),
-    ) {
+    for id in stomp_candidates(center, |min, max, exclude| {
+        host.entities
+            .entities_matching(world, min, max, mob.id(), exclude)
+    }) {
         host.entities.with_entity(world, id, |target| {
             let Some(view) = target.view().filter(|v| v.kind & ENTITY_LIVING != 0) else {
                 return;
@@ -419,6 +434,26 @@ pub(super) fn tick(host: &Host, world: World<'_>, mob: Entity<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stomp_candidates_keep_the_existing_envelope_and_late_living_actors() {
+        let candidates = stomp_candidates([-3.5, 45., 2.25], |min, max, exclude| {
+            assert_eq!(min, [-6.5, 44., -0.75]);
+            assert_eq!(max, [-0.5, 46., 5.25]);
+            assert_eq!(exclude, ENTITY_NON_LIVING);
+            (0..300).collect()
+        });
+        assert_eq!(candidates.len(), 300);
+        assert_eq!(candidates[299], 299);
+    }
+
+    #[test]
+    fn stomp_candidates_refuse_nonfinite_bounds_without_querying() {
+        for center in [[f64::NAN, 0., 0.], [0., f64::INFINITY, 0.]] {
+            let candidates = stomp_candidates(center, |_, _, _| panic!("bad bounds"));
+            assert!(candidates.is_empty());
+        }
+    }
 
     #[test]
     fn first_feed_tames_then_only_a_successful_regrowth_starts_the_cooldown() {
