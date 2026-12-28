@@ -12,6 +12,8 @@ use moddedmc_api::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod operator;
+
 pub(super) const KIND: &str = "railways:conductor";
 const CASING: &str = "create:andesite_casing";
 const BLUE: i8 = 11;
@@ -88,6 +90,7 @@ pub(super) fn start() -> Result<(), InterfaceUnavailable> {
     mob_ai::require()?.require_extension(mob_ai::MobAiExtension::RuntimeNavigator)?;
     create_wireless_inputs::require()?;
     effects::require()?.require_mob_sounds()?;
+    operator::start()?;
     Ok(())
 }
 
@@ -120,6 +123,7 @@ pub(super) fn register(
     mob_ai::require()
         .map_err(missing)?
         .replace_goals(registry, KIND)?;
+    operator::register(registry)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         registry,
         KIND,
