@@ -149,6 +149,18 @@ class ContributorTests(unittest.TestCase):
             git(public, "worktree", "add", "--detach", str(linked), "HEAD")
             git(base, "clone", "--bare", "--no-hardlinks", str(public), str(bare))
 
+            # An entirely owned replacement commit would otherwise change the
+            # author of the requested object without changing its visible SHA.
+            tree = git(public, "rev-parse", "HEAD^{tree}").decode().strip()
+            replacement = git(public, "-c", "user.name=Owned Replacement",
+                              "commit-tree", tree, "-m", "owned replacement").decode().strip()
+            git(public, "replace", expected, replacement)
+            replacement_env = dict(env)
+            replacement_env.pop("GIT_NO_REPLACE_OBJECTS")
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(public), "show", "-s", "--format=%an", expected],
+                env=replacement_env, text=True).strip(), "Owned Replacement")
+
             def caller_state():
                 return (git(caller, "rev-parse", "HEAD"),
                         git(caller, "for-each-ref", "--format=%(refname) %(objectname)"),
@@ -164,7 +176,11 @@ class ContributorTests(unittest.TestCase):
                     "GIT_OBJECT_DIRECTORY": str(caller / ".git/objects"),
                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "user.name",
                     "GIT_CONFIG_VALUE_0": "Inherited Caller",
+                    "GIT_NO_LAZY_FETCH": "0", "GIT_NO_REPLACE_OBJECTS": "",
                 }):
+                    read_env = stats.git_read_environment()
+                    self.assertEqual(read_env["GIT_NO_LAZY_FETCH"], "1")
+                    self.assertEqual(read_env["GIT_NO_REPLACE_OBJECTS"], "1")
                     for requested in (public, public / "nested", linked, linked / "nested", bare):
                         with self.subTest(requested=requested):
                             result = stats.collect(requested, "HEAD")
