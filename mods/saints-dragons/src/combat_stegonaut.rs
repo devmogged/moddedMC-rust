@@ -212,9 +212,7 @@ fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
         .sqrt()
 }
 
-// Both the protectable-baby and pack-assist queries enumerate every nearby
-// Stegonaut before applying the existing caller's eligibility rules.
-// The qualified scope is the two targeting calls in this parent module.
+// Complete typed Stegonaut census before each caller's own eligibility rules.
 fn nearby_candidates(
     min: [f64; 3],
     max: [f64; 3],
@@ -227,20 +225,6 @@ fn nearby_candidates(
         max.map(|v| v + radius),
         source,
         moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER,
-    )
-}
-
-// The child pack module retains its original bounded query until separately
-// reviewed for its leader, capacity and follow-suppression behavior.
-fn nearby(world: World<'_>, mob: Entity<'_>, radius: f64) -> Vec<i32> {
-    let (Some(entities), Some(body)) = (ENTITIES.get(), mob.body()) else {
-        return Vec::new();
-    };
-    entities.entities_in(
-        world,
-        body.min.map(|v| v - radius),
-        body.max.map(|v| v + radius),
-        mob.id(),
     )
 }
 
