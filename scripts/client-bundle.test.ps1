@@ -97,7 +97,7 @@ try {
         # The synthetic bytes/hash are valid; only the selected file's custody changes.
         # Either hardlink name must refuse. Unflagged toolchain/checkout checks retain
         # their former behavior, and unlinking the alias restores the regular control.
-        $linkCommand = (Get-Command ln -CommandType Application -ErrorAction Stop).Source
+        $linkCommand = (Get-Command ln -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
         $alias = Join-Path $parent 'hard-bundle.zip'
         & $linkCommand $bundle $alias
         Assert-Bundle ($LASTEXITCODE -eq 0) 'Could not create the owned hardlink bundle fixture.'
@@ -141,7 +141,7 @@ try {
 
         # Metadata only: never open the pipe even if a broken helper returns it.
         if ($IsLinux) {
-            $fifoCommand = (Get-Command mkfifo -CommandType Application -ErrorAction Stop).Source
+            $fifoCommand = (Get-Command mkfifo -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
             $fifo = Join-Path $parent 'special-input.zip'
             & $fifoCommand $fifo
             Assert-Bundle ($LASTEXITCODE -eq 0) 'Could not create the owned FIFO fixture.'
