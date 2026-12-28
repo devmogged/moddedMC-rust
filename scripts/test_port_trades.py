@@ -146,6 +146,23 @@ class MerchantFactories(unittest.TestCase):
                     self.assertEqual(row, original)
                     self.assertEqual(trades.module(trades.select(scanned, actual_methods, policy)), expected)
 
+    def test_versioned_handler_keeps_existing_review(self):
+        methods = {METHOD: [("STATIC",), ("RETURN",)]}
+        original = report(methods)["offers"][0]
+        self.assertIn("No direct listing", original["review"])
+        self.assertIn("method_sha256", original)
+        release = SimpleNamespace(sha256="exact", hashes={
+            ("class", "sample/Food.class"): "base",
+            ("class", "META-INF/versions/21/sample/Food.class"): "shadow",
+        })
+        with patch.object(trades, "Release", return_value=release), \
+             patch.object(trades, "method_groups", return_value=iter([methods])):
+            scanned, _ = trades.scan("synthetic", expected="exact")
+        row, = scanned["offers"]
+        self.assertEqual(row["review"], original["review"] + " Review version-specific merchant handler.")
+        self.assertEqual(row["additions"], original["additions"])
+        self.assertNotIn("method_sha256", row)
+
     def test_hook_candidates_do_not_grant_server_coverage(self):
         for family, operation in (("VillagerTrades", "villager_trades"), ("WandererTrades", "wandering_trades")):
             for alias in (f"net/neoforged/neoforge/event/village/{family}Event",
