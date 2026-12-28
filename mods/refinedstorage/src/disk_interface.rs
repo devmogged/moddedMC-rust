@@ -244,7 +244,6 @@ impl Interface {
                     // to the first free output in that same work cycle.
                     // Keep other transfer modes on their existing path.
                     let destination = if !self.extract
-                        && !disk.tier.fluid()
                         && cartridge_ready(&disk::load_cartridge(&replacement)?, self)
                     {
                         (INPUTS..SLOTS)
