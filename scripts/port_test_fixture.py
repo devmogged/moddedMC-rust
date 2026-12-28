@@ -205,8 +205,8 @@ class _WarmJavacPool:
     def _private_daemon_dir(self) -> Path:
         if self._helper_dir is None:
             parent = None
+            uid = _effective_cache_uid()
             if os.name == "posix":
-                uid = _effective_cache_uid()
                 if uid is None:
                     raise OSError("no trusted owner for warm javac helper")
                 parent = _trusted_temp_directory(Path(tempfile.gettempdir()), uid)
@@ -216,11 +216,23 @@ class _WarmJavacPool:
                     # Let compile() fall back to ordinary javac rather than
                     # launching a helper below a mutable, untrusted ancestor.
                     raise OSError("no trusted temp parent for warm javac helper")
-            self._helper_dir = tempfile.TemporaryDirectory(prefix="mmc-warm-javac-", dir=parent)
-            root = Path(self._helper_dir.name)
-            src = root / "WarmJavacDaemon.java"
-            src.write_text(_WARM_JAVAC_SOURCE, encoding="utf-8")
-            subprocess.run(["javac", "--release", "25", "-proc:none", "-d", str(root), str(src)], check=True)
+            helper = tempfile.TemporaryDirectory(prefix="mmc-warm-javac-", dir=parent)
+            try:
+                root = Path(helper.name)
+                src = root / "WarmJavacDaemon.java"
+                src.write_text(_WARM_JAVAC_SOURCE, encoding="utf-8")
+                subprocess.run(["javac", "--release", "25", "-proc:none", "-d", str(root), str(src)], check=True)
+                info = (root / "WarmJavacDaemon.class").lstat()
+                if (
+                    not stat.S_ISREG(info.st_mode) or info.st_size <= 0
+                    or (uid is not None and not _private_cache_file(info, uid))
+                ):
+                    raise OSError("invalid private warm javac helper")
+            except BaseException:
+                with suppress(OSError):
+                    helper.cleanup()
+                raise
+            self._helper_dir = helper
         return Path(self._helper_dir.name)
 
     def _compiled_daemon_dir(self) -> Path:

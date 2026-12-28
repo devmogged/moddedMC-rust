@@ -237,7 +237,9 @@ class WarmDaemonCacheTrust(unittest.TestCase):
                 mock.patch.object(fixture.tempfile, "gettempdir", return_value=str(TEMP)), \
                 mock.patch.object(fixture, "_trusted_temp_directory", side_effect=(None, trusted)) as parent, \
                 mock.patch.object(fixture.tempfile, "TemporaryDirectory", return_value=directory) as temp, \
-                mock.patch.object(Path, "write_text"), mock.patch.object(fixture.subprocess, "run") as run:
+                mock.patch.object(Path, "write_text"), \
+                mock.patch.object(Path, "lstat", return_value=node(stat.S_IFREG | 0o644, size=1)), \
+                mock.patch.object(fixture.subprocess, "run") as run:
             self.assertEqual(pool._private_daemon_dir(), private_path)
             self.assertEqual(parent.call_args_list, [mock.call(TEMP, UID), mock.call(Path("/tmp"), UID)])
             temp.assert_called_once_with(prefix="mmc-warm-javac-", dir=trusted)
@@ -252,6 +254,55 @@ class WarmDaemonCacheTrust(unittest.TestCase):
                 pool._private_daemon_dir()
             temp.assert_not_called()
             run.assert_not_called()
+
+
+    def test_failed_private_helper_is_cleaned_before_a_fresh_attempt(self):
+        pool = fixture._WarmJavacPool()
+        trusted = Path("/verified")
+        first, second = trusted / "first", trusted / "second"
+        failed = SimpleNamespace(name=str(first), cleanup=mock.Mock())
+        valid = SimpleNamespace(name=str(second), cleanup=mock.Mock())
+        failure = fixture.subprocess.CalledProcessError(1, ["javac"])
+        with mock.patch.object(fixture, "_effective_cache_uid", return_value=UID), \
+                mock.patch.object(fixture.tempfile, "gettempdir", return_value=str(TEMP)), \
+                mock.patch.object(fixture, "_trusted_temp_directory", return_value=trusted), \
+                mock.patch.object(fixture.tempfile, "TemporaryDirectory", side_effect=(failed, valid)) as temp, \
+                mock.patch.object(Path, "write_text"), \
+                mock.patch.object(Path, "lstat", return_value=node(stat.S_IFREG | 0o644, size=1)), \
+                mock.patch.object(fixture.subprocess, "run", side_effect=(failure, None)) as run:
+            with self.assertRaises(fixture.subprocess.CalledProcessError):
+                pool._private_daemon_dir()
+            self.assertIsNone(pool._helper_dir)
+            failed.cleanup.assert_called_once_with()
+            self.assertEqual(pool._private_daemon_dir(), second)
+            self.assertIs(pool._helper_dir, valid)
+            self.assertEqual(pool._private_daemon_dir(), second)
+            self.assertEqual(temp.call_count, 2)
+            self.assertEqual(run.call_count, 2)
+            valid.cleanup.assert_not_called()
+
+    def test_unqualified_private_class_is_cleaned_and_never_retained(self):
+        for bad in (
+            node(stat.S_IFLNK | 0o777, size=1),
+            node(stat.S_IFREG | 0o644, size=0),
+            node(stat.S_IFREG | 0o644, size=1, uid=UID + 1),
+            node(stat.S_IFREG | 0o666, size=1),
+            node(stat.S_IFREG | 0o644, links=2, size=1),
+        ):
+            with self.subTest(bad=bad):
+                pool = fixture._WarmJavacPool()
+                helper = SimpleNamespace(name="/fixture/private", cleanup=mock.Mock())
+                with mock.patch.object(fixture, "_effective_cache_uid", return_value=UID), \
+                        mock.patch.object(fixture.tempfile, "gettempdir", return_value=str(TEMP)), \
+                        mock.patch.object(fixture, "_trusted_temp_directory", return_value=TEMP), \
+                        mock.patch.object(fixture.tempfile, "TemporaryDirectory", return_value=helper), \
+                        mock.patch.object(Path, "write_text"), \
+                        mock.patch.object(Path, "lstat", return_value=bad), \
+                        mock.patch.object(fixture.subprocess, "run"):
+                    with self.assertRaises(OSError):
+                        pool._private_daemon_dir()
+                    self.assertIsNone(pool._helper_dir)
+                    helper.cleanup.assert_called_once_with()
 
 
 if __name__ == "__main__":
