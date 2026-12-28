@@ -292,12 +292,19 @@ impl Transaction {
         self.before_slots.as_deref()
     }
 
+    pub fn cooking_before_prepare(&self) -> Option<&[Option<bytes::Bytes>]> {
+        if self.committed || self.return_slot.is_some() || self.cooking_award.is_some() {
+            return None;
+        }
+        self.before_slots.as_deref()
+    }
+
     pub fn record_cooking(&mut self, award: crate::inventory_menu::cooking_awards::Award) {
         self.cooking_award = Some(award);
     }
 
-    pub const fn take_cooking(&mut self) -> Option<crate::inventory_menu::cooking_awards::Award> {
-        self.cooking_award.take()
+    pub fn take_cooking(&mut self) -> Option<crate::inventory_menu::cooking_awards::Award> {
+        self.cooking_award.take().filter(|_| self.committed)
     }
 
     pub fn with_checkpoint(mut self, checkpoint: Option<Pending>, required: bool) -> Self {

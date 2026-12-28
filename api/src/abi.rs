@@ -14031,6 +14031,7 @@ pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slo
 
 pub const MANAGED_COOKING_AWARDS: &str = "moddedmc:managed_cooking_awards";
 /// Optional post-commit advancement recording for an actual managed cooking take.
+/// This legacy fixed v1 table has no leading size word; keep its one-pointer layout.
 #[repr(C)]
 pub struct ManagedCookingAwardsV1 {
     pub record: unsafe extern "C" fn(
@@ -14041,6 +14042,31 @@ pub struct ManagedCookingAwardsV1 {
         usize,
     ) -> bool,
 }
+
+const _: () = {
+    assert!(std::mem::offset_of!(ManagedCookingAwardsV1, record) == 0);
+    assert!(size_of::<ManagedCookingAwardsV1>() == size_of::<usize>());
+};
+
+/// Explicit version 2 of the fixed cooking-awards table. Prepare a real
+/// proposed cooking take before committing its backing record. Recipe proofs
+/// include valid vanilla resource IDs. The host publishes only after the same
+/// managed transaction commits; no post-commit retry or v1 fallback.
+#[repr(C)]
+pub struct ManagedCookingAwardsV2 {
+    pub prepare: unsafe extern "C" fn(
+        *const InventoryMenuManagedChange,
+        *const u8,
+        usize,
+        *const Str,
+        usize,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ManagedCookingAwardsV2, prepare) == 0);
+    assert!(size_of::<ManagedCookingAwardsV2>() == size_of::<ManagedCookingAwardsV1>());
+};
 
 /// Identify a close-time return inside a live managed change callback.
 #[repr(C)]
