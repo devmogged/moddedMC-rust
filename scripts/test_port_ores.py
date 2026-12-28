@@ -356,6 +356,51 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["ores"][0]["status"][ROOT], "update")
         self.assertEqual([path.read_bytes() for path in paths], previous)
 
+    def test_qualified_foreign_direct_placed_ownership_current_and_retired(self):
+        old = self.jar("before-qualified-foreign.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)]
+        previous = [path.read_bytes() for path in paths]
+        other = ROOT.replace("demo/", "foreign/", 1).replace("metal", "plants")
+        self.data[other] = dict(self.modifier, step="vegetal_decoration",
+                                features=["#foreign:opaque", "demo:metal"])
+        before_foreign = self.jar("before-retired-qualified-foreign.jar")
+        # The literal directly identifies the selected placed path, but the
+        # guard must not traverse the foreign record into its configured leaf.
+        release = port_ores.Release(before_foreign, normalize=False)
+        self.assertEqual(port_ores.declared_dependencies(release, other), {PLACED})
+
+        self.steps[0]["count"] = 4
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        for step in ("underground_ores", "vegetal_decoration"):
+            with self.subTest(step=step):
+                self.data[other]["step"] = step
+                report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+                self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+                self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+                self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+                self.assertEqual([path.read_bytes() for path in paths], previous)
+                self.assertFalse((self.output / other).exists())
+
+        # A prior explicit non-ore consumer is still an independent owner
+        # even if the new archive no longer contains its modifier.
+        del self.data[other]
+        report = self.run_import("--write", "--against", before_foreign, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
+        # Unknown steps, nonliteral tags and unrelated explicit names do not
+        # establish this direct ownership. Bare foreign aliases remain fenced.
+        self.data[other] = dict(self.modifier, step="unknown_step", features="demo:metal")
+        release = port_ores.Release(self.jar(), normalize=False)
+        self.assertEqual(port_ores.declared_dependencies(release, other), set())
+        self.data[other] = dict(self.modifier, step="vegetal_decoration",
+                                features=["#demo:metal", "demo:unrelated", "metal"])
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.assertEqual(report["pending"], 2)
+        self.assertFalse((self.output / other).exists())
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
