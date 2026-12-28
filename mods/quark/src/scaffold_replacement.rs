@@ -22,6 +22,14 @@ struct Settings {
     bounces: u8,
 }
 
+fn config_bounces(value: Option<&serde_json::Value>) -> u8 {
+    value
+        .and_then(serde_json::Value::as_i64)
+        .and_then(|number| i32::try_from(number).ok())
+        .and_then(|number| u8::try_from(number.max(0)).ok())
+        .unwrap_or(MAX_BOUNCES)
+}
+
 fn settings() -> &'static Settings {
     static SETTINGS: OnceLock<Settings> = OnceLock::new();
     SETTINGS.get_or_init(|| {
@@ -44,11 +52,7 @@ fn settings() -> &'static Settings {
                 .get("enabled")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(true),
-            bounces: data
-                .get("maxBounces")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|value| u8::try_from(value).ok())
-                .unwrap_or(MAX_BOUNCES),
+            bounces: config_bounces(data.get("maxBounces")),
         }
     })
 }
@@ -266,6 +270,36 @@ mod tests {
         assert_eq!(endpoint(origin, 2, 0, scaffold), Some(p(0, 0, 2)));
         assert_eq!(endpoint(origin, 2, 1, scaffold), Some(p(2, 0, 2)));
         assert_eq!(endpoint(origin, 8, 1, scaffold), None);
+    }
+
+    #[test]
+    fn signed_nonpositive_config_keeps_the_existing_straight_only_route() {
+        let origin = p(0, 0, 0);
+        let scaffold = |at| [origin, p(0, 0, 1), p(0, 0, 2), p(1, 0, 2), p(2, 0, 2)].contains(&at);
+        for value in [i32::MIN, -7, -1, 0] {
+            let bounces = config_bounces(Some(&serde_json::json!(value)));
+            assert_eq!(bounces, 0);
+            assert_eq!(endpoint(origin, 2, bounces, scaffold), Some(p(0, 0, 2)));
+        }
+        let bounces = config_bounces(Some(&serde_json::json!(1)));
+        assert_eq!(endpoint(origin, 2, bounces, scaffold), Some(p(2, 0, 2)));
+    }
+
+    #[test]
+    fn supported_positive_and_invalid_bounce_settings_keep_their_policy() {
+        assert_eq!(config_bounces(None), MAX_BOUNCES);
+        for value in [1_u8, 3, u8::MAX] {
+            assert_eq!(config_bounces(Some(&serde_json::json!(value))), value);
+        }
+        for value in [
+            serde_json::json!(256),
+            serde_json::json!(-2147483649_i64),
+            serde_json::json!(1.5),
+            serde_json::json!("0"),
+            serde_json::json!(null),
+        ] {
+            assert_eq!(config_bounces(Some(&value)), MAX_BOUNCES);
+        }
     }
 
     #[test]
