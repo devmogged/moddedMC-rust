@@ -14,7 +14,7 @@ cmd gamemode creative tester
 await-cmd 30 ^Test passed$ && execute if loaded -16 150 -14 if loaded 11 150 -14 if loaded -16 150 7 if loaded 11 150 7
 cmd tp tester -1.5 152 -0.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-1\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-1\.5d,\s*152d,\s*-0\.5d\]$ && data get entity tester Pos
 cmd fill -16 151 -14 11 157 7 minecraft:air
 cmd fill -16 150 -14 11 150 7 minecraft:stone
 cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
@@ -27,7 +27,7 @@ await-cmd 30 ^Create railway: Graphs=2 && railway -4 151 1
 cmd item replace entity tester weapon.mainhand with create:track 16
 cmd tp tester -3.5 152 -0.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-3\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-3\.5d,\s*152d,\s*-0\.5d\]$ && data get entity tester Pos
 bot use -4 151 1 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -36,7 +36,7 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 following entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd tp tester -11.5 152 -4.5 180 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-11\.5d,\s*152\.0d,\s*-4\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-11\.5d,\s*152d,\s*-4\.5d\]$ && data get entity tester Pos
 bot use -12 151 -7 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -51,7 +51,7 @@ cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with create:track_station 4
 cmd tp tester -7.5 152 -0.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-7\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-7\.5d,\s*152d,\s*-0\.5d\]$ && data get entity tester Pos
 bot use -9 151 1 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -65,7 +65,7 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 Track Station targets -9 151 1 Connected && station -8 151 2
 cmd tp tester -9.5 152 -8.5 180 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-9\.5d,\s*152\.0d,\s*-8\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-9\.5d,\s*152d,\s*-8\.5d\]$ && data get entity tester Pos
 bot use -12 151 -10 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -79,7 +79,7 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 Track Station targets -12 151 -10 Connected && station -10 151 -10
 cmd tp tester -7.5 152 -0.5 -90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-7\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-7\.5d,\s*152d,\s*-0\.5d\]$ && data get entity tester Pos
 bot use -6 151 1 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -94,7 +94,7 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^Track Station targets -6 151 1 Connected at [0-9.]+/[0-9.]+$ && station -5 151 2
 cmd tp tester 3.5 152 -0.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*-0\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[3\.5d,\s*152d,\s*-0\.5d\]$ && data get entity tester Pos
 bot use 1 151 1 up
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -128,7 +128,7 @@ cmd setblock 5 151 3 minecraft:stone
 cmd item replace entity tester weapon.mainhand with create:super_glue
 cmd tp tester 3.5 152 3.5 180 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[3\.5d,\s*152d,\s*3\.5d\]$ && data get entity tester Pos
 bot use 3 152 1 south
 cmd tick sprint 10t
 await 45 commands\.tick\.sprint\.report
@@ -158,7 +158,7 @@ cmd item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_da
 bot hotbar 7
 cmd tp tester -7.5 151 3.5 180 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-7\.5d,\s*151\.0d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-7\.5d,\s*151d,\s*3\.5d\]$ && data get entity tester Pos
 bot use -8 151 2 south
 await 12 Rename station -> create:train_name/1/open_station$
 bot click create:train_name/1/open_station
@@ -172,7 +172,7 @@ await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 30 ^Fork Near targets -9 151 1 Connected at [0-9.]+/[0-9.]+$ && station -8 151 2
 cmd tp tester -8.5 151 -9.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-8\.5d,\s*151\.0d,\s*-9\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-8\.5d,\s*151d,\s*-9\.5d\]$ && data get entity tester Pos
 bot use -10 151 -10 east
 await 12 Rename station -> create:train_name/2/open_station$
 bot click create:train_name/2/open_station
@@ -190,7 +190,7 @@ cmd item replace entity tester hotbar.0 with minecraft:lead 1
 bot hotbar 0
 cmd tp tester 3.5 152 3.5 -90 20
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[3\.5d,\s*152\.0d,\s*3\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[3\.5d,\s*152d,\s*3\.5d\]$ && data get entity tester Pos
 bot use-entity pig 5.5 152 3.5 main
 cmd tick sprint 5t
 await 45 commands\.tick\.sprint\.report
@@ -210,7 +210,7 @@ cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_da
 bot hotbar 0
 cmd tp tester 3.5 151 5.5 0 0
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[3\.5d,\s*151\.0d,\s*5\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[3\.5d,\s*151d,\s*5\.5d\]$ && data get entity tester Pos
 bot use-item main
 await 12 Destination name -> create:mail_schedule/1/station_filter$
 bot click create:mail_schedule/1/station_filter/Fork *
@@ -229,7 +229,7 @@ await-cmd 30 following entity data: \[B;.*70b,\s*111b,\s*114b,\s*107b,\s*32b,\s*
 await-cmd 30 \bStationCostPricedExactPaidOffer$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}] if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{StationCostTicket:9812}}}].components."minecraft:custom_data"."moddedmc:data" if data entity tester Inventory[{Slot:7b,id:"create:wrench",count:1,components:{"minecraft:custom_data":{StationCostWrench:9812}}}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{StationCostStick:9812}}}] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:schedule"}}] run say StationCostPricedExactPaidOffer
 cmd tp tester 3.5 151 4.5 180 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[3\.5d,\s*151\.0d,\s*4\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[3\.5d,\s*151d,\s*4\.5d\]$ && data get entity tester Pos
 bot look-at 3.5 151.5 2.5
 bot use 3 151 2 south
 cmd tick sprint 8t
@@ -269,7 +269,7 @@ await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ &
 bot hotbar 6
 cmd tp tester -7.5 151 -9.5 90 35
 await 12 \[bot\] teleported to 
-await-cmd 30 following entity data: \[-7\.5d,\s*151\.0d,\s*-9\.5d\]$ && data get entity tester Pos
+await-cmd 30 following entity data: \[-7\.5d,\s*151d,\s*-9\.5d\]$ && data get entity tester Pos
 bot input sneak
 bot look-at -9.5 151.5 -9.5
 bot use -10 151 -10 east
