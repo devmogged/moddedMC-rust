@@ -81,6 +81,9 @@ impl ClientBundlePins {
         if !metadata.is_file() || is_link(&metadata) || metadata.len() > MAX_CLIENT_RECEIPT {
             return Err("invalid prebuilt client bundle receipt".into());
         }
+        if is_hardlinked_receipt(&metadata) {
+            return Err("hardlinked prebuilt client bundle receipt".into());
+        }
         let file = File::open(path).map_err(|error| error.to_string())?;
         let mut bytes = Vec::new();
         file.take(MAX_CLIENT_RECEIPT + 1)
@@ -401,6 +404,9 @@ impl RunArtifacts {
                 {
                     return Err("invalid client build receipt in the client run".into());
                 }
+                if is_hardlinked_receipt(&metadata) {
+                    return Err("hardlinked client build receipt in the client run".into());
+                }
             }
             let destination = self.directory.join("client").join(relative);
             copy_artifacts(&source, &destination, &self.directory, &mut artifacts)
@@ -459,6 +465,21 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Stable receipt custody only: a copied hardlink can disguise outside-run
+/// bytes in a retained report. This is not a concurrent path-replacement guard.
+/// The stable Rust link count is available on Unix; other platforms retain
+/// their existing link/reparse and size checks.
+#[cfg(unix)]
+fn is_hardlinked_receipt(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    metadata.nlink() != 1
+}
+
+#[cfg(not(unix))]
+const fn is_hardlinked_receipt(_: &fs::Metadata) -> bool {
+    false
 }
 
 /// Stop a shared client before its generated run can be removed or replaced.
@@ -869,6 +890,84 @@ mod tests {
         pins.verify(root.path())?;
         fs::write(path, vec![b'x'; 16 * 1024 + 1])?;
         assert!(pins.verify(root.path()).is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlinked_receipts_are_not_verified_or_collected()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("active-client");
+        let report = root.path().join("report");
+        fs::create_dir(&active)?;
+        fs::create_dir(&report)?;
+        let digest = "a".repeat(64);
+        let companion = "b".repeat(40);
+        let testkit = "c".repeat(40);
+        let pins = ClientBundlePins::parse([
+            Some("bundle.zip".into()),
+            Some(digest.clone().into()),
+            Some(companion.clone().into()),
+            Some(testkit.clone().into()),
+        ])?
+        .ok_or("expected prebuilt pins")?;
+        let bundle = serde_json::to_vec(&serde_json::json!({
+            "schema": 1,
+            "origin": "prebuilt-bundle",
+            "bundle_sha256": digest,
+            "companion_commit": companion,
+            "testkit_commit": testkit,
+        }))?;
+        let outside_bundle = root.path().join("outside-bundle.json");
+        let bundle_path = active.join(BUNDLE_RECEIPT);
+        fs::write(&outside_bundle, &bundle)?;
+        fs::hard_link(&outside_bundle, &bundle_path)?;
+        let artifacts = RunArtifacts {
+            directory: report.clone(),
+            client_directory: active.clone(),
+            scenario_root: root.path().join("scenario"),
+        };
+        assert_eq!(
+            pins.verify(&active),
+            Err("hardlinked prebuilt client bundle receipt".into())
+        );
+        assert_eq!(
+            artifacts.collect_client_from(&active),
+            Err("hardlinked client build receipt in the client run".into())
+        );
+        assert!(!report.join("client").join(BUNDLE_RECEIPT).exists());
+        assert_eq!(fs::read(&outside_bundle)?, bundle);
+
+        fs::remove_file(&bundle_path)?;
+        fs::write(&bundle_path, &bundle)?;
+        pins.verify(&active)?;
+        assert_eq!(
+            artifacts.collect_client_from(&active)?,
+            vec![PathBuf::from("client").join(BUNDLE_RECEIPT)]
+        );
+        assert_eq!(fs::read(report.join("client").join(BUNDLE_RECEIPT))?, bundle);
+
+        let build = br#"{"schema":1,"origin":"synthetic-build"}"#;
+        let outside_build = root.path().join("outside-build.json");
+        let build_path = active.join("companion-build.json");
+        fs::write(&outside_build, build)?;
+        fs::hard_link(&outside_build, &build_path)?;
+        assert_eq!(
+            artifacts.collect_client_from(&active),
+            Err("hardlinked client build receipt in the client run".into())
+        );
+        assert!(!report.join("client/companion-build.json").exists());
+        assert_eq!(fs::read(&outside_build)?, build);
+        fs::remove_file(&build_path)?;
+        fs::write(&build_path, build)?;
+        let mut expected = vec![
+            PathBuf::from("client").join(BUNDLE_RECEIPT),
+            PathBuf::from("client/companion-build.json"),
+        ];
+        expected.sort();
+        assert_eq!(artifacts.collect_client_from(&active)?, expected);
+        assert_eq!(fs::read(report.join("client/companion-build.json"))?, build);
         Ok(())
     }
 
