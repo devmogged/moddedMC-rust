@@ -95,8 +95,10 @@ class PatchImportTest(unittest.TestCase):
 
         # Unlike a note, a literal placed-feature ID in another biome's
         # generation step would add membership not witnessed by the release.
-        extra.write_text(json.dumps(dict(unrelated, features=[[], ["minecraft:grass", "demo:flowers"]])),
-                         encoding="utf-8")
+        # Native JSON accepts repeated unrelated keys; they must not hide
+        # the one literal feature list from the local membership review.
+        extra.write_text('{"temperature":0.7,"effects":{"water_color":1,"water_color":2},'
+                         '"features":[[],["minecraft:grass","demo:flowers"]]}', encoding="utf-8")
         previous = self.jar("previous-extra-local.jar")
         report = port_patches.audit(Release(previous), self.port)
         self.assertEqual(report["status"], "review")
@@ -122,6 +124,47 @@ class PatchImportTest(unittest.TestCase):
         self.run_import("--against", str(previous), "--write")
         self.assertEqual(json.loads((self.data / TARGET).read_text())["config"]["tries"], 22)
         self.assertEqual(extra.read_bytes(), unrelated_bytes)
+
+    def test_extra_local_patch_membership_recognizes_default_namespace_and_duplicate_fields(self):
+        # The existing policy can select a minecraft-namespace feature.
+        minecraft_source = SOURCE.replace("demo/", "minecraft/", 1)
+        minecraft_placed = PLACED.replace("demo/", "minecraft/", 1)
+        self.source[minecraft_source] = self.source.pop(SOURCE)
+        self.source[minecraft_placed] = dict(self.source.pop(PLACED), feature="minecraft:patch")
+        self.source[BIOME] = dict(features=[[], ["minecraft:flowers", "minecraft:grass", "minecraft:stone"]])
+        self.policy["features"] = ["minecraft:flowers"]
+        self.rules.write_text(json.dumps(self.policy), encoding="utf-8")
+        self.run_import("--write")
+        extra = self.data / "demo/worldgen/biome/local_alias.json"
+        # Different namespace and duplicated unrelated feature list values
+        # cannot falsely claim the selected canonical feature.
+        unrelated = b'{"features":[["demo:flowers"]],"features":[["minecraft:grass"]],"note":"flowers"}'
+        extra.write_bytes(unrelated)
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        self.assertEqual(extra.read_bytes(), unrelated)
+
+        refused = [
+            (b'{"features":[["flowers"]]}', False),
+            (b'{"effects":{"water_color":1,"water_color":2},"features":[["flowers"]]}', False),
+            (b'{"features":[["flowers"]],"features":[["minecraft:grass"]]}', True),
+            (b'{"features":[["minecraft:grass"]],"features":[["flowers"]]}', True),
+        ]
+        for raw, ambiguous in refused:
+            with self.subTest(raw=raw):
+                extra.write_bytes(raw)
+                report = port_patches.audit(Release(self.jar()), self.port)
+                self.assertEqual(report["status"], "review")
+                self.assertIn("review extra local patch membership", report["reason"])
+                self.assertIn("minecraft:flowers", report["reason"])
+                self.assertEqual("ambiguous duplicate features" in report["reason"], ambiguous)
+                self.assertEqual(extra.read_bytes(), raw)
+
+        # The native loader rejects oversized biome JSON before interpreting
+        # feature fields. Do not treat it as an extra valid attachment.
+        oversized = b'{"features":[["flowers"]]}' + b" " * (8 << 20)
+        extra.write_bytes(oversized)
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        self.assertEqual(extra.read_bytes(), oversized)
 
     def test_previous_release_required_for_updates_and_edits_block_the_batch(self):
         old = self.jar("old.jar")
