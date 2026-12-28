@@ -59,14 +59,19 @@ class CreateSpecialDecorMapTests(unittest.TestCase):
         colors, colors_blob = read_registry("map_colors.json", 1024 * 1024)
         by_id = {}
         by_name = {}
+        target_names = {row[1] for row in TARGETS.values()}
         for color in colors:
             self.assertIs(type(color["id"]), int)
             self.assertIn(color["id"], range(256))
             self.assertIs(type(color["name"]), str)
             self.assertNotIn(color["id"], by_id)
-            self.assertNotIn(color["name"], by_name)
             by_id[color["id"]] = color["name"]
-            by_name[color["name"]] = color["id"]
+            # Reserved IDs 62/63 share the name "none" with ID 0. Names
+            # must be unique for our three target colors, not unrelated IDs.
+            if color["name"] in target_names:
+                self.assertNotIn(color["name"], by_name)
+                by_name[color["name"]] = color["id"]
+        self.assertEqual(set(by_name), target_names)
 
         data, blocks_blob = read_registry("blocks.json", LIMIT)
         donors = {}
