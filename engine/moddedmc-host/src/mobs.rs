@@ -6796,22 +6796,52 @@ mod wolf_health_hydration_tests {
         assert_eq!(native, 8.0);
         for (carrier, attributes, expected) in [
             (&EntityType::WOLF, vec![], false),
-            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, native)], false),
-            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, 28.0)], true),
-            (&EntityType::WOLF, vec![(&Attributes::ATTACK_DAMAGE, 28.0)], false),
-            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, f64::NAN)], false),
-            (&EntityType::WOLF, vec![(&Attributes::MAX_HEALTH, 0.0)], false),
             (
                 &EntityType::WOLF,
-                vec![(&Attributes::MAX_HEALTH, 28.0), (&Attributes::MAX_HEALTH, native)],
+                vec![(&Attributes::MAX_HEALTH, native)],
                 false,
             ),
             (
                 &EntityType::WOLF,
-                vec![(&Attributes::MAX_HEALTH, native), (&Attributes::MAX_HEALTH, 28.0)],
+                vec![(&Attributes::MAX_HEALTH, 28.0)],
                 true,
             ),
-            (&EntityType::COW, vec![(&Attributes::MAX_HEALTH, 28.0)], false),
+            (
+                &EntityType::WOLF,
+                vec![(&Attributes::ATTACK_DAMAGE, 28.0)],
+                false,
+            ),
+            (
+                &EntityType::WOLF,
+                vec![(&Attributes::MAX_HEALTH, f64::NAN)],
+                false,
+            ),
+            (
+                &EntityType::WOLF,
+                vec![(&Attributes::MAX_HEALTH, 0.0)],
+                false,
+            ),
+            (
+                &EntityType::WOLF,
+                vec![
+                    (&Attributes::MAX_HEALTH, 28.0),
+                    (&Attributes::MAX_HEALTH, native),
+                ],
+                false,
+            ),
+            (
+                &EntityType::WOLF,
+                vec![
+                    (&Attributes::MAX_HEALTH, native),
+                    (&Attributes::MAX_HEALTH, 28.0),
+                ],
+                true,
+            ),
+            (
+                &EntityType::COW,
+                vec![(&Attributes::MAX_HEALTH, 28.0)],
+                false,
+            ),
         ] {
             let registration = Registration::new("fixture:wolf-health", carrier, attributes);
             assert_eq!(declares_distinct_wolf_health(&registration), expected);

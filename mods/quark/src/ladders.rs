@@ -29,7 +29,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         config
             .as_ref()
             .and_then(|value| value.get(key))
-            .and_then(serde_json::Value::as_bool) == Some(false)
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
     };
     let enabled = !disabled("enabled");
     let _ = FREESTANDING.set(enabled && !disabled("allowFreestanding"));
@@ -172,7 +173,9 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
     let variants = module_enabled("variant-ladders.json");
-    let freestanding = *FREESTANDING.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let freestanding = *FREESTANDING
+        .get()
+        .ok_or(RegistrationError::InvalidDefinition)?;
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     if !variants {
         // The released block tag belongs to the conditional Variant Ladders
