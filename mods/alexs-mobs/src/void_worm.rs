@@ -716,9 +716,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     if mob.flags() & entities::ENTITY_ALIVE != 0 {
         s.chain.ensure(world, mob, super::worm_parts::VOID);
         portal_tick(world, mob, &mut s, v.position);
-        if mob.age().is_some_and(|age| age == 1 || age % 10 == 0) {
-            refresh_boss_bar(world, mob);
-        }
+        // Tracked bars expire between refreshes. Keep one bar alive so
+        // custom names and health update in place instead of flashing.
+        refresh_boss_bar(world, mob);
         contact(world, mob, &mut s, false);
         mob.change(&EntityChange {
             mask: entities::SET_MOTION,
