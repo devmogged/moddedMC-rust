@@ -78,7 +78,9 @@ client-step 16 slot_click {"slot":1,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":4}
 client assert_result {"pointer":"/slots/1/count","equals":5}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
 client type_text {"text":"@sophisticatedstorage CaMp #rally"}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen {"include_layout":true,"include_focused_edit":true}

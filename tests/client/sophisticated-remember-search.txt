@@ -100,7 +100,9 @@ client close_screen
 client hotbar_select {"slot":3}
 client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
 client-step 20 use {"ticks":1}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
+client read_screen {"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
 client type_text {"text":"Map"}
 client-step 10 wait_ticks {"ticks":10}
 client-step 16 slot_click {"slot":50,"button":0}
@@ -115,7 +117,7 @@ client close_screen
 client hotbar_select {"slot":4}
 client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
 client-step 20 use {"ticks":1}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
 client-step 16 slot_click {"slot":50,"button":0}
@@ -150,7 +152,7 @@ client close_screen
 client hotbar_select {"slot":3}
 client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
 client-step 20 use {"ticks":1}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
 client type_text {"text":"Lantern"}
@@ -193,7 +195,7 @@ client close_screen
 client hotbar_select {"slot":3}
 client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
 client-step 20 use {"ticks":1}
-client screen_click {"dx":-45,"dy":-104}
+client screen_click {"dx":76,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
 client-step 16 slot_click {"slot":50,"button":0}
