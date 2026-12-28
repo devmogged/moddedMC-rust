@@ -585,6 +585,49 @@ class NativeTest(JavaFixture):
         self.assertEqual(entry["effect_providers"][0]["sha256"], Release(provider).sha256)
         script = port_native.scenario(["demo"], linked["items"][0], eat=True).decode()
         self.assertIn('active_effects[{id:"base:warm"}]', script)
+
+        def with_versioned(source, name, versions):
+            candidate = self.root / name
+            candidate.write_bytes(source.read_bytes())
+            with zipfile.ZipFile(candidate, "a") as release:
+                for version, owner in versions:
+                    release.write(self.root / f"{owner}.class", f"META-INF/versions/{version}/{owner}.class")
+            return candidate
+
+        def linked_item(consumer, chosen):
+            (entry, _, items, _), = port_native.release_pairs(
+                [dict(jar=str(consumer))], ("items",), providers=chosen)
+            return entry, items["items"]
+
+        key, = providers
+        # The registrar and direct constructor are exact base-only evidence.
+        # Numeric directory copies conservatively shadow even identical bytes.
+        for version, owner in (("21", "base/Buffs"), ("21", "base/Warm"), ("01", "base/Warm")):
+            name = owner.rsplit("/", 1)[-1]
+            with self.subTest(version=version, owner=owner):
+                provider_shadow = with_versioned(provider, f"provider-{version}-{name}.jar", [(version, owner)])
+                chosen = port_effects.providers([provider_shadow], native)
+                self.assertNotIn(key, chosen)
+                entry, items = linked_item(jar, chosen)
+                self.assertIn("demo:stew", items[1])
+                self.assertNotIn("effect_providers", entry)
+
+                consumer_shadow = with_versioned(jar, f"consumer-{version}-{name}.jar", [(version, owner)])
+                self.assertEqual(port_effects.bindings(providers, Release(consumer_shadow)), {})
+                entry, items = linked_item(consumer_shadow, providers)
+                self.assertIn("demo:stew", items[1])
+                self.assertNotIn("effect_providers", entry)
+
+        unrelated = [("21", "base/Other"), ("review", "base/Buffs"), ("21x", "base/Warm")]
+        clean_provider = with_versioned(provider, "unrelated-provider.jar", unrelated)
+        chosen = port_effects.providers([clean_provider], native)
+        self.assertEqual(dict(chosen), {key: providers[key] | {"sha256": Release(clean_provider).sha256}})
+        clean_consumer = with_versioned(jar, "unrelated-consumer.jar", unrelated)
+        self.assertEqual(port_effects.bindings(chosen, Release(clean_consumer)), {key: "base:warm"})
+        entry, items = linked_item(clean_consumer, chosen)
+        self.assertEqual(items, linked["items"])
+        self.assertEqual(entry["effect_providers"], list(chosen.values()))
+
         with zipfile.ZipFile(jar, "a") as release:
             release.write(self.root / "base/Buffs.class", "base/Buffs.class")
         (entry, _, shadow, _), = port_native.release_pairs(entries, ("items",), providers=providers)
