@@ -1879,7 +1879,6 @@ fn interrupt_downed_activity(id: i32) {
     }
 }
 
-/// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
 // The released downed target-clear scan uses Ivy's full body inflated by 32.
 // Keep the existing target-only action and reject invalid query bounds.
 fn downed_target_candidates(
@@ -1899,6 +1898,7 @@ fn downed_target_candidates(
     query(min, max, ivy, moddedmc_api::abi::ENTITY_NON_LIVING)
 }
 
+/// IvyTheDragonMerchant.tickDownedState, including the stock-client animation and revive timer.
 pub fn downed_tick(world: World<'_>, ivy: Entity<'_>) {
     let mut state = downed_state(ivy);
     water_clutch(world, ivy, state.downed);
