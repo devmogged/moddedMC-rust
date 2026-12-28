@@ -200,6 +200,66 @@ class FilterTest(unittest.TestCase):
             self.assertNotIn('recipe/old.json', rust.read_text())
             self.assertIn('recipe/new.json', rust.read_text())
 
+    def test_package_prerequisite_requires_a_real_serializer_identity(self):
+        path = "data/demo/recipe/serializer.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        expected = {path.removeprefix("data/"): ("mod", "addon")}
+        missing = object()
+        for serializer in (missing, None, [], {}, True, 1, ""):
+            for retained in (False, True):
+                with self.subTest(serializer=serializer, retained=retained):
+                    raw = recipe(ADDON)
+                    if serializer is missing:
+                        raw.pop("type")
+                    else:
+                        raw["type"] = serializer
+                    native = dict(raw)
+                    if not retained:
+                        native.pop("neoforge:conditions")
+                    jar = self.archive(self.root / "serializer.jar", {path: raw})
+                    local.write_text(json.dumps(native))
+                    release = port_jar.Release(jar, normalize=False)
+                    with self.assertRaisesRegex(ValueError, "invalid release and port recipe serializer"):
+                        port_filters.prerequisite_paths(release, self.root, set())
+
+        # Ordinary valid and custom identities retain the existing gate rules.
+        for serializer in ("minecraft:crafting_shapeless", "demo:custom_crafting"):
+            raw = dict(recipe(ADDON), type=serializer)
+            jar = self.archive(self.root / "serializer.jar", {path: raw})
+            release = port_jar.Release(jar, normalize=False)
+            for retained in (False, True):
+                native = dict(raw)
+                if not retained:
+                    native.pop("neoforge:conditions")
+                local.write_text(json.dumps(native))
+                self.assertEqual(port_filters.prerequisite_paths(release, self.root, set()), expected)
+            local.write_text(json.dumps(dict(native, type="demo:different")))
+            with self.assertRaisesRegex(ValueError, "release and port recipe serializers differ"):
+                port_filters.prerequisite_paths(release, self.root, set())
+
+    def test_invalid_equal_serializer_refuses_generated_package_gate_write(self):
+        path = "data/demo/recipe/serializer.json"
+        local = self.root / "resources" / path
+        local.parent.mkdir(parents=True)
+        jar = self.archive(self.root / "serializer.jar", {path: recipe(ADDON)})
+        local.write_text(json.dumps(PAPER))
+        args = [str(jar), "--port", str(self.root), "--package-prerequisites", "--write"]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(port_filters.main(args), 0)
+        rust = self.root / port_filters.OUTPUT
+        prior = rust.read_bytes()
+        self.archive(jar, {path: dict(recipe(ADDON), type=None)})
+        local.write_text(json.dumps(dict(PAPER, type=None)))
+        local_prior = local.read_bytes()
+        jar_prior = jar.read_bytes()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(port_filters.main(args), 2)
+        self.assertIn("invalid release and port recipe serializer", errors.getvalue())
+        self.assertEqual(rust.read_bytes(), prior)
+        self.assertEqual(local.read_bytes(), local_prior)
+        self.assertEqual(jar.read_bytes(), jar_prior)
+
     def test_stripped_crafting_prerequisite_requires_same_reviewed_output_count(self):
         path = "data/demo/recipe/counted.json"
         local = self.root / "resources" / path
