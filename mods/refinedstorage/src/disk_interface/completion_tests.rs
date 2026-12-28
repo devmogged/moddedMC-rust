@@ -235,3 +235,134 @@ fn paid_item_insert_with_full_tray_keeps_cartridge_until_space() -> Result<(), &
     );
     Ok(())
 }
+
+fn marked_fluid_disk(marker: i32, water: u64, lava: u64) -> Option<Stack> {
+    let bytes = fastnbt::to_bytes(&fastnbt::nbt!({
+        "id": "refinedstorage:64b_fluid_storage_disk",
+        "count": 1i32,
+        "components": {"minecraft:custom_data": {"CompletionDisk": marker}}
+    }))
+    .ok()?;
+    let original = Stack::parse(&bytes)?;
+    let mut contents = disk::Disk::empty(disk::Tier::Fluid64);
+    for (id, amount) in [("minecraft:water", water), ("minecraft:lava", lava)] {
+        if amount != 0 {
+            contents.fluids.push(fluid_storage::Record {
+                resource: Resource {
+                    id: id.into(),
+                    components: Compound::new(),
+                },
+                amount,
+            });
+        }
+    }
+    disk::replace_cartridge_contents(&original, &contents)
+}
+
+#[test]
+fn paid_fluid_insert_completes_with_filtered_remainder() -> Result<(), &'static str> {
+    let full = marked_fluid_disk(1, 2_000, 1_000).ok_or("full")?;
+    let partial = marked_fluid_disk(1, 1_000, 1_000).ok_or("partial")?;
+    let completed = marked_fluid_disk(1, 0, 1_000).ok_or("completed")?;
+    let other = marked_fluid_disk(2, 0, 0).ok_or("other")?;
+    let mut state = Interface::default();
+    state.policy.allowlist = true;
+    state.fluid_filters[0] = Some(Resource {
+        id: "minecraft:water".into(),
+        components: Compound::new(),
+    });
+    state.disks[0] = Some(full);
+    state.disks[3] = Some(other.clone());
+
+    let paid = state.prepare_work(|_, _, _| InputResult::Transfer(partial.clone(), 7));
+    assert_eq!(paid, Some(Some(7)));
+    assert!(
+        state.disks[0]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == partial.raw)
+    );
+    assert!(state.disks[4].is_none());
+
+    let paid = state.prepare_work(|_, _, _| InputResult::Transfer(completed.clone(), 8));
+    assert_eq!(paid, Some(Some(8)));
+    assert!(state.disks[0].is_none());
+    assert!(
+        state.disks[3]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == other.raw)
+    );
+    assert!(
+        state.disks[4]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == completed.raw)
+    );
+    assert!(state.disks[5].is_none());
+    assert_eq!(state.disks.iter().flatten().count(), 2);
+    let contents = disk::load_cartridge(state.disks[4].as_ref().ok_or("output")?)
+        .ok_or("contents")?;
+    assert_eq!(contents.fluids.len(), 1);
+    assert_eq!(contents.fluids[0].resource.id, "minecraft:lava");
+    assert_eq!(contents.fluids[0].amount, 1_000);
+    Ok(())
+}
+
+#[test]
+fn paid_fluid_insert_with_full_tray_keeps_cartridge_until_space() -> Result<(), &'static str> {
+    let full = marked_fluid_disk(1, 1_000, 0).ok_or("full")?;
+    let empty = marked_fluid_disk(1, 0, 0).ok_or("empty")?;
+    let mut state = Interface::default();
+    state.disks[0] = Some(full);
+    for (slot, disk) in state.disks.iter_mut().enumerate().skip(INPUTS) {
+        *disk = Some(marked_fluid_disk(slot as i32, 0, 0).ok_or("output")?);
+    }
+    let tray = state.disks[INPUTS..].to_vec();
+    let paid = state.prepare_work(|_, _, _| InputResult::Transfer(empty.clone(), 9));
+    assert_eq!(paid, Some(Some(9)));
+    assert!(
+        state.disks[0]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == empty.raw)
+    );
+    assert!(
+        state.disks[INPUTS..]
+            .iter()
+            .zip(&tray)
+            .all(|(left, right)| {
+                left.as_ref()
+                    .zip(right.as_ref())
+                    .is_some_and(|(left, right)| left.raw == right.raw)
+            })
+    );
+    state.disks[4] = None;
+    assert_eq!(
+        state.prepare_work(|_, _, _| InputResult::<u32>::Ready),
+        Some(None)
+    );
+    assert!(state.disks[0].is_none());
+    assert!(
+        state.disks[4]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == empty.raw)
+    );
+
+    // This insert-only correction must not change the existing extract-mode
+    // partial-transfer publication path, even when the disk becomes full.
+    let before = marked_fluid_disk(3, 63_000, 0).ok_or("extract input")?;
+    let full = marked_fluid_disk(3, 64_000, 0).ok_or("extract full")?;
+    let mut state = Interface {
+        extract: true,
+        ..Default::default()
+    };
+    state.disks[0] = Some(before);
+    assert_eq!(
+        state.prepare_work(|_, _, _| InputResult::Transfer(full.clone(), 10)),
+        Some(Some(10))
+    );
+    assert!(
+        state.disks[0]
+            .as_ref()
+            .is_some_and(|stack| stack.raw == full.raw)
+    );
+    assert!(state.disks[4].is_none());
+    Ok(())
+}
