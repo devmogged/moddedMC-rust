@@ -553,7 +553,9 @@ pub(crate) fn apply(
             return Some(false);
         }
         if compressed {
-            if !crate::compression::feeding_pair_allowed(upgrades.iter().flatten()) {
+            if !crate::compression::feeding_pair_allowed(upgrades.iter().flatten())
+                || !crate::compression::alchemy_pair_allowed(upgrades.iter().flatten())
+            {
                 return Some(false);
             }
             let limit = proposed_limit(container.storage, &upgrades);
