@@ -1225,7 +1225,10 @@ fn legacy_exporter_card_preserves_absent_schedule_and_applies_explicit_modes() {
     target.upgrades.push(stack.clone());
     let mut original = Compound::new();
     target.encode(&mut original).unwrap();
-    original.insert("synthetic_witness".into(), Value::String("retain target".into()));
+    original.insert(
+        "synthetic_witness".into(),
+        Value::String("retain target".into()),
+    );
 
     for (mode, index, expected_mode, expected_index) in [
         (None, None, Scheduling::RoundRobin, 4),
@@ -1256,13 +1259,19 @@ fn legacy_exporter_card_preserves_absent_schedule_and_applies_explicit_modes() {
         for paid in [false, true] {
             let mut root = original.clone();
             let mut offered = 0;
-            apply(&card, kind, Role::Exporter, &mut root, |desired, install| {
-                offered += 1;
-                assert!(desired.same_item(&speed));
-                if paid {
-                    assert!(install(desired));
-                }
-            })
+            apply(
+                &card,
+                kind,
+                Role::Exporter,
+                &mut root,
+                |desired, install| {
+                    offered += 1;
+                    assert!(desired.same_item(&speed));
+                    if paid {
+                        assert!(install(desired));
+                    }
+                },
+            )
             .unwrap();
             assert_eq!(offered, 1);
             let mut expected = Port::decode(&card.config, true).unwrap();
