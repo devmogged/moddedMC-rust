@@ -1,0 +1,51 @@
+# Manual stock paired command acceptance fixture for issue #6. Unrun.
+# Seed/command and the two known staircase witness rows follow the existing fortress scene.
+seed 20261120
+area 0 150 0 0 150 0
+gamerules deterministic
+start
+cmd execute in minecraft:the_nether run seed
+expect Seed: \[20261120\]$
+cmd execute in minecraft:the_nether run forceload add 976 240 1151 383
+tick 200
+cmd execute in minecraft:the_nether if loaded 1074 64 258
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 1060 68 352
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if loaded 1052 61 364
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+
+# Clear only matching historical roof/stair witnesses, never unrelated cells.
+# Already-air is valid. An unrelated block remains, preventing command admission.
+cmd execute in minecraft:the_nether if block 1060 68 352 minecraft:nether_bricks run setblock 1060 68 352 minecraft:air
+cmd execute in minecraft:the_nether if block 1060 63 352 minecraft:nether_brick_stairs run setblock 1060 63 352 minecraft:air
+cmd execute in minecraft:the_nether if block 1052 61 364 minecraft:nether_bricks run setblock 1052 61 364 minecraft:air
+cmd execute in minecraft:the_nether if block 1052 56 364 minecraft:nether_brick_stairs run setblock 1052 56 364 minecraft:air
+tick 20
+cmd execute in minecraft:the_nether if block 1060 68 352 minecraft:air
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1060 63 352 minecraft:air
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1052 61 364 minecraft:air
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1052 56 364 minecraft:air
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+
+# Guard the exact historical command on all loaded/air prerequisites.
+# Do not place/fill any expected fortress blocks by hand.
+cmd execute in minecraft:the_nether if loaded 1074 64 258 if loaded 1060 68 352 if loaded 1052 61 364 if block 1060 68 352 minecraft:air if block 1060 63 352 minecraft:air if block 1052 61 364 minecraft:air if block 1052 56 364 minecraft:air positioned 1074 64 258 run place structure minecraft:fortress
+expect [Pp]laced structure .*fortress
+tick 20
+cmd execute in minecraft:the_nether if block 1060 68 352 minecraft:nether_bricks
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1060 63 352 minecraft:nether_brick_stairs
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1058 64 352 minecraft:nether_brick_fence
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1052 61 364 minecraft:nether_bricks
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1052 56 364 minecraft:nether_brick_stairs
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+cmd execute in minecraft:the_nether if block 1052 57 362 minecraft:nether_brick_fence
+expect ^(?:\[[^\r\n]+\]: System chat: )?Test passed$
+stop
