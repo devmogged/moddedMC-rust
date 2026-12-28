@@ -324,8 +324,10 @@ await 15 ^\[bot\] did: hotbar 8$
 await-cmd 30 \bLICTOL_REAL_SWORD_INITIAL_SEVEN$ && execute if entity @a[name=lickeeper,gamemode=survival,limit=1] if data entity lickeeper {SelectedItemSlot:8} if data entity lickeeper Inventory[{Slot:8b,id:"minecraft:iron_sword",count:1,components:{"minecraft:custom_data":{LicTolerancePaid:958109},"minecraft:damage":7}}] if data entity @e[type=alexscaves:licowitch,tag=lictol_long_lic,limit=1] {NoAI:1b,OnGround:1b} run say LICTOL_REAL_SWORD_INITIAL_SEVEN
 bot look-at 1032.5 151.1 1044.5
 await 15 ^\[bot\] did: look-at 1032\.5 151\.1 1044\.5$
-bot attack minecraft:witch 1032.5 150 1044.5
-await 15 ^\[bot\] did: attack minecraft:witch 1032\.5 150 1044\.5$
+bot expect entity-within 25 minecraft:witch near 1032.5 150 1044.5 within 0.25 count 1
+await 30 ^\[bot\] expect entity ok minecraft:witch near 1032\.5 150 1044\.5 within 0\.25 count 1 \(1 visible\)$
+bot attack minecraft:witch 1032.5 160 1044.5
+await 15 ^\[bot\] did: attack minecraft:witch 1032\.5 160 1044\.5$
 cmd tick sprint 1t
 await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
 cmd tick freeze
