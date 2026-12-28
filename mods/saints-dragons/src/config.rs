@@ -199,7 +199,10 @@ pub fn dragonlord_jump_velocity() -> f64 {
 fn dragonlord_jump_velocity_from(root: Option<&Value>) -> f64 {
     root.and_then(|root| root.get("dragonlordDoubleJumpVerticalVelocity"))
         .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|n| n as f64)))
-        .filter(|v| (0.0..=10.0).contains(v))
+        .filter(|v| v.is_finite())
+        // ClothDoubleValue.get uses Math.max(0.0, Math.min(10.0, value)),
+        // including positive zero for a configured negative zero.
+        .map(|v| if v <= 0.0 { 0.0 } else { v.min(10.0) })
         .unwrap_or(0.85)
 }
 
@@ -362,6 +365,49 @@ fn spawn_settings_from(
     let max = bounded(&format!("{name}MaxGroupSize"), max, 1, 10);
     let min = bounded(&format!("{name}MinGroupSize"), min, 1, 10).min(max);
     (weight > 0).then_some((weight, min, max))
+}
+
+#[cfg(test)]
+mod dragonlord_jump_settings_tests {
+    use super::*;
+
+    #[test]
+    fn finite_jump_velocity_clamps_to_released_bounds_and_positive_zero() {
+        for (raw, expected) in [
+            ("-1", 0.0_f64),
+            ("-0.0", 0.0),
+            ("0", 0.0),
+            ("0.85", 0.85),
+            ("3.25", 3.25),
+            ("10", 10.0),
+            ("11.0", 10.0),
+            ("1e300", 10.0),
+        ] {
+            let input = format!("dragonlordDoubleJumpVerticalVelocity = {raw}");
+            let data = toml::from_str::<Value>(&input).unwrap();
+            assert_eq!(
+                dragonlord_jump_velocity_from(Some(&data)).to_bits(),
+                expected.to_bits()
+            );
+        }
+    }
+
+    #[test]
+    fn unavailable_or_nonfinite_jump_velocity_keeps_existing_default() {
+        assert_eq!(dragonlord_jump_velocity_from(None), 0.85);
+        for raw in [
+            "",
+            "other = 2",
+            "dragonlordDoubleJumpVerticalVelocity = true",
+            "dragonlordDoubleJumpVerticalVelocity = '9'",
+            "dragonlordDoubleJumpVerticalVelocity = nan",
+            "dragonlordDoubleJumpVerticalVelocity = inf",
+            "dragonlordDoubleJumpVerticalVelocity = -inf",
+        ] {
+            let data = toml::from_str::<Value>(raw).unwrap();
+            assert_eq!(dragonlord_jump_velocity_from(Some(&data)), 0.85);
+        }
+    }
 }
 
 #[cfg(test)]
