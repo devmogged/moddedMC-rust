@@ -32,5 +32,10 @@ recipe. The existing additive water-cauldron item tag supplies the matching
 dyed-item wash route. This recipe is a native resource adaptation, not a
 copied original recipe or a claim about the separate dyeable Item Frame module.
 
+The enabled Variant Ladders / Enhanced Ladders survival group and one-tick
+support-loss behavior follow Quark 4.1-490. The block ladder tag is retained
+from that release's conditional Variant Ladders datapack; the two native
+opt-in aliases select its existing engine placement and scheduling route.
+
 This adaptation is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0
 Unported. The complete license text is in `LICENSE.md`.

@@ -8,22 +8,32 @@ use moddedmc_api::{
     content::{Block, Content, State, WorldExtension},
     effects::{self, SOUND_BLOCKS},
     interaction::PreUseRay,
-    items, tags, worldgen_lookup,
+    items, resources, tags, worldgen_lookup,
 };
 
 use crate::{CONTENT, IDENTITY, exchange, module_enabled};
 
 static DROP_DOWN: OnceLock<()> = OnceLock::new();
+static FREESTANDING: OnceLock<bool> = OnceLock::new();
+
+const LADDER_MEMBERS: &str = "moddedmc:tags/block/freestanding_ladder_members.json";
+const LADDER_ENABLED: &str = "moddedmc:tags/block/freestanding_ladders.json";
+const RELEASED_BLOCK_TAG: &str = "quark:tags/block/ladders.json";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let config = std::fs::read(moddedmc_api::data_dir().join("enhanced-ladders.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
-    if config.is_some_and(|value| {
-        ["enabled", "allowDroppingDown"]
-            .iter()
-            .any(|key| value.get(key).and_then(serde_json::Value::as_bool) == Some(false))
-    }) {
+    resources::require()?.require_pack_resource_filter()?;
+    let disabled = |key| {
+        config
+            .as_ref()
+            .and_then(|value| value.get(key))
+            .and_then(serde_json::Value::as_bool) == Some(false)
+    };
+    let enabled = !disabled("enabled");
+    let _ = FREESTANDING.set(enabled && !disabled("allowFreestanding"));
+    if !enabled || disabled("allowDroppingDown") {
         return Ok(());
     }
     content.require_extension(WorldExtension::DescribeState)?;
@@ -161,7 +171,20 @@ pub(crate) fn register(
     physics: BlockPhysics,
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
-    if module_enabled("variant-ladders.json") {
+    let variants = module_enabled("variant-ladders.json");
+    let freestanding = *FREESTANDING.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if !variants {
+        // The released block tag belongs to the conditional Variant Ladders
+        // pack. Preserve unopted native support behavior when that pack is off.
+        for resource in [RELEASED_BLOCK_TAG, LADDER_MEMBERS, LADDER_ENABLED] {
+            resources.disable_pack_resource(registry, resource)?;
+        }
+    } else if !freestanding {
+        // The membership still selects ordinary backed-only support.
+        resources.disable_pack_resource(registry, LADDER_ENABLED)?;
+    }
+    if variants {
         for (wood, display_name) in WOODS {
             register_wood(
                 content,

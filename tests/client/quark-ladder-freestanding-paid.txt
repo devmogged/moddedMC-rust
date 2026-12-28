@@ -1,0 +1,378 @@
+# packages: quark.mmc
+# Quark released Enhanced Ladders, with Variant Ladders enabled. Real marked paid ordinary mixed placement, distinct same-material downward use, backed mismatch, exact one-tick support cascade, real ordinary drops and cold custody. Controlled backing edits are support preimages, not player mining. No variant-off or unrelated ladder claim.
+seed 8149
+area 0 149 0 15 159 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/quark-freestanding-ladders/enabled.json quark/variant-ladders.json
+config-file ../fixtures/quark-freestanding-ladders/enabled.json quark/enhanced-ladders.json
+start
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 0 tick\(s\)$
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 5 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
+expect ^Test passed$
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 159 15 minecraft:air
+cmd setworldspawn 1 150 1
+cmd setblock 4 154 5 minecraft:smooth_stone
+cmd setblock 8 154 5 minecraft:smooth_stone
+cmd setblock 12 154 5 minecraft:smooth_stone
+cmd setblock 13 153 4 minecraft:smooth_stone
+cmd setblock 4 154 11 minecraft:smooth_stone
+cmd setblock 8 152 11 minecraft:smooth_stone
+cmd setblock 12 152 11 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 1.5 150 1.5 0 0
+client wait_position {"pos":[1.5,150,1.5],"tolerance":0.01}
+tick 24
+completed-clock
+cmd time query gametime
+expect ^The game time is 29 tick\(s\)$
+cmd item replace entity TestClient hotbar.0 with quark:spruce_ladder[minecraft:custom_data={LadderOffer:814901}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:ladder[minecraft:custom_data={LadderOffer:814902}] 1
+cmd item replace entity TestClient hotbar.2 with quark:iron_ladder[minecraft:custom_data={LadderOffer:814903}] 1
+cmd item replace entity TestClient hotbar.3 with quark:jungle_ladder[minecraft:custom_data={LadderOffer:814904}] 1
+cmd item replace entity TestClient hotbar.4 with quark:jungle_ladder[minecraft:custom_data={LadderOffer:814905}] 1
+cmd item replace entity TestClient hotbar.5 with quark:spruce_ladder[minecraft:custom_data={LadderOffer:814906}] 1
+cmd item replace entity TestClient hotbar.6 with quark:birch_ladder[minecraft:custom_data={LadderOffer:814907}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814901}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814902}}}] if data entity TestClient Inventory[{Slot:2b,id:"quark:iron_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814903}}}] if data entity TestClient Inventory[{Slot:3b,id:"quark:jungle_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814904}}}] if data entity TestClient Inventory[{Slot:4b,id:"quark:jungle_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814905}}}] if data entity TestClient Inventory[{Slot:5b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814906}}}] if data entity TestClient Inventory[{Slot:6b,id:"quark:birch_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814907}}}] unless data entity TestClient Inventory[7] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] if block 4 154 5 minecraft:smooth_stone if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 minecraft:air if block 8 154 5 minecraft:smooth_stone if block 8 154 4 minecraft:air if block 8 153 4 minecraft:air if block 12 154 5 minecraft:smooth_stone if block 12 154 4 minecraft:air if block 13 153 4 minecraft:smooth_stone if block 12 153 4 minecraft:air run say QLAD_ACTIVE_FUNDING
+expect \bQLAD_ACTIVE_FUNDING$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd tp TestClient 4.5 150 2.5 0 0
+client wait_position {"pos":[4.5,150,2.5],"tolerance":0.01}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814901}}}] if data entity TestClient {SelectedItemSlot:0} if block 4 154 5 minecraft:smooth_stone if block 4 154 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_TOP_PAID_PRE
+expect \bQLAD_MIXED_TOP_PAID_PRE$
+client look_at {"pos":[4.5,154.5,5.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 41 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_TOP_PAID_POST
+expect \bQLAD_MIXED_TOP_PAID_POST$
+# Different held material forces ordinary placement; the clicked upper ladder's underside is the real hit, and the new rung has no wall support.
+cmd tp TestClient 4.5 150 4.9375 0 -90
+client wait_position {"pos":[4.5,150,4.9375],"tolerance":0.01}
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814902}}}] if data entity TestClient {SelectedItemSlot:1} if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:air if block 4 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_VANILLA_PAID_PRE
+expect \bQLAD_MIXED_VANILLA_PAID_PRE$
+client look_at {"pos":[4.5,154.01,4.9375]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 53 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:1b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_VANILLA_PAID_POST
+expect \bQLAD_MIXED_VANILLA_PAID_POST$
+cmd tp TestClient 4.5 150 4.9375 0 -90
+client wait_position {"pos":[4.5,150,4.9375],"tolerance":0.01}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"quark:iron_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814903}}}] if data entity TestClient {SelectedItemSlot:2} if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 minecraft:air if block 4 152 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_IRON_PAID_PRE
+expect \bQLAD_MIXED_IRON_PAID_PRE$
+client look_at {"pos":[4.5,153.01,4.9375]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,153,4]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 65 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:2b}] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 4 153 5 minecraft:air if block 4 152 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MIXED_IRON_PAID_POST
+expect \bQLAD_MIXED_IRON_PAID_POST$
+cmd tp TestClient 8.5 150 2.5 0 0
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.01}
+client hotbar_select {"slot":3}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:3b,id:"quark:jungle_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814904}}}] if data entity TestClient {SelectedItemSlot:3} if block 8 154 5 minecraft:smooth_stone if block 8 154 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_TOP_PAID_PRE
+expect \bQLAD_SAME_TOP_PAID_PRE$
+client look_at {"pos":[8.5,154.5,5.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,154,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 77 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:3b}] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_TOP_PAID_POST
+expect \bQLAD_SAME_TOP_PAID_POST$
+# Matching material intentionally exercises the existing ordinary downward interaction, which consults the same survival rule before real payment.
+cmd tp TestClient 8.5 150 2.5 0 0
+client wait_position {"pos":[8.5,150,2.5],"tolerance":0.01}
+client hotbar_select {"slot":4}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:4b,id:"quark:jungle_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814905}}}] if data entity TestClient {SelectedItemSlot:4} if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 minecraft:air if block 8 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_DOWNWARD_PAID_PRE
+expect \bQLAD_SAME_DOWNWARD_PAID_PRE$
+client look_at {"pos":[8.5,154.5,4.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,154,4]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 89 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:4b}] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 5 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_SAME_DOWNWARD_PAID_POST
+expect \bQLAD_SAME_DOWNWARD_PAID_POST$
+cmd tp TestClient 12.5 150 2.5 0 0
+client wait_position {"pos":[12.5,150,2.5],"tolerance":0.01}
+client hotbar_select {"slot":5}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:5b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814906}}}] if data entity TestClient {SelectedItemSlot:5} if block 12 154 5 minecraft:smooth_stone if block 12 154 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_TOP_PAID_PRE
+expect \bQLAD_MISMATCH_TOP_PAID_PRE$
+client look_at {"pos":[12.5,154.5,5.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,154,5]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 101 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:5b}] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_TOP_PAID_POST
+expect \bQLAD_MISMATCH_TOP_PAID_POST$
+# This lower rung is separately wall-backed on the east, so its actual west-facing placement is legal even under a north-facing top.
+cmd tp TestClient 10.5 150 4.5 -90 0
+client wait_position {"pos":[10.5,150,4.5],"tolerance":0.01}
+client hotbar_select {"slot":6}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:6b,id:"quark:birch_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814907}}}] if data entity TestClient {SelectedItemSlot:6} if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 13 153 4 minecraft:smooth_stone if block 12 153 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_BACKED_PAID_PRE
+expect \bQLAD_MISMATCH_BACKED_PAID_PRE$
+client look_at {"pos":[13.01,153.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,153,4]}
+client assert_result {"pointer":"/target/face","equals":"west"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 113 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:6b}] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 quark:birch_ladder[facing=west,waterlogged=false] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_MISMATCH_BACKED_PAID_POST
+expect \bQLAD_MISMATCH_BACKED_PAID_POST$
+cmd tp TestClient 1.5 150 1.5 0 0
+client wait_position {"pos":[1.5,150,1.5],"tolerance":0.01}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 quark:birch_ladder[facing=west,waterlogged=false] if block 4 153 5 minecraft:air if block 4 152 5 minecraft:air if block 8 153 5 minecraft:air unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_ACTIVE_PAID_ALL
+expect \bQLAD_ACTIVE_PAID_ALL$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 113 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1.5 150 1.5 0 0
+client wait_position {"pos":[1.5,150,1.5],"tolerance":0.01}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 118 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 quark:birch_ladder[facing=west,waterlogged=false] if block 4 153 5 minecraft:air if block 4 152 5 minecraft:air if block 8 153 5 minecraft:air unless data entity TestClient Inventory[0] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15] run say QLAD_ACTIVE_COLD_PAID_ALL
+expect \bQLAD_ACTIVE_COLD_PAID_ALL$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+# Controlled support edit, not a mining/tool claim. Facing mismatch cannot substitute for the removed wall.
+cmd setblock 13 153 4 minecraft:air
+completed-clock
+cmd time query gametime
+expect ^The game time is 118 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 minecraft:air if block 13 153 4 minecraft:air if block 4 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] run say QLAD_MISMATCH_IMMEDIATE_DROP
+expect \bQLAD_MISMATCH_IMMEDIATE_DROP$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+# Remove only the top wall while frozen. The top drops now; the next rung and its child must remain until their own scheduled ticks.
+cmd setblock 4 154 5 minecraft:air
+completed-clock
+cmd time query gametime
+expect ^The game time is 118 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 154 5 minecraft:air if block 4 153 4 minecraft:ladder[facing=north,waterlogged=false] if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_MIXED_TOP_DROP_ONLY
+expect \bQLAD_MIXED_TOP_DROP_ONLY$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 2$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 119 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 quark:iron_ladder[facing=north,waterlogged=false] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_MIXED_FIRST_SCHEDULED_DROP
+expect \bQLAD_MIXED_FIRST_SCHEDULED_DROP$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 3$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+tick 1
+completed-clock
+cmd time query gametime
+expect ^The game time is 120 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 minecraft:air if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_MIXED_SECOND_SCHEDULED_DROP
+expect \bQLAD_MIXED_SECOND_SCHEDULED_DROP$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+# Preserve the separately proven same-material column as an ordinary backed column before turning freestanding off. This adds support only; no new ladder or item.
+cmd setblock 8 153 5 minecraft:smooth_stone
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 5 minecraft:smooth_stone if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_ACTIVE_SAME_BACKED_BEFORE_CONFIG
+expect \bQLAD_ACTIVE_SAME_BACKED_BEFORE_CONFIG$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 4$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+config-update ../fixtures/quark-freestanding-ladders/freestanding-disabled.json quark/enhanced-ladders.json
+client assert_no_render_errors
+client disconnect
+restart
+cmd forceload add 0 0 15 15
+completed-clock
+cmd time query gametime
+expect ^The game time is 120 tick\(s\)$
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1.5 150 1.5 0 0
+client wait_position {"pos":[1.5,150,1.5],"tolerance":0.01}
+tick 5
+completed-clock
+cmd time query gametime
+expect ^The game time is 125 tick\(s\)$
+cmd execute if loaded 0 149 0 if loaded 15 159 15 if loaded 4 154 4 if loaded 12 153 4 if loaded 4 154 10
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 minecraft:air if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 5 minecraft:smooth_stone if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 minecraft:air if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] unless data entity TestClient Inventory[0] run say QLAD_DISABLED_COLD_CUSTODY
+expect \bQLAD_DISABLED_COLD_CUSTODY$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+cmd item replace entity TestClient hotbar.0 with quark:spruce_ladder[minecraft:custom_data={LadderOffer:814908}] 1
+cmd item replace entity TestClient hotbar.1 with minecraft:ladder[minecraft:custom_data={LadderOffer:814909}] 1
+cmd item replace entity TestClient hotbar.2 with quark:spruce_ladder[minecraft:custom_data={LadderOffer:814910}] 1
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814908}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] unless data entity TestClient Inventory[3] if block 4 154 11 minecraft:smooth_stone if block 4 154 10 minecraft:air if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] run say QLAD_DISABLED_FUNDING
+expect \bQLAD_DISABLED_FUNDING$
+cmd tp TestClient 4.5 150 8.5 0 0
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.01}
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:0b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814908}}}] if data entity TestClient {SelectedItemSlot:0} if block 4 154 11 minecraft:smooth_stone if block 4 154 10 minecraft:air if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_BACKED_TOP_PAID_PRE
+expect \bQLAD_DISABLED_BACKED_TOP_PAID_PRE$
+client look_at {"pos":[4.5,154.5,11.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,11]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 137 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:0b}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_BACKED_TOP_PAID_POST
+expect \bQLAD_DISABLED_BACKED_TOP_PAID_POST$
+cmd tp TestClient 4.5 150 10.9375 0 -90
+client wait_position {"pos":[4.5,150,10.9375],"tolerance":0.01}
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] if data entity TestClient {SelectedItemSlot:1} if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_MIXED_REFUSED_PRE
+expect \bQLAD_DISABLED_MIXED_REFUSED_PRE$
+client look_at {"pos":[4.5,154.01,10.9375]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,10]}
+client assert_result {"pointer":"/target/face","equals":"down"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 149 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_MIXED_REFUSED_POST
+expect \bQLAD_DISABLED_MIXED_REFUSED_POST$
+cmd tp TestClient 4.5 150 8.5 0 0
+client wait_position {"pos":[4.5,150,8.5],"tolerance":0.01}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] if data entity TestClient {SelectedItemSlot:2} if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_SAME_REFUSED_PRE
+expect \bQLAD_DISABLED_SAME_REFUSED_PRE$
+client look_at {"pos":[4.5,154.5,10.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,154,10]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 161 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] run say QLAD_DISABLED_SAME_REFUSED_POST
+expect \bQLAD_DISABLED_SAME_REFUSED_POST$
+cmd tp TestClient 8.5 150 8.5 0 0
+client wait_position {"pos":[8.5,150,8.5],"tolerance":0.01}
+client hotbar_select {"slot":1}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814909}}}] if data entity TestClient {SelectedItemSlot:1} if block 8 152 11 minecraft:smooth_stone if block 8 152 10 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] run say QLAD_DISABLED_VANILLA_BACKED_PAID_PRE
+expect \bQLAD_DISABLED_VANILLA_BACKED_PAID_PRE$
+client look_at {"pos":[8.5,152.5,11.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,11]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 173 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:1b}] if block 8 152 10 minecraft:ladder[facing=north,waterlogged=false] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] run say QLAD_DISABLED_VANILLA_BACKED_PAID_POST
+expect \bQLAD_DISABLED_VANILLA_BACKED_PAID_POST$
+cmd tp TestClient 12.5 150 8.5 0 0
+client wait_position {"pos":[12.5,150,8.5],"tolerance":0.01}
+client hotbar_select {"slot":2}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient Inventory[{Slot:2b,id:"quark:spruce_ladder",count:1,components:{"minecraft:custom_data":{LadderOffer:814910}}}] if data entity TestClient {SelectedItemSlot:2} if block 12 152 11 minecraft:smooth_stone if block 12 152 10 minecraft:air run say QLAD_DISABLED_VARIANT_BACKED_PAID_PRE
+expect \bQLAD_DISABLED_VARIANT_BACKED_PAID_PRE$
+client look_at {"pos":[12.5,152.5,11.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,152,11]}
+client assert_result {"pointer":"/target/face","equals":"north"}
+client-step 12 use {"ticks":1}
+completed-clock
+cmd time query gametime
+expect ^The game time is 185 tick\(s\)$
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] unless data entity TestClient Inventory[{Slot:2b}] if block 12 152 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 8 152 10 minecraft:ladder[facing=north,waterlogged=false] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air run say QLAD_DISABLED_VARIANT_BACKED_PAID_POST
+expect \bQLAD_DISABLED_VARIANT_BACKED_PAID_POST$
+cmd tp TestClient 1.5 150 1.5 0 0
+client wait_position {"pos":[1.5,150,1.5],"tolerance":0.01}
+cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if block 4 154 4 minecraft:air if block 4 153 4 minecraft:air if block 4 152 4 minecraft:air if block 8 154 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 4 quark:jungle_ladder[facing=north,waterlogged=false] if block 8 153 5 minecraft:smooth_stone if block 12 154 4 quark:spruce_ladder[facing=north,waterlogged=false] if block 12 153 4 minecraft:air if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}] if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}] if block 4 154 10 quark:spruce_ladder[facing=north,waterlogged=false] if block 4 153 10 minecraft:air if block 4 153 11 minecraft:air if block 8 152 10 minecraft:ladder[facing=north,waterlogged=false] if block 12 152 10 quark:spruce_ladder[facing=north,waterlogged=false] unless data entity TestClient Inventory[0] run say QLAD_DISABLED_COMPLETE_PAID_OR_REFUSED
+expect \bQLAD_DISABLED_COMPLETE_PAID_OR_REFUSED$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15]
+expect ^Test passed\. Count: 4$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:birch_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:spruce_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"minecraft:ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=12,dz=15,nbt={Item:{id:"quark:iron_ladder",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient UUID
+expect TestClient has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$
+cmd data get entity TestClient Inventory
+expect TestClient has the following entity data: \[(?:\{.*\})?\]$
+reject-log {"pattern":"(?i)panicked|trapped|failed to register|carrier slots exhausted","ignore_registered_info":["moddedmc: registered content block quark:trapped_oak_chest (24 states)","moddedmc: registered content block quark:trapped_spruce_chest (24 states)","moddedmc: registered content block quark:trapped_birch_chest (24 states)","moddedmc: registered content block quark:trapped_jungle_chest (24 states)","moddedmc: registered content block quark:trapped_acacia_chest (24 states)","moddedmc: registered content block quark:trapped_dark_oak_chest (24 states)","moddedmc: registered content block quark:trapped_mangrove_chest (24 states)","moddedmc: registered content block quark:trapped_cherry_chest (24 states)","moddedmc: registered content block quark:trapped_bamboo_chest (24 states)","moddedmc: registered content block quark:trapped_crimson_chest (24 states)","moddedmc: registered content block quark:trapped_warped_chest (24 states)","moddedmc: registered content block quark:trapped_ancient_chest (24 states)","moddedmc: registered content block quark:trapped_azalea_chest (24 states)","moddedmc: registered content block quark:trapped_blossom_chest (24 states)","moddedmc: registered content block quark:trapped_nether_brick_chest (24 states)","moddedmc: registered content block quark:trapped_purpur_chest (24 states)","moddedmc: registered content block quark:trapped_prismarine_chest (24 states)"]}
+client assert_no_render_errors
+client disconnect
+stop
