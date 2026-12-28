@@ -23,7 +23,8 @@ cmd setblock 1034 150 1032 minecraft:smooth_stone
 cmd setblock 1036 150 1032 minecraft:smooth_stone
 cmd setblock 1035 150 1031 minecraft:smooth_stone
 cmd setblock 1035 150 1033 minecraft:smooth_stone
-cmd setblock 1032 150 1032 minecraft:air
+cmd execute if block 1032 150 1032 minecraft:air
+expect ^Test passed$
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode survival TestClient
