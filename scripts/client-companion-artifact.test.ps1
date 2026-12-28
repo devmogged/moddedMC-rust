@@ -40,6 +40,18 @@ function New-TestCompanionJar([string]$Path, [string]$Version = '0.1.0', [string
     } finally { $zip.Dispose() }
 }
 
+# A separately owned tiny ZIP with explicit metadata size, never a real mod JAR.
+function New-TestSizedCompanionJar([string]$Path, [string]$Metadata) {
+    if (Test-Path -LiteralPath $Path) { [IO.File]::Delete($Path) }
+    $zip = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $entry = $zip.CreateEntry('fabric.mod.json', [IO.Compression.CompressionLevel]::NoCompression)
+        $writer = [IO.StreamWriter]::new($entry.Open(), [Text.UTF8Encoding]::new($false))
+        try { $writer.Write($Metadata) } finally { $writer.Dispose() }
+        Write-TestZipEntry $zip 'dev/moddedmc/companion/Companion.class' 'class-fixture'
+    } finally { $zip.Dispose() }
+}
+
 # Exercise the exact Gradle arguments shared by the stock launcher and cohort preparation.
 foreach ($script in @('client.ps1', 'prepare-stock-companion.ps1')) {
     $tokens = $null
@@ -357,6 +369,66 @@ try {
     Assert-Throws { Get-CompanionArtifactRecord $paths.Jar $sha $expected } 'entrypoint class absent must fail'
     New-TestCompanionJar $paths.Jar -DuplicateMetadata
     Assert-Throws { Get-CompanionArtifactRecord $paths.Jar $sha $expected } 'ambiguous Fabric metadata must fail'
+
+    # Actual bytes are bounded, independently of the directory's Length.
+    $overflow = [IO.MemoryStream]::new([byte[]]::new(128KB + 64))
+    try {
+        $failure = $null
+        try { $null = Read-CompanionZipMetadata $overflow } catch { $failure = $_.Exception.Message }
+        Assert-That ($failure -ceq 'Companion Fabric metadata expands beyond 128 KiB.' -and
+            $overflow.Position -eq (128KB + 1)) 'Expanded metadata must refuse after at most cap plus one byte'
+    } finally { $overflow.Dispose() }
+
+    $bomText = '{"label":"' + [char]0x00e9 + '"}'
+    foreach ($encoding in @([Text.UTF8Encoding]::new($true), [Text.UnicodeEncoding]::new($false, $true))) {
+        [byte[]]$bomBytes = $encoding.GetPreamble() + $encoding.GetBytes($bomText)
+        $bomStream = [IO.MemoryStream]::new($bomBytes)
+        try { Assert-That ((Read-CompanionZipMetadata $bomStream) -ceq $bomText) 'Metadata BOM decoding changed' }
+        finally { $bomStream.Dispose() }
+    }
+
+    $boundedJar = Join-Path $directory 'bounded-companion.jar'
+    $boundedMetadata = [ordered]@{
+        id = $expected.id
+        version = $expected.version
+        depends = @{ minecraft = $expected.minecraft; fabricloader = $expected.loader; java = $expected.java }
+        entrypoints = @{ client = @('dev.moddedmc.companion.Companion') }
+    } | ConvertTo-Json -Depth 5 -Compress
+    $padding = 128KB - [Text.Encoding]::UTF8.GetByteCount($boundedMetadata)
+    $exactMetadata = $boundedMetadata + (' ' * $padding)
+    New-TestSizedCompanionJar $boundedJar $exactMetadata
+    Assert-That ((Get-CompanionArtifactRecord $boundedJar $sha $expected).jar_sha256 -ceq
+        (Get-CompanionFileHash $boundedJar)) 'Exactly 128 KiB of valid Fabric metadata must qualify'
+    New-TestSizedCompanionJar $boundedJar ($exactMetadata + ' ')
+    Assert-Throws { Get-CompanionArtifactRecord $boundedJar $sha $expected } 'Advertised metadata over the existing cap must fail'
+
+    # .NET 8+ ZipArchive emits a stored entry for NoCompression. Model a
+    # directory length mismatch in this small owned synthetic ZIP only.
+    if ($PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Version.Major -ge 8) {
+        $raw = [IO.File]::ReadAllBytes($boundedJar)
+        $end = $raw.Length - 22 # this test creates no ZIP comment or ZIP64 fields
+        Assert-That ([BitConverter]::IsLittleEndian -and
+            [BitConverter]::ToUInt32($raw, $end) -eq 0x06054b50) 'Expected synthetic ZIP end record'
+        $central = [BitConverter]::ToInt32($raw, $end + 16)
+        Assert-That ([BitConverter]::ToUInt32($raw, $central) -eq 0x02014b50 -and
+            [BitConverter]::ToUInt16($raw, $central + 10) -eq 0 -and
+            [Text.Encoding]::UTF8.GetString($raw, $central + 46, [BitConverter]::ToUInt16($raw, $central + 28)) -ceq 'fabric.mod.json' -and
+            [BitConverter]::ToUInt32($raw, $central + 20) -eq (128KB + 1) -and
+            [BitConverter]::ToUInt32($raw, $central + 24) -eq (128KB + 1)) 'Expected exact stored synthetic metadata entry'
+        [Array]::Copy([BitConverter]::GetBytes([uint32]1), 0, $raw, $central + 24, 4)
+        [IO.File]::WriteAllBytes($boundedJar, $raw)
+        $zip = [IO.Compression.ZipFile]::OpenRead($boundedJar)
+        try {
+            $entry = $zip.GetEntry('fabric.mod.json')
+            Assert-That ($entry.Length -eq 1 -and $entry.CompressedLength -eq (128KB + 1)) 'Expected a declared-length mismatch'
+        } finally { $zip.Dispose() }
+        $failure = $null
+        try { $null = Get-CompanionArtifactRecord $boundedJar $sha $expected }
+        catch { $failure = $_.Exception.Message }
+        Assert-That ($failure -ceq 'Companion Fabric metadata expands beyond 128 KiB.') 'Misleading declared metadata size must fail the actual read cap'
+    } else {
+        Write-Host 'Stored central-size mismatch control requires .NET 8+; bounded stream and BOM controls still ran.'
+    }
     Write-TestText $paths.Jar 'not a ZIP'
     Assert-That ($null -eq (Get-VerifiedCompanionReceipt $paths $sha $expected $true)) 'unreadable archive must miss'
 
