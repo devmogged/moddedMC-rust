@@ -574,7 +574,10 @@ fn list_name_card_rejects_unsupported_shapes_and_overlong_saved_titles() {
         Value::List(vec![Value::List(vec![Value::String("A".into())])]),
         Value::List(vec![Value::Compound(Compound::from([
             ("text".into(), Value::String("A".into())),
-            ("insertion".into(), Value::String("not a literal list".into())),
+            (
+                "insertion".into(),
+                Value::String("not a literal list".into()),
+            ),
         ]))]),
         Value::List(vec![Value::String(
             "x".repeat(moddedmc_api::abi::MAX_MENU_VALIDITY_CONTEXT),
