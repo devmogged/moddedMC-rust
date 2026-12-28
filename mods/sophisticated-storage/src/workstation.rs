@@ -282,6 +282,56 @@ impl State {
     }
 }
 
+// The new local portable layout must not mistake a different workstation's
+// own saved payload or an old vanilla container for the current Crafting grid.
+// Preserve every unrelated annotation and use the existing State decoder.
+pub(crate) fn valid_local_crafting_wrapper(upgrade: &Compound) -> bool {
+    if filters::item_id(upgrade).and_then(Kind::of) != Some(Kind::Crafting) {
+        return false;
+    }
+    let custom = match upgrade.get("components") {
+        None => None,
+        Some(Value::Compound(components)) => {
+            if [
+                "minecraft:container",
+                "minecraft:bundle_contents",
+                "minecraft:block_entity_data",
+                "minecraft:entity_data",
+                // State::write materializes its positive owned compound. Do not
+                // admit a removed component tombstone into the new local editor.
+                "!minecraft:custom_data",
+            ]
+            .iter()
+            .any(|key| components.contains_key(*key))
+            {
+                return false;
+            }
+            match components.get(DATA) {
+                None => None,
+                Some(Value::Compound(custom)) => Some(custom),
+                _ => return false,
+            }
+        }
+        _ => return false,
+    };
+    if let Some(custom) = custom {
+        if custom.contains_key(Kind::Stonecutter.key()) {
+            return false;
+        }
+        if let Some(state) = custom.get(Kind::Crafting.key()) {
+            let Value::Compound(state) = state else {
+                return false;
+            };
+            if ["refill", "shift_storage"].iter().any(|key| {
+                !matches!(state.get(*key), None | Some(Value::Byte(0 | 1)))
+            }) {
+                return false;
+            }
+        }
+    }
+    State::read(upgrade, Kind::Crafting).is_some()
+}
+
 // Refill the real recipe input from one logical storage slot. A projected
 // denomination is never an extra physical stack; only its exact bank quote
 // may debit it. Unpartitioned inventories keep their existing exact matcher.
@@ -439,6 +489,13 @@ fn session(id: u64) -> Option<Session> {
     SESSIONS.lock().ok()?.get(&id).cloned()
 }
 
+fn compressed_editor_authority(container: &Container, inventory: &Inventory, kind: Kind) -> bool {
+    (crate::compression::ordinary_auxiliaries(container)
+        && crate::compression::admits_view(container, inventory))
+        || (kind == Kind::Crafting
+            && crate::compression::admits_ordinary_shulker_crafting(container, inventory))
+}
+
 fn load(
     world: World<'_>,
     editor: Editor,
@@ -449,10 +506,7 @@ fn load(
         return None;
     }
     let inventory = container.inventory()?;
-    if editor.view.compression
-        && (!crate::compression::ordinary_auxiliaries(&container)
-            || !crate::compression::admits_view(&container, &inventory))
-    {
+    if editor.view.compression && !compressed_editor_authority(&container, &inventory, editor.kind) {
         return None;
     }
     let upgrades = stack_upgrades::read_slots(
@@ -767,6 +821,7 @@ fn storage_insert(
     inventory: &mut Inventory,
     result: &[u8],
     native: u32,
+    kind: Kind,
 ) -> Option<u32> {
     if !crate::shulkers::accepts(container.storage, result) {
         return None;
@@ -775,9 +830,7 @@ fn storage_insert(
         return Some(0);
     }
     if crate::compression::has_mode(inventory.entity_data()) {
-        if !crate::compression::ordinary_auxiliaries(container)
-            || !crate::compression::admits_view(container, inventory)
-        {
+        if !compressed_editor_authority(container, inventory, kind) {
             return None;
         }
         return crate::compression::insert_workstation_result(
@@ -866,7 +919,8 @@ fn take(
                 .any(|to_storage| {
                     if to_storage {
                         let mut trial = candidate.clone();
-                        let Some(left) = storage_insert(world, container, &mut trial, &raw, native)
+                        let Some(left) =
+                            storage_insert(world, container, &mut trial, &raw, native, s.editor.kind)
                         else {
                             return false;
                         };
