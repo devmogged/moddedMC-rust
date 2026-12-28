@@ -201,8 +201,8 @@ fn open_slot_file(path: &Path) -> Result<File, String> {
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
+        options.custom_flags(libc::O_NOFOLLOW)
+    };
     let file = options
         .open(path)
         .map_err(|error| format!("opening client slot {}: {error}", path.display()))?;
