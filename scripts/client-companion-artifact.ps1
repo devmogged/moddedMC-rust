@@ -7,8 +7,8 @@ function Get-CompanionTextHash([string]$Text) {
     } finally { $sha.Dispose() }
 }
 
-function Get-CompanionFileHash([string]$Path) {
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+function Get-CompanionFileHash([string]$Path, [ValidateSet('SHA256','SHA1')][string]$Algorithm = 'SHA256') {
+    return (Get-FileHash -LiteralPath $Path -Algorithm $Algorithm).Hash.ToLowerInvariant()
 }
 
 function Get-OptionalCompanionItem([string]$Path) {
@@ -149,6 +149,40 @@ function Get-CompanionPfEmiMirrorContext([string]$CompanionDir, [bool]$Offline) 
     return [ordered]@{ path = $repo; sha256 = $pin }
 }
 
+function Get-CompanionMinecraftMetadataContext([string]$CompanionDir, [string]$GradleHome, [bool]$Offline) {
+    $pin = [Environment]::GetEnvironmentVariable('MMC_CLIENT_MINECRAFT_METADATA_SHA256')
+    if ($null -eq $pin) { return $null }
+    $expected = '357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2'
+    if (-not $Offline -or -not $IsLinux -or
+            ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -cne 'X64' -or
+            $pin -cne $expected -or -not [IO.Path]::IsPathRooted($GradleHome)) {
+        throw 'Use the exact original pinned Minecraft 26.4.1 metadata with offline stock.'
+    }
+    $propsPath = Join-Path $CompanionDir 'gradle.properties'
+    Assert-CompanionPlainItem $propsPath $false
+    if ((Get-CompanionProjectProperty @(Get-Content -LiteralPath $propsPath) 'minecraft_version') -cne '26.4.1') {
+        throw 'Original Minecraft metadata requires Minecraft 26.4.1.'
+    }
+    $ancestor = [IO.DirectoryInfo]::new($GradleHome)
+    while ($null -ne $ancestor) {
+        Assert-CompanionPlainItem $ancestor.FullName $true
+        $ancestor = $ancestor.Parent
+    }
+    $cursor = $GradleHome
+    foreach ($part in @('caches', 'fabric-loom', '26.4.1')) {
+        $cursor = Join-Path $cursor $part
+        Assert-CompanionPlainItem $cursor $true
+    }
+    $info = Join-Path $cursor 'minecraft_info_c4676b62.json'
+    Assert-CompanionPlainItem $info $false -ExclusiveArtifact
+    if ((Get-Item -LiteralPath $info).Length -ne 47944 -or
+            (Get-CompanionFileHash $info 'SHA1') -cne '2e78ccd27d8b41f8450ba452a9d47689ee544578' -or
+            (Get-CompanionFileHash $info) -cne $expected) {
+        throw 'Missing or changed original pinned Minecraft 26.4.1 metadata.'
+    }
+    return [ordered]@{ sha256 = $pin; sha1 = '2e78ccd27d8b41f8450ba452a9d47689ee544578'; bytes = 47944 }
+}
+
 function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [string]$JavaVersion, [bool]$Offline) {
     $pfEmiMirror = Get-CompanionPfEmiMirrorContext $CompanionDir $Offline
     $gradleHome = $env:GRADLE_USER_HOME
@@ -187,6 +221,10 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
     if ($null -ne $pfEmiMirror -and -not $cacheable) {
         throw 'PF-EMI mirror requires the clean pinned Companion Gradle/JDK context.'
     }
+    $stockMetadata = Get-CompanionMinecraftMetadataContext $CompanionDir $gradleHome $Offline
+    if ($null -ne $stockMetadata -and -not $cacheable) {
+        throw 'Original Minecraft metadata requires the clean pinned Companion Gradle/JDK context.'
+    }
     # The elapsed prefix of these HotSpot container diagnostics varies across
     # otherwise identical java -version invocations. Keep both diagnostic
     # bodies, every path and all version/JVM text in the opaque context key.
@@ -204,8 +242,9 @@ function Get-CompanionBuildContext([string]$CompanionDir, [string]$JavaHome, [st
         cacheable = $cacheable
     }
     if ($null -ne $pfEmiMirror) { $identity["pf_emi_mirror"] = $pfEmiMirror }
+    if ($null -ne $stockMetadata) { $identity["original_minecraft_metadata"] = $stockMetadata }
     $key = Get-CompanionTextHash ($identity | ConvertTo-Json -Compress)
-    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable; PfEmiMirror = $pfEmiMirror }
+    return [pscustomobject]@{ Key = $key; Cacheable = $cacheable; PfEmiMirror = $pfEmiMirror; OriginalMinecraftMetadata = $stockMetadata }
 }
 
 function Get-CompanionInputFingerprint([string]$CompanionDir, [string]$ContextKey) {

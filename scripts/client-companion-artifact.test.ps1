@@ -138,7 +138,7 @@ try {
     foreach ($name in [Environment]::GetEnvironmentVariables().Keys) {
         if ($name.StartsWith('ORG_GRADLE_PROJECT_', [StringComparison]::OrdinalIgnoreCase) -or
                 $name -in @('JAVA_TOOL_OPTIONS', 'JDK_JAVA_OPTIONS', '_JAVA_OPTIONS', 'JAVA_OPTS', 'GRADLE_OPTS', 'GRADLE_USER_HOME',
-                            'MMC_CLIENT_PF_EMI_REPO', 'MMC_CLIENT_PF_EMI_SHA256')) {
+                            'MMC_CLIENT_PF_EMI_REPO', 'MMC_CLIENT_PF_EMI_SHA256', 'MMC_CLIENT_MINECRAFT_METADATA_SHA256')) {
             $environment[$name] = [Environment]::GetEnvironmentVariable($name)
             Remove-Item -LiteralPath "Env:$name"
         }
@@ -156,6 +156,7 @@ try {
     $context = Get-CompanionBuildContext $project $directory 'synthetic-java-version' $true
     Assert-That $context.Cacheable 'known test context must be cacheable'
     Assert-That ($null -eq $context.PfEmiMirror) 'ordinary context must not opt into PF-EMI repair'
+    Assert-That ($null -eq $context.OriginalMinecraftMetadata) 'ordinary context must not opt into original metadata'
     if ($IsLinux -and ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture).ToString() -ceq 'X64') {
         $mirror = Join-Path $directory 'pf-emi-mirror'
         $leaf = Join-Path $mirror 'maven/modrinth/pf-emi/GMv7pih4'
@@ -222,6 +223,38 @@ try {
         }
         Remove-Item Env:MMC_CLIENT_PF_EMI_REPO,Env:MMC_CLIENT_PF_EMI_SHA256
         Assert-That ((Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true).Key -cne $mirrored.Key) 'ordinary and mirror contexts must have distinct keys'
+
+        $metadataPin = '357e97fcea9159ae972397c8dcc6936b54725a203f9058f92cff145f87b4fcf2'
+        $ordinaryMetadata = Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true
+        $env:MMC_CLIENT_MINECRAFT_METADATA_SHA256 = '0' * 64
+        Assert-Throws { Get-CompanionMinecraftMetadataContext $mirrorProject $gradle $true } 'wrong original metadata pin must fail'
+        $env:MMC_CLIENT_MINECRAFT_METADATA_SHA256 = $metadataPin
+        Assert-Throws { Get-CompanionMinecraftMetadataContext $mirrorProject $gradle $false } 'online ordinary launcher must refuse explicit original metadata context'
+        Assert-Throws { Get-CompanionMinecraftMetadataContext $mirrorProject $gradle $true } 'missing original JSON must fail'
+        $metadata = Join-Path $gradle 'caches/fabric-loom/26.4.1/minecraft_info_c4676b62.json'
+        Write-TestText $metadata ('x' * 47944)
+        Assert-Throws { Get-CompanionMinecraftMetadataContext $mirrorProject $gradle $true } 'same-size synthetic JSON cannot satisfy actual released metadata pin'
+        $originalMetadataHash = ${function:Get-CompanionFileHash}
+        try {
+            # Mock only the actual fixed-file digest, not path/size/version,
+            # clean-context gate or fingerprint construction.
+            Set-Item -Path Function:Get-CompanionFileHash -Value {
+                param([string]$Path, [string]$Algorithm = 'SHA256')
+                Assert-That ($Path -ceq $metadata) 'exact canonical custom Loom cache leaf required'
+                if ($Algorithm -ceq 'SHA1') { return '2e78ccd27d8b41f8450ba452a9d47689ee544578' }
+                Assert-That ($Algorithm -ceq 'SHA256') 'only the exact original metadata digests are expected'
+                return $metadataPin
+            }
+            $metadataContext = Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true
+            Assert-That ($metadataContext.Cacheable -and $metadataContext.OriginalMinecraftMetadata.sha256 -ceq $metadataPin) 'explicit original metadata context must be bound'
+            Assert-That ($metadataContext.Key -cne $ordinaryMetadata.Key) 'opt-in and default metadata must have distinct Companion identities'
+            $env:ORG_GRADLE_PROJECT_version = 'synthetic-override'
+            Assert-Throws { Get-CompanionBuildContext $mirrorProject $directory 'synthetic-java-version' $true } 'ambient project override must refuse explicit metadata'
+            Remove-Item Env:ORG_GRADLE_PROJECT_version
+        } finally {
+            Set-Item -Path Function:Get-CompanionFileHash -Value $originalMetadataHash
+            Remove-Item Env:MMC_CLIENT_MINECRAFT_METADATA_SHA256,Env:ORG_GRADLE_PROJECT_version -ErrorAction SilentlyContinue
+        }
     }
     $warningMemory = "[0.001s][warning][os,container] Cgroup memory controller path at '/sys/fs/cgroup' seems to have moved to '/synthetic-test', detected limits won't be accurate"
     $warningCpu = $warningMemory.Replace('memory controller', 'cpu controller')
@@ -588,7 +621,7 @@ try {
     Write-Host 'Companion artifact freshness synthetic checks passed.'
 } finally {
     if ($lock) { $lock.Dispose() }
-    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version,Env:MMC_CLIENT_PF_EMI_REPO,Env:MMC_CLIENT_PF_EMI_SHA256 -ErrorAction SilentlyContinue
+    Remove-Item Env:GRADLE_USER_HOME,Env:ORG_GRADLE_PROJECT_version,Env:MMC_CLIENT_PF_EMI_REPO,Env:MMC_CLIENT_PF_EMI_SHA256,Env:MMC_CLIENT_MINECRAFT_METADATA_SHA256 -ErrorAction SilentlyContinue
     foreach ($name in $environment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $environment[$name])
     }
