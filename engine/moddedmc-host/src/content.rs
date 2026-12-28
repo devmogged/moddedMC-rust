@@ -14320,7 +14320,7 @@ unsafe extern "C" fn write_entity(raw: WorldRef, pos: Pos, nbt: Str) -> bool {
     entity.set_data(data);
     let mut saved = pumpkin_nbt::compound::NbtCompound::new();
     entity.write_internal(&mut saved);
-    world.add_block_entity_nbt(pos, &saved);
+    world.sync_live_block_entity_nbt(pos, saved);
     true
 }
 
