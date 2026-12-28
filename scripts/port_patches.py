@@ -334,6 +334,27 @@ def encode(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
 
 
+def review_extra_local_memberships(local, expected_biomes, selected):
+    """An additional authored biome attachment needs explicit caller review."""
+    for target, local_path in sorted(local.items()):
+        if target in expected_biomes or not target.partition("/")[2].startswith("worldgen/biome/"):
+            continue
+        path = safe_path(local_path)
+        try:
+            biome = decode(path.read_bytes(), target)[0]
+        except ValueError:
+            # This check is about extra literal memberships, not the native
+            # validity of unrelated local biome files.
+            continue
+        groups = biome.get("features") if isinstance(biome, dict) else None
+        if (not isinstance(groups, list) or not all(isinstance(step, list)
+                and all(isinstance(name, str) for name in step) for step in groups)):
+            continue
+        for index, step in enumerate(groups):
+            if extra := selected.intersection(step):
+                raise ValueError(f"{target}: review extra local patch membership at step {index} for {sorted(extra)}")
+
+
 def compare(release, port, before=None):
     rules_path = safe_path(port / RULES)
     policy = decode(rules_path.read_bytes(), rules_path)[0]
@@ -344,6 +365,9 @@ def compare(release, port, before=None):
         if files.keys() != old.keys() or used != previous:
             raise ValueError("review changed patch paths or biome memberships")
     local = local_data(port)
+    selected = set(policy["features"])
+    expected_biomes = {path for path, _ in used}
+    review_extra_local_memberships(local, expected_biomes, selected)
     pending = {}
     for target, value in files.items():
         legacy = target.replace("/worldgen/feature/", "/worldgen/configured_feature/")
@@ -357,8 +381,7 @@ def compare(release, port, before=None):
             if not before or current != decode(encode(old[target]), target)[1]:
                 raise ValueError(f"{target}: local edit or omission, check the previous release")
         pending[path] = encode(value)
-    selected = set(policy["features"])
-    for target in sorted({path for path, _ in used}):
+    for target in sorted(expected_biomes):
         if target not in local:
             raise ValueError(f"{target}: missing native biome")
         path = safe_path(local[target])

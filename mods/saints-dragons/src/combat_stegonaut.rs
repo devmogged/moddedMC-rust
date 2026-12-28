@@ -1185,6 +1185,16 @@ fn sweep_distance(attack: i32, aim: [f64; 3], delta: [f64; 3]) -> Option<f64> {
         .then_some(dist)
 }
 
+// DragonMeleeGeometry enumerates every living entity in the forward sweep.
+fn mounted_sweep_candidates(
+    min: [f64; 3],
+    max: [f64; 3],
+    source: i32,
+    query: impl FnOnce([f64; 3], [f64; 3], i32, u32) -> Vec<i32>,
+) -> Vec<i32> {
+    query(min, max, source, moddedmc_api::abi::ENTITY_NON_LIVING)
+}
+
 fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let (Some(entities), Some(v), Some(b)) = (ENTITIES.get(), mob.view(), mob.body()) else {
         return;
@@ -1203,7 +1213,9 @@ fn rider_melee(world: World<'_>, mob: Entity<'_>, aim: [f64; 3], attack: i32) {
     let min = std::array::from_fn(|i| origin[i].min(end[i]) - inflate);
     let max = std::array::from_fn(|i| origin[i].max(end[i]) + inflate);
     let mut targets = Vec::new();
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    for id in mounted_sweep_candidates(min, max, mob.id(), |lo, hi, except, exclude| {
+        entities.entities_matching(world, lo, hi, except, exclude)
+    }) {
         let dist = entities
             .with_entity(world, id, |target| {
                 if !melee_target(world, mob, target, true) {
@@ -1905,4 +1917,24 @@ pub fn aura(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     clear_missing(world, key, current);
     false
+}
+
+#[cfg(test)]
+mod mounted_sweep_query_tests {
+    use super::mounted_sweep_candidates;
+
+    #[test]
+    fn mounted_sweep_preserves_bounds_self_and_all_returned_candidates() {
+        let min = [-7.25, 61.0, 2.0];
+        let max = [5.5, 71.75, 12.0];
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = mounted_sweep_candidates(min, max, 42, |lo, hi, except, exclude| {
+            assert_eq!(lo, min);
+            assert_eq!(hi, max);
+            assert_eq!(except, 42);
+            assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
+    }
 }
