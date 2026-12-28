@@ -350,6 +350,81 @@ cmd tick sprint 100t
 await 45 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 7952015: 129 tick\(s\)$ && tick query completed 7952015
 await-cmd 30 ^The game time is 129 tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 7952051: 129 tick\(s\)$ && tick query completed 7952051
+await-cmd 30 ^The game time is 129 tick\(s\)$ && time query gametime
+probe ContactDiagOriginal01 execute if entity @a[name=tester,gamemode=survival,limit=1]
+probe ContactDiagOriginal02 execute if block 7 150 4 create:redstone_contact[facing=east,powered=true]
+probe ContactDiagOriginal03 execute if block 6 150 4 minecraft:redstone_wire[east=side,west=none,north=side,south=side,power=15]
+probe ContactDiagOriginal04 execute if block 6 150 6 minecraft:redstone_lamp[lit=true]
+probe ContactDiagOriginal05 execute if block 7 150 11 create:redstone_contact[facing=west,powered=false]
+probe ContactDiagOriginal06 execute if block 6 150 11 minecraft:redstone_wire[east=none,west=none,north=side,south=side,power=0]
+probe ContactDiagOriginal07 execute if block 6 150 13 minecraft:redstone_lamp[lit=false]
+probe ContactDiagOriginal08 execute if block 22 150 8 create:elevator_contact[facing=west,powering=false]
+probe ContactDiagOriginal09 execute if block 23 150 8 minecraft:redstone_wire[east=none,west=side,north=side,south=side,power=0]
+probe ContactDiagOriginal10 execute if block 23 150 10 minecraft:redstone_lamp[lit=false]
+probe ContactDiagOriginal11 execute if block 22 154 8 create:elevator_contact[facing=west,powering=true]
+probe ContactDiagOriginal12 execute if block 23 154 8 minecraft:redstone_wire[east=none,west=side,north=side,south=side,power=15]
+probe ContactDiagOriginal13 execute if block 23 154 10 minecraft:redstone_lamp[lit=true]
+probe ContactDiagOriginal14 execute if block 22 156 8 create:elevator_contact[facing=west,powering=false]
+probe ContactDiagOriginal15 execute if block 21 156 8 minecraft:redstone_wire[east=none,west=none,north=side,south=side,power=0]
+probe ContactDiagOriginal16 execute if block 21 156 10 minecraft:redstone_lamp[lit=false]
+probe ContactDiagOriginal17 execute unless data entity tester Inventory[{Slot:0b}]
+probe ContactDiagOriginal18 execute unless data entity tester Inventory[{Slot:1b}]
+probe ContactDiagOriginal19 execute unless data entity tester Inventory[{Slot:2b}]
+probe ContactDiagOriginal20 execute if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ContactPaid:9899}}}]
+probe ContactDiagOriginal21 execute unless data entity tester Inventory[{Slot:-106b}]
+probe ContactDiagOriginal22 execute unless data entity tester Inventory[1]
+probe ContactDiagOriginal23 execute unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=13,dz=15]
+probe ContactDiagOriginal24 execute if block 8 150 4 create:redstone_contact[facing=west,powered=true]
+probe ContactDiagOriginal25 execute if block 22 154 9 minecraft:lever[face=floor,powered=false]
+probe ContactDiagOriginal26 execute if block 20 150 8 minecraft:air
+probe ContactDiagOriginal27 execute if block 20 154 8 minecraft:air
+probe ContactDiagLoadedPulley execute if loaded 20 158 8
+probe ContactDiagLoadedLower execute if loaded 22 150 8
+probe ContactDiagLoadedUpper execute if loaded 22 154 8
+probe ContactDiagLoadedThird execute if loaded 22 156 8
+probe ContactDiagLowerCalling execute if block 22 150 8 create:elevator_contact[calling=true]
+probe ContactDiagUpperCalling execute if block 22 154 8 create:elevator_contact[calling=true]
+probe ContactDiagThirdCalling execute if block 22 156 8 create:elevator_contact[calling=true]
+probe ContactDiagPlainRearEastExpected execute if block 6 150 4 minecraft:redstone_wire[east=side]
+probe ContactDiagPlainRearWestExpected execute if block 6 150 4 minecraft:redstone_wire[west=none]
+probe ContactDiagPlainRearNorthExpected execute if block 6 150 4 minecraft:redstone_wire[north=side]
+probe ContactDiagPlainRearSouthExpected execute if block 6 150 4 minecraft:redstone_wire[south=side]
+probe ContactDiagPlainRearPowerExpected execute if block 6 150 4 minecraft:redstone_wire[power=15]
+probe ContactDiagPlainRearPowerOpposite execute if block 6 150 4 minecraft:redstone_wire[power=0]
+probe ContactDiagPlainFrontEastExpected execute if block 6 150 11 minecraft:redstone_wire[east=none]
+probe ContactDiagPlainFrontWestExpected execute if block 6 150 11 minecraft:redstone_wire[west=none]
+probe ContactDiagPlainFrontNorthExpected execute if block 6 150 11 minecraft:redstone_wire[north=side]
+probe ContactDiagPlainFrontSouthExpected execute if block 6 150 11 minecraft:redstone_wire[south=side]
+probe ContactDiagPlainFrontPowerExpected execute if block 6 150 11 minecraft:redstone_wire[power=0]
+probe ContactDiagPlainFrontPowerOpposite execute if block 6 150 11 minecraft:redstone_wire[power=15]
+probe ContactDiagLowerRearEastExpected execute if block 23 150 8 minecraft:redstone_wire[east=none]
+probe ContactDiagLowerRearWestExpected execute if block 23 150 8 minecraft:redstone_wire[west=side]
+probe ContactDiagLowerRearNorthExpected execute if block 23 150 8 minecraft:redstone_wire[north=side]
+probe ContactDiagLowerRearSouthExpected execute if block 23 150 8 minecraft:redstone_wire[south=side]
+probe ContactDiagLowerRearPowerExpected execute if block 23 150 8 minecraft:redstone_wire[power=0]
+probe ContactDiagLowerRearPowerOpposite execute if block 23 150 8 minecraft:redstone_wire[power=15]
+probe ContactDiagUpperRearEastExpected execute if block 23 154 8 minecraft:redstone_wire[east=none]
+probe ContactDiagUpperRearWestExpected execute if block 23 154 8 minecraft:redstone_wire[west=side]
+probe ContactDiagUpperRearNorthExpected execute if block 23 154 8 minecraft:redstone_wire[north=side]
+probe ContactDiagUpperRearSouthExpected execute if block 23 154 8 minecraft:redstone_wire[south=side]
+probe ContactDiagUpperRearPowerExpected execute if block 23 154 8 minecraft:redstone_wire[power=15]
+probe ContactDiagUpperRearPowerOpposite execute if block 23 154 8 minecraft:redstone_wire[power=0]
+probe ContactDiagThirdFrontEastExpected execute if block 21 156 8 minecraft:redstone_wire[east=none]
+probe ContactDiagThirdFrontWestExpected execute if block 21 156 8 minecraft:redstone_wire[west=none]
+probe ContactDiagThirdFrontNorthExpected execute if block 21 156 8 minecraft:redstone_wire[north=side]
+probe ContactDiagThirdFrontSouthExpected execute if block 21 156 8 minecraft:redstone_wire[south=side]
+probe ContactDiagThirdFrontPowerExpected execute if block 21 156 8 minecraft:redstone_wire[power=0]
+probe ContactDiagThirdFrontPowerOpposite execute if block 21 156 8 minecraft:redstone_wire[power=15]
+await-cmd 30 ^.*\b20, 158, 8 has the following block data: \{.*\}$ && data get block 20 158 8
+await-cmd 30 ^.*\b22, 150, 8 has the following block data: \{.*\}$ && data get block 22 150 8
+await-cmd 30 ^.*\b22, 154, 8 has the following block data: \{.*\}$ && data get block 22 154 8
+await-cmd 30 ^.*\b22, 156, 8 has the following block data: \{.*\}$ && data get block 22 156 8
+await-cmd 30 ^tester has the following entity data: \[(?:\{.*\})?\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[-?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?d,\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?d,\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?d\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7952052: 129 tick\(s\)$ && tick query completed 7952052
+await-cmd 30 ^The game time is 129 tick\(s\)$ && time query gametime
 await-cmd 30 \bContactRealUpperOutputLowerReleased$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 7 150 4 create:redstone_contact[facing=east,powered=true] if block 6 150 4 minecraft:redstone_wire[east=side,west=none,north=side,south=side,power=15] if block 6 150 6 minecraft:redstone_lamp[lit=true] if block 7 150 11 create:redstone_contact[facing=west,powered=false] if block 6 150 11 minecraft:redstone_wire[east=none,west=none,north=side,south=side,power=0] if block 6 150 13 minecraft:redstone_lamp[lit=false] if block 22 150 8 create:elevator_contact[facing=west,powering=false] if block 23 150 8 minecraft:redstone_wire[east=none,west=side,north=side,south=side,power=0] if block 23 150 10 minecraft:redstone_lamp[lit=false] if block 22 154 8 create:elevator_contact[facing=west,powering=true] if block 23 154 8 minecraft:redstone_wire[east=none,west=side,north=side,south=side,power=15] if block 23 154 10 minecraft:redstone_lamp[lit=true] if block 22 156 8 create:elevator_contact[facing=west,powering=false] if block 21 156 8 minecraft:redstone_wire[east=none,west=none,north=side,south=side,power=0] if block 21 156 10 minecraft:redstone_lamp[lit=false] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[{Slot:1b}] unless data entity tester Inventory[{Slot:2b}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{ContactPaid:9899}}}] unless data entity tester Inventory[{Slot:-106b}] unless data entity tester Inventory[1] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=31,dy=13,dz=15] if block 8 150 4 create:redstone_contact[facing=west,powered=true] if block 22 154 9 minecraft:lever[face=floor,powered=false] if block 20 150 8 minecraft:air if block 20 154 8 minecraft:air run say ContactRealUpperOutputLowerReleased
 await-cmd 30 ^.*\b20, 158, 8 has the following block data: \{.*\}$ && data get block 20 158 8
 await-cmd 30 ^.*\b22, 150, 8 has the following block data: \{.*\}$ && data get block 22 150 8
