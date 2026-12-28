@@ -20,6 +20,253 @@ import run_port_tests
 
 
 class ThroughputPreflightAndPipelineTests(unittest.TestCase):
+    def test_public_source_preflight_reads_original_bytes_and_provisions_only_missing(self):
+        from test_port_fast_tooling import PackModTests
+        PackModTests()._with_isolated_git_fixture(self._exercise_public_source_preflight)
+
+    def _exercise_public_source_preflight(self, root):
+        from contextlib import redirect_stderr, redirect_stdout
+        import io
+        import subprocess
+        import modal_proxy
+
+        def git(*args, raw=None):
+            return subprocess.run(["git", *args], cwd=root, input=raw, check=True,
+                                  capture_output=True).stdout
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Source fixture")
+        git("config", "user.email", "source@example.invalid")
+        git("config", "core.autocrlf", "false")
+        git("commit", "--allow-empty", "-m", "independent local base")
+        base = git("rev-parse", "HEAD").decode("ascii").strip()
+        files = {
+            "docs/MECHANICS.md": b"- [ ] selected test\n",
+            "mods/demo/src/lib.rs": b"pub fn test() {}\n",
+            "tests/client/paid.txt": b"start\nstop\n",
+            "tests/scenarios/paid.txt": b"start\nstop\n",
+        }
+        for path, body in files.items():
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+        git("add", ".")
+        git("commit", "-m", "exact reviewed donor")
+        head, tree = (git("rev-parse", value).decode("ascii").strip() for value in ("HEAD", "HEAD^{tree}"))
+        rows = [
+            dict(path=path, mode="100644", git_blob=git("rev-parse", f"{head}:{path}").decode("ascii").strip(),
+                 bytes=len(body), sha256=hashlib.sha256(body).hexdigest())
+            for path, body in sorted(files.items())
+        ]
+        plan = dict(version=1, repo="devmogged/moddedMC-rust", head=head, rootTree=tree, rows=rows)
+        # Shared bytes in two different selected paths are only one Git object.
+        self.assertEqual(rows[2]["git_blob"], rows[3]["git_blob"])
+        # The reviewed donor is not the current local checkout or ref.
+        git("checkout", "--detach", base)
+        git("update-ref", "refs/heads/main", base, head)
+        fixture = root / "mods/demo/src/lib.rs"
+        fixture.parent.mkdir(parents=True, exist_ok=True)
+        fixture.write_bytes(b"unrelated dirty worktree body\n")
+        refs = git("for-each-ref", "--format=%(refname) %(objectname)")
+        index = (root / ".git/index").read_bytes()
+        with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+            report = port_preflight.preflight_public_source(root, plan)
+            self.assertTrue(report["ok"])
+            self.assertEqual(report["verified_rows"], 4)
+            public.assert_not_called()
+            fetch.assert_not_called()
+            wrong = json.loads(json.dumps(plan))
+            wrong["rows"][1]["sha256"] = "a" * 64
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                port_preflight.preflight_public_source(root, wrong, provision=True)
+            wrong["rows"][1].update(git_blob=rows[0]["git_blob"], bytes=rows[0]["bytes"],
+                                    sha256=rows[0]["sha256"])
+            with self.assertRaisesRegex(ValueError, "membership mismatch"):
+                port_preflight.preflight_public_source(root, wrong, provision=True)
+            for bad in ("cache/private.txt", "mods/demo/src/../lib.rs", "mods/demo/src/music.ogg"):
+                wrong = json.loads(json.dumps(plan))
+                wrong["rows"][1]["path"] = bad
+                with self.assertRaisesRegex(ValueError, "unsafe or unordered"):
+                    port_preflight.preflight_public_source(root, wrong, provision=True)
+            public.assert_not_called()
+            fetch.assert_not_called()
+
+        # Deliberately remove only two loose objects from this disposable
+        # fixture, then emulate a provider-free exact fetch by restoring them.
+        blob = rows[2]["git_blob"]
+        bodies = {head: ("commit", git("cat-file", "commit", head)), blob: ("blob", files[rows[2]["path"]])}
+        (root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+            report = port_preflight.preflight_public_source(root, plan)
+            self.assertFalse(report["ok"])
+            self.assertFalse(report["missing_commit"])
+            self.assertEqual(report["missing_blobs"], [blob])
+            self.assertEqual(report["verified_rows"], 2)
+            (root / ".git/objects" / head[:2] / head[2:]).unlink()
+            report = port_preflight.preflight_public_source(root, plan)
+            self.assertFalse(report["ok"])
+            self.assertTrue(report["missing_commit"])
+            self.assertIsNone(report["missing_blobs"])
+            public.assert_not_called()
+            fetch.assert_not_called()
+        with mock.patch.object(modal_proxy, "_verify_public_git", side_effect=ValueError("public proof refused")), \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+            with self.assertRaisesRegex(ValueError, "public proof refused"):
+                port_preflight.preflight_public_source(root, plan, provision=True)
+            fetch.assert_not_called()
+        calls = []
+
+        def restore(selected_root, oids, *, commit):
+            self.assertEqual(selected_root, root)
+            calls.append((oids.copy(), commit))
+            for oid in oids:
+                kind, body = bodies[oid]
+                self.assertEqual(git("hash-object", "-t", kind, "-w", "--stdin", raw=body).strip(),
+                                 oid.encode("ascii"))
+
+        with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
+                mock.patch.object(port_preflight, "_public_source_fetch", side_effect=restore):
+            report = port_preflight.preflight_public_source(root, plan, provision=True)
+            public.assert_called_once_with(plan)
+        self.assertEqual(calls, [([head], True), ([blob], False)])
+        self.assertEqual(report["fetched_blobs"], [blob])
+        self.assertTrue(report["fetched_commit"])
+        self.assertEqual(report["verified_rows"], 4)
+        self.assertTrue(report["ok"])
+        with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch:
+            report = port_preflight.preflight_public_source(root, plan, provision=True)
+            self.assertTrue(report["ok"])
+            self.assertFalse(report["fetched_commit"])
+            self.assertEqual(report["fetched_blobs"], [])
+            public.assert_not_called()
+            fetch.assert_not_called()
+        self.assertEqual(git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+        self.assertEqual((root / ".git/index").read_bytes(), index)
+        self.assertEqual(fixture.read_bytes(), b"unrelated dirty worktree body\n")
+
+        path = root.parent / "source-plan.json"
+        source = json.dumps(plan).encode("utf-8")
+        path.write_bytes(source)
+        with redirect_stdout(io.StringIO()) as out:
+            result = port_preflight.main([str(path), "--root", str(root),
+                                          "--public-source-plan-sha256", hashlib.sha256(source).hexdigest()])
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(out.getvalue())["verified_rows"], 4)
+        with redirect_stdout(io.StringIO()) as out:
+            result = port_preflight.main([str(path), "--root", str(root),
+                                          "--public-source-plan-sha256", "0" * 64,
+                                          "--provision-public-source"])
+        self.assertEqual(result, 1)
+        self.assertIn("unreviewed or changed plan", json.loads(out.getvalue())["error"])
+        with mock.patch.object(modal_proxy, "_verify_public_git") as public, \
+                mock.patch.object(port_preflight, "_public_source_fetch") as fetch, \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as raised:
+            port_preflight.main([str(path), "--root", str(root),
+                                 "--public-source-plan-sha256", hashlib.sha256(source).hexdigest(), "--pr"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("unrecognized arguments: --pr", err.getvalue())
+        public.assert_not_called()
+        fetch.assert_not_called()
+
+    def test_public_source_headers_handle_only_exact_missing_promisor_suffix(self):
+        import subprocess
+        import port_delta
+
+        first, missing, last = (char * 40 for char in "abc")
+        warning = b"warning: lazy fetching disabled; some objects may not be available\n"
+        fatal = ("fatal: could not fetch " + missing + " from promisor remote\n").encode("ascii")
+        replies = [
+            subprocess.CompletedProcess([], 128, (first + " blob 1\n").encode("ascii"), warning + fatal),
+            subprocess.CompletedProcess([], 0, (last + " blob 2\n").encode("ascii"), b""),
+        ]
+        with mock.patch.object(port_delta, "_public_git", side_effect=replies) as git:
+            self.assertEqual(port_preflight._public_source_headers(Path("."), [last, first, missing]),
+                             {first: ("blob", 1), missing: None, last: ("blob", 2)})
+        self.assertEqual([call.kwargs["input_bytes"] for call in git.call_args_list],
+                         [(first + "\n" + missing + "\n" + last + "\n").encode("ascii"),
+                          (last + "\n").encode("ascii")])
+        bad = subprocess.CompletedProcess([], 128, b"", warning + fatal)
+        with mock.patch.object(port_delta, "_public_git", return_value=bad):
+            with self.assertRaisesRegex(ValueError, "unreadable"):
+                port_preflight._public_source_headers(Path("."), [first, missing])
+
+    def test_public_source_fetch_is_explicit_canonical_and_bounded(self):
+        import subprocess
+        import port_delta
+
+        origin = b"https://github.com/devmogged/moddedMC-rust.git\n"
+        config = {
+            ("config", "--get-all", "remote.origin.url"): origin,
+            ("remote", "get-url", "--all", "origin"): origin,
+            ("config", "--get-all", "remote.origin.promisor"): b"true\n",
+            ("config", "--get-all", "remote.origin.partialclonefilter"): b"blob:none\n",
+            ("rev-parse", "--is-shallow-repository"): b"true\n",
+        }
+
+        def read(root, *args):
+            if args[:3] == ("config", "--name-only", "--get-regexp"):
+                if args[-1] == r"^remote\.origin\.":
+                    return subprocess.CompletedProcess([], 0, b"remote.origin.url\nremote.origin.promisor\n", b"")
+                return subprocess.CompletedProcess([], 1, b"", b"")
+            return subprocess.CompletedProcess([], 0, config[args], b"")
+
+        first, second = "a" * 40, "b" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            common = root / ".git"
+            (common / "objects/pack").mkdir(parents=True)
+            common.joinpath("config").write_bytes(b"")
+            common.joinpath("shallow").write_bytes(b"")
+            for flag in ("--git-dir", "--git-common-dir"):
+                config[("rev-parse", "--path-format=absolute", flag)] = (str(common) + "\n").encode("utf-8")
+            self._exercise_public_source_fetch(root, read, config, first, second)
+
+    def _exercise_public_source_fetch(self, root, read, config, first, second):
+        import subprocess
+        import port_delta
+        with mock.patch.object(port_delta, "_public_git", side_effect=read), \
+                mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "9", "GITHUB_TOKEN": "inert",
+                                              "MODAL_TOKEN_SECRET": "inert", "HTTPS_PROXY": "inert"}), \
+                mock.patch.object(port_preflight.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess([], 0, b"", b"")) as run:
+            port_preflight._public_source_fetch(root, [first], commit=True)
+            port_preflight._public_source_fetch(root, [first, second], commit=False)
+            self.assertEqual(run.call_count, 2)
+            for call, oids in zip(run.call_args_list, ([first], [first, second])):
+                command = call.args[0]
+                self.assertEqual(command[-(len(oids) + 1):], ["origin", *oids])
+                self.assertIn("--filter=blob:none", command)
+                self.assertIn("--refmap=", command)
+                self.assertIn("--no-tags", command)
+                self.assertIn("--no-prune", command)
+                self.assertIn("--no-prune-tags", command)
+                self.assertIn("--no-write-fetch-head", command)
+                self.assertIn("--recurse-submodules=no", command)
+                self.assertIn("--no-auto-maintenance", command)
+                self.assertEqual("--depth=1" in command, len(oids) == 1)
+                self.assertEqual(call.kwargs["timeout"], 90)
+                env = call.kwargs["env"]
+                self.assertEqual(env["GIT_ALLOW_PROTOCOL"], "https")
+                self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+                self.assertFalse({"GIT_CONFIG_COUNT", "GITHUB_TOKEN", "MODAL_TOKEN_SECRET", "HTTPS_PROXY"} & env.keys())
+            config[("remote", "get-url", "--all", "origin")] = b"https://example.invalid/mirror.git\n"
+            with self.assertRaisesRegex(ValueError, "canonical"):
+                port_preflight._public_source_fetch(root, [first], commit=False)
+            self.assertEqual(run.call_count, 2)
+
+            def unsafe(root, *args):
+                if args[:3] == ("config", "--name-only", "--get-regexp") and args[-1] != r"^remote\.origin\.":
+                    return subprocess.CompletedProcess([], 0, b"http.sslverify\n", b"")
+                return read(root, *args)
+
+            with mock.patch.object(port_delta, "_public_git", side_effect=unsafe):
+                with self.assertRaisesRegex(ValueError, "ambiguous"):
+                    port_preflight._public_source_fetch(root, [first], commit=False)
+            self.assertEqual(run.call_count, 2)
+
     def test_fast_preflight_catches_bad_native_and_stock_fixtures_under_2s(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
