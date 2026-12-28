@@ -230,8 +230,14 @@ def check_test_fixture_includes(root: Path, crates: list[str]) -> dict:
         raise ValueError("fixture preflight supports at most 32 selected crates")
 
     def git(*args: str) -> bytes:
-        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, check=True,
-                             capture_output=True, timeout=60).stdout
+        # A paired ambient GIT_DIR/GIT_WORK_TREE can pass the worktree check
+        # while choosing a different commit and omitting declared locks.
+        env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
+                   GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="")
+        raw = subprocess.run(["git", "--no-replace-objects", "--literal-pathspecs", *args], cwd=root, env=env,
+                             check=True, capture_output=True, timeout=60).stdout
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError("fixture preflight Git receipt exceeds bound")
         return raw
