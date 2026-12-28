@@ -9,7 +9,7 @@ use moddedmc_api::{
     abi::{EntityChange, EntityView, SET_MOTION, SOUND_NEUTRAL},
     content::World,
     effects,
-    entities::{self, EntitiesExtension, Entity, ENTITY_ALIVE, ENTITY_NON_LIVING},
+    entities::{self, ENTITY_ALIVE, ENTITY_NON_LIVING, EntitiesExtension, Entity},
     interaction::{self, ItemUse, ItemUseControl, ItemUseStagePhase, TimedUsePose},
     mob_ai::{self, MobAiExtension},
     mobs::{self, MobsExtension},
@@ -102,7 +102,11 @@ struct Plan {
 fn plan(view: EntityView, elapsed: u32) -> Option<Plan> {
     let charge = elapsed.min(60);
     if charge == 0
-        || !view.position.iter().chain(&view.motion).all(|v| v.is_finite())
+        || !view
+            .position
+            .iter()
+            .chain(&view.motion)
+            .all(|v| v.is_finite())
         || !view.yaw.is_finite()
         || !view.pitch.is_finite()
     {
@@ -110,16 +114,24 @@ fn plan(view: EntityView, elapsed: u32) -> Option<Plan> {
     }
     let yaw = f64::from(view.yaw).to_radians();
     let pitch = f64::from(view.pitch).to_radians();
-    let look = [-yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+    let look = [
+        -yaw.sin() * pitch.cos(),
+        -pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    ];
     let len = look[0].hypot(look[1]).hypot(look[2]);
     let f = 0.1_f32 * charge as f32;
     let speed = [f64::from(f), f64::from(f * 0.15_f32), f64::from(f)];
-    let delta: [f64; 3] =
-        std::array::from_fn(|i| view.motion[i] + look[i] / len * speed[i]);
+    let delta: [f64; 3] = std::array::from_fn(|i| view.motion[i] + look[i] / len * speed[i]);
     let [x, y, z] = view.position;
     let motion = [
         delta[0],
-        delta[1] + if view.on_ground { f64::from(0.2_f32) } else { 0. },
+        delta[1]
+            + if view.on_ground {
+                f64::from(0.2_f32)
+            } else {
+                0.
+            },
         delta[2],
     ];
     if !motion.iter().all(|v| v.is_finite()) {
@@ -138,8 +150,15 @@ fn plan(view: EntityView, elapsed: u32) -> Option<Plan> {
             if !position.iter().all(|v| v.is_finite()) {
                 return None;
             }
-            for yaw in [heading + 60. - 15. * wave as f32, heading - 60. + 15. * wave as f32] {
-                fan.push(Launch { position, yaw, lifespan });
+            for yaw in [
+                heading + 60. - 15. * wave as f32,
+                heading - 60. + 15. * wave as f32,
+            ] {
+                fan.push(Launch {
+                    position,
+                    yaw,
+                    lifespan,
+                });
             }
         }
         let endpoint: [f64; 3] =
@@ -200,7 +219,11 @@ fn publish_fan(
             payment.compare_item_use(
                 world,
                 player,
-                &[SlotEdit { slot, expected: before, replacement }],
+                &[SlotEdit {
+                    slot,
+                    expected: before,
+                    replacement,
+                }],
             )
         });
     if !committed {
@@ -213,8 +236,7 @@ fn publish_fan(
 }
 
 fn sweep(world: World<'_>, player: Entity<'_>, bounds: ([f64; 3], [f64; 3])) {
-    let (Ok(api), Ok(mobs), Ok(sense)) =
-        (entities::require(), mobs::require(), mob_ai::require())
+    let (Ok(api), Ok(mobs), Ok(sense)) = (entities::require(), mobs::require(), mob_ai::require())
     else {
         return;
     };
@@ -255,7 +277,11 @@ fn release(
             }
             Some(after)
         };
-        let slot = if ctx.main_hand { player.player_selected_slot()? } else { 40 };
+        let slot = if ctx.main_hand {
+            player.player_selected_slot()?
+        } else {
+            40
+        };
         publish_fan(ctx.world, player, before, after.as_deref(), slot, &plan.fan)?;
         audio.play_entity_sound(ctx.world, player.id(), WAVE_SOUND, SOUND_NEUTRAL, 4., 1.);
         sweep(ctx.world, player, bounds);
@@ -268,17 +294,11 @@ fn release(
     Some(())
 }
 
-pub(crate) fn use_charge(
-    ctx: &mut ItemUse<'_, ItemUseStagePhase>,
-    elapsed: u32,
-) -> ItemUseControl {
+pub(crate) fn use_charge(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
     let (Some(player), Some(before)) = (ctx.player, ctx.stack.read()) else {
         return ItemUseControl::Stop;
     };
-    if player.flags() & ENTITY_ALIVE == 0
-        || ctx.stack.count() != 1
-        || player.vehicle().is_some()
-    {
+    if player.flags() & ENTITY_ALIVE == 0 || ctx.stack.count() != 1 || player.vehicle().is_some() {
         return ItemUseControl::Handled;
     }
     let Some(damage) = ordinary_tool(&before) else {
@@ -323,7 +343,10 @@ mod tests {
         let airborne = plan(facing([0.2, -0.3, 0.], false), 4).unwrap();
         assert!((airborne.motion[0] - 0.2 - f64::from(0.4_f32)).abs() < 1e-10);
         assert_eq!(airborne.motion[1], -0.3);
-        assert_eq!(plan(facing([0.; 3], true), 60), plan(facing([0.; 3], true), 600));
+        assert_eq!(
+            plan(facing([0.; 3], true), 60),
+            plan(facing([0.; 3], true), 600)
+        );
         assert_eq!(plan(facing([0.; 3], true), 60).unwrap().fan.len(), 24);
     }
 
@@ -331,8 +354,14 @@ mod tests {
     fn ordinary_paid_fan_uses_pre_jump_velocity_heading_and_life() {
         let p = plan(facing([0.; 3], true), 12).unwrap();
         assert_eq!(p.fan.len(), 4);
-        assert_eq!(p.fan.iter().map(|w| w.lifespan).collect::<Vec<_>>(), vec![6, 6, 4, 4]);
-        assert_eq!(p.fan.iter().map(|w| w.yaw).collect::<Vec<_>>(), vec![-30., -150., -45., -135.]);
+        assert_eq!(
+            p.fan.iter().map(|w| w.lifespan).collect::<Vec<_>>(),
+            vec![6, 6, 4, 4]
+        );
+        assert_eq!(
+            p.fan.iter().map(|w| w.yaw).collect::<Vec<_>>(),
+            vec![-30., -150., -45., -135.]
+        );
         assert_eq!(p.fan[0].position, [10., 20., 30.]);
         assert!((p.fan[2].position[0] - 10. - f64::from(0.1_f32 * 12_f32)).abs() < 1e-10);
         assert_eq!(p.fan[2].position[1], 20.);
