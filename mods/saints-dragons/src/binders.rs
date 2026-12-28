@@ -745,7 +745,10 @@ mod tests {
     fn saved_literal_names_include_nested_extra_in_order() {
         let child = Value::Compound(Compound::from([
             ("text".into(), Value::String("B".into())),
-            ("extra".into(), Value::List(vec![Value::String("📘".into())])),
+            (
+                "extra".into(),
+                Value::List(vec![Value::String("📘".into())]),
+            ),
             ("bold".into(), Value::Byte(1)),
             ("color".into(), Value::String("red".into())),
             (
@@ -758,10 +761,7 @@ mod tests {
         ]));
         // The heterogeneous logical extra list is serialized as a homogeneous
         // Compound list with the compact String wrapped under an empty key.
-        let wrapped = Value::Compound(Compound::from([(
-            "".into(),
-            Value::String(" λ".into()),
-        )]));
+        let wrapped = Value::Compound(Compound::from([("".into(), Value::String(" λ".into()))]));
         let value = literal_component("A", vec![wrapped, child]);
         let bytes = fastnbt::to_bytes(&Compound::from([("CustomName".into(), value)])).unwrap();
         let saved: Compound = fastnbt::from_bytes(&bytes).unwrap();
@@ -797,7 +797,10 @@ mod tests {
             Value::Compound(Compound::from([
                 ("text".into(), Value::String("Root".into())),
                 ("selector".into(), Value::String("@s".into())),
-                ("extra".into(), Value::List(vec![Value::String(" ignored".into())])),
+                (
+                    "extra".into(),
+                    Value::List(vec![Value::String(" ignored".into())]),
+                ),
             ])),
             literal_component("Root", vec![Value::Int(5)]),
             literal_component(
