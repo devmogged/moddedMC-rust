@@ -13,6 +13,23 @@ import org.junit.jupiter.api.Test;
 
 class LogicalBlockModelsTest {
     @Test
+    void registeredLegacyLandingReplacesOnlyVerticalRebound() {
+        double incoming = -0.6517088341626173;
+        double vanilla = 0.4500000000000000;
+        double living = (double) 0.66F;
+        assertEquals(Double.doubleToRawLongBits(-incoming * living),
+                Double.doubleToRawLongBits(LogicalBlockShapes.legacyPlayerLandingY(
+                        incoming, vanilla, false, living)));
+        assertEquals(0.0, LogicalBlockShapes.legacyPlayerLandingY(incoming, vanilla, true, living));
+        assertEquals(0.006, LogicalBlockShapes.legacyPlayerLandingY(-0.01, 0.0, false, 0.6));
+        assertEquals(0.01, LogicalBlockShapes.legacyPlayerLandingY(0.01, vanilla, false, living));
+        assertEquals(0.0, LogicalBlockShapes.legacyPlayerLandingY(0.01, vanilla, true, living));
+        assertEquals(0.0, LogicalBlockShapes.legacyPlayerLandingY(incoming, vanilla, false, 0.0));
+        assertEquals(vanilla, LogicalBlockShapes.legacyPlayerLandingY(incoming, vanilla, false, null));
+        assertEquals(vanilla, LogicalBlockShapes.legacyPlayerLandingY(incoming, vanilla, true, null));
+    }
+
+    @Test
     void parsesValidCatalogAndRejectsMalformedEntries() throws IOException {
         String json = """
                 {
