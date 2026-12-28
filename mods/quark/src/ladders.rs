@@ -284,7 +284,10 @@ mod tests {
         let conditions = json!([{"type": "zeta:flag", "flag": "iron_ladder"}]);
         assert_eq!(recipe["neoforge:conditions"], conditions);
         assert_eq!(advance["neoforge:conditions"], conditions);
-        assert_eq!(recipe["result"], json!({"id": "quark:iron_ladder", "count": 3}));
+        assert_eq!(
+            recipe["result"],
+            json!({"id": "quark:iron_ladder", "count": 3})
+        );
         assert_eq!(
             advance["rewards"]["recipes"],
             json!(["quark:building/crafting/iron_ladder"])
