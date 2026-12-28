@@ -279,11 +279,7 @@ mod tests {
 
     #[test]
     fn placement_assist_obeys_range_in_both_directions() {
-        let origin = Pos {
-            x: 2,
-            y: 60,
-            z: 4,
-        };
+        let origin = Pos { x: 2, y: 60, z: 4 };
         for step in [-1, 1] {
             let mut visited = Vec::new();
             let (target, state) = assist_target(origin, step, 3, |pos| {
@@ -307,11 +303,7 @@ mod tests {
 
     #[test]
     fn placement_assist_maximum_setting_stops_at_unloaded_or_overflow() {
-        let origin = Pos {
-            x: 2,
-            y: 60,
-            z: 4,
-        };
+        let origin = Pos { x: 2, y: 60, z: 4 };
         let mut visited = Vec::new();
         let result = assist_target(origin, 1, i32::MAX, |pos| {
             visited.push(pos.y);
