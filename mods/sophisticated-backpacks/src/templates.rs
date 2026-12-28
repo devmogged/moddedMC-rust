@@ -137,6 +137,68 @@ mod tests {
     }
 
     #[test]
+    fn personal_template_rows_use_utf16_name_order_before_paging() {
+        let mut source = PlayerTemplates::default();
+        let mut numbered = Settings::default();
+        numbered.no_sort.insert(1);
+        assert!(source.save_numbered(0, numbered.clone()));
+        for i in 0..17 {
+            assert!(source.save_named(&format!("A{i:02}"), Settings::default()));
+        }
+        let supplementary = "Z\u{10000}";
+        let bmp = "Z\u{e000}";
+        let mut first = Settings::default();
+        first.no_sort.insert(2);
+        let mut second = Settings::default();
+        second.no_sort.insert(3);
+        assert!(source.save_named(bmp, second.clone()));
+        assert!(source.save_named(supplementary, first.clone()));
+        let saved = serde_json::to_vec(&source).unwrap();
+        let source: PlayerTemplates = serde_json::from_slice(&saved).unwrap();
+        let bag = super::super::Bag::new(0);
+        let page = Screen::new(View::List(0), &source, &bag, None).unwrap();
+        assert!(page.next);
+        assert!(matches!(&page.rows[0], Some((Key::Number(0), s)) if s == &numbered));
+        assert!(page.rows[1..NUMBERED_SLOTS].iter().all(Option::is_none));
+        for i in 0..17 {
+            let Some((Key::Name(name), _)) = &page.rows[NUMBERED_SLOTS + i] else {
+                panic!("missing ordinary named row");
+            };
+            assert_eq!(name, &format!("A{i:02}"));
+        }
+        let edge = NUMBERED_SLOTS + NAMED_PER_PAGE - 1;
+        for (list, index, expected_name, expected_settings) in [
+            (0, edge, supplementary, &first),
+            (1, NUMBERED_SLOTS, bmp, &second),
+        ] {
+            let page = Screen::new(View::List(list), &source, &bag, None).unwrap();
+            let Some((Key::Name(name), settings)) = &page.rows[index] else {
+                panic!("missing boundary named row");
+            };
+            assert_eq!(name, expected_name);
+            assert_eq!(settings, expected_settings);
+            let preview = Screen::new(
+                View::Preview {
+                    list,
+                    index,
+                    page: 0,
+                    pack: None,
+                },
+                &source,
+                &bag,
+                None,
+            )
+            .unwrap();
+            let Some((Key::Name(name), settings)) = preview.selected() else {
+                panic!("missing boundary named preview");
+            };
+            assert_eq!(name, expected_name);
+            assert_eq!(settings, expected_settings);
+        }
+        assert_eq!(serde_json::to_vec(&source).unwrap(), saved);
+    }
+
+    #[test]
     fn smaller_previews_do_not_modify_the_saved_source() {
         let mut source = Settings::default();
         source.memory.insert(90, vec![1]);
@@ -333,10 +395,13 @@ impl Screen {
                 ))
             })
         });
+        // The released personal template map is a Java TreeMap<String>.
+        // Order only the displayed keys before paging; keep the archive intact.
+        let mut named: Vec<_> = source.named().iter().collect();
+        named.sort_unstable_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
         rows.extend(
-            source
-                .named()
-                .iter()
+            named
+                .into_iter()
                 .map(|(name, s)| Some((Key::Name(name.clone()), s.clone())))
                 .chain(public)
                 .skip(offset)
