@@ -252,6 +252,18 @@ fn strike(hold: u16) -> bool {
 fn grab_offset(progress: f64) -> f64 {
     2. + (1. - progress * 0.2) * 7.
 }
+fn gravity_water(
+    no_ai: Option<bool>,
+    contact: impl FnOnce() -> Option<(bool, bool, bool)>,
+    fallback: impl FnOnce() -> bool,
+) -> Option<bool> {
+    match no_ai {
+        Some(true) => None,
+        Some(false) => Some(contact().map_or_else(fallback, |(body, _, _)| body)),
+        None => Some(fallback()),
+    }
+}
+
 fn land_pose(contact: Option<(bool, bool, bool)>, fallback: impl FnOnce() -> bool) -> bool {
     !contact.map_or_else(fallback, |(body, _, _)| body)
 }
@@ -286,7 +298,10 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
     let p = pos(v.position);
     let wet = water(world, p);
     if let Ok(m) = mobs::require() {
-        m.set_no_gravity(mob, wet);
+        let no_ai = mobs::require_lifecycle().ok().and_then(|l| l.no_ai(mob));
+        if let Some(no_gravity) = gravity_water(no_ai, || mob.water_contact(), || wet) {
+            m.set_no_gravity(mob, no_gravity);
+        }
         if mob.age().is_some_and(|a| a % 100 == 0) {
             m.heal(mob, 2.);
         }
@@ -599,6 +614,80 @@ mod land_pose_tests {
                     wet
                 }),
                 !wet
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod gravity_water_tests {
+    use super::gravity_water;
+    use std::cell::Cell;
+
+    #[test]
+    fn known_no_ai_skips_gravity_write_and_contact_queries() {
+        assert_eq!(
+            gravity_water(
+                Some(true),
+                || panic!("NoAI must not query body contact"),
+                || panic!("NoAI must not use the fallback"),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn enabled_ai_uses_known_body_water_only() {
+        for (contact, expected) in [
+            ((true, false, false), true),
+            ((false, true, true), false),
+            ((false, false, false), false),
+        ] {
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || Some(contact),
+                    || panic!("known body contact must not use the fallback"),
+                ),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn enabled_ai_unknown_contact_retains_point_water() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    Some(false),
+                    || None,
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
+            );
+            assert_eq!(reads.get(), 1);
+        }
+    }
+
+    #[test]
+    fn unknown_no_ai_preserves_the_previous_point_based_write() {
+        for wet in [false, true] {
+            let reads = Cell::new(0);
+            assert_eq!(
+                gravity_water(
+                    None,
+                    || panic!("unknown NoAI must not assume enabled AI"),
+                    || {
+                        reads.set(reads.get() + 1);
+                        wet
+                    },
+                ),
+                Some(wet)
             );
             assert_eq!(reads.get(), 1);
         }

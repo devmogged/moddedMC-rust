@@ -6,6 +6,7 @@ No GitHub statistics API, merge-diff double counting, or private/submodule histo
 import argparse
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -236,9 +237,32 @@ def parse_log(lines):
     return result
 
 
+def git_read_environment():
+    """Keep a caller's Git redirection and config overrides out of public history reads."""
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+    return env
+
+
 def collect(repo, ref):
+    repo = Path(repo).resolve(strict=True)
+    env = git_read_environment()
+
     def git(*args):
-        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True, env=env).strip()
+
+    # Genuine subdirectories and linked worktrees are supported; an explicitly
+    # selected bare repository may also supply its complete history.
+    bare = git("rev-parse", "--is-bare-repository")
+    if bare == "false":
+        checkout = Path(git("rev-parse", "--show-toplevel")).resolve(strict=True)
+        if checkout != repo and checkout not in repo.parents:
+            raise ValueError("Contributor history checkout differs from the requested repository")
+    elif bare == "true":
+        if Path(git("rev-parse", "--absolute-git-dir")).resolve(strict=True) != repo:
+            raise ValueError("Contributor history bare repository differs from the requested repository")
+    else:
+        raise ValueError("Cannot verify contributor history repository context")
 
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("Contributor statistics need complete Git history, not a shallow checkout")
@@ -248,7 +272,8 @@ def collect(repo, ref):
         "--find-renames=50%", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all",
         "--format=%x1e%H%x09%at%x09%an%x09%ae%x09%P", commit, "--",
     ]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as process:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                          env=env) as process:
         authors = parse_log(process.stdout)
         if process.wait():
             raise RuntimeError("git log failed")
