@@ -1931,6 +1931,20 @@ def raw_jigsaw_metadata(structure):
     # a structure whose terrain condition would be silently discarded.
     if any(structure.get(field) is not None for field in ("predicate", "predicates")):
         raise ValueError("review unsupported Jigsaw placement predicates")
+    # The native reader deserializes the complete shared StructureStruct before
+    # choosing a generator, including optional fields used by other types.
+    # Preserve absent/null Options and ordinary typed values, but do not stage
+    # a malformed ignored field that would prevent native deserialization.
+    for field, allowed in (
+            ("is_beached", (bool,)), ("mineshaft_type", (str,)), ("biome_temp", (str,)),
+            ("cluster_probability", (int, float)), ("large_probability", (int, float))):
+        value = structure.get(field)
+        if value is not None and type(value) not in allowed:
+            raise ValueError(f"review invalid shared structure field {field}")
+    # setups is a defaulted Vec, not an Option. Only the absent/empty form is
+    # admitted for Jigsaw; portal-specific setup contents require review.
+    if "setups" in structure and structure["setups"] != []:
+        raise ValueError("review unsupported Jigsaw setups")
 
 
 def children(kind, value, *, known_optional, aliases=None, predicate_receipt=None):
