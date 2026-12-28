@@ -242,3 +242,21 @@ impl Ring {
         }
     }
 }
+
+#[cfg(test)]
+mod query_tests {
+    use super::skyfall_candidates;
+
+    #[test]
+    fn skyfall_query_preserves_inflated_bounds_self_and_all_returned_candidates() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let actual = skyfall_candidates([1.25, 65.0, -12.0], 7.5, 42, |lo, hi, except, mask| {
+            assert_eq!(lo, [-6.75, 57.5, -20.0]);
+            assert_eq!(hi, [9.25, 73.5, -4.0]);
+            assert_eq!(except, 42);
+            assert_eq!(mask, moddedmc_api::abi::ENTITY_NON_LIVING);
+            ids.clone()
+        });
+        assert_eq!(actual, ids);
+    }
+}
