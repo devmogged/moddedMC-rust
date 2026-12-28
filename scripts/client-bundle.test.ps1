@@ -16,7 +16,7 @@ function Write-BundleFixtureText($Zip, [string]$Name, [string]$Text) {
     $writer = $entry.Open()
     try { $writer.Write($bytes, 0, $bytes.Length) } finally { $writer.Dispose() }
 }
-function New-BundleFixtureJar([string]$Path, [string]$Kind, [switch]$MissingClass, [switch]$WrongMetadata, [switch]$AmbiguousMetadata) {
+function New-BundleFixtureJar([string]$Path, [string]$Kind, [switch]$MissingClass, [switch]$WrongMetadata, [switch]$AmbiguousMetadata, [string]$Minecraft = '26.3') {
     $archive = [IO.Compression.ZipFile]::Open($Path,[IO.Compression.ZipArchiveMode]::Create)
     try {
         $id = if ($Kind -ceq 'companion') { 'moddedmc-companion' } else { 'moddedmc_testkit' }
@@ -31,7 +31,7 @@ function New-BundleFixtureJar([string]$Path, [string]$Kind, [switch]$MissingClas
             version = '0.1.0'
             environment = 'client'
             entrypoints = $entrypoints
-            depends = @{ minecraft = '26.3'; fabricloader = '>=0.20.1'; java = '>=25' }
+            depends = @{ minecraft = $Minecraft; fabricloader = '>=0.20.1'; java = '>=25' }
         } | ConvertTo-Json -Depth 5 -Compress
         Write-BundleFixtureText $archive 'fabric.mod.json' $metadata
         if (-not $MissingClass) { Write-BundleFixtureText $archive ($class.Replace('.', '/') + '.class') 'synthetic class bytes' }
@@ -111,6 +111,62 @@ try {
     $wrongRuntime = [pscustomobject]@{ minecraft='26.3'; loader='0.20.2'; loom='1.19.6'; fabric_api='0.166.2+26.3' }
     Assert-BundleThrows { Import-ClientBundle $bundle $published.bundle_sha256 $manifest.companion_commit $manifest.testkit_commit $badRun $wrongRuntime } 'Wrong runtime accepted.'
     Assert-Bundle (-not (Test-Path -LiteralPath (Join-Path $badRun 'client-bundle'))) 'Preflight failure staged artifacts.'
+
+    # The migrated current checkout and its real stock dependency tuple must
+    # be eligible without treating an old manifest as current. All jars and
+    # archives here remain synthetic; nothing runs Java or Gradle.
+    $repo = Split-Path $PSScriptRoot -Parent
+    $currentRuntime = Get-ClientBundleRuntime (Join-Path $repo 'companion') (Join-Path $repo 'client-testkit')
+    Assert-Bundle ($currentRuntime.minecraft -ceq '26.4.1' -and $currentRuntime.loader -ceq '0.20.1' -and
+        $currentRuntime.loom -ceq '1.20.2' -and $currentRuntime.fabric_api -ceq '0.170.0+26.4.1') 'Wrong current stock tuple.'
+    Assert-Bundle ((Get-ClientBundleRuntimeId $runtime.minecraft) -ceq 'stock-26.3-v1') 'Legacy runtime ID changed.'
+    Assert-Bundle ((Get-ClientBundleRuntimeId $currentRuntime.minecraft) -ceq 'stock-26.4.1-v1') 'Wrong current runtime ID.'
+    Assert-BundleThrows { Get-ClientBundleRuntimeId '26.4.2' } 'Unknown Minecraft runtime accepted.'
+
+    $currentCompanion = Join-Path $parent 'current-companion.jar'
+    $currentTestkit = Join-Path $parent 'current-testkit.jar'
+    New-BundleFixtureJar $currentCompanion 'companion' -Minecraft $currentRuntime.minecraft
+    New-BundleFixtureJar $currentTestkit 'testkit' -Minecraft $currentRuntime.minecraft
+    $currentManifest = [pscustomobject]@{
+        schema=1; runtime='stock-26.4.1-v1'; minecraft=$currentRuntime.minecraft
+        loader=$currentRuntime.loader; loom=$currentRuntime.loom; fabric_api=$currentRuntime.fabric_api
+        companion_commit=('a'*40); testkit_commit=('b'*40)
+        companion_input_sha256=('c'*64); testkit_input_sha256=('d'*64)
+        companion_version='0.1.0'; testkit_version='0.1.0'
+        companion_sha256=(Get-BundleFixtureHash $currentCompanion)
+        testkit_sha256=(Get-BundleFixtureHash $currentTestkit)
+        companion_bytes=(Get-Item -LiteralPath $currentCompanion).Length
+        testkit_bytes=(Get-Item -LiteralPath $currentTestkit).Length
+    }
+    $currentBundle = Join-Path $parent 'current.zip'
+    $currentPublished = New-ClientBundleArchive $currentBundle $currentCompanion $currentTestkit $currentManifest
+    $currentRun = Join-Path $parent 'run-current'
+    [void][IO.Directory]::CreateDirectory($currentRun)
+    $currentStaged = Import-ClientBundle $currentBundle $currentPublished.bundle_sha256 $currentManifest.companion_commit $currentManifest.testkit_commit $currentRun $currentRuntime
+    Assert-Bundle ((Get-BundleFixtureHash $currentStaged.CompanionJar) -ceq $currentManifest.companion_sha256) 'Current Companion bytes changed.'
+    Assert-Bundle ((Get-BundleFixtureHash $currentStaged.TestkitJar) -ceq $currentManifest.testkit_sha256) 'Current testkit bytes changed.'
+    $currentReceipt = Get-Content -LiteralPath (Join-Path $currentRun 'client-bundle.json') -Raw | ConvertFrom-Json
+    Assert-Bundle ($currentReceipt.minecraft -ceq $currentRuntime.minecraft -and $currentReceipt.loader -ceq $currentRuntime.loader -and
+        $currentReceipt.loom -ceq $currentRuntime.loom -and $currentReceipt.fabric_api -ceq $currentRuntime.fabric_api -and
+        $currentReceipt.bundle_sha256 -ceq $currentPublished.bundle_sha256 -and
+        $currentReceipt.companion_commit -ceq $currentManifest.companion_commit -and $currentReceipt.testkit_commit -ceq $currentManifest.testkit_commit) 'Missing current exact runtime provenance.'
+
+    $crossRun = Join-Path $parent 'run-cross-runtime'
+    [void][IO.Directory]::CreateDirectory($crossRun)
+    Assert-BundleThrows { Import-ClientBundle $bundle $published.bundle_sha256 $manifest.companion_commit $manifest.testkit_commit $crossRun $currentRuntime } 'Legacy bundle accepted on current runtime.'
+    Assert-BundleThrows { Import-ClientBundle $currentBundle $currentPublished.bundle_sha256 $currentManifest.companion_commit $currentManifest.testkit_commit $crossRun $runtime } 'Current bundle accepted on legacy runtime.'
+    $currentCanonical = ConvertTo-ClientBundleManifest $currentManifest
+    $mixedBundle = Join-Path $parent 'mixed-runtime.zip'
+    Write-BundleFixtureZip $mixedBundle ($currentCanonical.Replace('stock-26.4.1-v1','stock-26.3-v1')) $currentCompanion $currentTestkit
+    Assert-BundleThrows { Import-ClientBundle $mixedBundle (Get-BundleFixtureHash $mixedBundle) $currentManifest.companion_commit $currentManifest.testkit_commit $crossRun $currentRuntime } 'Current manifest with legacy runtime ID accepted.'
+    $mixedLegacy = Join-Path $parent 'mixed-legacy.zip'
+    Write-BundleFixtureZip $mixedLegacy ((ConvertTo-ClientBundleManifest $manifest).Replace('stock-26.3-v1','stock-26.4.1-v1')) $companion $testkit
+    Assert-BundleThrows { Import-ClientBundle $mixedLegacy (Get-BundleFixtureHash $mixedLegacy) $manifest.companion_commit $manifest.testkit_commit $crossRun $runtime } 'Legacy manifest with current runtime ID accepted.'
+    $unknownBundle = Join-Path $parent 'unknown-runtime.zip'
+    Write-BundleFixtureZip $unknownBundle ($currentCanonical.Replace('26.4.1','26.4.2')) $currentCompanion $currentTestkit
+    Assert-BundleThrows { Import-ClientBundle $unknownBundle (Get-BundleFixtureHash $unknownBundle) $currentManifest.companion_commit $currentManifest.testkit_commit $crossRun $currentRuntime } 'Unknown bundle runtime accepted.'
+    Assert-Bundle (-not (Test-Path -LiteralPath (Join-Path $crossRun 'client-bundle')) -and
+        -not (Test-Path -LiteralPath (Join-Path $crossRun 'client-bundle.json'))) 'Runtime mismatch staged artifacts or receipt.'
 
     $canonical = ConvertTo-ClientBundleManifest $manifest
     $duplicate = Join-Path $parent 'duplicate.zip'
