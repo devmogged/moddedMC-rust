@@ -128,7 +128,7 @@ class FabricSidedItemAdapter(TestCase):
 
 
 class LocalServiceFactories(JavaFixture):
-    def fixture(self):
+    def fixture(self, contender=None):
         self.compile_fixture({
             "net/minecraft/core/Registry": "public class Registry {}",
             "net/minecraft/core/DefaultedRegistry": "public class DefaultedRegistry extends Registry {}",
@@ -180,7 +180,12 @@ class LocalServiceFactories(JavaFixture):
                         BlockEntityType.Builder.of(Service.FACTORY.computed(), RIGHT.get()).build(null));
                     static final Entry<BlockEntityType> UNPROVED = TYPES.register("different_holder", () ->
                         BlockEntityType.Builder.of(Service.FACTORY.create(), OTHER.get()).build(null));
-                }""",
+                    /*SECOND_LITERAL_REGISTRATION*/
+                }""".replace("/*SECOND_LITERAL_REGISTRATION*/", "" if contender is None else f"""
+                    static final Supplier<BlockEntityType> FALLBACK = () ->
+                        BlockEntityType.Builder.of(Service.FACTORY.create(), RIGHT.get()).build(null);
+                    static final Entry<BlockEntityType> SECOND = TYPES.register("{contender}", FALLBACK);
+                """),
             "trial/Factory": """
                 import net.minecraft.world.level.block.entity.BlockEntityType.BlockEntitySupplier;
                 public interface Factory { BlockEntitySupplier create(); BlockEntitySupplier computed(); }
@@ -230,6 +235,23 @@ class LocalServiceFactories(JavaFixture):
         self.assertEqual(entry["service_declaration"]["path"], "META-INF/services/trial.Factory")
         self.assertEqual({r["path"] for r in q["factories"]}, {"pair", "dynamic", "computed", "different_holder"})
         self.assertNotIn("constructor", next(r for r in q["factories"] if r["path"] == "pair"))
+
+    def test_second_literal_id_on_stored_supplier_blocks_local_constructor_link(self):
+        self.fixture("pair")
+        report, _ = port_factories.scan(self.archive("trial.Provider\n"))
+        # The second direct registration uses GETSTATIC instead of a lambda
+        # at the call site, so it has no separate discover row.
+        self.assertEqual({r["path"] for r in report["factories"]},
+                         {"pair", "dynamic", "computed", "different_holder"})
+        self.assertNotIn("block_entity_factory_links", report)
+
+    def test_distinct_literal_id_on_stored_supplier_keeps_qualified_link(self):
+        self.fixture("other")
+        report, _ = port_factories.scan(self.archive("trial.Provider\n"))
+        [entry] = report["block_entity_factory_links"]
+        self.assertEqual(entry["id"], "trial:pair")
+        self.assertEqual([r["id"] for r in entry["blocks"]], ["trial:first", "trial:second"])
+        self.assertEqual(entry["constructor"]["owner"], "trial/Provider$Backing")
 
     def test_ambiguous_or_unlinked_service_never_becomes_constructor_evidence(self):
         self.fixture()
