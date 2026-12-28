@@ -259,6 +259,15 @@ function Resolve-ConfigDestination([string]$Path) {
     if ($Path -notmatch '^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$') {
         throw "config-file destination must be a relative slash-separated path: $Path"
     }
+    foreach ($part in $Path.Split('/')) {
+        # Match the native portable fixture grammar's additional Win32 rules,
+        # before GetFullPath can normalize a nonportable authored component.
+        $stem = ($part.Split('.')[0]).ToUpperInvariant()
+        if ($part.EndsWith('.', [StringComparison]::Ordinal) -or
+            $stem -cmatch '^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$') {
+            throw "config-file destination must use portable component names: $Path"
+        }
+    }
     $candidate = [IO.Path]::GetFullPath((Join-Path $script:configRoot $Path))
     if (-not $candidate.StartsWith($script:configRoot, $pathCmp)) {
         throw "config-file destination escapes config/: $Path"
