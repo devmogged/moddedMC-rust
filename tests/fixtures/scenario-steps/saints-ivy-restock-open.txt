@@ -1,0 +1,55 @@
+# Real first merchant opening, no payment. Track the actor before freezing.
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1025 1025
+await-cmd 15 IR_OPEN_LOADED$ && execute if loaded 1024 223 1024 run say IR_OPEN_LOADED
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd summon saintsdragons:ivy_oleander 1027.5 224 1026.5 {UUID:[I;5771,20261228,17,91],NoAI:1b,Health:20.0f,Tags:["ivy_restock_probe"]}
+botstart ivy_restock
+await 30 \[bot\] joined as ivy_restock
+bot physics manual
+cmd gamemode survival ivy_restock
+cmd tp ivy_restock 1026.5 224 1027.5 0 0
+await 20 \[bot\] teleported to.*224
+cmd clear ivy_restock
+bot expect entity-within 15 minecraft:villager near 1027.5 224 1026.5 within 0.25 count 1
+await 18 \[bot\] did: expect entity-within 15 minecraft:villager near 1027\.5 224 1026\.5 within 0\.25 count 1$
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 15 IR_OPEN_ACTOR$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] run say IR_OPEN_ACTOR
+await-cmd 15 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[tag=ivy_restock_probe]
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity @e[tag=ivy_restock_probe,limit=1] UUID
+await-cmd 15 IR_OPEN_ACTOR_END$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91]},limit=1] run say IR_OPEN_ACTOR_END
+await-cmd 15 IR_OPEN_PLAYER$ && execute if entity ivy_restock run say IR_OPEN_PLAYER
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity ivy_restock UUID
+await-cmd 15 following entity data: \[\s*\]$ && data get entity ivy_restock Inventory
+await-cmd 15 IR_OPEN_PLAYER_END$ && execute if entity ivy_restock run say IR_OPEN_PLAYER_END
+await-cmd 15 IR_PRE_UNROLLED$ && execute unless data entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled" run say IR_PRE_UNROLLED
+await-cmd 15 ^Completed overworld game time 7711: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 7711
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+# Ordinary native dialogue Custom actions; no structured pack_screen or text input.
+bot use-entity villager 1027.5 224 1026.5 main
+await 15 \[bot\] dialog: .*saintsdragons:ivy/[0-9]+/2
+bot click-match saintsdragons:ivy/ /2
+await 15 ^\[bot\] matched dialog action: saintsdragons:ivy/[0-9]+/2$
+await 15 \[bot\] dialog: .*saintsdragons:ivy/[0-9]+/1
+bot click-match saintsdragons:ivy/ /1
+await 15 ^\[bot\] matched dialog action: saintsdragons:ivy/[0-9]+/1$
+await 15 \[bot\] dialog: .*saintsdragons:ivy/[0-9]+/0
+bot click-match saintsdragons:ivy/ /0
+await 15 ^\[bot\] matched dialog action: saintsdragons:ivy/[0-9]+/0$
+bot expect inventory-within 15 menu 39
+await 18 ^\[bot\] did: expect inventory-within 15 menu 39$
+await-cmd 15 IR_POST_ROLLED$ && execute if data entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".generation if data entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".next_restock if data entity @e[tag=ivy_restock_probe,limit=1] Offers.Recipes[0] run say IR_POST_ROLLED
+await-cmd 15 following entity data: -?(?:0|[1-9][0-9]*)L$ && data get entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".generation
+await-cmd 15 following entity data: -?(?:0|[1-9][0-9]*)L$ && data get entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".next_restock
+await-cmd 15 IR_POST_ACTOR$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] run say IR_POST_ACTOR
+await-cmd 15 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[tag=ivy_restock_probe]
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity @e[tag=ivy_restock_probe,limit=1] UUID
+await-cmd 15 IR_POST_ACTOR_END$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91]},limit=1] run say IR_POST_ACTOR_END
+await-cmd 15 following entity data: \[\s*\]$ && data get entity ivy_restock Inventory
+await-cmd 15 ^Completed overworld game time 7712: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 7712
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+bot quit

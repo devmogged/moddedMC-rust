@@ -1,0 +1,10 @@
+# Opt-in exact owned Ivy startup interval fixture; no payment or expiry simulation.
+mods target/mods/saints-ivy-restock/saints-dragons.mmc
+config-file low.toml saints-dragons/server/servercommon.toml
+start
+steps saints-ivy-restock-open
+stop
+start frozen
+steps saints-ivy-restock-cold
+stop
+reject-log (?-i:Failed to save|Failed to flush|Failed to write chunk|Failed to write region)|(?i:panic|panicked|failed to register|\[bot\] error)

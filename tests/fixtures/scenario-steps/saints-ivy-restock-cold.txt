@@ -1,0 +1,20 @@
+# Fresh process, frozen from startup; no re-summon, merchant reopen, pay, or inventory mutation.
+cmd forceload add 1025 1025
+await-cmd 15 IR_COLD_LOADED$ && execute if loaded 1024 223 1024 run say IR_COLD_LOADED
+botstart ivy_restock
+await 30 \[bot\] joined as ivy_restock
+bot physics manual
+await-cmd 15 IR_COLD_ACTOR$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91],NoAI:1b,data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] run say IR_COLD_ACTOR
+await-cmd 15 ^Test passed[.,]\s*count:\s*1$ && execute if entity @e[tag=ivy_restock_probe]
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity @e[tag=ivy_restock_probe,limit=1] UUID
+await-cmd 15 IR_COLD_ACTOR_END$ && execute if entity @e[tag=ivy_restock_probe,nbt={UUID:[I;5771,20261228,17,91]},limit=1] run say IR_COLD_ACTOR_END
+await-cmd 15 IR_COLD_PLAYER$ && execute if entity ivy_restock run say IR_COLD_PLAYER
+await-cmd 15 following entity data: \[I;\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]$ && data get entity ivy_restock UUID
+await-cmd 15 following entity data: \[\s*\]$ && data get entity ivy_restock Inventory
+await-cmd 15 IR_COLD_PLAYER_END$ && execute if entity ivy_restock run say IR_COLD_PLAYER_END
+await-cmd 15 IR_COLD_ROLLED$ && execute if data entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".generation if data entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".next_restock if data entity @e[tag=ivy_restock_probe,limit=1] Offers.Recipes[0] run say IR_COLD_ROLLED
+await-cmd 15 following entity data: -?(?:0|[1-9][0-9]*)L$ && data get entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".generation
+await-cmd 15 following entity data: -?(?:0|[1-9][0-9]*)L$ && data get entity @e[tag=ivy_restock_probe,limit=1] data."saintsdragons:ivy_trades_rolled".next_restock
+await-cmd 15 ^Completed overworld game time 7713: (?:0|[1-9][0-9]*) tick\(s\)$ && tick query completed 7713
+await-cmd 15 ^The game time is (?:0|[1-9][0-9]*) tick\(s\)$ && time query gametime
+bot quit
