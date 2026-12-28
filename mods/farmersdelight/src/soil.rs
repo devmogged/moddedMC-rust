@@ -286,12 +286,80 @@ pub(super) fn placed(context: &BlockItemPlaced<'_>) -> Option<()> {
     Some(())
 }
 
-pub(super) fn place(context: Placement<'_>) -> Option<u32> {
-    let ids = states()?;
-    let (kind, _) = colony(ids, context.state)?;
-    root_support(context.world, context.position)
-        .then_some(ids.colonies[kind][0])
+// The release's MushroomColonyItem places a mature colony, not the
+// age-zero state used by ordinary conversion/spread.
+fn colony_item_placement(
+    ids: &States,
+    state: u32,
+    supported: impl FnOnce() -> bool,
+) -> Option<u32> {
+    let (kind, _) = colony(ids, state)?;
+    supported()
+        .then_some(ids.colonies[kind][MAX_COLONY_AGE])
         .flatten()
+}
+
+pub(super) fn place(context: Placement<'_>) -> Option<u32> {
+    colony_item_placement(states()?, context.state, || {
+        root_support(context.world, context.position)
+    })
+}
+
+#[cfg(test)]
+mod colony_item_placement_tests {
+    use super::{MAX_COLONY_AGE, MAX_COMPOST, MAX_MOISTURE, States, colony_item_placement};
+
+    fn ids() -> States {
+        States {
+            compost: [None; MAX_COMPOST + 1],
+            soil: None,
+            farmland: [None; MAX_MOISTURE + 1],
+            colonies: [
+                [Some(10), Some(11), Some(12), Some(13)],
+                [Some(20), Some(21), Some(22), Some(23)],
+            ],
+        }
+    }
+
+    #[test]
+    fn direct_colony_placement_selects_mature_state_for_both_kinds() {
+        let ids = ids();
+        for states in &ids.colonies {
+            for state in states.iter().flatten() {
+                let mut calls = 0;
+                assert_eq!(
+                    colony_item_placement(&ids, *state, || {
+                        calls += 1;
+                        true
+                    }),
+                    states[MAX_COLONY_AGE]
+                );
+                assert_eq!(calls, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn direct_colony_placement_keeps_support_and_state_refusal() {
+        let mut ids = ids();
+        for state in [10, 20] {
+            let mut calls = 0;
+            assert_eq!(
+                colony_item_placement(&ids, state, || {
+                    calls += 1;
+                    false
+                }),
+                None
+            );
+            assert_eq!(calls, 1);
+        }
+        assert_eq!(
+            colony_item_placement(&ids, u32::MAX, || panic!("unknown support query")),
+            None
+        );
+        ids.colonies[0][MAX_COLONY_AGE] = None;
+        assert_eq!(colony_item_placement(&ids, 10, || true), None);
+    }
 }
 
 pub(super) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
