@@ -285,6 +285,119 @@ cmd tick sprint 60t
 await 40 \[bot\].*commands.tick.sprint.report
 await-cmd 45 ^Completed overworld game time 18009: [0-9]+ tick\(s\)$ && tick query completed 18009
 await-cmd 35 The game time is \d+ tick\(s\)$ && time query gametime
+# Diagnostic only: observe the unchanged frozen late aggregate and retain actual command replies.
+probe OakLateOriginal01 execute if block 1025 150 1025 refinedstorage:creative_controller
+expect ^\[probe\] OakLateOriginal01=\d+$
+probe OakLateOriginal02 execute if block 1025 150 1024 refinedstorage:disk_drive[facing=east]
+expect ^\[probe\] OakLateOriginal02=\d+$
+probe OakLateOriginal03 execute if block 1026 150 1025 refinedstorage:constructor[facing=east]
+expect ^\[probe\] OakLateOriginal03=\d+$
+probe OakLateOriginal04 execute if block 1025 150 1026 refinedstorage:grid[direction=south]
+expect ^\[probe\] OakLateOriginal04=\d+$
+probe OakLateOriginal05 execute if block 1028 150 1025 minecraft:stone
+expect ^\[probe\] OakLateOriginal05=\d+$
+probe OakLateOriginal06 execute if block 1027 149 1025 minecraft:grass_block
+expect ^\[probe\] OakLateOriginal06=\d+$
+probe OakLateOriginal07 execute if block 1027 150 1024 minecraft:glass
+expect ^\[probe\] OakLateOriginal07=\d+$
+probe OakLateOriginal08 execute if block 1027 150 1026 minecraft:glass
+expect ^\[probe\] OakLateOriginal08=\d+$
+probe OakLateOriginal09 execute if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1}
+expect ^\[probe\] OakLateOriginal09=\d+$
+probe OakLateOriginal10 execute if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{OakDisk:8851}
+expect ^\[probe\] OakLateOriginal10=\d+$
+probe OakLateOriginal11 execute unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk
+expect ^\[probe\] OakLateOriginal11=\d+$
+probe OakLateOriginal12 execute unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier
+expect ^\[probe\] OakLateOriginal12=\d+$
+probe OakLateOriginal13 execute unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier
+expect ^\[probe\] OakLateOriginal13=\d+$
+probe OakLateOriginal14 execute unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier
+expect ^\[probe\] OakLateOriginal14=\d+$
+probe OakLateOriginal15 execute unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier
+expect ^\[probe\] OakLateOriginal15=\d+$
+probe OakLateOriginal16 execute unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier
+expect ^\[probe\] OakLateOriginal16=\d+$
+probe OakLateOriginal17 execute unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier
+expect ^\[probe\] OakLateOriginal17=\d+$
+probe OakLateOriginal18 execute unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier
+expect ^\[probe\] OakLateOriginal18=\d+$
+probe OakLateOriginal19 execute unless data entity tester Inventory[{id:"refinedstorage:64b_fluid_storage_disk"}]
+expect ^\[probe\] OakLateOriginal19=\d+$
+probe OakLateOriginal20 execute unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}]
+expect ^\[probe\] OakLateOriginal20=\d+$
+probe OakLateOriginal21 execute if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}]
+expect ^\[probe\] OakLateOriginal21=\d+$
+probe OakLateOriginal22 execute if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}]
+expect ^\[probe\] OakLateOriginal22=\d+$
+probe OakLateOriginal23 execute unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2]
+expect ^\[probe\] OakLateOriginal23=\d+$
+probe OakLateOriginal24 execute if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}}
+expect ^\[probe\] OakLateOriginal24=\d+$
+probe OakLateOriginal25 execute if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id
+expect ^\[probe\] OakLateOriginal25=\d+$
+probe OakLateOriginal26 execute if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}]
+expect ^\[probe\] OakLateOriginal26=\d+$
+probe OakLateOriginal27 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id
+expect ^\[probe\] OakLateOriginal27=\d+$
+probe OakLateOriginal28 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id
+expect ^\[probe\] OakLateOriginal28=\d+$
+probe OakLateOriginal29 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id
+expect ^\[probe\] OakLateOriginal29=\d+$
+probe OakLateOriginal30 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id
+expect ^\[probe\] OakLateOriginal30=\d+$
+probe OakLateOriginal31 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id
+expect ^\[probe\] OakLateOriginal31=\d+$
+probe OakLateOriginal32 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id
+expect ^\[probe\] OakLateOriginal32=\d+$
+probe OakLateOriginal33 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id
+expect ^\[probe\] OakLateOriginal33=\d+$
+probe OakLateOriginal34 execute unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id
+expect ^\[probe\] OakLateOriginal34=\d+$
+probe OakLateOriginal35 execute if entity @a[name=tester,gamemode=survival]
+expect ^\[probe\] OakLateOriginal35=\d+$
+probe OakLateOriginal36 execute if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OakActor:8852}}}]
+expect ^\[probe\] OakLateOriginal36=\d+$
+probe OakLateOriginal37 execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+expect ^\[probe\] OakLateOriginal37=\d+$
+probe OakLateOriginal38 execute unless data entity tester Inventory[{id:"minecraft:oak_sapling"}]
+expect ^\[probe\] OakLateOriginal38=\d+$
+probe OakLateOriginal39 execute if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+expect ^\[probe\] OakLateOriginal39=\d+$
+probe OakLateOriginal40 execute if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}]
+expect ^\[probe\] OakLateOriginal40=\d+$
+probe OakLateOriginal41 execute if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}]
+expect ^\[probe\] OakLateOriginal41=\d+$
+probe OakLateOriginal42 execute if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}]
+expect ^\[probe\] OakLateOriginal42=\d+$
+probe OakLateOriginal43 execute if block 1027 150 1025 minecraft:water[level=0]
+expect ^\[probe\] OakLateOriginal43=\d+$
+probe OakLateOriginal44 execute if block 1026 151 1025 minecraft:redstone_block
+expect ^\[probe\] OakLateOriginal44=\d+$
+probe OakLateOriginal45 execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:oak_sapling",count:1},PickupDelay:0s}]
+expect ^\[probe\] OakLateOriginal45=\d+$
+probe OakLateExactItemNoComponents execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:oak_sapling",count:1},PickupDelay:0s},nbt=!{Item:{components:{}}}]
+expect ^\[probe\] OakLateExactItemNoComponents=\d+$
+probe OakLateLegacySouth execute if block 1025 150 1026 refinedstorage:grid[facing=south]
+expect ^\[probe\] OakLateLegacySouth=\d+$
+probe OakLateTargetSapling execute if block 1027 150 1025 minecraft:oak_sapling[stage=0]
+expect ^\[probe\] OakLateTargetSapling=\d+$
+probe OakLateWaterUnpaid execute if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:2000L}]
+expect ^\[probe\] OakLateWaterUnpaid=\d+$
+probe OakLateLooseAll execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
+expect ^\[probe\] OakLateLooseAll=\d+$
+probe OakLateLooseSaplingAnyDelay execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:oak_sapling",count:1}}]
+expect ^\[probe\] OakLateLooseSaplingAnyDelay=\d+$
+# Raw read-only console commands: preserve replies (including absence/errors) before the following completed-clock fence.
+cmd data get block 1025 150 1024 refinedstorage_disks.disks[0]
+cmd data get block 1026 150 1025 refinedstorage_constructor
+cmd data get entity tester Inventory
+cmd data get entity tester Pos
+cmd data get entity tester UUID
+# Count above is exact; obtain one nearest raw full item record, including Item, components, position, age and pickup delay, only if present.
+cmd data get entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,sort=nearest,limit=1]
+await-cmd 45 ^Completed overworld game time 28411: [0-9]+ tick\(s\)$ && tick query completed 28411
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
 await-cmd 35 \bRF_OAK_OAK_WATER_PAID_ONE_NATIVE_DROP$ && execute if block 1025 150 1025 refinedstorage:creative_controller if block 1025 150 1024 refinedstorage:disk_drive[facing=east] if block 1026 150 1025 refinedstorage:constructor[facing=east] if block 1025 150 1026 refinedstorage:grid[direction=south] if block 1028 150 1025 minecraft:stone if block 1027 149 1025 minecraft:grass_block if block 1027 150 1024 minecraft:glass if block 1027 150 1026 minecraft:glass if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier{id:"refinedstorage:64b_fluid_storage_disk",count:1} if data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data"{OakDisk:8851} unless data block 1025 150 1024 refinedstorage_disks.disks[0].mounted_carrier.components."minecraft:custom_data".refinedstorage_disk unless data block 1025 150 1024 refinedstorage_disks.disks[1].tier unless data block 1025 150 1024 refinedstorage_disks.disks[2].tier unless data block 1025 150 1024 refinedstorage_disks.disks[3].tier unless data block 1025 150 1024 refinedstorage_disks.disks[4].tier unless data block 1025 150 1024 refinedstorage_disks.disks[5].tier unless data block 1025 150 1024 refinedstorage_disks.disks[6].tier unless data block 1025 150 1024 refinedstorage_disks.disks[7].tier unless data entity tester Inventory[{id:"refinedstorage:64b_fluid_storage_disk"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"refinedstorage:64b_fluid_storage_disk"}}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:water",amount:1000L}] if data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[{id:"minecraft:lava",amount:1000L}] unless data block 1025 150 1024 refinedstorage_disks.disks[0].fluids[2] if data block 1026 150 1025 {refinedstorage_constructor:{signal:1b,fuzzy:0b,drop:0b,fluid_edit:1b,upgrades:[]}} if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[0].id if data block 1026 150 1025 refinedstorage_constructor.fluid_filters[{id:"minecraft:water",amount:1000L}] unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[1].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[2].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[3].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[4].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[5].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[6].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[7].id unless data block 1026 150 1025 refinedstorage_constructor.fluid_filters[8].id if entity @a[name=tester,gamemode=survival] if data entity tester Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{OakActor:8852}}}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_sapling"}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:6b,id:"minecraft:bucket",count:1}] if block 1027 150 1025 minecraft:water[level=0] if block 1026 151 1025 minecraft:redstone_block if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:oak_sapling",count:1},PickupDelay:0s}] unless data entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,limit=1,nbt={Item:{id:"minecraft:oak_sapling",count:1},PickupDelay:0s}] Item.components run say RF_OAK_OAK_WATER_PAID_ONE_NATIVE_DROP
 await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7]
 await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1023,y=149,z=1022,dx=9,dy=7,dz=7,nbt={Item:{id:"minecraft:oak_sapling",count:1},PickupDelay:0s}]
