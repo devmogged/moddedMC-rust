@@ -352,6 +352,103 @@ unsafe fn require_interface<T>(
     Ok(unsafe { &*table.ptr })
 }
 
+fn managed_cooking_awards_v1() -> Option<&'static abi::ManagedCookingAwardsV1> {
+    let host = HOST.load(Ordering::Acquire);
+    // SAFETY: export installs a process-lifetime HostApi with its published header.
+    unsafe { lookup_managed_cooking_awards_v1(host) }
+}
+
+/// The fixed single-pointer v1 table predates the size-prefixed table convention.
+/// Look up this exact name/version without reading or caching a nonexistent size word.
+///
+/// # Safety
+/// If non-null, `host` must be aligned storage with an initialized, readable
+/// `size` field. When that size advertises the complete `get_interface` field,
+/// it must contain an initialized valid callback returning the published static
+/// table for this exact name/version, or null.
+unsafe fn lookup_managed_cooking_awards_v1(
+    host: *const HostApi,
+) -> Option<&'static abi::ManagedCookingAwardsV1> {
+    if host.is_null() {
+        return None;
+    }
+    // SAFETY: the caller guarantees the HostApi header; don't read appended fields yet.
+    let size = unsafe { (&raw const (*host).size).read() };
+    if size < std::mem::offset_of!(HostApi, get_interface) + size_of::<usize>() {
+        return None;
+    }
+    // SAFETY: the advertised host prefix includes get_interface and the id is borrowed.
+    let lookup = unsafe { (&raw const (*host).get_interface).read() };
+    // SAFETY: the exact published name/version is borrowed for this call.
+    let table = unsafe { lookup(s(abi::MANAGED_COOKING_AWARDS), 1) };
+    // SAFETY: this exact legacy v1 name/version publishes the fixed table or null.
+    unsafe { table.cast::<abi::ManagedCookingAwardsV1>().as_ref() }
+}
+
+#[cfg(test)]
+mod fixed_cooking_awards_tests {
+    use super::*;
+
+    unsafe extern "C" fn record(
+        _: *const abi::InventoryMenuManagedChange,
+        _: *const u8,
+        _: usize,
+        _: *const Str,
+        _: usize,
+    ) -> bool {
+        true
+    }
+
+    static TABLE: abi::ManagedCookingAwardsV1 = abi::ManagedCookingAwardsV1 { record };
+
+    unsafe extern "C" fn present(name: Str, version: u32) -> *const c_void {
+        // SAFETY: the caller lends an ordinary borrowed interface identifier.
+        if version == 1 && unsafe { name.str() } == abi::MANAGED_COOKING_AWARDS {
+            std::ptr::from_ref(&TABLE).cast()
+        } else {
+            std::ptr::null()
+        }
+    }
+
+    unsafe extern "C" fn missing(_: Str, _: u32) -> *const c_void {
+        std::ptr::null()
+    }
+
+    #[test]
+    fn fixed_cooking_awards_v1_checks_host_prefix_and_exact_legacy_table()
+    -> Result<(), &'static str> {
+        let mut storage = std::mem::MaybeUninit::<HostApi>::uninit();
+        let host = storage.as_mut_ptr();
+        let offset = std::mem::offset_of!(HostApi, get_interface);
+        // Internal lookup seam: initialize only the header size and lookup field
+        // that this function can read through raw pointers. No HostApi reference,
+        // global HOST installation, or managed transaction is manufactured.
+        // SAFETY: the allocated storage has room for both fields written below.
+        unsafe {
+            (&raw mut (*host).size).write(offset);
+            (&raw mut (*host).get_interface).write(present);
+        }
+        // SAFETY: null is rejected before reading any header.
+        assert!(unsafe { lookup_managed_cooking_awards_v1(std::ptr::null()) }.is_none());
+        // SAFETY: the header advertises a short prefix.
+        assert!(unsafe { lookup_managed_cooking_awards_v1(host) }.is_none());
+        // SAFETY: both fields read by the helper are initialized.
+        unsafe { (&raw mut (*host).size).write(offset + size_of::<usize>()) };
+        // SAFETY: both advertised fields contain initialized valid values.
+        let available = unsafe { lookup_managed_cooking_awards_v1(host) };
+        // The public capability query is this same checked lookup's presence.
+        assert!(available.is_some());
+        let table = available.ok_or("exact fixed v1 table was unavailable")?;
+        assert!(std::ptr::eq(table, &TABLE));
+        // SAFETY: replace only the initialized lookup field with another valid callback.
+        unsafe { (&raw mut (*host).get_interface).write(missing) };
+        // SAFETY: the prefix remains initialized; the callback now returns null.
+        let unavailable = unsafe { lookup_managed_cooking_awards_v1(host) };
+        assert!(unavailable.is_none());
+        Ok(())
+    }
+}
+
 /// A table whose host may implement only the original prefix.
 struct InterfacePrefix<T> {
     ptr: *const T,

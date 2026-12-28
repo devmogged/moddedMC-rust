@@ -596,15 +596,19 @@ impl ReturnSlot {
     }
 }
 
+/// Whether the host exposes the existing fixed managed cooking awards v1 table.
+/// Check this before admitting a new recipe claim debit on an optional host.
+/// This does not reserve, persist, or publish a cooking award.
+pub fn managed_cooking_awards_available() -> bool {
+    crate::managed_cooking_awards_v1().is_some()
+}
+
 impl ManagedChange<'_> {
     /// Credit a committed manual cooking result. The host derives actual
     /// removed counts from this change. Recipe IDs must still resolve in the
     /// machine's live recipe book; do not include automated or retired awards.
     pub fn record_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
-        // SAFETY: the interface is optional and contains this one synchronous call.
-        let Ok(table) = (unsafe {
-            require_interface::<abi::ManagedCookingAwardsV1>(abi::MANAGED_COOKING_AWARDS, 1)
-        }) else {
+        let Some(table) = crate::managed_cooking_awards_v1() else {
             return false;
         };
         if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
