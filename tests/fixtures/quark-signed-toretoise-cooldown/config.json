@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "regrowChance": 1,
+  "cooldownTicks": -7,
+  "foods": [
+    "minecraft:glow_berries",
+    "minecraft:carrot"
+  ]
+}
