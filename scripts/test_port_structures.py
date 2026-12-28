@@ -781,7 +781,8 @@ class TestStructures(unittest.TestCase):
     def test_random_spread_parameters_require_positive_native_divisor_and_bound(self):
         town = "demo/worldgen/structure_set/town.json"
         maximum = structures.MAX_NATIVE_I32
-        for spacing, separation in ((1, 0), (30, 8), (maximum, 0), (maximum, maximum - 1)):
+        limit = structures.MAX_LOCATE_RANDOM_SPREAD_SPACING
+        for spacing, separation in ((1, 0), (30, 8), (limit, 0), (limit, limit - 1)):
             with self.subTest(spacing=spacing, separation=separation):
                 rows = data()
                 placement = rows["worldgen/structure_set/town.json"]["placement"]
@@ -794,7 +795,9 @@ class TestStructures(unittest.TestCase):
                 output.unlink(missing_ok=True)
                 structures.stage(output, release, report, files)
                 with zipfile.ZipFile(output) as archive:
-                    self.assertEqual(json.loads(archive.read("data/" + town))["placement"], placement)
+                    raw = archive.read("data/" + town)
+                    self.assertEqual(json.loads(raw)["placement"], placement)
+                    self.assertEqual(raw, json.dumps(rows["worldgen/structure_set/town.json"]).encode())
 
         invalid = [
             (dict(spacing=0, separation=-1), "spacing"),
@@ -823,6 +826,54 @@ class TestStructures(unittest.TestCase):
                 self.assertIn("invalid random-spread " + field, row["review"][town])
                 with self.assertRaisesRegex(ValueError, "unresolved"):
                     structures.stage(self.root / "blocked-spacing.zip", release, report, files)
+
+    def test_random_spread_spacing_requires_review_above_locator_arithmetic_bound(self):
+        minimum, maximum = -(1 << 31), (1 << 31) - 1
+        radius, chunk_limit = 100, 1 << 27
+        limit = structures.MAX_LOCATE_RANDOM_SPREAD_SPACING
+        self.assertEqual(limit, 19_933_325)
+        # Bound the entire signed multiplication/addition envelope, not
+        # just the typical world coordinate or one random draw.
+        self.assertGreaterEqual(-chunk_limit - (radius + 1) * limit + 1, minimum)
+        self.assertLessEqual(chunk_limit + (radius + 1) * limit - 2, maximum)
+        for origin in (minimum, -1, 0, maximum):
+            chunk = origin >> 4
+            region = chunk // limit
+            for offset in (-radius, 0, radius):
+                base = (region + offset) * limit
+                for draw in (0, limit - 1):
+                    self.assertGreaterEqual(base, minimum)
+                    self.assertLessEqual(base, maximum)
+                    self.assertGreaterEqual(base + draw, minimum)
+                    self.assertLessEqual(base + draw, maximum)
+        # The conservative envelope no longer covers limit+1; this is
+        # not a claim that the next spacing necessarily overflows.
+        self.assertLess(-chunk_limit - (radius + 1) * (limit + 1) + 1, minimum)
+        self.assertGreater(chunk_limit + (radius + 1) * (limit + 1) - 2, maximum)
+        # Previously admitted maximum spacing with separation=max-1
+        # has draw bound one. With no start found in earlier rings, both
+        # signed radius-two region products overflow even with draw zero.
+        for region in (-1, 0, 1):
+            self.assertGreaterEqual(region * maximum, minimum)
+            self.assertLessEqual(region * maximum, maximum)
+        self.assertLess(-2 * maximum, minimum)
+        self.assertGreater(2 * maximum, maximum)
+
+        town = "demo/worldgen/structure_set/town.json"
+        output = self.root / "blocked-locator-spacing.zip"
+        for spacing, separation in ((limit + 1, 0), (maximum, 0), (maximum, maximum - 1)):
+            with self.subTest(spacing=spacing, separation=separation):
+                rows = data()
+                rows["worldgen/structure_set/town.json"]["placement"].update(
+                    spacing=spacing, separation=separation, frequency=0.0)
+                release = self.jar("locator-spacing-overflow.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertIn("random-spread spacing above bounded locator admission",
+                              row["review"][town])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
 
     def test_direct_alias_closures_keep_shared_templates_contextual(self):
         rows = direct_alias_data()

@@ -54,6 +54,13 @@ MAX_JIGSAW_EXPANDED_WEIGHT = 65536
 # Structure-set selection draws a signed i32 bound in the engine's weighted
 # order. Jigsaw pool elements have a separate narrower per-entry limit.
 MAX_SET_WEIGHT = MAX_NATIVE_I32
+# Current /locate searches 100 region offsets in either direction. For a
+# signed i32 block origin, chunk c = origin >> 4 is in [-2^27, 2^27-1].
+# floor_div(c, spacing) * spacing is in [c-spacing+1, c]; the ring offset
+# and nonnegative draw extend the candidate envelope by at most 101 spacings.
+# This bounds that signed region arithmetic only, not all locate/block geometry
+# or the native codec range. Keep larger authored spacing for explicit review.
+MAX_LOCATE_RANDOM_SPREAD_SPACING = ((MAX_NATIVE_I32 + 1) - (1 << 27)) // 101
 # Native exclusion checks use unchecked signed chunk +/- radius arithmetic
 # and visit an inclusive square per referenced set. Keep a conservative
 # importer review limit (not a claim about the current upstream codec).
@@ -1350,6 +1357,8 @@ def children(kind, value, *, known_optional, aliases=None, predicate_receipt=Non
             raise ValueError("invalid random-spread spacing")
         if type(separation) is not int or not 0 <= separation < spacing:
             raise ValueError("invalid random-spread separation")
+        if spacing > MAX_LOCATE_RANDOM_SPREAD_SPACING:
+            raise ValueError("review random-spread spacing above bounded locator admission")
         if (zone := placement.get("exclusion_zone")) is not None:
             zone = obj(zone)
             radius = native_i32(zone.get("chunk_count"), "structure exclusion radius")
