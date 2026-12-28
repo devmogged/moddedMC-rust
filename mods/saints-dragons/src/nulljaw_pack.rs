@@ -569,12 +569,9 @@ fn tempting_candidates(
 
 fn tempting_player(world: World<'_>, mob: Entity<'_>) -> Option<Uuid> {
     let (entities, mobs, view, body) = (ENTITIES.get()?, MOBS.get()?, mob.view()?, mob.body()?);
-    tempting_candidates(
-        body.min,
-        body.max,
-        mob.id(),
-        |min, max, except, exclude| entities.entities_matching(world, min, max, except, exclude),
-    )
+    tempting_candidates(body.min, body.max, mob.id(), |min, max, except, exclude| {
+        entities.entities_matching(world, min, max, except, exclude)
+    })
     .into_iter()
     .filter_map(|id| {
         entities
