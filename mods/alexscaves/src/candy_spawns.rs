@@ -86,7 +86,10 @@ fn init_variant(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRan
     let Ok(native) = mobs::require() else {
         return;
     };
-    let Some(kind) = native.kind(mob).filter(|kind| variant_field(kind).is_some()) else {
+    let Some(kind) = native
+        .kind(mob)
+        .filter(|kind| variant_field(kind).is_some())
+    else {
         return;
     };
     if let Some(value) = random.below(5).and_then(|roll| u8::try_from(roll).ok()) {

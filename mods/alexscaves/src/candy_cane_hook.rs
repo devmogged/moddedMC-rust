@@ -34,8 +34,7 @@ type Nbt = HashMap<String, Value>;
 // The original constructor sets RESISTS_GRAVITY, but its saved NBT only adds
 // Reeling, HookedEntityUUID and Offhand. Keep the new launch-scoped setting
 // out of the existing saved Hook payload, including on a cold/chunk reload.
-static STRAIGHT: LazyLock<Mutex<HashSet<[u8; 16]>>> =
-    LazyLock::new(|| Mutex::new(HashSet::new()));
+static STRAIGHT: LazyLock<Mutex<HashSet<[u8; 16]>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
 fn straight_hooks() -> std::sync::MutexGuard<'static, HashSet<[u8; 16]>> {
     STRAIGHT.lock().unwrap_or_else(PoisonError::into_inner)
@@ -574,7 +573,10 @@ mod tests {
         assert_eq!(launch_motion(direction, 0), direction.map(|v| v * ordinary));
         for level in 1..=3 {
             let speed = (0.5 + f64::from(level) * 0.2) / length(direction) + 0.5;
-            assert_eq!(launch_motion(direction, level), direction.map(|v| v * speed));
+            assert_eq!(
+                launch_motion(direction, level),
+                direction.map(|v| v * speed)
+            );
         }
         assert_eq!(launch_motion([0., 0., 1.], 3), [0., 0., 1.6]);
     }
