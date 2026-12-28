@@ -2,9 +2,9 @@
 use super::{
     EntityBase, EntityRef, Image, InteractionEntity, ItemStack, LiveCellStorage, PayloadKind,
     PlayerInventory, Str, TransferOutcome, WorldRef, abi, actor_block_edit, block_give_transfer,
-    commit_archive_items, commit_with_publications, direct_player_checkpoint, durable_actor_compare,
-    give_trial, managed_mob, menu_checkpoint, parse_stack, payload_tag, plan_give, prepare, same,
-    saved_data, sync_give,
+    commit_archive_items, commit_with_publications, direct_player_checkpoint,
+    durable_actor_compare, give_trial, managed_mob, menu_checkpoint, parse_stack, payload_tag,
+    plan_give, prepare, same, saved_data, sync_give,
 };
 
 fn give_inventory(
