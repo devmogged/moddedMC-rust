@@ -518,6 +518,79 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["pending"], 2)
         self.assertEqual(other_path.read_bytes(), unrelated)
 
+    def test_local_only_qualified_placed_consumer_protects_changed_configured_leaf(self):
+        old = self.jar("before-local-only-placed.jar")
+        self.assertEqual(self.run_import("--write")["pending"], 3)
+        other = PLACED.replace("demo/", "foreign/", 1).replace("metal", "local_plants")
+        other_path = self.output / other
+        other_path.parent.mkdir(parents=True)
+        other_path.write_text('{"feature":"demo:vein","placement":[]}', encoding="utf-8")
+        paths = [self.output / key for key in (ROOT, PLACED, TARGET)] + [other_path]
+        previous = [path.read_bytes() for path in paths]
+        self.assertEqual(self.run_import("--check")["pending"], 0)
+        self.assertEqual([path.read_bytes() for path in paths], previous)
+
+        # A record known in either supplied release is not local-only,
+        # even if its authored source is damaged.
+        local = port_ores.local_data(self.port)
+        self.data[other] = dict(feature="demo:vein", placement=[])
+        known = port_ores.Release(self.jar("known-local-placed.jar"), normalize=False)
+        self.data[other] = '{"broken":'
+        damaged = port_ores.Release(self.jar("damaged-local-placed.jar"), normalize=False)
+        del self.data[other]
+        absent = port_ores.Release(self.jar("absent-local-placed.jar"), normalize=False)
+        self.assertEqual(port_ores.local_only_configured_owners(local, absent, None), {TARGET: other})
+        self.assertIn(other, damaged.issues)
+        for release in (known, damaged):
+            self.assertEqual(port_ores.local_only_configured_owners(local, release, None), {})
+            self.assertEqual(port_ores.local_only_configured_owners(local, absent, release), {})
+
+        # The direct configured declaration does not own the selected placed
+        # record. Preserve independent placed-only updates.
+        self.steps[0]["count"] = 4
+        report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+        self.assertNotIn("review", report["ores"][0])
+        self.assertEqual(report["ores"][0]["status"][PLACED], "update")
+        self.steps[0]["count"] = 3
+
+        self.config["size"] = 12
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        for raw in (
+            b'{"feature":"demo:vein","placement":[]}',
+            b'{"feature":"foreign:unrelated","feature":"demo:vein","placement":[],"note":1,"note":2}',
+        ):
+            with self.subTest(raw=raw):
+                other_path.write_bytes(raw)
+                before = [path.read_bytes() for path in paths]
+                report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+                self.assertEqual([row["root"] for row in report["ores"]], [ROOT])
+                self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+                self.assertIn("review local placed feature", report["ores"][0]["review"])
+                self.assertIn(other, report["ores"][0]["review"])
+                self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+                self.assertEqual(report["ores"][0]["status"][PLACED], "match")
+                self.assertEqual([path.read_bytes() for path in paths], before)
+
+        cases = [
+            b'{"feature":"demo:vein"}',
+            b'{"feature":"demo:vein","placement":{}}',
+            b'{"feature":"#demo:vein","placement":[]}',
+            b'{"feature":"vein","placement":[]}',
+            b'{"feature":{"type":"demo:vein"},"placement":[]}',
+            b'{"feature":"demo:vein","placement":[]}' + b" " * (8 << 20),
+            b'{"feature":"demo:vein","feature":"demo:unrelated","placement":[]}',
+        ]
+        for raw in cases:
+            other_path.write_bytes(raw)
+            report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+            self.assertNotIn("review", report["ores"][0])
+            self.assertEqual(report["ores"][0]["status"][TARGET], "update")
+            self.assertEqual(other_path.read_bytes(), raw)
+        unrelated = other_path.read_bytes()
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["pending"], 2)
+        self.assertEqual(other_path.read_bytes(), unrelated)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
