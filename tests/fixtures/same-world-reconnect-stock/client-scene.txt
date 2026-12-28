@@ -1,0 +1,89 @@
+# FUTURE OPT-IN stock real-client regression for #1940 (no mod assets or controller).
+# Run only on an independently matched isolated 26.4.1 native host/harness and
+# offline stock Companion/Testkit with the default local TestClient identity.
+# One server boot, one client process, no peer, no server restart or live window.
+# The first reconnect deliberately has no server departure wait and no tick;
+# the next permits exactly 20 completed frozen steps while disconnected.
+# Neither reconnect teleports the returning player; the same old ray stays meaningful.
+# Server selector counts are population observations, not raw client entity tables.
+# A future acceptance also requires complete owned launcher.log and
+# client/game/logs/latest.log, report.json and server/console.log through normal stop.
+# Check the full raw client logs for Duplicate entity UUID (in particular TestClient),
+# not merely assert_no_render_errors or server reject-log; missing/partial/error logs
+# are unqualified. No actual game execution or current fix is claimed by this source.
+seed 1940
+area -8 145 -8 8 158 8
+properties gamemode=creative
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setworldspawn 0 150 -4
+cmd setblock 0 151 0 minecraft:diamond_block
+client join
+client ping
+client assert_result {"pointer":"/connected","equals":true}
+client assert_result {"pointer":"/username","equals":"TestClient"}
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":0}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,0],"face":"north"},"ranges":{"distance":[3.4,3.6]}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client assert_result {"pointer":"/camera_entity","equals":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1"}
+cmd say Reconnect1940_initial_population
+expect \bReconnect1940_initial_population$
+cmd execute if entity @a[name=TestClient]
+expect ^Test passed\. Count: 1$
+cmd say Reconnect1940_initial_position
+expect \bReconnect1940_initial_position$
+cmd execute if entity @a[name=TestClient,gamemode=creative,x=0.5,y=150,z=-3.5,distance=..0.01]
+expect ^Test passed\. Count: 1$
+client disconnect
+# Zero server steps and no wait for a server leave event.
+client reconnect
+client ping
+client assert_result {"pointer":"/connected","equals":true}
+client assert_result {"pointer":"/username","equals":"TestClient"}
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,0],"face":"north"},"ranges":{"distance":[3.4,3.6]}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client assert_result {"pointer":"/camera_entity","equals":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1"}
+cmd say Reconnect1940_immediate_population
+expect \bReconnect1940_immediate_population$
+cmd execute if entity @a[name=TestClient]
+expect ^Test passed\. Count: 1$
+cmd say Reconnect1940_immediate_position
+expect \bReconnect1940_immediate_position$
+cmd execute if entity @a[name=TestClient,gamemode=creative,x=0.5,y=150,z=-3.5,distance=..0.01]
+expect ^Test passed\. Count: 1$
+client disconnect
+# Separate same-world disconnect with exactly 20 completed server steps.
+tick 20
+completed-clock
+client reconnect
+client ping
+client assert_result {"pointer":"/connected","equals":true}
+client assert_result {"pointer":"/username","equals":"TestClient"}
+client assert_result {"pointer":"/dimension","equals":"minecraft:overworld"}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,0],"face":"north"},"ranges":{"distance":[3.4,3.6]}}
+client assert_result {"pointer":"/camera_is_player","equals":true}
+client assert_result {"pointer":"/camera_entity","equals":"a8e3b8cb-f791-306a-8dca-ff3caf568ea1"}
+cmd say Reconnect1940_twenty_population
+expect \bReconnect1940_twenty_population$
+cmd execute if entity @a[name=TestClient]
+expect ^Test passed\. Count: 1$
+cmd say Reconnect1940_twenty_position
+expect \bReconnect1940_twenty_position$
+cmd execute if entity @a[name=TestClient,gamemode=creative,x=0.5,y=150,z=-3.5,distance=..0.01]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+reject-log (?i)panicked|duplicate entity uuid
+stop
