@@ -1,0 +1,127 @@
+# Opt-in native cold skylight diagnostic CORNERS; unrun, no parity claim.
+# Historical #2576 seed -Seed 1795016550555834739
+# Same 17x17 roof and floor; keep tester remote to reduce incidental view tickets.
+mods target\fixtures\host_sky_light_fixture.dll
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1042 1022 1058 1038
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3000.5 300 3000.5
+await 20 \[bot\] teleported to .*3000\.5.*300\.0.*3000\.5
+await-cmd 90 ^Test passed$ && execute if loaded 1042 302 1022 if loaded 1042 302 1038 if loaded 1058 302 1022 if loaded 1058 302 1038
+cmd say SLD_CORNERS_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_CORNERS_READY$
+cmd say SLD_OPEN1_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_OPEN1_BEGIN$
+cmd fill 1042 299 1022 1058 299 1038 minecraft:dirt
+await 60 ^Successfully filled 289 block\(s\)$
+await-cmd 30 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\)$ && execute in minecraft:overworld run abi_light_sample 1050 301 1030
+cmd say SLD_OPEN1_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_OPEN1_END$
+cmd say SLD_C1_PRE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_PRE_BEGIN$
+cmd execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056 run say SLD_C1_PRE_FULL
+cmd execute if loaded 1008 302 992 run say SLD_C1_PRE_W1_LOADED
+cmd execute unless loaded 1008 302 992 run say SLD_C1_PRE_W1_UNLOADED
+cmd execute if loaded 1008 302 1056 run say SLD_C1_PRE_W2_LOADED
+cmd execute unless loaded 1008 302 1056 run say SLD_C1_PRE_W2_UNLOADED
+cmd execute if loaded 1088 302 992 run say SLD_C1_PRE_W3_LOADED
+cmd execute unless loaded 1088 302 992 run say SLD_C1_PRE_W3_UNLOADED
+cmd execute if loaded 1088 302 1056 run say SLD_C1_PRE_W4_LOADED
+cmd execute unless loaded 1088 302 1056 run say SLD_C1_PRE_W4_UNLOADED
+cmd say SLD_C1_PRE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_PRE_END$
+cmd say SLD_C1_CENTER_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_CENTER_BEGIN$
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd say SLD_C1_CENTER_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_CENTER_END$
+cmd say SLD_C1_POST_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_POST_BEGIN$
+cmd execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056 run say SLD_C1_POST_FULL
+cmd execute if loaded 1008 302 992 run say SLD_C1_POST_W1_LOADED
+cmd execute unless loaded 1008 302 992 run say SLD_C1_POST_W1_UNLOADED
+cmd execute if loaded 1008 302 1056 run say SLD_C1_POST_W2_LOADED
+cmd execute unless loaded 1008 302 1056 run say SLD_C1_POST_W2_UNLOADED
+cmd execute if loaded 1088 302 992 run say SLD_C1_POST_W3_LOADED
+cmd execute unless loaded 1088 302 992 run say SLD_C1_POST_W3_UNLOADED
+cmd execute if loaded 1088 302 1056 run say SLD_C1_POST_W4_LOADED
+cmd execute unless loaded 1088 302 1056 run say SLD_C1_POST_W4_UNLOADED
+cmd say SLD_C1_POST_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_POST_END$
+cmd say SLD_C1_EDGES_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_EDGES_BEGIN$
+cmd execute in minecraft:overworld run abi_light_sample 1042 301 1030
+await 10 abi light sample 1042 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1058 301 1030
+await 10 abi light sample 1058 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 302 1030
+await 10 abi light sample 1050 302 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 303 1030
+await 10 abi light sample 1050 303 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd say SLD_C1_EDGES_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C1_EDGES_END$
+cmd say SLD_OPEN2_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_OPEN2_BEGIN$
+cmd fill 1042 302 1022 1058 302 1038 minecraft:air
+await 60 ^Successfully filled 289 block\(s\)$
+await-cmd 30 abi light sample 1050 301 1030 sky=Some\(15\) raw=Some\(15\)$ && execute in minecraft:overworld run abi_light_sample 1050 301 1030
+cmd say SLD_OPEN2_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_OPEN2_END$
+cmd say SLD_C2_PRE_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_PRE_BEGIN$
+cmd execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056 run say SLD_C2_PRE_FULL
+cmd execute if loaded 1008 302 992 run say SLD_C2_PRE_W1_LOADED
+cmd execute unless loaded 1008 302 992 run say SLD_C2_PRE_W1_UNLOADED
+cmd execute if loaded 1008 302 1056 run say SLD_C2_PRE_W2_LOADED
+cmd execute unless loaded 1008 302 1056 run say SLD_C2_PRE_W2_UNLOADED
+cmd execute if loaded 1088 302 992 run say SLD_C2_PRE_W3_LOADED
+cmd execute unless loaded 1088 302 992 run say SLD_C2_PRE_W3_UNLOADED
+cmd execute if loaded 1088 302 1056 run say SLD_C2_PRE_W4_LOADED
+cmd execute unless loaded 1088 302 1056 run say SLD_C2_PRE_W4_UNLOADED
+cmd say SLD_C2_PRE_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_PRE_END$
+cmd say SLD_C2_CENTER_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_CENTER_BEGIN$
+cmd fill 1042 302 1022 1058 302 1038 minecraft:stone
+await 60 ^Successfully filled 289 block\(s\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 301 1030
+await 10 abi light sample 1050 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd say SLD_C2_CENTER_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_CENTER_END$
+cmd say SLD_C2_POST_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_POST_BEGIN$
+cmd execute if loaded 1008 302 992 if loaded 1008 302 1008 if loaded 1008 302 1024 if loaded 1008 302 1040 if loaded 1008 302 1056 if loaded 1024 302 992 if loaded 1024 302 1008 if loaded 1024 302 1024 if loaded 1024 302 1040 if loaded 1024 302 1056 if loaded 1040 302 992 if loaded 1040 302 1008 if loaded 1040 302 1024 if loaded 1040 302 1040 if loaded 1040 302 1056 if loaded 1056 302 992 if loaded 1056 302 1008 if loaded 1056 302 1024 if loaded 1056 302 1040 if loaded 1056 302 1056 if loaded 1072 302 992 if loaded 1072 302 1008 if loaded 1072 302 1024 if loaded 1072 302 1040 if loaded 1072 302 1056 if loaded 1088 302 992 if loaded 1088 302 1008 if loaded 1088 302 1024 if loaded 1088 302 1040 if loaded 1088 302 1056 run say SLD_C2_POST_FULL
+cmd execute if loaded 1008 302 992 run say SLD_C2_POST_W1_LOADED
+cmd execute unless loaded 1008 302 992 run say SLD_C2_POST_W1_UNLOADED
+cmd execute if loaded 1008 302 1056 run say SLD_C2_POST_W2_LOADED
+cmd execute unless loaded 1008 302 1056 run say SLD_C2_POST_W2_UNLOADED
+cmd execute if loaded 1088 302 992 run say SLD_C2_POST_W3_LOADED
+cmd execute unless loaded 1088 302 992 run say SLD_C2_POST_W3_UNLOADED
+cmd execute if loaded 1088 302 1056 run say SLD_C2_POST_W4_LOADED
+cmd execute unless loaded 1088 302 1056 run say SLD_C2_POST_W4_UNLOADED
+cmd say SLD_C2_POST_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_POST_END$
+cmd say SLD_C2_EDGES_BEGIN
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_EDGES_BEGIN$
+cmd execute in minecraft:overworld run abi_light_sample 1042 301 1030
+await 10 abi light sample 1042 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1058 301 1030
+await 10 abi light sample 1058 301 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 302 1030
+await 10 abi light sample 1050 302 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd execute in minecraft:overworld run abi_light_sample 1050 303 1030
+await 10 abi light sample 1050 303 1030 sky=Some\((?:[0-9]|1[0-5])\) raw=Some\((?:[0-9]|1[0-5])\)$
+cmd say SLD_C2_EDGES_END
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_C2_EDGES_END$
+cmd say SLD_DONE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SLD_DONE$
+reject-log (?i)panicked|trapped|\[bot\] error:|failed to register
+bot quit
+stop
