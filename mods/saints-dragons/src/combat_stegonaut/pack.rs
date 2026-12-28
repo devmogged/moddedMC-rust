@@ -371,3 +371,55 @@ mod leader_candidate_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod assigned_baby_tests {
+    use super::has_assigned_baby;
+
+    #[test]
+    fn complete_body_finds_a_late_assigned_baby_and_checks_nonmatches() {
+        let ids: Vec<_> = (1000..1300).collect();
+        let bounds = Some(([15.5, 80.0, -0.5], [16.5, 83.0, 0.5]));
+        for expected in [false, true] {
+            let mut inspected = 0;
+            let actual = has_assigned_baby(
+                bounds,
+                42,
+                |min, max, except, exclude| {
+                    assert_eq!(min, [-0.5, 64.0, -16.5]);
+                    assert_eq!(max, [32.5, 99.0, 16.5]);
+                    assert_eq!(except, 42);
+                    assert_eq!(
+                        exclude,
+                        moddedmc_api::abi::ENTITY_NON_LIVING | moddedmc_api::abi::ENTITY_IS_PLAYER
+                    );
+                    ids.clone()
+                },
+                |id| {
+                    inspected += 1;
+                    expected && id == 1299
+                },
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(inspected, 300);
+        }
+    }
+
+    #[test]
+    fn invalid_or_missing_body_has_no_baby_query() {
+        for bounds in [
+            None,
+            Some(([0.0, f64::NAN, 0.0], [1.0; 3])),
+            Some(([0.0; 3], [1.0, f64::INFINITY, 1.0])),
+            Some(([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3])),
+            Some(([2.0, 0.0, 0.0], [1.0; 3])),
+        ] {
+            assert!(!has_assigned_baby(
+                bounds,
+                42,
+                |_, _, _, _| panic!("invalid body"),
+                |_| panic!("no entity query"),
+            ));
+        }
+    }
+}
