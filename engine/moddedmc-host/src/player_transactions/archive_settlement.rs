@@ -87,7 +87,7 @@ pub fn settle_secondary_pair(
         '_,
     >,
     pair: ArchivePair,
-) -> Option<SecondaryArchiveCommit> {
+) -> Option<super::SecondaryArchiveCommit> {
     let cursor = Some((press.cursor.clone(), pair.cursor));
     let clicked = Edit::new(press.physical_slot, press.clicked.clone(), pair.slot);
     let (slots, publications, delivery_equipment_slots) =
