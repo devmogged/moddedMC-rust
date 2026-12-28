@@ -10,7 +10,9 @@ use moddedmc_api::{
     abi::{NavigationQuery, NavigationRoute, Vec3},
     content::World,
     effects::SOUND_NEUTRAL,
-    entities::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityBody},
+    entities::{
+        ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PLAYER, ENTITY_SNEAKING, Entity, EntityBody,
+    },
     mob_ai::{Goal, goal_control, goal_phase, native_goal_kind},
 };
 
