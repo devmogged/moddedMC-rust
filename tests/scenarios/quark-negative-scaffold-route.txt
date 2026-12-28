@@ -1,0 +1,63 @@
+# New opt-in signed negative route scene; not an observed runtime pass.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-negative-scaffold-route/config.json quark/replace-scaffolding.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1036 200 1027
+cmd fill 1029 199 1024 1055 199 1041 minecraft:stone
+cmd fill 1029 200 1024 1055 205 1041 minecraft:air
+cmd fill 1036 200 1027 1036 200 1031 minecraft:scaffolding
+cmd fill 1037 200 1031 1039 200 1031 minecraft:scaffolding
+botstart scaffold_builder
+await 20 \[bot\] joined as scaffold_builder
+bot physics manual
+cmd gamemode survival scaffold_builder
+cmd tp scaffold_builder 1036.14 200 1025.3 0 22
+await 18 \[bot\] teleported to .*1036\.14.*1025\.3
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:oak_planks[minecraft:custom_data={ScaffoldPay:4}] 2
+bot hotbar 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_ROUTE_READY$ && execute if block 1036 200 1027 minecraft:scaffolding if block 1036 200 1028 minecraft:scaffolding if block 1036 200 1029 minecraft:scaffolding if block 1036 200 1030 minecraft:scaffolding if block 1036 200 1031 minecraft:scaffolding if block 1037 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:2,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} unless data entity scaffold_builder Inventory[{id:"minecraft:scaffolding"}] run say SC_ROUTE_READY
+bot use 1036 200 1027 north main 0.14 0.93 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_ROUTE_PAID$ && execute if block 1036 200 1027 minecraft:scaffolding if block 1036 200 1028 minecraft:scaffolding if block 1036 200 1029 minecraft:scaffolding if block 1036 200 1030 minecraft:scaffolding if block 1036 200 1031 minecraft:oak_planks if block 1037 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}] run say SC_ROUTE_PAID
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:oak_planks 0
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:scaffolding 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+# Cold boot must retain the exact first exchanged endpoint and original marked payment.
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1036 200 1027 if loaded 1039 200 1031
+botstart scaffold_builder
+await 20 \[bot\] joined as scaffold_builder
+bot physics manual
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_COLD_MATCH$ && execute if block 1036 200 1027 minecraft:scaffolding if block 1036 200 1028 minecraft:scaffolding if block 1036 200 1029 minecraft:scaffolding if block 1036 200 1030 minecraft:scaffolding if block 1036 200 1031 minecraft:oak_planks if block 1037 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}] run say SC_COLD_MATCH
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:oak_planks 0
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:scaffolding 0
+
+# Same demonstrated border refusal: clicked block inside, farther endpoint outside.
+# Do not infer whether the ordinary local placement fallback debits the brick.
+cmd fill 1049 200 1027 1049 200 1031 minecraft:scaffolding
+cmd tp scaffold_builder 1049.14 200 1025.3 0 22
+await 15 \[bot\] teleported to .*1049\.14.*1025\.3
+cmd worldborder center 1049 1026
+cmd worldborder set 8
+cmd item replace entity scaffold_builder hotbar.1 with minecraft:bricks
+bot hotbar 1
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_BORDER_READY$ && execute if block 1049 200 1027 minecraft:scaffolding if block 1049 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}] if data entity scaffold_builder Inventory[{Slot:1b,id:"minecraft:bricks",count:1}] run say SC_BORDER_READY
+bot use 1049 200 1027 north main 0.14 0.93 0
+await 8 \[bot\] did: use 1049 200 1027 north main
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_BORDER_REFUSED$ && execute if block 1049 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}] run say SC_BORDER_REFUSED
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:oak_planks 0
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:scaffolding 0
+cmd worldborder set 59999968
+cmd worldborder center 0 0
+await-cmd 20 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] SC_FINAL$ && execute if block 1036 200 1027 minecraft:scaffolding if block 1036 200 1028 minecraft:scaffolding if block 1036 200 1029 minecraft:scaffolding if block 1036 200 1030 minecraft:scaffolding if block 1036 200 1031 minecraft:oak_planks if block 1037 200 1031 minecraft:scaffolding if block 1038 200 1031 minecraft:scaffolding if block 1039 200 1031 minecraft:scaffolding if block 1049 200 1031 minecraft:scaffolding if data entity scaffold_builder {Inventory:[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}]} if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}] run say SC_FINAL
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:oak_planks 0
+await-cmd 5 ^Found 1 matching item && clear scaffold_builder minecraft:scaffolding 0
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop
