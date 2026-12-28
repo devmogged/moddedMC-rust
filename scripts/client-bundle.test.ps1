@@ -115,8 +115,33 @@ try {
     # The migrated current checkout and its real stock dependency tuple must
     # be eligible without treating an old manifest as current. All jars and
     # archives here remain synthetic; nothing runs Java or Gradle.
+    # Ordinary Scripts CI checks out scripts, not the Java projects. Reproduce
+    # both reviewed current gradle.properties in disposable fixture folders;
+    # when source files are present, require their actual values to match.
+    $currentCompanionProject = Join-Path $parent 'current-companion-project'
+    $currentTestkitProject = Join-Path $parent 'current-testkit-project'
+    $currentProperties = "minecraft_version=26.4.1`nloader_version=0.20.1`nloom_version=1.20.2`nfabric_api_version=0.170.0+26.4.1`n"
+    foreach ($project in @($currentCompanionProject, $currentTestkitProject)) {
+        [void][IO.Directory]::CreateDirectory($project)
+        [IO.File]::WriteAllText((Join-Path $project 'gradle.properties'), $currentProperties)
+    }
+    $currentRuntime = Get-ClientBundleRuntime $currentCompanionProject $currentTestkitProject
     $repo = Split-Path $PSScriptRoot -Parent
-    $currentRuntime = Get-ClientBundleRuntime (Join-Path $repo 'companion') (Join-Path $repo 'client-testkit')
+    $sourceCompanion = Join-Path $repo 'companion'
+    $sourceTestkit = Join-Path $repo 'client-testkit'
+    $hasCompanion = Test-Path -LiteralPath (Join-Path $sourceCompanion 'gradle.properties')
+    $hasTestkit = Test-Path -LiteralPath (Join-Path $sourceTestkit 'gradle.properties')
+    Assert-Bundle ($hasCompanion -eq $hasTestkit) 'Partial stock source project properties present.'
+    if ($hasCompanion) {
+        $sourceRuntime = Get-ClientBundleRuntime $sourceCompanion $sourceTestkit
+        foreach ($key in @('minecraft','loader','loom','fabric_api')) {
+            Assert-Bundle ($sourceRuntime.$key -ceq $currentRuntime.$key) "Stock source runtime differs from reviewed fixture: $key."
+        }
+    }
+    $testkitProperties = Join-Path $currentTestkitProject 'gradle.properties'
+    [IO.File]::WriteAllText($testkitProperties, $currentProperties.Replace('loader_version=0.20.1','loader_version=0.20.2'))
+    Assert-BundleThrows { Get-ClientBundleRuntime $currentCompanionProject $currentTestkitProject } 'Different project loader versions accepted.'
+    [IO.File]::WriteAllText($testkitProperties, $currentProperties)
     Assert-Bundle ($currentRuntime.minecraft -ceq '26.4.1' -and $currentRuntime.loader -ceq '0.20.1' -and
         $currentRuntime.loom -ceq '1.20.2' -and $currentRuntime.fabric_api -ceq '0.170.0+26.4.1') 'Wrong current stock tuple.'
     Assert-Bundle ((Get-ClientBundleRuntimeId $runtime.minecraft) -ceq 'stock-26.3-v1') 'Legacy runtime ID changed.'
