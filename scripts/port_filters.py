@@ -105,6 +105,15 @@ def prerequisite_paths(release, port, deferred):
             output = original.get("id", original.get("item"))
             if not isinstance(output, str) or not output or output != current.get("id", current.get("item")):
                 raise ValueError(f"{name}: migrated recipe result differs from release")
+            # For vanilla crafting, equal output IDs alone do not identify
+            # the same migrated quantity. Keep the reviewed integer domain.
+            if raw.get("type") in ("minecraft:crafting_shaped", "crafting_shaped",
+                                   "minecraft:crafting_shapeless", "crafting_shapeless"):
+                counts = (original.get("count", 1), current.get("count", 1))
+                if any(type(count) is not int or not 1 <= count <= 99 for count in counts):
+                    raise ValueError(f"{name}: invalid migrated crafting result count")
+                if counts[0] != counts[1]:
+                    raise ValueError(f"{name}: migrated crafting result count differs from release")
         paths[name] = guard
     return paths
 
