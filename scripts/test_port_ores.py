@@ -591,6 +591,88 @@ class OreImportTest(unittest.TestCase):
         self.assertEqual(report["pending"], 2)
         self.assertEqual(other_path.read_bytes(), unrelated)
 
+    def test_source_owned_unselected_local_edits_protect_direct_qualified_holders(self):
+        other_root = ROOT.replace("demo/", "foreign/", 1).replace("metal", "plants")
+        other_placed = PLACED.replace("demo/", "foreign/", 1).replace("metal", "plants")
+        self.data[other_root] = dict(self.modifier, step="vegetal_decoration", features="foreign:plants")
+        self.data[other_placed] = dict(feature="foreign:old", placement=[])
+        old = self.jar("before-local-overrides.jar")
+        self.assertEqual(self.run_import("--write", select=ROOT)["pending"], 3)
+        root_path = self.output / other_root
+        placed_path = self.output / other_placed
+        for key, path in ((other_root, root_path), (other_placed, placed_path)):
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(self.data[key], indent=4), encoding="utf-8")
+
+        self.data[other_root]["features"] = "foreign:unrelated"
+        self.data[other_placed]["feature"] = "foreign:new"
+        self.config["size"] = 12
+        self.steps[0]["count"] = 4
+        self.modifier["biomes"] = "#minecraft:is_nether"
+        selected_paths = (ROOT, PLACED, TARGET)
+        paths = [self.output / key for key in selected_paths] + [root_path, placed_path]
+
+        # Semantic equality to either supplied source is not a local edit,
+        # even when authored whitespace differs.
+        report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+        self.assertNotIn("review", report["ores"][0])
+        self.assertEqual(report["pending"], 3)
+        for key, path in ((other_root, root_path), (other_placed, placed_path)):
+            path.write_text(json.dumps(self.data[key], indent=2), encoding="utf-8")
+        report = self.run_import("--check", "--against", old, select=ROOT, status=1)
+        self.assertNotIn("review", report["ores"][0])
+        self.assertEqual(report["pending"], 3)
+
+        # Actual local effective fields now differ from both valid sources.
+        root_path.write_text('{"type":"neoforge:add_features","step":"vegetal_decoration",'
+                             '"biomes":"#minecraft:is_overworld","features":"foreign:unrelated",'
+                             '"features":"demo:metal"}', encoding="utf-8")
+        placed_path.write_text('{"feature":"foreign:new","feature":"demo:vein","placement":[]}', encoding="utf-8")
+        before = [path.read_bytes() for path in paths]
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual(report["ores"][0]["status"][ROOT], "update")
+        self.assertIn("review locally edited placed feature", report["ores"][0]["review"])
+        self.assertEqual([path.read_bytes() for path in paths], before)
+
+        # These direct owner scans may not treat a selected output as an
+        # independent authored override. The existing selected digest checks
+        # own that path. A damaged release record cannot establish an edit.
+        release = port_ores.Release(self.jar(), normalize=False)
+        previous = port_ores.Release(old, normalize=False)
+        local = port_ores.local_data(self.port)
+        self.assertEqual(list(port_ores.local_override_records(
+            local, release, previous, port_ores.ROOT, {other_root})), [])
+        self.assertEqual(list(port_ores.local_override_records(
+            local, release, previous, "worldgen/placed_feature/", {other_placed})), [])
+        saved_root = self.data[other_root]
+        saved_placed = self.data[other_placed]
+        self.data[other_root] = '{"broken":'
+        damaged = port_ores.Release(self.jar("damaged-local-override.jar"), normalize=False)
+        self.assertIn(other_root, damaged.issues)
+        self.assertEqual(list(port_ores.local_override_records(
+            local, damaged, previous, port_ores.ROOT, set(selected_paths))), [])
+
+        # A locally edited owner from the prior release still matters when
+        # the new release retires that source record.
+        del self.data[other_root]
+        del self.data[other_placed]
+        report = self.run_import("--write", "--against", old, select=ROOT, status=1)
+        self.assertEqual(report["ores"][0]["status"][PLACED], "shared")
+        self.assertEqual(report["ores"][0]["status"][TARGET], "shared")
+        self.assertEqual([path.read_bytes() for path in paths], before)
+
+        # Unrelated actual edits remain caller-owned and untouched.
+        self.data[other_root] = saved_root
+        self.data[other_placed] = saved_placed
+        root_path.write_text(json.dumps(dict(saved_root, features="foreign:other")), encoding="utf-8")
+        placed_path.write_text(json.dumps(dict(saved_placed, feature="foreign:other")), encoding="utf-8")
+        unrelated = (root_path.read_bytes(), placed_path.read_bytes())
+        report = self.run_import("--write", "--against", old, select=ROOT)
+        self.assertEqual(report["pending"], 3)
+        self.assertEqual((root_path.read_bytes(), placed_path.read_bytes()), unrelated)
+
     def test_absolute_trapezoid_ore_height_stages_exact_provider_and_updates(self):
         interval = self.steps[2]["height"]
         interval["type"] = "minecraft:trapezoid"
