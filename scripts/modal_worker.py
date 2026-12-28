@@ -41,15 +41,28 @@ CARGO_MOUNT = "/cache/cargo"
 STOCK_MOUNT = "/cache/stock-assets"
 
 DEFAULT_HARD_TIMEOUT_S = 600
-DEFAULT_BUILD_SCALEDOWN_S = 2
-DEFAULT_STOCK_SCALEDOWN_S = 2
+DEFAULT_BUILD_SCALEDOWN_S = 15
+DEFAULT_NATIVE_SCALEDOWN_S = 15
+DEFAULT_STOCK_SCALEDOWN_S = 15
 DEFAULT_BUILD_MAX_CONTAINERS = 1
+DEFAULT_NATIVE_MAX_CONTAINERS = 4
 DEFAULT_STOCK_MAX_CONTAINERS = 4
 # Modal bills max(request, actual) per second; (request, limit) lets jobs burst fast without paying for idle headroom.
 BUILD_CPU_SPEC = (2.0, 8.0)       # 2 guaranteed physical cores, bursts to 8 cores (16 vCPUs) during cargo build
 BUILD_MEMORY_MIB = (4096, 16384)  # 4 GiB floor, bursts to 16 GiB during mold/lld linking
+NATIVE_CPU_SPEC = (2.0, 4.0)      # 2 guaranteed physical cores, bursts to 4 cores (8 vCPUs) for parallel native cohorts
+NATIVE_MEMORY_MIB = (4096, 8192)  # 4 GiB floor, bursts to 8 GiB for native server + bot cohort
 STOCK_CPU_SPEC = (2.0, 4.0)       # 2 guaranteed physical cores, bursts to 4 cores (8 vCPUs) for Java client + server
 STOCK_MEMORY_MIB = (4096, 10240)  # 4 GiB floor, bursts to 10 GiB for Minecraft 26.4.1 client + Xvfb/Pulse
+PREBUILT_TARGET_PROFILES = ("pack", "release", "debug")
+PREBUILT_BINARY_NAMES = (
+    "pack-dev",
+    "moddedmc-bot",
+    "moddedmc-harness",
+    "pack-dev.exe",
+    "moddedmc-bot.exe",
+    "moddedmc-harness.exe",
+)
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -184,6 +197,33 @@ def _is_safe_forward_env(key: str, value: str) -> bool:
     return any(key.startswith(prefix) for prefix in _SAFE_FORWARD_ENV_PREFIXES)
 
 
+def stage_prebuilt_binaries(cargo_cache_dir: Path, ephemeral_target_dir: Path) -> list[str]:
+    """Symlink (or copy) prebuilt common binaries from read-only cargo cache into an ephemeral target dir."""
+    staged: list[str] = []
+    cache_target = Path(cargo_cache_dir) / "target"
+    if not cache_target.is_dir():
+        return staged
+    for profile in PREBUILT_TARGET_PROFILES:
+        src_profile_dir = cache_target / profile
+        if not src_profile_dir.is_dir():
+            continue
+        for name in PREBUILT_BINARY_NAMES:
+            src_bin = src_profile_dir / name
+            if not src_bin.is_file():
+                continue
+            dst_profile_dir = Path(ephemeral_target_dir) / profile
+            dst_profile_dir.mkdir(parents=True, exist_ok=True)
+            dst_bin = dst_profile_dir / name
+            if dst_bin.exists() or dst_bin.is_symlink():
+                continue
+            try:
+                dst_bin.symlink_to(src_bin)
+            except OSError:
+                shutil.copy2(src_bin, dst_bin)
+            staged.append(f"{profile}/{name}")
+    return staged
+
+
 def build_remote_env(
     base_env: dict[str, str],
     *,
@@ -207,6 +247,8 @@ def build_remote_env(
     if ephemeral_target_dir is None:
         cargo_home.mkdir(parents=True, exist_ok=True)
         sccache_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        stage_prebuilt_binaries(cargo_root, target_dir)
 
     env["CARGO_TARGET_DIR"] = str(target_dir)
     if cargo_home.is_dir():
@@ -425,11 +467,11 @@ if modal is not None:
         memory=BUILD_MEMORY_MIB,
         timeout=DEFAULT_HARD_TIMEOUT_S,
         scaledown_window=DEFAULT_BUILD_SCALEDOWN_S,
-        single_use_containers=True,
+        single_use_containers=False,
         max_containers=DEFAULT_BUILD_MAX_CONTAINERS,
     )
     def run_build_or_native(payload: dict[str, Any]) -> dict[str, Any]:
-        """Run Rust build + native cohort on an elastic 2-8 core container, commit caches, and shut down immediately."""
+        """Run Rust build (or fallback native) on an elastic 2-8 core container, commit caches, and reuse briefly across bursts."""
         if "/app/scripts" not in sys.path:
             sys.path.insert(0, "/app/scripts")
         repo_volume.reload()
@@ -460,15 +502,44 @@ if modal is not None:
             CARGO_MOUNT: cargo_volume_ro,
             STOCK_MOUNT: stock_volume_ro,
         },
+        cpu=NATIVE_CPU_SPEC,
+        memory=NATIVE_MEMORY_MIB,
+        timeout=DEFAULT_HARD_TIMEOUT_S,
+        scaledown_window=DEFAULT_NATIVE_SCALEDOWN_S,
+        single_use_containers=False,
+        max_containers=DEFAULT_NATIVE_MAX_CONTAINERS,
+    )
+    def run_native_job(payload: dict[str, Any]) -> dict[str, Any]:
+        """Run native gameplay cohort in parallel against read-only volumes with short warm burst reuse."""
+        if "/app/scripts" not in sys.path:
+            sys.path.insert(0, "/app/scripts")
+        repo_volume_ro.reload()
+        cargo_volume_ro.reload()
+        return execute_remote_job(
+            payload,
+            repo_mirror_dir=REPO_MOUNT,
+            cargo_cache_dir=CARGO_MOUNT,
+            stock_assets_dir=STOCK_MOUNT,
+            cpus=int(NATIVE_CPU_SPEC[1]),
+            read_only_caches=True,
+        )
+
+    @app.function(
+        image=worker_image,
+        volumes={
+            REPO_MOUNT: repo_volume_ro,
+            CARGO_MOUNT: cargo_volume_ro,
+            STOCK_MOUNT: stock_volume_ro,
+        },
         cpu=STOCK_CPU_SPEC,
         memory=STOCK_MEMORY_MIB,
         timeout=DEFAULT_HARD_TIMEOUT_S,
         scaledown_window=DEFAULT_STOCK_SCALEDOWN_S,
-        single_use_containers=True,
+        single_use_containers=False,
         max_containers=DEFAULT_STOCK_MAX_CONTAINERS,
     )
     def run_stock_job(payload: dict[str, Any]) -> dict[str, Any]:
-        """Run headless stock-client qualification against read-only volumes and shut down immediately on return."""
+        """Run headless stock-client qualification in parallel against read-only volumes with short warm burst reuse."""
         if "/app/scripts" not in sys.path:
             sys.path.insert(0, "/app/scripts")
         repo_volume_ro.reload()
