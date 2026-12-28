@@ -148,7 +148,6 @@ cmd data get entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=10
 expect ^(?:Gummy Bear|Polar Bear) has the following entity data: 36(?:\.0)?f$
 cmd execute if entity @a[name=TestClient,gamemode=survival,limit=1] if data entity TestClient {Health:20f,DeathTime:0s,foodLevel:20} if data entity TestClient Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:1,components:{"minecraft:custom_data":{CandyCoatActor:4407199}}}] if entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {Health:36f,DeathTime:0s} if data entity @e[type=alexscaves:gummy_bear,tag=ccoat_gb,x=1028,y=149,z=1027,dx=11,dy=6,dz=12,limit=1] {NoAI:1b,PersistenceRequired:1b,Age:0,InLove:0} unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CandyCoatPaid:4407112}}}] unless entity @e[type=minecraft:item,x=1028,y=149,z=1027,dx=11,dy=6,dz=12] run say CCOAT_GB_BORN_REAL_NOAI
 expect \bCCOAT_GB_BORN_REAL_NOAI$
-expect \bCCOAT_CB_BORN_REAL_NOAI$
 cmd execute if entity @e[type=alexscaves:gummy_bear,x=1028,y=149,z=1027,dx=11,dy=6,dz=12]
 expect ^Test passed\. Count: 2$
 cmd item replace entity TestClient hotbar.0 with alexscaves:sweetish_fish_red[minecraft:custom_data={CandyCoatPaid:4407121}] 2
