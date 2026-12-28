@@ -11592,6 +11592,8 @@ impl BlockBehaviour for Behaviour {
             FallingBlock.on_scheduled_tick(args);
         } else if block.registered_door() {
             content_doors::scheduled_tick(&args);
+        } else if block.ladder() {
+            crate::content_ladders::scheduled_tick(args);
         } else if uses_redstone_lamp(args.block) {
             RedstoneLamp.on_scheduled_tick(args);
         } else if has_native_template_tag(args.block, &tag::Block::MINECRAFT_LEAVES) {

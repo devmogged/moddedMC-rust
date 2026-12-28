@@ -2,7 +2,7 @@
 use pumpkin_core::{
     block::{
         BlockBehaviour, BlockIsReplacing, CanPlaceAtArgs, GetStateForNeighborUpdateArgs,
-        OnPlaceArgs,
+        OnPlaceArgs, OnScheduledTickArgs,
         blocks::ladder::{LadderBlock, ladder_properties},
     },
     entity::EntityBase,
@@ -110,6 +110,12 @@ pub fn neighbor_update(args: GetStateForNeighborUpdateArgs<'_>) -> BlockStateId 
         );
     }
     args.state_id
+}
+
+pub fn scheduled_tick(args: OnScheduledTickArgs<'_>) {
+    if !floats(args.block) {
+        LadderBlock.on_scheduled_tick(args);
+    }
 }
 
 pub fn allocate(state: &mut RegisteredState, index: usize) -> (BlockStateId, BlockStateId) {

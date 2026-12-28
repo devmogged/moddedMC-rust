@@ -1,0 +1,367 @@
+# Current logical Wolf hydration: negative vanilla and registered declared8 Quark controls plus actual paid ordinary vanilla tame. Admin base12 probe is an explicit diagnostic negative, not natural gameplay.
+mods target/mods/quark.mmc
+start frozen
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd forceload add 1024 1024 1071 1039
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 35 \bWOLFHYDR_SETUP_LOADED_ALL_THREE_CHUNKS$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1056 149 1032 run say WOLFHYDR_SETUP_LOADED_ALL_THREE_CHUNKS
+cmd fill 1028 149 1028 1060 149 1037 minecraft:smooth_stone
+cmd fill 1028 150 1028 1060 154 1037 minecraft:air
+cmd fill 1028 155 1028 1060 155 1037 minecraft:smooth_stone
+botstart wolf_keeper
+await 30 \[bot\] joined as wolf_keeper
+bot physics manual
+cmd gamemode survival wolf_keeper
+cmd tp wolf_keeper 1032.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1032.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9904101: [0-9]+ tick\(s\)$ && tick query completed 9904101
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^wolf_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity wolf_keeper UUID
+cmd item replace entity wolf_keeper hotbar.0 with minecraft:wolf_spawn_egg[minecraft:custom_name="Wolf Hydration Vanilla",minecraft:custom_data={WolfHydrationControl:8301}]
+cmd item replace entity wolf_keeper hotbar.1 with quark:foxhound_spawn_egg[minecraft:custom_name="Wolf Hydration Foxhound",minecraft:custom_data={WolfHydrationControl:8302}]
+cmd item replace entity wolf_keeper hotbar.2 with quark:shiba_spawn_egg[minecraft:custom_name="Wolf Hydration Shiba",minecraft:custom_data={WolfHydrationControl:8303}]
+cmd item replace entity wolf_keeper hotbar.3 with minecraft:wolf_spawn_egg[minecraft:custom_name="Wolf Hydration Live Tame",minecraft:custom_data={WolfHydrationControl:8304}]
+cmd item replace entity wolf_keeper hotbar.4 with minecraft:bone[minecraft:custom_data={WolfHydrationControl:8305}] 16
+await-cmd 35 \bWOLFHYDR_FOUR_REAL_EGGS_AND_SIXTEEN_BONES_FUNDED$ && execute if data entity wolf_keeper Inventory[{Slot:0b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] if data entity wolf_keeper Inventory[{Slot:1b,id:"quark:foxhound_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] if data entity wolf_keeper Inventory[{Slot:2b,id:"quark:shiba_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] if data entity wolf_keeper Inventory[{Slot:3b,id:"minecraft:wolf_spawn_egg",count:1,components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] if data entity wolf_keeper Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_FOUR_REAL_EGGS_AND_SIXTEEN_BONES_FUNDED
+await-cmd 35 ^wolf_keeper has the following entity data: \[\{.*\}\]$ && data get entity wolf_keeper Inventory
+cmd tp wolf_keeper 1032.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1032\.5.*1030\.5
+bot expect pos 1032.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1032 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1032 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1032\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1032.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9904102: [0-9]+ tick\(s\)$ && tick query completed 9904102
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 0
+await 20 ^\[bot\] did: hotbar 0$
+bot look-at 1032.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1032\.5 149\.99 1032\.5$
+bot use 1032 149 1032 up
+await 20 ^\[bot\] did: use 1032 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9904103: [0-9]+ tick\(s\)$ && tick query completed 9904103
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8]
+cmd tag @e[type=minecraft:wolf,name="Wolf Hydration Vanilla",x=1032.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_vanilla
+await-cmd 35 \bWOLFHYDR_VANILLA_REAL_PAID_UNTAMED8$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] run say WOLFHYDR_VANILLA_REAL_PAID_UNTAMED8
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+cmd attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base set 12
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 12(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+await-cmd 35 \bWOLFHYDR_VANILLA_ADMIN_DISTINCT_BASE12$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner run say WOLFHYDR_VANILLA_ADMIN_DISTINCT_BASE12
+await-cmd 45 ^Completed overworld game time 9904104: [0-9]+ tick\(s\)$ && tick query completed 9904104
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bWOLFHYDR_VANILLA_NEGATIVE_HYDRATION_RESETS8$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner run say WOLFHYDR_VANILLA_NEGATIVE_HYDRATION_RESETS8
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+await-cmd 45 ^Completed overworld game time 9904105: [0-9]+ tick\(s\)$ && tick query completed 9904105
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp wolf_keeper 1040.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1040\.5.*1030\.5
+bot expect pos 1040.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1040 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1040 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1040\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1040.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9904106: [0-9]+ tick\(s\)$ && tick query completed 9904106
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 1
+await 20 ^\[bot\] did: hotbar 1$
+bot look-at 1040.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1040\.5 149\.99 1032\.5$
+bot use 1040 149 1032 up
+await 20 ^\[bot\] did: use 1040 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9904107: [0-9]+ tick\(s\)$ && tick query completed 9904107
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8]
+cmd tag @e[type=quark:foxhound,name="Wolf Hydration Foxhound",x=1040.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_foxhound
+await-cmd 35 \bWOLFHYDR_FOXHOUND_REAL_PAID_UNTAMED8$ && execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] run say WOLFHYDR_FOXHOUND_REAL_PAID_UNTAMED8
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$ && attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+cmd attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base set 12
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 12(?:\.0)?$ && attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+await-cmd 35 \bWOLFHYDR_FOXHOUND_ADMIN_DISTINCT_BASE12$ && execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner run say WOLFHYDR_FOXHOUND_ADMIN_DISTINCT_BASE12
+await-cmd 45 ^Completed overworld game time 9904108: [0-9]+ tick\(s\)$ && tick query completed 9904108
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bWOLFHYDR_FOXHOUND_NEGATIVE_HYDRATION_RESETS8$ && execute if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner run say WOLFHYDR_FOXHOUND_NEGATIVE_HYDRATION_RESETS8
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$ && attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+await-cmd 45 ^Completed overworld game time 9904109: [0-9]+ tick\(s\)$ && tick query completed 9904109
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp wolf_keeper 1048.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1048\.5.*1030\.5
+bot expect pos 1048.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1048 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1048 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1048\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1048.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9904110: [0-9]+ tick\(s\)$ && tick query completed 9904110
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 2
+await 20 ^\[bot\] did: hotbar 2$
+bot look-at 1048.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1048\.5 149\.99 1032\.5$
+bot use 1048 149 1032 up
+await 20 ^\[bot\] did: use 1048 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9904111: [0-9]+ tick\(s\)$ && tick query completed 9904111
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8]
+cmd tag @e[type=quark:shiba,name="Wolf Hydration Shiba",x=1048.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_shiba
+await-cmd 35 \bWOLFHYDR_SHIBA_REAL_PAID_UNTAMED8$ && execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] run say WOLFHYDR_SHIBA_REAL_PAID_UNTAMED8
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$ && attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+cmd attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base set 12
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 12(?:\.0)?$ && attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+await-cmd 35 \bWOLFHYDR_SHIBA_ADMIN_DISTINCT_BASE12$ && execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:12d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner run say WOLFHYDR_SHIBA_ADMIN_DISTINCT_BASE12
+await-cmd 45 ^Completed overworld game time 9904112: [0-9]+ tick\(s\)$ && tick query completed 9904112
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd data merge entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bWOLFHYDR_SHIBA_NEGATIVE_HYDRATION_RESETS8$ && execute if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner run say WOLFHYDR_SHIBA_NEGATIVE_HYDRATION_RESETS8
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$ && attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+await-cmd 45 ^Completed overworld game time 9904113: [0-9]+ tick\(s\)$ && tick query completed 9904113
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp wolf_keeper 1056.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1056\.5.*1030\.5
+bot expect pos 1056.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1056 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1056 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1056\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1056.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+await-cmd 45 ^Completed overworld game time 9904114: [0-9]+ tick\(s\)$ && tick query completed 9904114
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot hotbar 3
+await 20 ^\[bot\] did: hotbar 3$
+bot look-at 1056.5 149.99 1032.5
+await 20 ^\[bot\] did: look-at 1056\.5 149\.99 1032\.5$
+bot use 1056 149 1032 up
+await 20 ^\[bot\] did: use 1056 149 1032 up$
+cmd tick sprint 2t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9904115: [0-9]+ tick\(s\)$ && tick query completed 9904115
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8]
+cmd tag @e[type=minecraft:wolf,name="Wolf Hydration Live Tame",x=1056.5,y=150,z=1032.5,distance=..0.8] add wolf_hydr_live
+await-cmd 35 \bWOLFHYDR_LIVE_REAL_PAID_UNTAMED8$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] run say WOLFHYDR_LIVE_REAL_PAID_UNTAMED8
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+cmd data merge entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 35 \bWOLFHYDR_LIVE_UNTAMED_LIVE_READY8$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner run say WOLFHYDR_LIVE_UNTAMED_LIVE_READY8
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+await-cmd 45 ^Completed overworld game time 9904116: [0-9]+ tick\(s\)$ && tick query completed 9904116
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tp wolf_keeper 1056.5 150 1030.5 0 0
+await 20 \[bot\] teleported to .*1056\.5.*1030\.5
+bot expect pos 1056.5 150 1030.5 within 0.05
+await 12 ^\[bot\] expect pos ok .*$
+bot expect block-within 25 1056 149 1030 minecraft:smooth_stone
+await 30 ^\[bot\] expect block ok 1056 149 1030 smooth_stone$
+await-cmd 35 ^wolf_keeper has the following entity data: \[1056\.5d,\s*150d,\s*1030\.5d\]$ && data get entity @a[name=wolf_keeper,x=1056.5,y=150,z=1030.5,distance=..0.01,limit=1] Pos
+bot hotbar 4
+await 20 ^\[bot\] did: hotbar 4$
+bot expect entity-within 25 minecraft:wolf near 1056.5 150 1032.5 within 0.8 count 1
+await 30 \[bot\] expect entity ok minecraft:wolf
+bot look-at 1056.5 150.4 1032.5
+await 20 ^\[bot\] did: look-at 1056\.5 150\.4 1032\.5$
+await-cmd 35 \bWOLFHYDR_LIVE_TAME_REAL_BONES_BEFORE$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner if data entity wolf_keeper Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_LIVE_TAME_REAL_BONES_BEFORE
+await-cmd 45 ^Completed overworld game time 9904117: [0-9]+ tick\(s\)$ && tick query completed 9904117
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+bot use-entity minecraft:wolf 1056.5 150 1032.5 main
+await 20 ^\[bot\] did: use-entity minecraft:wolf 1056\.5 150 1032\.5 main$
+cmd tick sprint 1t
+await 90 (?:commands\.tick\.sprint\.report|Sprint completed with )
+cmd tick freeze
+await 15 The game is frozen
+await-cmd 45 ^Completed overworld game time 9904118: [0-9]+ tick\(s\)$ && tick query completed 9904118
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 35 \bWOLFHYDR_LIVE_ACTUAL_TAME_HEALTH40_PAID$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity wolf_keeper Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_LIVE_ACTUAL_TAME_HEALTH40_PAID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+await-cmd 35 ^(?:Found (?:[1-9]|1[0-5]) matching item\(s\) on player wolf_keeper|No items were found on player wolf_keeper)$ && clear wolf_keeper minecraft:bone 0
+await-cmd 35 \bWOLFHYDR_WARM_FOUR_REAL_ACTORS_EXACT_CUSTODY$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless data entity wolf_keeper Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_WARM_FOUR_REAL_ACTORS_EXACT_CUSTODY
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla]
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound]
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$ && attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:shiba,tag=wolf_hydr_shiba]
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$ && attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_live]
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+await-cmd 35 ^wolf_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity wolf_keeper UUID
+await-cmd 35 ^wolf_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity wolf_keeper Inventory
+await-cmd 45 ^Completed overworld game time 9904119: [0-9]+ tick\(s\)$ && tick query completed 9904119
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+await 20 wolf_keeper left the game
+stop
+start frozen
+cmd tick freeze
+await 15 The game is frozen
+botstart wolf_keeper
+await 30 \[bot\] joined as wolf_keeper
+bot physics manual
+cmd forceload add 1024 1024 1071 1039
+await-cmd 35 \bWOLFHYDR_COLD_ALL_THREE_CHUNKS_LOADED$ && execute if loaded 1032 149 1032 if loaded 1048 149 1032 if loaded 1056 149 1032 run say WOLFHYDR_COLD_ALL_THREE_CHUNKS_LOADED
+bot expect pos 1056.5 150 1030.5 within 0.1
+await 12 ^\[bot\] expect pos ok .*$
+await-cmd 35 \bWOLFHYDR_COLD_FOUR_REAL_ACTORS_EXACT_CUSTODY$ && execute if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Owner if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Owner if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] {Health:8f,DeathTime:0s,NoAI:1b} if data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] attributes[{id:"minecraft:max_health",base:8d}] unless data entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Owner if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] {Health:40f,DeathTime:0s,NoAI:1b} if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] attributes[{id:"minecraft:max_health",base:40d}] if data entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}] unless data entity wolf_keeper Inventory[{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}] unless data entity wolf_keeper Inventory[{Slot:4b,id:"minecraft:bone",count:16,components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8301}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8302}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8303}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8304}}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{WolfHydrationControl:8305}}}}] run say WOLFHYDR_COLD_FOUR_REAL_ACTORS_EXACT_CUSTODY
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla]
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Vanilla has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Vanilla is 8(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_vanilla,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound]
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Foxhound has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Foxhound is 8(?:\.0)?$ && attribute @e[type=quark:foxhound,tag=wolf_hydr_foxhound,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=quark:shiba,tag=wolf_hydr_shiba]
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Shiba has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Shiba is 8(?:\.0)?$ && attribute @e[type=quark:shiba,tag=wolf_hydr_shiba,limit=1] minecraft:max_health base get
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:wolf,tag=wolf_hydr_live]
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] UUID
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d,\s*-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?d\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Pos
+await-cmd 35 ^The base value of attribute Max Health for entity Wolf Hydration Live Tame is 40(?:\.0)?$ && attribute @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] minecraft:max_health base get
+await-cmd 35 ^Wolf Hydration Live Tame has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity @e[type=minecraft:wolf,tag=wolf_hydr_live,limit=1] Owner
+await-cmd 35 ^wolf_keeper has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity wolf_keeper UUID
+await-cmd 35 ^wolf_keeper has the following entity data: (?:\[\]|\[\{.*\}\])$ && data get entity wolf_keeper Inventory
+await-cmd 45 ^Completed overworld game time 9904120: [0-9]+ tick\(s\)$ && tick query completed 9904120
+await-cmd 35 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|^(?!(?-i:\x1b\[2m[0-9]{2}:[0-9]{2}:[0-9]{2}\x1b\[0m \x1b\[32m INFO\x1b\[0m moddedmc: registered content block quark:trapped_(?:oak|spruce|birch|jungle|acacia|dark_oak|mangrove|cherry|bamboo|crimson|warped|ancient|azalea|blossom|nether_brick|purpur|prismarine)_chest \(24 states\))$).*trapped|failed to register|\[bot\] error
+bot quit
+stop
