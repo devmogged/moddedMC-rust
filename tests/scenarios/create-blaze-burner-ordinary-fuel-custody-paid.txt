@@ -1,0 +1,162 @@
+# -Seed 20270112
+# Ordinary real Blaze Burner paid regular coal and singleton returned lava bucket; same-heat refuel, nonfuel refusal, exact immediate cold and one real tick.
+mods target/mods/create.mmc
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7894001: [0-9]+ tick\(s\)$ && tick query completed 7894001
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+await-cmd 90 ^Test passed$ && execute if loaded 0 149 0 if loaded 15 160 15
+cmd fill 0 149 0 15 149 15 minecraft:smooth_stone
+cmd fill 0 150 0 15 160 15 minecraft:air
+cmd tp tester 4.5 150.0 6.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[4\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
+await-cmd 30 \bBlazeFuelArena$ && execute if entity @a[name=tester,gamemode=survival,limit=1] unless data entity tester Inventory[0] if block 4 150 4 minecraft:air if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelArena
+await-cmd 30 Replaced a slot on tester with \[Blaze Burner\]$ && item replace entity tester hotbar.0 with create:blaze_burner 2
+await-cmd 30 Replaced a slot on tester with \[Stick\]$ && item replace entity tester hotbar.8 with minecraft:stick[minecraft:custom_data={FuelPaid:9819}] 1
+await-cmd 30 Replaced a slot on tester with \[Coal\]$ && item replace entity tester hotbar.1 with minecraft:coal[minecraft:custom_data={FuelPaid:9811}] 3
+await-cmd 30 Replaced a slot on tester with \[Amethyst Shard\]$ && item replace entity tester hotbar.2 with minecraft:amethyst_shard[minecraft:custom_data={FuelPaid:9813}] 1
+await-cmd 30 Replaced a slot on tester with \[Lava Bucket\]$ && item replace entity tester hotbar.3 with minecraft:lava_bucket[minecraft:custom_data={FuelPaid:9812}] 1
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+await-cmd 30 \bBlazeFuelBothPaidOffers$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester Inventory[{Slot:0b,id:"create:blaze_burner",count:2}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[5] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelBothPaidOffers
+await-cmd 45 ^Completed overworld game time 7894002: [0-9]+ tick\(s\)$ && tick query completed 7894002
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 149.999 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 149 4 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bBlazeFuelFirstBurnerPlaced$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 4 150 4 {fuelLevel:1b} unless data block 4 150 4 {fuelLevel:2b} unless data block 4 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:0b,id:"create:blaze_burner",count:1}] if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] if block 10 150 4 minecraft:air unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelFirstBurnerPlaced
+cmd tp tester 10.5 150.0 6.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
+bot hotbar 0
+await 8 ^\[bot\] did: hotbar 0$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:0}
+bot look-at 10.5 149.999 4.5
+await 8 ^\[bot\] did: look-at
+bot use 10 149 4 up main 0.5 0.999 0.5
+await 8 ^\[bot\] did: use
+await-cmd 30 \bBlazeFuelBothBurnersPlaced$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 4 150 4 {fuelLevel:1b} unless data block 4 150 4 {fuelLevel:2b} unless data block 4 150 4 {isCreative:1b} if block 10 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 10 150 4 {fuelLevel:1b} unless data block 10 150 4 {fuelLevel:2b} unless data block 10 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelBothBurnersPlaced
+cmd tick sprint 3t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7894003: [0-9]+ tick\(s\)$ && tick query completed 7894003
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelBothBurnersReady$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 4 150 4 {fuelLevel:1b} unless data block 4 150 4 {fuelLevel:2b} unless data block 4 150 4 {isCreative:1b} if block 10 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 10 150 4 {fuelLevel:1b} unless data block 10 150 4 {fuelLevel:2b} unless data block 10 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:3,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelBothBurnersReady
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tp tester 4.5 150.0 6.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 4.5 150 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[4\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
+bot hotbar 1
+await 8 ^\[bot\] did: hotbar 1$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:1}
+await-cmd 45 ^Completed overworld game time 7894004: [0-9]+ tick\(s\)$ && tick query completed 7894004
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 150.875 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7894005: [0-9]+ tick\(s\)$ && tick query completed 7894005
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelFirstMarkedCoalPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:1600,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 10 150 4 {fuelLevel:1b} unless data block 10 150 4 {fuelLevel:2b} unless data block 10 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelFirstMarkedCoalPaid
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot look-at 4.5 150.875 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7894006: [0-9]+ tick\(s\)$ && tick query completed 7894006
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelSameHeatRefuelPaid$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:3200,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 10 150 4 {fuelLevel:1b} unless data block 10 150 4 {fuelLevel:2b} unless data block 10 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelSameHeatRefuelPaid
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+bot hotbar 2
+await 8 ^\[bot\] did: hotbar 2$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:2}
+await-cmd 45 ^Completed overworld game time 7894007: [0-9]+ tick\(s\)$ && tick query completed 7894007
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 4.5 150.875 4.5
+await 8 ^\[bot\] did: look-at
+bot use 4 150 4 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7894008: [0-9]+ tick\(s\)$ && tick query completed 7894008
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelInvalidNonfuelRefused$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:3200,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=smouldering,facing=south] unless data block 10 150 4 {fuelLevel:1b} unless data block 10 150 4 {fuelLevel:2b} unless data block 10 150 4 {isCreative:1b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:lava_bucket",count:1,components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelInvalidNonfuelRefused
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+cmd tp tester 10.5 150.0 6.5 180 35
+await 15 \[bot\] teleported to .*
+bot expect pos 10.5 150 6.5 within 0.01
+await 8 ^\[bot\] expect pos ok .*$
+await-cmd 30 following entity data: \[10\.5d,\s*150(?:\.0)?d,\s*6\.5d\]$ && data get entity tester Pos
+bot hotbar 3
+await 8 ^\[bot\] did: hotbar 3$
+await-cmd 30 ^Test passed$ && execute if data entity tester {SelectedItemSlot:3}
+await-cmd 45 ^Completed overworld game time 7894009: [0-9]+ tick\(s\)$ && tick query completed 7894009
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot look-at 10.5 150.875 4.5
+await 8 ^\[bot\] did: look-at
+bot use 10 150 4 up main 0.5 0.875 0.5
+await 8 ^\[bot\] did: use
+await-cmd 45 ^Completed overworld game time 7894010: [0-9]+ tick\(s\)$ && tick query completed 7894010
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelLavaPaidBucketReturned$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:3200,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 10 150 4 {fuelLevel:1b,burnTimeRemaining:20000,isCreative:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelLavaPaidBucketReturned
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:coal 0
+await-cmd 30 ^No items were found on player tester$ && clear tester minecraft:lava_bucket 0
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:bucket 0
+await-cmd 45 ^Completed overworld game time 7894011: [0-9]+ tick\(s\)$ && tick query completed 7894011
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+bot quit
+stop
+start frozen
+await 30 moddedmc: loaded create
+cmd forceload add 0 0 15 15
+botstart tester
+await 30 \[bot\] joined as tester
+bot physics manual
+await-cmd 30 following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 90 ^Test passed$ && execute if loaded 4 150 4 if loaded 10 150 4
+await-cmd 45 ^Completed overworld game time 7894012: [0-9]+ tick\(s\)$ && tick query completed 7894012
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelImmediateColdPaidNoCopy$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:3200,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 10 150 4 {fuelLevel:1b,burnTimeRemaining:20000,isCreative:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelImmediateColdPaidNoCopy
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 45 ^Completed overworld game time 7894013: [0-9]+ tick\(s\)$ && tick query completed 7894013
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+cmd tick sprint 1t
+await 45 commands\.tick\.sprint\.report
+await-cmd 45 ^Completed overworld game time 7894014: [0-9]+ tick\(s\)$ && tick query completed 7894014
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 30 \bBlazeFuelBothContinueOneRealTick$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if block 4 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 4 150 4 {fuelLevel:1b,burnTimeRemaining:3199,isCreative:0b} if block 10 150 4 create:blaze_burner[blaze=kindled,facing=south] if data block 10 150 4 {fuelLevel:1b,burnTimeRemaining:19999,isCreative:0b} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FuelPaid:9819}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{FuelPaid:9813}}}] unless data entity tester Inventory[{Slot:-106b}] if data entity tester Inventory[{Slot:1b,id:"minecraft:coal",count:1,components:{"minecraft:custom_data":{FuelPaid:9811}}}] if data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity tester Inventory[{Slot:3b,id:"minecraft:bucket",components:{"minecraft:custom_data":{FuelPaid:9812}}}] unless data entity tester Inventory[{id:"create:blaze_burner"}] unless data entity tester Inventory[{Slot:0b}] unless data entity tester Inventory[4] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] unless entity @e[type=minecraft:item,x=0,y=148,z=0,dx=15,dy=13,dz=15] run say BlazeFuelBothContinueOneRealTick
+await-cmd 30 ^4, 150, 4 has the following block data: \{.*\}$ && data get block 4 150 4
+await-cmd 30 ^10, 150, 4 has the following block data: \{.*\}$ && data get block 10 150 4
+await-cmd 30 following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:coal 0
+await-cmd 30 ^No items were found on player tester$ && clear tester minecraft:lava_bucket 0
+await-cmd 30 ^Found 1 matching item\(s\) on player tester$ && clear tester minecraft:bucket 0
+await-cmd 45 ^Completed overworld game time 7894015: [0-9]+ tick\(s\)$ && tick query completed 7894015
+await-cmd 30 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+reject-log (?i)panicked|trapped|failed to register|carrier slots exhausted|\[bot\] error
+bot quit
+stop

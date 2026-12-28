@@ -1716,6 +1716,55 @@ class TestStructures(unittest.TestCase):
         row, = report["sets"]
         self.assertNotIn("review", row)
 
+    def test_jigsaw_shared_optional_types_keep_exact_raw_absent_null_and_values(self):
+        path = "demo/worldgen/structure/town.json"
+        for i, values in enumerate((
+                {},
+                dict(is_beached=None, mineshaft_type=None, biome_temp=None,
+                     cluster_probability=None, large_probability=None, setups=[]),
+                dict(is_beached=True, mineshaft_type="normal", biome_temp="warm",
+                     cluster_probability=0, large_probability=0.25, setups=[]))):
+            with self.subTest(values=values):
+                rows = data()
+                rows["worldgen/structure/town.json"].update(values)
+                release = self.jar("jigsaw-shared-types.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                self.assertNotIn("review", row)
+                output = self.root / f"jigsaw-shared-types-{i}.zip"
+                structures.stage(output, release, report, files)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.read("data/" + path),
+                                     json.dumps(rows["worldgen/structure/town.json"]).encode())
+
+    def test_jigsaw_malformed_shared_fields_require_review_before_staging(self):
+        path = "demo/worldgen/structure/town.json"
+        invalid = [
+            ("is_beached", "false"), ("is_beached", 0),
+            ("mineshaft_type", 1), ("mineshaft_type", []),
+            ("biome_temp", True), ("biome_temp", {}),
+            ("cluster_probability", "0.1"), ("cluster_probability", False),
+            ("large_probability", []), ("large_probability", "1"),
+            ("setups", None), ("setups", {}), ("setups", [{}]),
+            ("setups", [dict(placement="on_land_surface", air_pocket_probability=0.0,
+                             mossiness=0.0, overgrown=False, vines=False,
+                             can_be_cold=False, replace_with_blackstone=False, weight=1.0)]),
+        ]
+        output = self.root / "bad-jigsaw-shared-types.zip"
+        for field, value in invalid:
+            with self.subTest(field=field, value=value):
+                rows = data()
+                rows["worldgen/structure/town.json"][field] = value
+                release = self.jar("bad-jigsaw-shared-types.jar", rows)
+                report, files = structures.inspect(release)
+                row, = report["sets"]
+                message = ("unsupported Jigsaw setups" if field == "setups"
+                           else f"invalid shared structure field {field}")
+                self.assertIn(message, row["review"][path])
+                with self.assertRaisesRegex(ValueError, "unresolved"):
+                    structures.stage(output, release, report, files)
+                self.assertFalse(output.exists())
+
     def test_native_height_provider_shapes_and_optional_defaults(self):
         for provider in (
                 -80, -(1 << 15), (1 << 15) - 1,

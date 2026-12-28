@@ -32,6 +32,14 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     inventory::comparator_signal(&store, &net).unwrap_or(0)
 }
 
+/// The released Root lists the most common connectables first. Equal counts
+/// retain the native map's deterministic alphabetical order.
+fn display_order(grouped: BTreeMap<&str, usize>) -> Vec<(&str, usize)> {
+    let mut rows: Vec<_> = grouped.into_iter().collect();
+    rows.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    rows
+}
+
 /// The released Root's empty-hand status is based on actual linked inventory
 /// cells and grouped connectables, not the mounted item counts.
 pub(crate) fn inspect(api: Runtime, world: World<'_>, pos: Pos, player: &Player<'_>) {
@@ -74,7 +82,7 @@ pub(crate) fn inspect(api: Runtime, world: World<'_>, pos: Pos, player: &Player<
     }
     let count: usize = grouped.values().sum();
     player.send_message(&format!("Connectables: {count}"));
-    for (kind, count) in grouped {
+    for (kind, count) in display_order(grouped) {
         player.send_message(&format!("{count} {kind}"));
     }
 }
@@ -171,4 +179,28 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
             world.update_comparator_output(pos);
         }
     }
+}
+
+#[test]
+fn root_status_orders_connectables_by_descending_count_then_native_label() {
+    let grouped = BTreeMap::from([
+        ("Link Cable", 2),
+        ("Network Cable", 12),
+        ("Export Cable", 2),
+        ("Receiver", 1),
+    ]);
+    assert_eq!(
+        display_order(grouped),
+        vec![
+            ("Network Cable", 12),
+            ("Export Cable", 2),
+            ("Link Cable", 2),
+            ("Receiver", 1),
+        ]
+    );
+    assert!(display_order(BTreeMap::new()).is_empty());
+    assert_eq!(
+        display_order(BTreeMap::from([("Link Cable", 1)])),
+        vec![("Link Cable", 1)]
+    );
 }

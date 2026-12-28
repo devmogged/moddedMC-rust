@@ -25,7 +25,7 @@ final class MountedAbilityHudTest {
   var state=new MountedHudState(full);state.update(E,full);paint(state,E,out,100);
   ok(out.stream().map(Blit::role).toList().equals(List.of("icon","base","overlay")));
   var fill=one(out,"base");ok(fill.x==69&&fill.y==135&&fill.w==182&&fill.h==30&&fill.tw==182);
-  var low=MountedHudState.Sample.read(E,.1f,(byte)0,null,null);state.update(E,low);paint(state,E,out,200);
+  var low=MountedHudState.Sample.read(E,.1f,(byte)0,null,null);state.update(E,low,200);paint(state,E,out,200);
   ok(one(out,"base").w==173);ok(one(out,"red").alpha>0);
   var active=MountedHudState.Sample.read(E,.1f,(byte)1,null,null);state.update(E,active);paint(state,E,out,300);
   ok(out.stream().noneMatch(b->b.role.equals("red")));ok(out.stream().anyMatch(b->b.role.equals("white")));
@@ -54,6 +54,53 @@ final class MountedAbilityHudTest {
   ok(!prefs.visible(saints)); // same client, new connection
   ok(prefs.toggle(saints,offers)); ok(prefs.visible(saints)); ok(prefs.visible(other));
   ok(new MountedHudState.Visibility().visible(saints)); // new client
+ }
+ @org.junit.jupiter.api.Test
+ void whiteGlowDecaysAfterReleaseAndSkipsDualEnergy() {
+  for (var style : MountedHudState.Style.values()) {
+   var on = new MountedHudState.Sample(.5f,true,false,0);
+   var off = new MountedHudState.Sample(.5f,false,false,0);
+   var state = new MountedHudState(off);
+   List<Blit> out = new ArrayList<>();
+   state.update(style,on,125);
+   paint(state,style,out,125);
+   if (style == MountedHudState.Style.DUAL_ENERGY) {
+    ok(out.stream().noneMatch(b -> b.role.equals("white")));
+    continue;
+   }
+   ok(Math.abs(one(out,"white").alpha-1f)<.0001f);
+   state.update(style,off,175);
+   paint(state,style,out,175);
+   ok(Math.abs(one(out,"white").alpha-.85f)<.0001f);
+   out.clear();
+   state.paint(style,(r,x,y,u,v,w,h,tw,th,a) ->
+       out.add(new Blit(r,x,y,u,v,w,h,tw,th,a)),320,180,.5f,175);
+   ok(Math.abs(one(out,"white").alpha-.925f)<.0001f);
+   for(int i=0;i<6;i++) state.update(style,off,225+50L*i);
+   paint(state,style,out,475);
+   ok(out.stream().noneMatch(b -> b.role.equals("white")));
+  }
+ }
+ @org.junit.jupiter.api.Test
+ void redWarningInterpolatesTicksAtLowEnergyUntilTheTriggerClears() {
+  for (var style : MountedHudState.Style.values()) {
+   var low = new MountedHudState.Sample(.249f,false,true,0);
+   var state = new MountedHudState(low);
+   List<Blit> out = new ArrayList<>();
+   state.update(style,low,250);
+   paint(state,style,out,750);
+   ok(Math.abs(one(out,"red").alpha-1f)<.0001f);
+   state.update(style,new MountedHudState.Sample(.25f,false,true,0),300);
+   out.clear();
+   state.paint(style,(r,x,y,u,v,w,h,tw,th,a) ->
+       out.add(new Blit(r,x,y,u,v,w,h,tw,th,a)),320,180,.5f,300);
+   ok(Math.abs(one(out,"red").alpha-.5f)<.0001f);
+   paint(state,style,out,300);
+   ok(out.stream().noneMatch(b -> b.role.equals("red")));
+   state.update(style,new MountedHudState.Sample(.1f,true,true,0),350);
+   paint(state,style,out,350);
+   ok(out.stream().noneMatch(b -> b.role.equals("red")));
+  }
  }
  static int count;
  private static void ok(boolean b){if(!b)throw new AssertionError("assertion "+(count+1));count++;}

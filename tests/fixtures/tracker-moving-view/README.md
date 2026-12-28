@@ -8,6 +8,15 @@ app gitlink is separately qualified and contains that merge. It is not
 authorization for a live test, a new pin, a benchmark change, or replay of
 any held engine/benchmark/chunk-eviction scope.
 
+The offline checker also recognizes the explicitly verified current engine
+`d06740ebd2739f98afb125ea2f076abf1cb89037` (descendant of #618), whose packet
+registry metadata version is `778`. Its selected packet and actor IDs are
+validated exactly, and its 26.4.1 LOGIN omits the old hashed-seed and debug
+fields. The historical `777` registry and LOGIN checks remain unchanged. The
+registry metadata version selects the decoder; it is not inferred from capture
+bytes or a claim about a negotiated handshake. This is source-only synthetic
+compatibility, not a new fixture run or a current runtime qualification.
+
 ## Observable checks
 
 The original native static observer and visible-chunk-border scenarios
@@ -45,10 +54,10 @@ being paired again when the watched set changes. Here:
   while B stays west. The restored UUIDs are the same; process-local entity
   IDs need only agree between the observers within each boot.
 - Each distinct player has one final stock packet-capture fence. All nine
-  phase pairs (18 distinct viewer markers) are actual plain Java 26.3
+  phase pairs (18 distinct viewer markers) must be actual plain Java
   NBT-string system-chat packets, not server command acknowledgements
-  alone. The offline checker validates Java protocol 777 and actor registry
-  IDs, complete raw frame boundaries, login distances, current center,
+  alone. The offline checker validates the selected exact packet/entity registry
+  metadata (777 or 778), complete raw frame boundaries, login distances, current center,
   old chunk forget, exact ADD_ENTITY/REMOVE_ENTITIES deltas at each
   marker, fixed UUID/type/position, and same-boot identity across both
   clients. No respawn, missing phase, duplicate/remapped actor or

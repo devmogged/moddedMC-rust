@@ -234,6 +234,12 @@ pub(super) fn travel(world: World<'_>, mob: Entity<'_>) -> bool {
         if rider.vehicle() != Some(mob.id()) || !crate::taming::is_owner(mob, rider) {
             return false;
         }
+        if crate::combat_sylvestria::ground_locked(mob) {
+            crate::combat_sylvestria::hold(mob);
+            rider.reset_fall_distance();
+            mob.reset_fall_distance();
+            return false;
+        }
         let (Some(look), Some(body), Some(keys), Some((water, submerged, lava)),
              Some(speed)) = (
             rider.view(), rider.body(), mobs.player_input(rider), mob.water_contact(),

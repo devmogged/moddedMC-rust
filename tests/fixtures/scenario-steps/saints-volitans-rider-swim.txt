@@ -27,6 +27,14 @@ bot use-entity ravager 1026.5 200 1032.5 off
 await 15 Dragon tamed
 cmd item replace entity tester weapon.offhand with minecraft:air
 await 10 Replaced a slot on tester with
+# 1.0.0c requires a separate owner saddle interaction before mounting.
+await-cmd 15 following entity data: 0b$ && data get entity @e[tag=vol_rider_probe,limit=1] data.moddedmc.state[2]
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+await 10 Replaced a slot on tester with \[Saddle\]
+bot use-entity ravager 1026.5 200 1032.5 main
+await-cmd 15 following entity data: 1b$ && data get entity @e[tag=vol_rider_probe,limit=1] data.moddedmc.state[2]
+bot expect riding none
+await 15 ^\[bot\] expect riding ok none$
 cmd item replace entity tester weapon.mainhand with minecraft:air
 await 10 Replaced a slot on tester with
 bot physics off

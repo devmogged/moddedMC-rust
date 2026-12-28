@@ -534,16 +534,54 @@ fn supported_stash_upgrade(
         return false;
     };
     // Compression ordinarily owns its partition-aware layout. Only the
-    // exact locally observed Iron Shulker pair can carry a passive Stonecutter.
-    // Other block-side filters, tickers and workstations do not intercept
+    // exact locally observed Iron Shulker pair can carry a validated passive
+    // Stonecutter or Crafting grid. Other block-side filters, tickers and
+    // workstations do not intercept
     // manual insertion; Void and Compacting are handled below.
     if live_compression {
         return crate::compression::is_upgrade(upgrade)
             || crate::compression::accepts_beside_partition(upgrade)
-            || carried_auxiliary && crate::compression::passive_shulker::is_stonecutter(upgrade);
+            || carried_auxiliary && crate::compression::passive_shulker::is_auxiliary(upgrade);
     }
     crate::stack_upgrades::supports_ordinary(upgrade)
         && (live_compacting || crate::compacting::label(item).is_none())
+}
+
+#[test]
+fn carried_auxiliary_stash_requires_the_exact_existing_local_grant() {
+    let wrapper = |id: &str| {
+        Value::Compound(Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ]))
+    };
+    let crafting = wrapper("sophisticatedstorage:crafting_upgrade");
+    let stonecutter = wrapper("sophisticatedstorage:stonecutter_upgrade");
+    let unrelated = wrapper("sophisticatedstorage:feeding_upgrade");
+    for entry in [&crafting, &stonecutter] {
+        assert!(supported_stash_upgrade(entry, false, true, true));
+        assert!(!supported_stash_upgrade(entry, false, true, false));
+    }
+    assert!(!supported_stash_upgrade(&unrelated, false, true, true));
+    let Value::Compound(mut malformed) = crafting else {
+        unreachable!()
+    };
+    malformed.insert(
+        "components".into(),
+        Value::Compound(Compound::from([(
+            "minecraft:custom_data".into(),
+            Value::Compound(Compound::from([(
+                "sophisticatedstorage:crafting".into(),
+                Value::String("invalid".into()),
+            )])),
+        )])),
+    );
+    assert!(!supported_stash_upgrade(
+        &Value::Compound(malformed),
+        false,
+        true,
+        true,
+    ));
 }
 
 pub(crate) enum StashQuote {

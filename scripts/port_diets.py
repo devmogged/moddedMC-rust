@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 import port_food_predicates
 import port_taming
 import port_tempt
+from port_classfile import class_members
 from port_jar import changed_files, decode, tag_member, write_files
 from port_spawns import resource
 from port_tempt import INGREDIENT_TYPE, TAG, tag_fields
@@ -108,6 +109,7 @@ def resolve(row, fields, bindings, release):
 
 
 def analyze(release, methods, classes, entities):
+    shadows = class_members(release.hashes).numeric_shadows
     bindings = aliases(methods)
     holders = port_tempt.aliases(methods)
     parents = {owner: desc for owner, name, desc in methods if name == "<parent>"}
@@ -175,6 +177,13 @@ def analyze(release, methods, classes, entities):
         owner = entity["class"]
         if owner not in owners:
             continue
+        if owner in shadows and owner not in bound:
+            # A base-only entity receipt cannot authorize its versioned methods.
+            for row in owners[owner].values():
+                reason = "version-specific diet entity owner"
+                if previous := row.get("review"):
+                    reason = f"{previous}; {reason}"
+                row["review"] = reason
         bound.add(owner)
         species[kind] = {"class": owner, **owners[owner]}
         roles = sorted(role for role, row in owners[owner].items() if "review" not in row)

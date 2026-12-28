@@ -261,25 +261,7 @@ jobs:
       - name: Run engine tests if present
         working-directory: engine
         shell: bash
-        run: |
-          mapfile -t test_pkgs < <(
-            cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | "\(.name)\t\(.manifest_path)"' |
-            while IFS=$'\t' read -r name manifest; do
-              dir=$(dirname "$manifest")
-              if grep -rqE '#\[([a-zA-Z0-9_]+::)?test\]' "$dir" 2>/dev/null; then
-                printf '%s\n' "$name"
-              fi
-            done
-          )
-          if (( ${#test_pkgs[@]} > 0 )); then
-            args=()
-            for pkg in "${test_pkgs[@]}"; do
-              args+=(-p "$pkg")
-            done
-            cargo test "${args[@]}" --lib --bins --tests
-          else
-            echo "No engine unit/integration tests present; skipping cargo test."
-          fi
+        run: bash ../.github/scripts/engine-test-packages.sh
       - name: Verify Alex's Mobs combat against the matching server
         if: github.event_name == 'pull_request' && github.head_ref == 'dot/alex-combat-carrier-parity' && github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 20

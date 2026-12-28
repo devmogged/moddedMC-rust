@@ -42,6 +42,7 @@ final class MountedHudState {
 
     interface Draw { void blit(String role, int x, int y, int u, int v, int w, int h, int texW, int texH, float opacity); }
     private float before, after, prevCharge, charge, prevAlpha, alpha, prevFlash, flash;
+    private float previousWhite, white, previousRed, red;
     private boolean wasFull, flashing;
     private Sample actual;
     MountedHudState(Sample s) { before=after=s.energy(); actual=new Sample(s.energy(),s.active(),s.mode(),0); }
@@ -49,6 +50,15 @@ final class MountedHudState {
         return from < to ? Math.min(to,from+up) : Math.max(to,from-down);
     }
     void update(Style style, Sample s) {
+        update(style, s, System.currentTimeMillis());
+    }
+    void update(Style style, Sample s, long millis) {
+        previousRed = red;
+        red = !s.active() && s.energy() < .25f ? pulse(millis,1000,.5f,.5f) : 0f;
+        previousWhite = white;
+        white = style == Style.DUAL_ENERGY ? 0f
+                : s.active() ? pulse(millis,500,.6f,.4f)
+                : Math.max(0f, white - .15f);
         before=after; after=approach(after,s.energy(),style == Style.ENERGY ? .05f : .04f,.02f);
         prevCharge=charge;prevAlpha=alpha;prevFlash=flash;
         if(actual.tier()==0 && s.tier()>0){prevCharge=charge=0;prevAlpha=alpha=1;flash=prevFlash=0;wasFull=false;}
@@ -64,12 +74,14 @@ final class MountedHudState {
         float frac=Math.clamp(partial,0f,1f);
         if(style!=Style.DUAL_ENERGY) {
             draw.blit("icon",x-17,y+7,0,0,16,16,16,16,1);
-            if(actual.active()) draw.blit("white",x,y,0,0,182,30,182,30,pulse(millis,500,.6f,.4f));
+            float glow = lerp(previousWhite, white, frac);
+            if (glow > .01f) draw.blit("white",x,y,0,0,182,30,182,30,glow);
         }
         int fill=Math.clamp(Math.round(182*lerp(before,after,frac)),0,182);
         if(fill>0)draw.blit(style==Style.DUAL_ENERGY && actual.mode()?"second":"base",x,y,0,0,fill,30,182,30,1);
         draw.blit("overlay",x,y,0,0,182,30,182,30,1);
-        if(!actual.active() && actual.energy()<.25f) draw.blit("red",x,y,0,0,182,30,182,30,pulse(millis,1000,.5f,.5f));
+        float warning = lerp(previousRed, red, frac);
+        if (warning > .01f) draw.blit("red",x,y,0,0,182,30,182,30,warning);
         if(style!=Style.CHARGE_AND_ENERGY)return;
         float a=lerp(prevAlpha,alpha,frac); if(a<=.01f)return;
         float c=lerp(prevCharge,charge,frac); int cx=(width-128)/2,cy=height-86;

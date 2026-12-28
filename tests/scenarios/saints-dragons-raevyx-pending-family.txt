@@ -7,6 +7,9 @@ botstart tester
 await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
+# Wait for the ordered flight grant before asking the bot to fly.
+cmd tellraw tester {"text":"PENDING_FLIGHT_READY"}
+await 15 ^\[bot\] chat: [ -~]{0,96}PENDING_FLIGHT_READY$
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 bot physics manual
@@ -41,6 +44,9 @@ botstart tester
 await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
+# Wait for the ordered flight grant before asking the bot to fly.
+cmd tellraw tester {"text":"PENDING_FLIGHT_READY"}
+await 15 ^\[bot\] chat: [ -~]{0,96}PENDING_FLIGHT_READY$
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 bot physics manual
@@ -110,6 +116,9 @@ botstart tester
 await 45 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
+# Wait for the ordered flight grant before asking the bot to fly.
+cmd tellraw tester {"text":"PENDING_FLIGHT_READY"}
+await 15 ^\[bot\] chat: [ -~]{0,96}PENDING_FLIGHT_READY$
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 bot physics manual
