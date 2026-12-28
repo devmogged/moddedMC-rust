@@ -254,7 +254,7 @@ impl Collider {
         }
     }
 
-    fn union(self, other: Self) -> Self {
+    pub(crate) fn union(self, other: Self) -> Self {
         Self {
             min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
             max: std::array::from_fn(|i| self.max[i].max(other.max[i])),
@@ -458,10 +458,11 @@ pub(crate) fn grounded_train_contacts(
     let Some(entities) = ENTITIES.get() else {
         return;
     };
-    let colliders: Vec<_> = blocks.colliders().collect();
-    let Some(local) = colliders.iter().copied().reduce(Collider::union) else {
+    let geometry = blocks.cached_geometry();
+    let Some(local) = geometry.bounds else {
         return;
     };
+    let colliders = &geometry.colliders;
     let query = before.bounds(local).union(after.bounds(local)).inflate(2.0);
     for id in entities.entities_matching(
         world,
@@ -490,14 +491,14 @@ pub(crate) fn grounded_train_contacts(
                 collide_many(
                     Collider::from_center(center, body.extents()).inflate(ENTITY_BOUNDS_EPSILON),
                     frame.rotation.inverse(),
-                    &colliders,
+                    colliders,
                     motion,
                     0.0,
                 )
             };
             let swept = contact_at(before, start, std::array::from_fn(|i| end[i] - start[i]));
             let final_overlap = contact_at(after, end, [0.0; 3]);
-            let standing = supported_in_frame(body, before, &colliders);
+            let standing = supported_in_frame(body, before, colliders);
             let horizontal =
                 |displacement: [f64; 3]| displacement[0] != 0.0 || displacement[2] != 0.0;
             if !standing
@@ -565,20 +566,10 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
     };
     let movement = std::array::from_fn::<_, 3, _>(|i| after.origin[i] - before.origin[i]);
     let rotation = after.rotation.inverse();
-    let colliders: Vec<_> = blocks.colliders().collect();
-    if colliders.is_empty() {
+    let geometry = blocks.cached_geometry();
+    let Some(bounds) = geometry.bounds else {
         return;
-    }
-    let mut bounds = Collider {
-        min: [f64::MAX; 3],
-        max: [f64::MIN; 3],
     };
-    for collider in &colliders {
-        for i in 0..3 {
-            bounds.min[i] = bounds.min[i].min(collider.min[i]);
-            bounds.max[i] = bounds.max[i].max(collider.max[i]);
-        }
-    }
     let mut query = after.bounds(bounds).inflate(2.0);
     query.max[1] += 32.0;
     let ids = entities.entities_matching(
@@ -592,6 +583,10 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             | ENTITY_PASSENGER
             | ENTITY_IS_PLAYER,
     );
+    if ids.is_empty() {
+        return;
+    }
+    let colliders = &geometry.colliders;
     for id in ids {
         entities.with_entity(world, id, |entity| {
             if entity.flags() & ENTITY_ALIVE == 0 {
@@ -625,7 +620,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
             let mut response = collide_many(
                 oriented_body,
                 rotation,
-                &colliders,
+                colliders,
                 relative_motion,
                 entity.step_height().unwrap_or(0.0),
             );
@@ -636,7 +631,7 @@ fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
                 && before.rotation.identity()
             {
                 // The separation slop leaves a resting body just above the previous top face.
-                response.surface = supported_in_frame(body, before, &colliders);
+                response.surface = supported_in_frame(body, before, colliders);
             }
             let mut motion = view.motion;
             let mut change = EntityChange {
