@@ -502,7 +502,8 @@ fn paid_full_extract_waits_for_space_and_creative_is_not_full() -> Result<(), &'
                 count: 4,
             });
         }
-        let partial = disk::replace_cartridge_contents(&before, &contents).ok_or("creative paid")?;
+        let partial =
+            disk::replace_cartridge_contents(&before, &contents).ok_or("creative paid")?;
         let mut state = Interface {
             extract: true,
             ..Default::default()
