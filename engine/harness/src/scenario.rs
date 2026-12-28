@@ -1315,7 +1315,7 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
-    use super::{Action, Path, parse, parse_client};
+    use super::{Action, Path, fixture, fixture_destination_prefix, parse, parse_client};
 
     #[test]
     fn stock_reject_log_is_explicit_and_only_exact_registered_info_is_excluded()
