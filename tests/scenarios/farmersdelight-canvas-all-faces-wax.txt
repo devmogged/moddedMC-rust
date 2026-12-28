@@ -113,5 +113,5 @@ await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "FD2191WallHangi
 await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 front_text.color
 await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: "white")$ && data get block 1027 106 1028 back_text.color
 await-cmd 8 ^(?-i:1027, 106, 1028 has the following block data: 1b)$ && data get block 1027 106 1028 is_waxed
-reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error

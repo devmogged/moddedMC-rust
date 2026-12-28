@@ -153,6 +153,8 @@ class CanvasAllFacesFixtureTest(unittest.TestCase):
 
         self.assertLess(steps.index("bot quit"), stops[0])
         self.assertFalse(any(step.startswith("botstart ") for step in steps[starts[1]:stops[1]]))
+        self.assertEqual(steps[-2:], ["stop", r"reject-log (?i)panicked|trapped|failed to register|\[bot\] error"])
+        self.assertEqual(fast_scenario._trailing_reject_start(steps), len(steps) - 1)
 
 
 if __name__ == "__main__":
