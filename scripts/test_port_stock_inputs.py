@@ -114,10 +114,10 @@ class StockInputs(unittest.TestCase):
         with self.assertRaises(ValueError):
             stock.stage(self.home, self.home / "nested")
 
-    def _runtime_fixture(self):
+    def _runtime_fixture(self, code=b"code fixture"):
         rows, cache_files = [], []
         directory = self.home / "caches/modules-2/files-2.1/example.code/demo/1"
-        for name, data in (("demo-1.jar", b"code fixture"), ("demo-1.pom", b"pom fixture")):
+        for name, data in (("demo-1.jar", code), ("demo-1.pom", b"pom fixture")):
             row = dict(path=f"example/code/demo/1/{name}", coord="example.code:demo:1",
                        mode="standard", bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
             cache = directory / hashlib.sha1(data).hexdigest().lstrip("0") / name
@@ -180,6 +180,39 @@ class StockInputs(unittest.TestCase):
             stock.stage_runtime_mirror(self.home, self.output)
         self.assertFalse(self.output.exists())
         self.assertEqual(first.read_bytes(), original)
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.uname().machine in ("x86_64", "amd64"),
+                         "reviewed runtime staging is Linux x86_64 only")
+    def test_stage_runtime_mirror_accepts_only_identical_canonical_sha1_aliases(self):
+        rows, sources = self._runtime_fixture(b"code fixture 161")
+        first = sources[0]
+        original = first.read_bytes()
+        digest = hashlib.sha1(original).hexdigest()
+        self.assertTrue(digest.startswith("00"))
+        self.assertEqual(first.parent.name, digest.lstrip("0"))
+        full = first.parent.parent / digest / first.name
+        full.parent.mkdir()
+        full.write_bytes(b"x" * len(original))
+        with self.assertRaisesRegex(ValueError, "missing or changed.*alias"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(first.read_bytes(), original)
+        self.assertEqual(full.read_bytes(), b"x" * len(original))
+        full.write_bytes(original)
+        third = first.parent.parent / "1" / first.name
+        third.parent.mkdir()
+        third.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            stock.stage_runtime_mirror(self.home, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(third.read_bytes(), original)
+        third.unlink()
+        third.parent.rmdir()
+        report = stock.stage_runtime_mirror(self.home, self.output)
+        self.assertEqual(report["runtime_files"], 2)
+        self.assertEqual((self.output / rows[0]["path"]).read_bytes(), original)
+        self.assertEqual(first.read_bytes(), original)
+        self.assertEqual(full.read_bytes(), original)
 
     def test_missing_and_same_size_damage_do_not_publish(self):
         self.obj.unlink()

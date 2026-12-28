@@ -291,7 +291,10 @@ def _cached_runtime_file(home, row):
                        directory=True)
     if not folder.is_dir():
         raise ValueError("missing reviewed stock runtime coordinate: " + row["coord"])
-    matches = []
+    matched = None
+    present = set()
+    matched_names = set()
+    aliases = set()
     with os.scandir(folder) as entries:
         for index, entry in enumerate(entries):
             if index >= 128:
@@ -301,7 +304,10 @@ def _cached_runtime_file(home, row):
                 continue
             candidate_dir = safe_path(folder / entry.name, directory=True)
             candidate = safe_path(candidate_dir / name)
-            if not candidate.is_file() or candidate.stat().st_size != row["bytes"]:
+            if not candidate.is_file():
+                continue
+            present.add(entry.name)
+            if candidate.stat().st_size != row["bytes"]:
                 continue
             # Read only the exact authorized file, bounded by its reviewed size.
             with os.fdopen(os.open(candidate, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
@@ -310,12 +316,23 @@ def _cached_runtime_file(home, row):
                     continue
                 data = stream.read(row["bytes"] + 1)
             if len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"]:
-                matches.append(data)
-                if len(matches) > 1:
+                if matched is None:
+                    matched = data
+                    digest = hashlib.sha1(data).hexdigest()
+                    # Gradle's full SHA-1 and its leading-zero-trimmed cache key
+                    # may both exist after provisioning. Only these exact alias
+                    # names can represent the same reviewed bytes twice.
+                    aliases = {digest, digest.lstrip("0") or "0"}
+                elif data != matched:
                     raise ValueError("ambiguous reviewed stock runtime cache file: " + row["path"])
-    if not matches:
+                matched_names.add(entry.name)
+                if len(matched_names) > 1 and (len(aliases) != 2 or matched_names != aliases):
+                    raise ValueError("ambiguous reviewed stock runtime cache file: " + row["path"])
+    if matched is None:
         raise ValueError("missing or changed reviewed stock runtime cache file: " + row["path"])
-    return matches[0]
+    if (present & aliases) - matched_names:
+        raise ValueError("missing or changed reviewed stock runtime cache alias: " + row["path"])
+    return matched
 
 
 def _publish_runtime_directory(source, output):
