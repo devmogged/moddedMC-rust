@@ -1,0 +1,117 @@
+# Future opt-in three-module recipe advancement admission: ENABLED. Authored, not run.
+# Independent fresh world; retained same config and package across two normal boots.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-disabled-advancement-trio/gold-enabled.json quark/gold-bars.json
+config-file ../fixtures/quark-disabled-advancement-trio/enabled.json quark/chute.json
+config-file ../fixtures/quark-disabled-advancement-trio/enabled.json quark/redstone-randomizer.json
+config-file ../fixtures/quark-disabled-advancement-trio/enabled.json quark/grate.json
+start
+expect registered content block quark:gold_bars \(32 states\)
+expect registered content block quark:chute \(2 states\)
+expect registered content block quark:redstone_randomizer \(12 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamemode survival tester
+cmd clear tester
+cmd say QA_ENABLED_FIRST_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_READY$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_GOLD_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/gold_bars=true}] run say QA_ENABLED_FIRST_GOLD_ADV
+cmd recipe give tester quark:building/crafting/gold_bars
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_FIRST_GOLD_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_GOLD_RECIPE$
+cmd give tester quark:gold_bars
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:gold_bars 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_FIRST_GOLD_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_GOLD_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_CHUTE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/chute=true}] run say QA_ENABLED_FIRST_CHUTE_ADV
+cmd recipe give tester quark:automation/crafting/chute
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_FIRST_CHUTE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_CHUTE_RECIPE$
+cmd give tester quark:chute
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:chute 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_FIRST_CHUTE_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_CHUTE_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_RANDOMIZER_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/redstone_randomizer=true}] run say QA_ENABLED_FIRST_RANDOMIZER_ADV
+cmd recipe give tester quark:automation/crafting/redstone_randomizer
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_FIRST_RANDOMIZER_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_RANDOMIZER_RECIPE$
+cmd give tester quark:redstone_randomizer
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester quark:redstone_randomizer 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_FIRST_RANDOMIZER_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_RANDOMIZER_ITEM$
+cmd recipe give tester quark:building/crafting/grate
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_FIRST_CONTROL_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_CONTROL_RECIPE$
+cmd give tester minecraft:stick
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Gave 1 .+ to tester$
+cmd clear tester minecraft:stick 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_FIRST_CONTROL_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_CONTROL_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_FIRST_END$ && execute if data entity tester Inventory[{id:"quark:gold_bars",count:1}] if data entity tester Inventory[{id:"quark:chute",count:1}] if data entity tester Inventory[{id:"quark:redstone_randomizer",count:1}] if data entity tester Inventory[{id:"minecraft:stick",count:1}] run say QA_ENABLED_FIRST_END
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+start
+expect registered content block quark:gold_bars \(32 states\)
+expect registered content block quark:chute \(2 states\)
+expect registered content block quark:redstone_randomizer \(12 states\)
+botstart tester
+await 45 \[bot\] joined as tester
+cmd say QA_ENABLED_COLD_READY
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_READY$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_GOLD_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/building_blocks/building/crafting/gold_bars=true}] run say QA_ENABLED_COLD_GOLD_ADV
+cmd recipe give tester quark:building/crafting/gold_bars
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_COLD_GOLD_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_GOLD_RECIPE$
+cmd clear tester quark:gold_bars 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_COLD_GOLD_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_GOLD_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_CHUTE_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/chute=true}] run say QA_ENABLED_COLD_CHUTE_ADV
+cmd recipe give tester quark:automation/crafting/chute
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_COLD_CHUTE_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_CHUTE_RECIPE$
+cmd clear tester quark:chute 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_COLD_CHUTE_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_CHUTE_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_RANDOMIZER_ADV$ && execute if entity @a[name=tester,advancements={quark:recipes/redstone/automation/crafting/redstone_randomizer=true}] run say QA_ENABLED_COLD_RANDOMIZER_ADV
+cmd recipe give tester quark:automation/crafting/redstone_randomizer
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_COLD_RANDOMIZER_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_RANDOMIZER_RECIPE$
+cmd clear tester quark:redstone_randomizer 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_COLD_RANDOMIZER_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_RANDOMIZER_ITEM$
+cmd recipe give tester quark:building/crafting/grate
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Unlocked 1 recipe\(s\) for tester$
+cmd say QA_ENABLED_COLD_CONTROL_RECIPE
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_CONTROL_RECIPE$
+cmd clear tester minecraft:stick 0
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Found 1 matching item\(s\) on player tester$
+cmd say QA_ENABLED_COLD_CONTROL_ITEM
+await 15 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_CONTROL_ITEM$
+await-cmd 25 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?(?:\[Not Secure\]\s+)?\[Server\] QA_ENABLED_COLD_END$ && execute if data entity tester Inventory[{id:"quark:gold_bars",count:1}] if data entity tester Inventory[{id:"quark:chute",count:1}] if data entity tester Inventory[{id:"quark:redstone_randomizer",count:1}] if data entity tester Inventory[{id:"minecraft:stick",count:1}] run say QA_ENABLED_COLD_END
+cmd save-all flush
+await 45 ^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+INFO\s+)?Saved the game$
+bot quit
+stop
+reject (?i)panicked|failed to register|carrier slots exhausted|\[bot\] error
+reject Failed to save|Failed to flush|Failed to write chunk|Failed to write region|Failed flushing chunk data|Failed flushing entity data|Failed flushing due regions|Failed syncing idle regions|Failed writing Chunk to disk|Failed writing region file|Failed to join map save task during shutdown
