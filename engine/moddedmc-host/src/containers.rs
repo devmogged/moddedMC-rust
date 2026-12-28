@@ -55,6 +55,7 @@ pub use archive_insert::{ARCHIVE_SLOT_TRANSFER, ARCHIVE_SLOT_TRANSFER_V3};
 pub use archive_insert::{dispense_from, extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 pub use item_plans::{ITEM_CAPACITY, ITEM_PLANS, ITEM_SNAPSHOTS, item_capacity_probe};
+use item_plans::{quote_item_extract, snapshot_rows};
 pub use mixed::replace_dispenser_slot;
 pub use mixed::{
     CONTENT_INVENTORY_TRANSFER, LINKED_INVENTORY_TRANSFER, MenuTarget, NATIVE_CONTAINER_DEPOSIT,

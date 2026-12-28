@@ -196,7 +196,7 @@ unsafe extern "C" fn view_item_snapshot(
     count
 }
 
-fn snapshot_rows(
+pub(super) fn snapshot_rows(
     state: u32,
     side: BlockDirection,
     expected: Str,
@@ -381,7 +381,7 @@ unsafe extern "C" fn plan_item_extract(
     })
 }
 
-fn quote_item_extract(
+pub(super) fn quote_item_extract(
     state: u32,
     face: BlockDirection,
     slot: u32,
