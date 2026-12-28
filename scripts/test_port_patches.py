@@ -5,7 +5,7 @@ import json
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import port_batch
@@ -80,6 +80,48 @@ class PatchImportTest(unittest.TestCase):
         report = port_batch.inspect(dict(jar=str(self.jar()), port=str(self.port)), set())
         self.assertEqual(report["patch_check"]["status"], "matches")
         self.assertEqual([r["path"] for r in report["candidates"]], [BIOME])
+
+    def test_extra_local_patch_biome_membership_requires_review_without_removal(self):
+        self.run_import("--write")
+        extra_name = "demo/worldgen/biome/local_garden.json"
+        extra = self.data / extra_name
+        # The local-only biome is otherwise unrelated, and even a textual
+        # mention of the selected ID outside its feature lists is harmless.
+        unrelated = dict(temperature=0.7, features=[[], ["minecraft:grass"]], note="demo:flowers")
+        extra.write_text(json.dumps(unrelated), encoding="utf-8")
+        unrelated_bytes = extra.read_bytes()
+        self.assertEqual(self.run_import("--check")["pending"], [])
+        self.assertEqual(extra.read_bytes(), unrelated_bytes)
+
+        # Unlike a note, a literal placed-feature ID in another biome's
+        # generation step would add membership not witnessed by the release.
+        extra.write_text(json.dumps(dict(unrelated, features=[[], ["minecraft:grass", "demo:flowers"]])),
+                         encoding="utf-8")
+        previous = self.jar("previous-extra-local.jar")
+        report = port_patches.audit(Release(previous), self.port)
+        self.assertEqual(report["status"], "review")
+        self.assertIn(extra_name, report["reason"])
+        self.assertIn("extra local patch membership", report["reason"])
+        self.assertIn("step 1", report["reason"])
+        self.assertIn("demo:flowers", report["reason"])
+
+        # A real source change that would normally update the feature must
+        # not publish anything while the extra local attachment needs review.
+        watched = (self.biome, extra, self.data / TARGET, self.data / PLACED)
+        before = {path: path.read_bytes() for path in watched}
+        self.patch["config"]["tries"] = 22
+        after = self.jar("changed-extra-local.jar")
+        with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as exit:
+            port_patches.main([str(after), "--port", str(self.port), "--against", str(previous), "--write"])
+        self.assertEqual(exit.exception.code, 2)
+        self.assertIn("extra local patch membership", errors.getvalue())
+        self.assertEqual({path: path.read_bytes() for path in watched}, before)
+
+        # Removing the extra membership is a caller decision, never the importer.
+        extra.write_bytes(unrelated_bytes)
+        self.run_import("--against", str(previous), "--write")
+        self.assertEqual(json.loads((self.data / TARGET).read_text())["config"]["tries"], 22)
+        self.assertEqual(extra.read_bytes(), unrelated_bytes)
 
     def test_previous_release_required_for_updates_and_edits_block_the_batch(self):
         old = self.jar("old.jar")
