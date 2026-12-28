@@ -97,11 +97,14 @@ class NamedTitleFixtureTests(unittest.TestCase):
             for _, pattern in rows:
                 self.assertIsNotNone(pattern.search(line()))
                 self.assertIsNone(pattern.search(line(schedule_title="Other Service")))
+                self.assertIsNone(pattern.search(line(schedule_title=title.lower())))
                 self.assertIsNone(pattern.search(line(destination="Other Station")))
+                self.assertIsNone(pattern.search(line(destination=station.lower())))
                 self.assertIsNone(pattern.search(line(ticks=1)))
                 self.assertIsNone(pattern.search(line(train_id=2)))
                 self.assertIsNone(pattern.search(line(train_name="Other Train")))
                 self.assertIsNone(pattern.search(line(station="Other Station")))
+                self.assertIsNone(pattern.search(line(station=station.lower())))
                 self.assertIsNone(pattern.search(line(extra=True)))
 
 
