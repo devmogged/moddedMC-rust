@@ -70,6 +70,48 @@ cmd tick sprint 1t
 await 45 commands\.tick\.sprint\.report
 await-cmd 45 ^Completed overworld game time 7993006: [0-9]+ tick\(s\)$ && tick query completed 7993006
 await-cmd 45 ^The game time is [0-9]+ tick\(s\)$ && time query gametime
+await-cmd 45 ^Completed overworld game time 7993051: 43 tick\(s\)$ && tick query completed 7993051
+await-cmd 30 ^The game time is 43 tick\(s\)$ && time query gametime
+probe CollarDiagOriginal01 execute if entity @a[name=tester,gamemode=survival,limit=1]
+probe CollarDiagOriginal02 execute if data entity tester {SelectedItemSlot:0}
+probe CollarDiagOriginal03 execute if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}]
+probe CollarDiagOriginal04 execute unless data entity tester Inventory[1]
+probe CollarDiagOriginal05 execute unless data entity tester Inventory[{Slot:-106b}]
+probe CollarDiagOriginal06 execute unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12]
+probe CollarDiagOriginal07 execute if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f}
+probe CollarDiagOriginal08 execute if block 0 151 0 minecraft:air
+probe CollarDiagOriginal09 execute if block 1 151 0 minecraft:air
+probe CollarDiagOriginal10 execute if block 2 151 0 minecraft:air
+probe CollarDiagOriginal11 execute if block 4 151 0 createaddition:portable_energy_interface[facing=west]
+probe CollarDiagOriginal12 execute if data block 4 150 0 {EnergyContent:{energy:0}}
+probe CollarDiagOriginal13 execute if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+probe CollarDiagOriginal14 execute unless entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+probe CollarDiagOriginal15 execute if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}]
+probe CollarDiagOriginal16 execute if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+probe CollarDiagOriginal17 execute if entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}]
+probe CollarDiagOriginal18 execute unless entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+probe CollarDiagAllMiddlePowered execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+probe CollarDiagAllMiddleOff execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+probe CollarDiagAllTop execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}]
+probe CollarDiagCarriedOffAtSettled execute if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+probe CollarDiagCarriedPoweredAtSettled execute if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+probe CollarDiagStationaryOffAtQuarter execute if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+probe CollarDiagStationaryPoweredAtQuarter execute if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
+probe CollarDiagCarriedTopNearby execute if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.19]
+probe CollarDiagCarriedMiddleNearby execute if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.19]
+probe CollarDiagStationaryMiddleNearby execute if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.19]
+probe CollarDiagStationaryTopNearby execute if entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.19]
+await-cmd 30 ^(?:.* has the following entity data: \{.*\}|.*No entity was found)$ && data get entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.19,sort=nearest,limit=1]
+await-cmd 30 ^(?:.* has the following entity data: \{.*\}|.*No entity was found)$ && data get entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.19,sort=nearest,limit=1]
+await-cmd 30 ^(?:.* has the following entity data: \{.*\}|.*No entity was found)$ && data get entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.19,sort=nearest,limit=1]
+await-cmd 30 ^(?:.* has the following entity data: \{.*\}|.*No entity was found)$ && data get entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.19,sort=nearest,limit=1]
+await-cmd 30 ^.*\b0, 150, 0 has the following block data: \{.*\}$ && data get block 0 150 0
+await-cmd 30 ^.*\b4, 150, 0 has the following block data: \{.*\}$ && data get block 4 150 0
+await-cmd 30 ^tester has the following entity data: \[\{.*\}\]$ && data get entity tester Inventory
+await-cmd 30 ^tester has the following entity data: \[.*\]$ && data get entity tester Pos
+await-cmd 30 ^tester has the following entity data: \[I;\s*-?\d+,\s*-?\d+,\s*-?\d+,\s*-?\d+\]$ && data get entity tester UUID
+await-cmd 45 ^Completed overworld game time 7993052: 43 tick\(s\)$ && tick query completed 7993052
+await-cmd 30 ^The game time is 43 tick\(s\)$ && time query gametime
 await-cmd 45 \bPEICarriedSettledRetractedPowered$ && execute if entity @a[name=tester,gamemode=survival,limit=1] if data entity tester {SelectedItemSlot:0} if data entity tester Inventory[{Slot:8b,id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{CollarPaid:9917}}}] unless data entity tester Inventory[1] unless data entity tester Inventory[{Slot:-106b}] unless entity @e[type=minecraft:item,x=-6,y=149,z=-6,dx=14,dy=9,dz=12] if data block 0 150 0 {Running:1b,Angle:0.0f,TargetAngle:0.0f} if block 0 151 0 minecraft:air if block 1 151 0 minecraft:air if block 2 151 0 minecraft:air if block 4 151 0 createaddition:portable_energy_interface[facing=west] if data block 4 150 0 {EnergyContent:{energy:0}} if entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] unless entity @e[type=minecraft:item_display,x=2.875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=2.5,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] if entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}] if entity @e[type=minecraft:item_display,x=4.46875,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=4.109375,y=151.5,z=0.5,distance=..0.02,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}] run say PEICarriedSettledRetractedPowered
 await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle_powered"}}}]
 await-cmd 45 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
