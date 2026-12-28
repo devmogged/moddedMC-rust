@@ -1156,3 +1156,42 @@ mod assigned_baby_candidate_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tempting_candidate_tests {
+    use super::tempting_candidates;
+
+    #[test]
+    fn complete_nulljaw_temptation_keeps_players_and_delivered_order() {
+        let ids: Vec<_> = (1000..1300).rev().collect();
+        let candidates = tempting_candidates(
+            [31.5, 80.0, -0.5],
+            [32.5, 83.0, 0.5],
+            42,
+            |min, max, except, exclude| {
+                assert_eq!(min, [-0.5, 48.0, -32.5]);
+                assert_eq!(max, [64.5, 115.0, 32.5]);
+                assert_eq!(except, 42);
+                assert_eq!(exclude, moddedmc_api::abi::ENTITY_NON_LIVING);
+                assert_eq!(exclude & moddedmc_api::abi::ENTITY_IS_PLAYER, 0);
+                ids.clone()
+            },
+        );
+        assert_eq!(candidates.len(), 300);
+        assert_eq!(candidates.last(), Some(&1000));
+        assert_eq!(candidates, ids);
+    }
+
+    #[test]
+    fn invalid_nulljaw_temptation_body_does_not_query() {
+        for (min, max) in [
+            ([0.0, f64::NAN, 0.0], [1.0; 3]),
+            ([0.0; 3], [1.0, f64::INFINITY, 1.0]),
+            ([0.0, 0.0, f64::NEG_INFINITY], [1.0; 3]),
+            ([2.0, 0.0, 0.0], [1.0; 3]),
+        ] {
+            let candidates = tempting_candidates(min, max, 42, |_, _, _, _| panic!("invalid"));
+            assert!(candidates.is_empty());
+        }
+    }
+}
