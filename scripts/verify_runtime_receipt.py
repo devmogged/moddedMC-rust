@@ -1,6 +1,9 @@
-"""Read-only Windows host/package handoff check from the repository root.
+"""Windows host/package handoff check and explicit pinned Linux common restore.
 
 Usage: python scripts/verify_runtime_receipt.py handoff.json --base origin/main
+Linux: python scripts/verify_runtime_receipt.py external-readback.json --linux-common-archive PRIVATE.tar --linux-common-destination NEW_PRIVATE_DIR
+Remote Linux: use '-' instead of a local receipt, --linux-common-destination and all four explicit --linux-common-modal-* identity options.
+The Linux restore mode verifies exact bytes and ELF compatibility; it never marks gameplay ready.
 The input receipt is an independently accepted digest record, not an attestation.
 Host receipt fields: root, engine (engine/pumpkin gitlink), api, path, host, bot. Optional packages:
 [{"mod":"slug","root":"build commit","tree":"mod tree","api":"SDK tree","engine":"gitlink",
@@ -233,7 +236,7 @@ def check_engine_index(checkout):
             raise ValueError("engine/pumpkin nested submodule needs review")
 
 
-def check_engine_filters(checkout):
+def check_engine_filters(checkout, *, label="engine/pumpkin"):
     # Index refresh during status can execute a local clean/process filter.
     # Check the effective local/worktree config first; only a clean no-match
     # result is accepted. This assumes a stable, trusted checkout, not an
@@ -244,7 +247,7 @@ def check_engine_filters(checkout):
         cwd=checkout, env=git_environment(), capture_output=True,
     )
     if filters.returncode != 1 or filters.stdout or filters.stderr:
-        raise ValueError("engine/pumpkin clean/process filters need review")
+        raise ValueError(f"{label} clean/process filters need review")
 
 
 def checkout_engine(root):
@@ -353,6 +356,336 @@ def preflight_outcome(result):
             0 if matches else 1)
 
 
+# Exact actual producer + independently read-back common kit. Private constants
+# allow inert synthetic fixtures in unit tests; CLI accepts no replacement pins.
+_LINUX_COMMON_JOB = "common-v2-bot-00573a71-d067-r3"
+_LINUX_COMMON_NAME = "common-v2-bot-00573a71-d067.tar"
+_LINUX_COMMON_ARCHIVE = (109690880,"84673f187e131d98ecb135c682a950315730746b96cba6e370771343124508d1")
+_LINUX_COMMON_SIDE = (98,"84e10e16b9ea1cd4acd6af3a94e06496dec123bd833a775486a31189d2b02b8d")
+_LINUX_COMMON_MANIFEST = (12248,"c068e444a01ddb730b4641ab2ec79558b5160cbdd862f9c966589238641fc1e6")
+_LINUX_COMMON_EXTERNAL = (12733,"927c9cce1c6c3807dfc53480c4193d08a4a4a2d4f0699c6d1e516a6846ca30c5")
+_LINUX_COMMON_EXPECTED = {"pack-dev":(84950568,"c234dc30b26bd986f54e4046aad41dbf82e00615ab14960ef28b22f5e18afe70"),"moddedmc-harness":(9853920,"3497f59414ddc7bbd25299afa71eeb36fcdf133dc225f03adb2b2528b4316ef5"),"moddedmc-bot":(14864984,"2648d80e64349fc0d8af183aa26aded155636b1ffd8e028ce4e69e8c1949f36c")}
+
+
+def restore_verified_linux_common(root, archive, external_receipt, destination, *, source_base=None):
+    """Explicit restore of the independently verified current private common kit.
+    No provider, build, fetch or gameplay; source compatibility is a separate
+    checked result, never inferred from a restored ELF file.
+    """
+    import ctypes
+    import pathlib
+    import shutil
+    import tarfile
+    import tempfile
+    from port_stock_inputs import _private_directory
+
+    # The exact producer's tested member/ELF assertions below must never
+    # disappear under an optimized Python invocation.
+    if not __debug__ or sys.platform != "linux" or os.uname().machine != "x86_64":
+        raise ValueError("ordinary non-optimized Linux x86-64 verification required")
+    P = pathlib.Path
+    JOB, NAME, ARCHIVE, SIDE, MANIFEST, EXTERNAL, EXPECTED = (
+        _LINUX_COMMON_JOB, _LINUX_COMMON_NAME, _LINUX_COMMON_ARCHIVE,
+        _LINUX_COMMON_SIDE, _LINUX_COMMON_MANIFEST, _LINUX_COMMON_EXTERNAL,
+        _LINUX_COMMON_EXPECTED)
+    archive = P(archive).absolute()
+    external_receipt = P(external_receipt).absolute()
+    destination = P(destination).absolute()
+    if (archive.name != NAME or destination.parent.resolve(strict=True) != destination.parent
+            or not destination.parent.is_dir() or os.path.lexists(destination)):
+        raise ValueError("exact named archive and new canonical private output required")
+    # Git-ignore custody alone does not establish owner-private permissions.
+    # Use already-created canonical owner-private input/output parents; do not
+    # chmod any pre-existing directory or select a different host implicitly.
+    for parent in {archive.parent, external_receipt.parent, destination.parent}:
+        st = parent.lstat()
+        if (not stat.S_ISDIR(st.st_mode) or parent.resolve(strict=True) != parent
+                or st.st_uid != os.geteuid() or st.st_mode & 0o077):
+            raise ValueError("owner-private canonical Linux common parent required")
+        _private_directory(parent)
+    _private_directory(destination)
+    STAGE = P(tempfile.mkdtemp(prefix=".common-restore-", dir=destination.parent))
+    STAGE.chmod(0o700)
+    def sha(raw):return hashlib.sha256(raw).hexdigest()
+    def check(raw,pin):assert (len(raw),sha(raw))==pin;return raw
+    def no_dupes(pairs):
+     d={}
+     for k,v in pairs:
+      assert k not in d;d[k]=v
+     return d
+    def parsed(raw):return json.loads(raw,object_pairs_hook=no_dupes)
+    def pin_file(p,pin,mode=None):
+     s=p.lstat();assert stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_size==pin[0] and p.resolve(strict=True)==p
+     if mode is not None:assert stat.S_IMODE(s.st_mode)==mode
+     h=hashlib.sha256()
+     with p.open("rb") as f:
+      for b in iter(lambda:f.read(1<<20),b""):h.update(b)
+     t=p.lstat();assert h.hexdigest()==pin[1] and (t.st_dev,t.st_ino,t.st_size,t.st_mode,t.st_nlink,t.st_mtime_ns,t.st_ctime_ns)==(s.st_dev,s.st_ino,s.st_size,s.st_mode,s.st_nlink,s.st_mtime_ns,s.st_ctime_ns)
+     return s
+    def save(name,raw,mode=0o600):
+     p=STAGE/name
+     with p.open("xb") as f:f.write(raw);f.flush();os.fsync(f.fileno())
+     p.chmod(mode)
+     return (len(raw),sha(raw))
+    def command(name,argv):
+     q=subprocess.run(argv,env={"PATH":"/usr/bin:/bin","LC_ALL":"C","LANG":"C","HOME":"/root"},cwd=STAGE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
+     assert len(q.stdout)<=2<<20 and len(q.stderr)<=2<<20
+     row={"argv":argv,"rc":q.returncode,"stdout":save(name+".stdout",q.stdout),"stderr":save(name+".stderr",q.stderr)}
+     assert q.returncode==0, name
+     return q.stdout.decode("ascii"),row
+    def defs(raw):
+     lines=raw.splitlines();start=[]
+     for i,l in enumerate(lines):
+      m=re.match(r"^\s*Version definition section .* contains (\d+) entr(?:y|ies):\s*$",l)
+      if m:start.append((i,int(m[1])))
+     assert len(start)==1
+     i,n=start[0];names=[]
+     for l in lines[i+1:]:
+      if re.match(r"^\s*Version (?:needs|symbols) section",l):break
+      m=re.search(r"\bRev:\s+\d+\s+Flags:.*?\bIndex:\s+\d+\s+Cnt:\s+\d+\s+Name:\s+(\S+)\s*$",l)
+      if m:names.append(m[1])
+     assert len(names)==n and len(set(names))==n
+     return set(names)
+    def system_library(p):
+     original=P(p);assert original.is_absolute()
+     real=original.resolve(strict=True);s=real.stat()
+     assert stat.S_ISREG(s.st_mode) and s.st_uid==0 and not (s.st_mode&0o022)
+     assert real.is_relative_to(P("/usr/lib")) or real.is_relative_to(P("/lib")) or real.is_relative_to(P("/lib64"))
+     return real
+
+    result = {"phase": "linux_common_restore", "artifact_manifest_sha256": MANIFEST[1],
+              "archive_sha256": ARCHIVE[1], "external_readback_sha256": EXTERNAL[1],
+              "shared_ready": False, "runtime_ready": False, "gameplay": "not_run"}
+    phase = "private_archive"
+    try:
+        _private_directory(STAGE)
+        pin_file(archive, ARCHIVE)
+        pin_file(external_receipt, EXTERNAL)
+        side_path = archive.with_name(NAME + ".sha256")
+        pin_file(side_path, SIDE)
+        eraw = check(external_receipt.read_bytes(), EXTERNAL)
+        ext = parsed(eraw)
+        assert ext["status"] == "DURABLE_COMMON_PREBUILT_AWAIT_COLAB_CROSS_HOST_QUALIFICATION"
+        assert ext["job"] == JOB and ext["process_poll"] == 0 and ext["sandbox_terminal_poll"] == 137
+        assert ext["private_archive_full_readback_verified"] is True
+        assert ext["private_sidecar_verified"] is True and ext["all_four_tar_members_independently_verified"] is True
+        assert ext["shared_ready"] is False
+        cand = ext["candidate"]
+        assert (cand["bytes"], cand["sha256"], cand["manifest_sha256"]) == (ARCHIVE[0], ARCHIVE[1], MANIFEST[1])
+        save("source-external-readback.json", eraw)
+        side = check(side_path.read_bytes(), SIDE)
+        assert side == (ARCHIVE[1] + "  " + NAME + "\n").encode()
+        save(NAME + ".sha256", side)
+
+        phase = "exact_four_members"
+        seen = set()
+        manifest = None
+        with tarfile.open(archive, "r:") as tar:
+            for item in tar:
+                n = item.name
+                assert n not in seen and n in set(EXPECTED) | {"artifact-manifest.json"}
+                assert item.type == tarfile.REGTYPE and item.isfile()
+                seen.add(n)
+                f = tar.extractfile(item)
+                assert f is not None
+                with f:
+                    if n == "artifact-manifest.json":
+                        assert item.mode == 0o600 and item.size == MANIFEST[0]
+                        manifest = check(f.read(), MANIFEST)
+                        save(n, manifest)
+                    else:
+                        pin = EXPECTED[n]
+                        assert item.mode == 0o755 and item.size == pin[0]
+                        p = STAGE / n
+                        with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700), "wb") as out:
+                            for b in iter(lambda: f.read(1 << 20), b""):
+                                out.write(b)
+                            out.flush()
+                            os.fsync(out.fileno())
+                        p.chmod(0o755)
+                        pin_file(p, pin, 0o755)
+        pin_file(archive, ARCHIVE)
+        assert seen == set(EXPECTED) | {"artifact-manifest.json"} and manifest is not None
+        m = parsed(manifest)
+        assert m["job"] == JOB and all(m[k] == ext[k] for k in ("source", "owner", "native_server", "image_tools"))
+        assert m["artifacts"] == cand["artifacts"]
+        compiled_tree = "08e1bf2cbe2c170d7a6175c287c82112710d5f6f"
+        owner = "d06740ebd2739f98afb125ea2f076abf1cb89037"
+        assert m["source"]["cofit_tree"] == compiled_tree and m["owner"]["owner"] == owner
+        assert m["image_tools"]["toolchain"] == "1.100.0-x86_64-unknown-linux-gnu"
+        assert all(r["rc"] == 0 for r in m["strict_stages"]) and len(m["strict_stages"]) == 19
+        assert len(m["artifacts"]) == 3 and {a["name"] for a in m["artifacts"]} == set(EXPECTED)
+
+        phase = "source_custody"
+        result["source"] = {"source_compatible": False, "status": "not_checked"}
+        if source_base is not None:
+            # The compiled tree must be locally available; no fetch, no
+            # default-to-newer source and no assumption about changed API.
+            current = object_id(root, source_base + "^{commit}")
+            assert object_id(root, "HEAD^{commit}") == current
+            assert object_id(root, compiled_tree + "^{tree}") == compiled_tree
+            names = ("engine", "api", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo")
+            pins = {n: object_id(root, compiled_tree + ":" + n) for n in names}
+            for n, pin in pins.items():
+                expect(root, current + ":" + n, pin)
+            expect_engine(root, current, owner)
+            # Root status likewise refreshes its index and may invoke an
+            # effective clean/process filter. Refuse before either status.
+            check_engine_filters(root, label="root")
+            nested = checkout_engine(root)
+            assert nested == {"root_head": current, "nested_head": owner}
+            extra = m["source"]["exact_external_compile_fixture_rows"]
+            for row in extra:
+                expect(root, current + ":" + row["path"], row["blob"])
+            relevant = [*names, *(r["path"] for r in extra)]
+            index = git(root, "-c", "core.fsmonitor=false", "ls-files", "-v", "--stage", "-z", "--", *relevant)
+            assert index and index.endswith("\0") and len(index) <= 8 << 20
+            for entry in index.split("\0")[:-1]:
+                metadata, sep, name = entry.partition("\t")
+                fields = metadata.split(" ")
+                assert sep and name and len(fields) == 4 and fields[0] == "H" and fields[3] == "0"
+            assert not git(root, "-c", "core.fsmonitor=false", "status", "--porcelain=v1",
+                           "--ignore-submodules=none", "--untracked-files=all", "--", *relevant)
+            result["source"] = {"source_compatible": True, "base": current,
+                                "compiled_tree": compiled_tree, "pins": pins, "owner": owner}
+        phase="cross_host_elf"
+        readelf=P("/usr/bin/readelf").resolve(strict=True)
+        assert readelf.is_file() and readelf.stat().st_uid==0 and not readelf.stat().st_mode&0o022 and readelf.is_relative_to(P("/usr/bin"))
+        result["elf_checks"]={}
+        for a in m["artifacts"]:
+         n=a["name"];p=STAGE/n;pin=EXPECTED[n];assert (a["size"],a["sha256"])==pin;pin_file(p,pin,0o755)
+         elf=a["elf"];assert elf["class"]=="ELF64" and elf["machine"]=="x86-64" and elf["interpreter"]=="/lib64/ld-linux-x86-64.so.2"
+         loader=system_library(elf["interpreter"])
+         rt,readrow=command(n+"-elf",[str(readelf),"-h","-l","-d","-V",str(p)])
+         assert "ELF64" in rt and re.search(r"Machine:\s+Advanced Micro Devices X86-64",rt)
+         assert re.search(r"Requesting program interpreter: "+re.escape(elf["interpreter"])+r"\]",rt)
+         needed=re.findall(r"\(NEEDED\).*?\[(\S+)\]",rt);assert sorted(needed)==elf["needed"] and len(needed)==len(set(needed))
+         assert "(RPATH)" not in rt and "(RUNPATH)" not in rt
+         _,verify_row=command(n+"-loader-verify",[str(loader),"--verify",str(p)])
+         listing,list_row=command(n+"-loader-list",[str(loader),"--list",str(p)])
+         resolved={}
+         for line in listing.splitlines():
+          line=line.strip()
+          if not line or line.startswith("linux-vdso.so.1 "):continue
+          z=re.fullmatch(r"(\S+)\s+=>\s+(/\S+)\s+\(0x[0-9a-fA-F]+\)",line)
+          if z:
+           key,actual=z.groups()
+           if key.startswith("/"):
+            assert key==elf["interpreter"] and system_library(actual)==loader
+            key=P(key).name
+          else:
+           z=re.fullmatch(r"(/\S+)\s+\(0x[0-9a-fA-F]+\)",line)
+           assert z;actual=z[1];key=P(actual).name
+          assert key in needed and key not in resolved
+          resolved[key]=system_library(actual)
+         assert set(resolved)==set(needed)
+         req=elf["version_requirements_by_library"];assert set(req)<=set(resolved)
+         librows={}
+         for key,names in req.items():
+          path=resolved[key];txt,row=command(n+"-lib-"+key,[str(readelf),"-V",str(path)])
+          actual=defs(txt);assert set(names)<=actual
+          librows[key]={"path":str(path),"required_versions":names,"all_required_versions_present":True,"readelf":row}
+         pin_file(p,pin,0o755);result["elf_checks"][n]={"readelf":readrow,"loader_verify":verify_row,"loader_list":list_row,"libraries":librows}
+    
+        phase = "publish"
+        result.update(outcome="restored_elf_compatible", destination=str(destination),
+                      all_three_binary_pins=True, all_dependencies_resolved=True,
+                      all_required_versions_present=True, shared_ready=False, runtime_ready=False)
+        save("cross-host-restore-receipt.json", (json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        # Same-filesystem atomic no-replace directory publication on Linux;
+        # never fall back to replacing a preexisting empty output directory.
+        libc = ctypes.CDLL(None, use_errno=True)
+        try:
+            rename = libc.renameat2
+        except AttributeError as exc:
+            raise ValueError("atomic Linux no-replace publication unavailable") from exc
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        if rename(-100, os.fsencode(STAGE), -100, os.fsencode(destination), 1) != 0:
+            raise OSError(ctypes.get_errno(), "atomic common no-replace publication failed")
+        return result
+    except (AssertionError, tarfile.TarError) as exc:
+        raise ValueError("exact common restore failed: " + phase) from exc
+    finally:
+        if STAGE.exists():
+            shutil.rmtree(STAGE)
+
+
+def _linux_common_modal_child(stage, volume_name, workspace, volume_id):
+    """One isolated SDK process: hydrate intended workspace/volume, read exact three blobs."""
+    from port_stock_inputs import _code_input_private_root, _code_input_remote_read, _stock_modal_volume
+
+    stage = _code_input_private_root(Path(stage))
+    volume, _ = _stock_modal_volume(volume_name, workspace)
+    if volume.object_id != volume_id:
+        raise ValueError("exact authorized common volume identity not verified")
+    prefix = "recovery-jobs/" + _LINUX_COMMON_JOB + "/"
+    kit = prefix + _LINUX_COMMON_JOB + "/"
+    entries = [
+        (prefix + "sandbox-terminal-external-readback.json", "external-readback.json", _LINUX_COMMON_EXTERNAL),
+        (kit + _LINUX_COMMON_NAME + ".sha256", _LINUX_COMMON_NAME + ".sha256", _LINUX_COMMON_SIDE),
+        (kit + _LINUX_COMMON_NAME, _LINUX_COMMON_NAME, _LINUX_COMMON_ARCHIVE),
+    ]
+    for remote, local, pin in entries:
+        _code_input_remote_read(volume, remote, stage / local, *pin)
+        if local.endswith(".sha256"):
+            side = (_LINUX_COMMON_ARCHIVE[1] + "  " + _LINUX_COMMON_NAME + "\n").encode("ascii")
+            if (stage / local).read_bytes() != side:
+                raise ValueError("exact common archive sidecar mismatch")
+    return {"identity_verified": True, "exact_private_readback": True,
+            "archive_sha256": _LINUX_COMMON_ARCHIVE[1], "external_sha256": _LINUX_COMMON_EXTERNAL[1]}
+
+
+def restore_verified_linux_common_modal(root, destination, *, volume, profile, workspace, volume_id,
+                                       source_base=None, timeout_s=1200.0):
+    """Read only the exact already-published private common kit; restore and independently verify ELF."""
+    import tempfile
+    from port_stock_inputs import _MODAL_NAME_RE, _code_input_private_root, _private_directory, _stock_modal_env
+
+    if not __debug__ or sys.platform != "linux" or os.uname().machine != "x86_64":
+        raise ValueError("ordinary non-optimized Linux x86-64 verification required")
+    if (not all(isinstance(x, str) and _MODAL_NAME_RE.fullmatch(x) for x in (volume, profile, workspace))
+            or not isinstance(volume_id, str) or not re.fullmatch(r"vo-[A-Za-z0-9]{8,64}", volume_id)):
+        raise ValueError("explicit common Modal volume, profile, expected workspace and volume ID required")
+    env = _stock_modal_env(profile)
+    destination = Path(destination).absolute()
+    parent = destination.parent
+    st = parent.lstat()
+    if (os.path.lexists(destination) or not stat.S_ISDIR(st.st_mode) or parent.resolve(strict=True) != parent
+            or st.st_uid != os.geteuid() or st.st_mode & 0o077):
+        raise ValueError("new owner-private canonical common destination required")
+    _private_directory(parent)
+    _private_directory(destination)
+    expected = {"identity_verified": True, "exact_private_readback": True,
+                "archive_sha256": _LINUX_COMMON_ARCHIVE[1], "external_sha256": _LINUX_COMMON_EXTERNAL[1]}
+    program = (
+        "import json, sys\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from verify_runtime_receipt import _linux_common_modal_child\n"
+        "try:\n"
+        "    report = _linux_common_modal_child(*json.loads(sys.argv[2]))\n"
+        "except Exception:\n"
+        "    raise SystemExit(3) from None\n"
+        "print(json.dumps(report, sort_keys=True))\n"
+    )
+    with tempfile.TemporaryDirectory(prefix=".common-remote-", dir=parent) as temp:
+        stage = _code_input_private_root(Path(temp))
+        args = [str(stage), volume, workspace, volume_id]
+        try:
+            proc = subprocess.run([sys.executable, "-I", "-B", "-c", program,
+                                   str(Path(__file__).resolve().parent), json.dumps(args)],
+                                  env=env, capture_output=True, timeout=timeout_s)
+            if proc.returncode or len(proc.stdout) > 4096 or json.loads(proc.stdout) != expected:
+                raise ValueError
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise RuntimeError("common archive readback refused; verify explicit identity and exact published kit") from None
+        # Parent verifier rehashes the complete archive, sidecar, external
+        # producer receipt and each artifact and verifies local ELF closure.
+        result = restore_verified_linux_common(root, stage / _LINUX_COMMON_NAME, stage / "external-readback.json",
+                                               destination, source_base=source_base)
+        return {**result, "remote_identity_verified": True, "remote_exact_readback": True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -360,8 +693,48 @@ def main():
     parser.add_argument("--approved-package", action="append", type=Path, default=[],
                         help="one explicitly approved absolute canonical .mmc path")
     parser.add_argument("--base", default="HEAD")
+    parser.add_argument("--linux-common-archive", type=Path,
+                        help="explicit exact current privately backed common tar (requires its canonical sidecar)")
+    parser.add_argument("--linux-common-modal-volume", help="explicit existing private common artifact volume")
+    parser.add_argument("--linux-common-modal-profile", help="explicit Modal profile for common readback")
+    parser.add_argument("--linux-common-modal-workspace", help="explicit expected hydrated workspace")
+    parser.add_argument("--linux-common-modal-volume-id", help="explicit expected hydrated volume ID")
+    parser.add_argument("--linux-common-destination", type=Path,
+                        help="new private output directory for exact Linux common artifacts")
+    parser.add_argument("--linux-common-check-source", action="store_true",
+                        help="also require selected target compiler inputs to match the locally present compiled tree")
     args = parser.parse_args()
     root = Path.cwd().resolve()
+    remote = (args.linux_common_modal_volume, args.linux_common_modal_profile,
+              args.linux_common_modal_workspace, args.linux_common_modal_volume_id)
+    remote_requested = any(x is not None for x in remote)
+    if args.linux_common_archive is not None or args.linux_common_destination is not None or args.linux_common_check_source or remote_requested:
+        if args.linux_common_destination is None or args.approved_package:
+            parser.error("Linux common mode requires one new private destination and no package options")
+        if remote_requested:
+            if not all(remote) or args.linux_common_archive is not None or args.receipt != "-":
+                parser.error("remote Linux common requires - and all four explicit Modal identity options, without a local archive")
+        elif args.linux_common_archive is None or args.receipt == "-":
+            parser.error("local Linux common requires the exact external receipt file and archive")
+        try:
+            if Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
+                raise ValueError("run from the repository root")
+            if remote_requested:
+                result = restore_verified_linux_common_modal(
+                    root, args.linux_common_destination, volume=remote[0], profile=remote[1],
+                    workspace=remote[2], volume_id=remote[3],
+                    source_base=args.base if args.linux_common_check_source else None)
+            else:
+                result = restore_verified_linux_common(root, args.linux_common_archive, Path(args.receipt),
+                                                       args.linux_common_destination,
+                                                       source_base=args.base if args.linux_common_check_source else None)
+        except (KeyError, TypeError, ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            result = {"phase": "linux_common_restore", "outcome": "blocked",
+                      "reason": str(exc)[:300], "shared_ready": False, "runtime_ready": False, "gameplay": "not_run"}
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 2
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
     try:
         if Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
             raise ValueError("run from the repository root")
