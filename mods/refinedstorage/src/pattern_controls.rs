@@ -244,7 +244,11 @@ pub(super) fn special_pattern(
 }
 
 /// The stonecutter's results for one input, in recipe order.
-pub(super) fn stonecutter_results(api: Runtime, world: World<'_>, input: &Stack) -> Option<Vec<Stack>> {
+pub(super) fn stonecutter_results(
+    api: Runtime,
+    world: World<'_>,
+    input: &Stack,
+) -> Option<Vec<Stack>> {
     Some(
         api.crafting
             .stonecutting_results(world, &input.raw, moddedmc_api::abi::MAX_CRAFTING_CHOICES)?
