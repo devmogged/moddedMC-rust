@@ -143,6 +143,17 @@ def prerequisite_paths(release, port, deferred):
                 first_native = next(row for row in patterns[1] if any(symbol != " " for symbol in row))
                 if not first_native.isascii():
                     raise ValueError(f"{name}: migrated native shaped first row has multibyte symbols")
+                # Native parsing takes the first character of each key,
+                # and every occupied symbol must resolve in that parsed map.
+                # Keep source/native renaming, existing nonempty key spellings
+                # and unused extras; do not claim ingredient value equivalence.
+                native_keys = native.get("key")
+                if not isinstance(native_keys, dict) or any(not key for key in native_keys):
+                    raise ValueError(f"{name}: invalid migrated native shaped key map")
+                defined = {key[0] for key in native_keys}
+                used = set("".join(patterns[1])) - {" "}
+                if not used <= defined:
+                    raise ValueError(f"{name}: migrated native shaped symbol is missing its key")
         paths[name] = guard
     return paths
 
