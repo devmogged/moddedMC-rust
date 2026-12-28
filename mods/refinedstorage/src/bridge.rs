@@ -716,7 +716,8 @@ impl WiredGrid {
             && receiver.incarnation == self.receiver_incarnation
             && blocks::node(api.content, remote[0].1.state).as_ref() == net.nodes.get(&self.sender)
             && remote[0].1.incarnation == self.sender_incarnation
-            && blocks::node(api.content, remote[1].1.state).as_ref() == net.nodes.get(&self.controller)
+            && blocks::node(api.content, remote[1].1.state).as_ref()
+                == net.nodes.get(&self.controller)
             && remote[1].1.incarnation == self.controller_incarnation
             && direct_disk_controller(api, remote[1].1.state)
             && transmitter.redstone == Redstone::Ignore
@@ -983,9 +984,8 @@ fn direct_disk_source(net: &crate::network::Network, sender: Pos, far: Pos) -> b
 
 fn direct_disk_controller(api: Runtime, state: u32) -> bool {
     crate::energy::required()
-        && blocks::kind(api.content, state).is_some_and(|(definition, _)| {
-            definition.base() == "refinedstorage:controller"
-        })
+        && blocks::kind(api.content, state)
+            .is_some_and(|(definition, _)| definition.base() == "refinedstorage:controller")
 }
 
 fn direct_disk_usage_leaf(
@@ -1018,8 +1018,15 @@ fn direct_disk_usage_leaf(
     if bank.site != *far || !crate::disk_interface::receiver_ordinary_bank(bank) {
         return None;
     }
-    let nodes = receiver_leaf(api, remote, target.position, LeafStorage::DirectDiskInterface)?;
-    let (&device, _) = nodes.iter().find(|(_, node)| node.role == Role::DiskInterface)?;
+    let nodes = receiver_leaf(
+        api,
+        remote,
+        target.position,
+        LeafStorage::DirectDiskInterface,
+    )?;
+    let (&device, _) = nodes
+        .iter()
+        .find(|(_, node)| node.role == Role::DiskInterface)?;
     crate::disk_interface::receiver_ordinary_usage(remote, device).then_some(nodes)
 }
 
@@ -1056,7 +1063,11 @@ pub(crate) fn with_receiver_disk_interface<R>(
     with_receiver_device_leaf(
         api,
         local,
-        (device, Role::DiskInterface, LeafStorage::DirectDiskInterface),
+        (
+            device,
+            Role::DiskInterface,
+            LeafStorage::DirectDiskInterface,
+        ),
         None,
         visit,
     )

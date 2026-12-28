@@ -1,7 +1,9 @@
 //! First guarded default item work through one direct ordinary Receiver.
 use super::{ActiveTick, INPUTS, InputResult, Interface};
 use crate::{
-    Runtime, bridge, constructor::Scheduling, disk,
+    Runtime, bridge,
+    constructor::Scheduling,
+    disk,
     mixed_export::native_stack,
     settings::{self, Compound},
     stack::Stack,
@@ -199,7 +201,9 @@ pub(crate) fn work(api: Runtime, local: World<'_>, site: Pos, tick: ActiveTick) 
             (paid.site, &paid.before),
         )?;
         let local_guards = [(receiver.0, &receiver.1)];
-        let remote_guards = remote.each_ref().map(|(position, snapshot)| (*position, snapshot));
+        let remote_guards = remote
+            .each_ref()
+            .map(|(position, snapshot)| (*position, snapshot));
         let here = LinkedContentSide {
             world: local,
             storage: Participant {
@@ -249,9 +253,7 @@ mod tests {
         let first = marked(1).ok_or("source item")?;
         let second = marked(2).ok_or("different mark")?;
         assert!(selected_row(std::slice::from_ref(&first), &[]).is_some());
-        assert!(
-            selected_row(std::slice::from_ref(&first), std::slice::from_ref(&first)).is_some()
-        );
+        assert!(selected_row(std::slice::from_ref(&first), std::slice::from_ref(&first)).is_some());
         assert!(
             selected_row(std::slice::from_ref(&first), std::slice::from_ref(&second)).is_none()
         );
