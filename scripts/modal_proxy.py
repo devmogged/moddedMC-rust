@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+import hashlib
 import inspect
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import signal
@@ -23,8 +24,10 @@ import tempfile
 import time
 import tomllib
 from typing import Any
+import urllib.request
 
 import port_delta
+from port_jar import unique
 
 DEFAULT_APP_NAME = "moddedmc-worker"
 DEFAULT_MAX_CONCURRENCY = 4
@@ -968,6 +971,280 @@ def deploy_all(
     }
 
 
+# A separate explicit route for reviewed public Rust check inputs only. It never
+# reads the multi-account pool/configuration, deploys a worker, or mounts volumes.
+PUBLIC_CHECK_IMAGE = "docker.io/library/rust@sha256:5d3170f8660a07782d5ff42abc55601d2df51d49e5397a8f22247341a658e128"
+PUBLIC_CHECK_APP = "moddedmc-public-api-pilot-dec28"
+PUBLIC_CHECK_SDK = "1.7.1"
+PUBLIC_CHECK_TIMEOUT = 300
+_PUBLIC_CHECK_SCRIPT = r'''
+set -euo pipefail
+package="$1"; manifest="$2"; count="$3"; archive_sha="$4"; lock_sha="$5"; checksums_sha="$6"
+src=/tmp/mmc-public-src
+target=/tmp/mmc-public-target
+home=/tmp/mmc-public-cargo-home
+bin=/usr/local/rustup/toolchains/1.100.0-x86_64-unknown-linux-gnu/bin
+export PATH="$bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+mkdir "$src" "$target" "$home"
+(cd /pilot && sha256sum --check --strict --quiet source.sha256)
+test "$(sha256sum /pilot/source.tar | cut -d ' ' -f 1)" = "$archive_sha"
+tar -xf /pilot/source.tar -C "$src"
+cd "$src"
+verify_source() {
+    test "$(sha256sum /pilot/files.sha256 | cut -d ' ' -f 1)" = "$checksums_sha"
+    sha256sum --check --strict --quiet /pilot/files.sha256
+    test "$(find . -type f -printf '.' | wc -c)" -eq "$count"
+    test -z "$(find . -type l -print -quit)"
+    test "$(sha256sum Cargo.lock | cut -d ' ' -f 1)" = "$lock_sha"
+}
+verify_source
+"$bin/rustc" -Vv
+"$bin/cargo" --version
+check_start=$(date +%s%N)
+set +e
+env -i PATH="$PATH" HOME="$home" CARGO_HOME="$home" CARGO_TARGET_DIR="$target" \
+    RUSTC="$bin/rustc" RUSTDOC="$bin/rustdoc" RUSTUP_HOME=/usr/local/rustup \
+    CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse CARGO_NET_RETRY=0 CARGO_HTTP_TIMEOUT=30 \
+    CARGO_BUILD_JOBS=4 "$bin/cargo" check --locked --tests -p "$package" --message-format=json \
+    > /tmp/mmc-public-cargo.json
+rc=$?
+set -e
+check_end=$(date +%s%N)
+cat /tmp/mmc-public-cargo.json
+if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+verify_source
+python - "$src/$manifest" "$target" "$count" "$archive_sha" "$lock_sha" "$checksums_sha" "$((check_end-check_start))" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+manifest, target, count, archive_sha, lock_sha, checksums_sha, elapsed_ns = sys.argv[1:]
+target = Path(target)
+raw = Path("/tmp/mmc-public-cargo.json").read_bytes()
+selected = []
+finished = []
+for line in raw.splitlines():
+    event = json.loads(line)
+    if event.get("reason") == "build-finished":
+        finished.append(event.get("success") is True)
+    if (event.get("reason") == "compiler-artifact" and event.get("manifest_path") == manifest
+            and event.get("profile", {}).get("test") is True and event.get("fresh") is False):
+        for name in event.get("filenames", []):
+            path = Path(name)
+            if (path.suffix != ".rmeta" or path.resolve() != path or not path.is_file()
+                    or not path.is_relative_to(target)):
+                raise SystemExit("unexpected selected public check artifact")
+            body = path.read_bytes()
+            if len(body) > 8 << 20:
+                raise SystemExit("oversized selected check metadata")
+            selected.append({"path": name, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
+if finished != [True] or not selected:
+    raise SystemExit("no fresh selected successful Cargo test-check metadata")
+print(json.dumps({"mmc_public_check": 1, "files": int(count), "archive_sha256": archive_sha,
+                  "lock_sha256": lock_sha, "checksums_sha256": checksums_sha,
+                  "source_verified_after": True, "metadata": selected,
+                  "cargo_elapsed_ns": int(elapsed_ns), "cargo_json_bytes": len(raw),
+                  "cargo_json_sha256": hashlib.sha256(raw).hexdigest()}))
+PY
+'''
+
+
+def _public_github_json(url: str) -> dict[str, Any]:
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            raise ValueError("unexpected public GitHub metadata redirect")
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    request = urllib.request.Request(url, headers={"User-Agent": "moddedmc-public-check",
+                                                   "Accept": "application/vnd.github+json"})
+    with opener.open(request, timeout=20) as reply:
+        data = reply.read((2 << 20) + 1)
+    if len(data) > 2 << 20:
+        raise ValueError("oversized public GitHub metadata")
+    doc = json.loads(data)
+    if not isinstance(doc, dict):
+        raise ValueError("invalid public GitHub metadata")
+    return doc
+
+
+def _verify_public_git(plan: dict[str, Any], getter=None) -> None:
+    read = getter or _public_github_json
+    base = "https://api.github.com/repos/devmogged/moddedMC-rust"
+    repo = read(base)
+    if (repo.get("private") is not False or repo.get("visibility") != "public"
+            or str(repo.get("full_name", "")).lower() != "devmogged/moddedmc-rust"):
+        raise ValueError("source repository is not independently public")
+    commit = read(f'{base}/git/commits/{plan["head"]}')
+    if commit.get("sha") != plan["head"] or commit.get("tree", {}).get("sha") != plan["rootTree"]:
+        raise ValueError("public GitHub commit/tree does not match the reviewed source")
+
+
+def _run_public_sdk(modal, payload: dict[str, Any]) -> dict[str, Any]:
+    client = modal.Client.from_env()
+    workspace = modal.Workspace.from_context(client=client)
+    workspace.hydrate()
+    if workspace.name != payload["workspace"]:
+        raise ValueError("explicit Modal workspace identity did not match; no job launched")
+    policy = modal.OutboundPolicy(routes=[
+        modal.OutboundRoute.tls(domains=["index.crates.io", "static.crates.io"]),
+        modal.OutboundRoute.any().block(),
+    ])
+    app = modal.App.lookup(PUBLIC_CHECK_APP, client=client, create_if_missing=True)
+    image = modal.Image.from_registry(PUBLIC_CHECK_IMAGE, platform="linux/amd64", add_python="3.12")
+    for key, remote in (("archive_path", "source.tar"), ("archive_manifest_path", "source.sha256"),
+                        ("files_manifest_path", "files.sha256")):
+        image = image.add_local_file(payload[key], f"/pilot/{remote}")
+    start = time.monotonic()
+    sb = modal.Sandbox.create(
+        "bash", "-c", _PUBLIC_CHECK_SCRIPT, "public-check",
+        payload["package"], payload["package_manifest"], str(payload["file_count"]),
+        payload["archive_sha256"], payload["lock_sha256"], payload["checksums_sha256"],
+        app=app, client=client, image=image, cpu=(4, 4), memory=(4096, 4096),
+        timeout=PUBLIC_CHECK_TIMEOUT, outbound_policy=policy, secrets=[], volumes={},
+        include_oidc_identity_token=False, pty=False,
+    )
+    try:
+        sb.wait(raise_on_termination=False)
+        rc = sb.poll()
+        stdout, stderr = sb.stdout.read(), sb.stderr.read()
+    finally:
+        if sb.poll() is None:
+            sb.terminate(wait=True)
+        cleanup = sb.poll()
+    return {"exit_code": rc, "terminal_exit_code": cleanup,
+            "sandbox": sb.object_id, "elapsed_s": round(time.monotonic() - start, 6),
+            "workspace_verified": True, "stdout": stdout, "stderr": stderr}
+
+
+def _invoke_public_check(payload: dict[str, Any], profile: str, sdk_site: Path | None) -> dict[str, Any]:
+    # The isolated child has only the explicit SDK profile. Provider credentials
+    # are not read by our code, copied to the sandbox, or passed through arguments.
+    runner = (
+        "import sys, json, importlib.metadata\n"
+        "if sys.argv[2]:\n    sys.path.insert(0, sys.argv[2])\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "import modal, modal_proxy\n"
+        "if importlib.metadata.version('modal') != modal_proxy.PUBLIC_CHECK_SDK:\n"
+        "    raise SystemExit('unexpected Modal SDK version')\n"
+        "print(json.dumps(modal_proxy._run_public_sdk(modal, json.load(sys.stdin))))\n"
+    )
+    allowed = {"HOME", "PATH", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "SSL_CERT_FILE",
+               "SSL_CERT_DIR", "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
+    env = {k: v for k, v in os.environ.items() if k in allowed}
+    env["MODAL_PROFILE"] = profile
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-I", "-c", runner, str(Path(__file__).resolve().parent),
+             str(sdk_site.resolve(strict=True)) if sdk_site else ""],
+            env=env, input=json.dumps(payload), capture_output=True, text=True,
+            timeout=PUBLIC_CHECK_TIMEOUT + 60,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("public check invocation timed out; provider terminal state unconfirmed, do not retry") from exc
+    if proc.returncode:
+        raise ValueError("public check invocation failed; inspect provider terminal state, do not retry automatically: "
+                         + redact_secrets(proc.stderr)[-800:])
+    if len(proc.stdout.encode()) > 4 << 20:
+        raise ValueError("oversized public check terminal result")
+    lines = proc.stdout.splitlines()
+    if not lines:
+        raise ValueError("public check returned no terminal result")
+    return json.loads(lines[-1])
+
+
+def _validate_public_check_result(actual: dict[str, Any], payload: dict[str, Any]) -> bool:
+    if (not isinstance(actual, dict) or actual.get("exit_code") != 0 or actual.get("terminal_exit_code") != 0
+            or actual.get("workspace_verified") is not True or not actual.get("sandbox")):
+        return False
+    stdout = actual.get("stdout")
+    if not isinstance(stdout, str) or len(stdout.encode()) > 2 << 20:
+        return False
+    if ("release: 1.100.0" not in stdout.splitlines()
+            or "host: x86_64-unknown-linux-gnu" not in stdout.splitlines()
+            or not any(line.startswith("cargo 1.100.0 ") for line in stdout.splitlines())):
+        return False
+    json_lines = [line for line in stdout.splitlines(keepends=True) if line.startswith("{")]
+    try:
+        events = [json.loads(line, object_pairs_hook=unique) for line in json_lines]
+    except (TypeError, ValueError):
+        return False
+    if not all(isinstance(event, dict) for event in events):
+        return False
+    receipts = [event for event in events if event.get("mmc_public_check") == 1]
+    if len(receipts) != 1 or [event.get("success") for event in events
+                              if event.get("reason") == "build-finished"] != [True]:
+        return False
+    receipt = receipts[0]
+    cargo_raw = "".join(line for line, event in zip(json_lines, events, strict=True) if "reason" in event).encode()
+    elapsed_ns = receipt.get("cargo_elapsed_ns")
+    if (type(elapsed_ns) is not int or not 0 < elapsed_ns <= PUBLIC_CHECK_TIMEOUT * 1_000_000_000
+            or receipt.get("cargo_json_bytes") != len(cargo_raw)
+            or receipt.get("cargo_json_sha256") != hashlib.sha256(cargo_raw).hexdigest()):
+        return False
+    if (receipt.get("files") != payload["file_count"]
+            or receipt.get("archive_sha256") != payload["archive_sha256"]
+            or receipt.get("lock_sha256") != payload["lock_sha256"]
+            or receipt.get("checksums_sha256") != payload["checksums_sha256"]
+            or receipt.get("source_verified_after") is not True):
+        return False
+    selected_manifest = "/tmp/mmc-public-src/" + payload["package_manifest"]
+    selected = set()
+    for event in events:
+        if event.get("reason") != "compiler-artifact" or event.get("manifest_path") != selected_manifest:
+            continue
+        profile, names = event.get("profile"), event.get("filenames")
+        if not isinstance(profile, dict) or not isinstance(names, list) or not all(isinstance(v, str) for v in names):
+            return False
+        if profile.get("test") is True and event.get("fresh") is False:
+            selected.update(names)
+    rows = receipt.get("metadata")
+    if (not selected or not isinstance(rows, list) or len(rows) != len(selected)
+            or not all(isinstance(r, dict) and isinstance(r.get("path"), str) for r in rows)):
+        return False
+    return (set(r["path"] for r in rows) == selected
+            and all(PurePosixPath(r["path"]).as_posix() == r["path"]
+                    and PurePosixPath(r["path"]).is_relative_to(PurePosixPath("/tmp/mmc-public-target"))
+                    and ".." not in PurePosixPath(r["path"]).parts and r["path"].endswith(".rmeta")
+                    and type(r.get("bytes")) is int and 0 <= r["bytes"] <= 8 << 20
+                    and re.fullmatch(r"[0-9a-f]{64}", str(r.get("sha256", "")))
+                    and (r["bytes"] != 0 or r["sha256"] == hashlib.sha256(b"").hexdigest()) for r in rows))
+
+
+def public_check(root: Path, manifest: Path, manifest_sha: str, profile: str, workspace: str, *,
+                 compile_data_sha: str | None = None, sdk_site: Path | None = None,
+                 execute: bool = False, getter=None, invoker=None) -> dict[str, Any]:
+    if not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", v) for v in (profile, workspace)):
+        raise ValueError("explicit valid Modal profile and workspace required")
+    if manifest.is_symlink() or not manifest.is_file():
+        raise ValueError("reviewed public source manifest must be a regular local file")
+    with manifest.open("rb") as file:
+        raw = file.read((2 << 20) + 1)
+    if len(raw) > 2 << 20 or hashlib.sha256(raw).hexdigest() != manifest_sha:
+        raise ValueError("reviewed source manifest SHA-256 mismatch")
+    plan = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(plan, dict):
+        raise ValueError("invalid reviewed public source manifest")
+    packed = port_delta.pack_public_check(root, plan, compile_data_sha=compile_data_sha)
+    _verify_public_git(plan, getter)
+    payload = {k: v for k, v in packed.items() if k not in {"archive", "checksums"}}
+    summary = {"backend": "modal-public-check", "profile": profile, "workspace": workspace,
+               "source_manifest_sha256": manifest_sha, "image": PUBLIC_CHECK_IMAGE,
+               "toolchain": "1.100.0", "sdk": PUBLIC_CHECK_SDK, "scope": "check-only", **payload}
+    if not execute:
+        return {"success": True, "executed": False, **summary}
+    with tempfile.TemporaryDirectory(prefix="mmc-public-check-") as directory:
+        source = Path(directory)
+        (source / "source.tar").write_bytes(packed["archive"])
+        (source / "source.sha256").write_text(payload["archive_sha256"] + "  source.tar\n", encoding="ascii")
+        (source / "files.sha256").write_bytes(packed["checksums"])
+        payload.update(workspace=workspace, archive_path=str(source / "source.tar"),
+                       archive_manifest_path=str(source / "source.sha256"),
+                       files_manifest_path=str(source / "files.sha256"))
+        actual = (invoker or _invoke_public_check)(payload, profile, sdk_site)
+    success = _validate_public_check_result(actual, payload)
+    return {"success": success, "executed": True, **summary, "actual": actual}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="modal_proxy.py", description=__doc__)
     sub = parser.add_subparsers(dest="subcmd", required=True)
@@ -989,6 +1266,16 @@ def main(argv: list[str] | None = None) -> int:
     p_rst.add_argument("--profile", required=True)
     p_rst.add_argument("--clear-spend", action="store_true")
 
+    p_public = sub.add_parser("public-check", help="One independently reviewed public-only locked Rust check")
+    p_public.add_argument("--root", type=Path, required=True)
+    p_public.add_argument("--manifest", type=Path, required=True)
+    p_public.add_argument("--manifest-sha256", required=True)
+    p_public.add_argument("--compile-data-sha256")
+    p_public.add_argument("--profile", required=True)
+    p_public.add_argument("--workspace", required=True)
+    p_public.add_argument("--sdk-site", type=Path)
+    p_public.add_argument("--execute", action="store_true", help="Explicitly admit one real provider check")
+
     p_run = sub.add_parser("run", help="Run a command remotely through the multi-account Modal proxy")
     _add_common(p_run)
     p_run.add_argument("--root", type=Path, default=None, help="Git checkout root (defaults to cwd)")
@@ -999,6 +1286,12 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("cmd", nargs=argparse.REMAINDER)
 
     args = parser.parse_args(argv)
+    if args.subcmd == "public-check":
+        report = public_check(args.root, args.manifest, args.manifest_sha256, args.profile, args.workspace,
+                              compile_data_sha=args.compile_data_sha256, sdk_site=args.sdk_site,
+                              execute=args.execute)
+        print(json.dumps(report, indent=2))
+        return 0 if report["success"] else 1
     if args.subcmd == "status":
         pool = ModalAccountPool(config_path=args.config, state_dir=args.state_dir)
         print(json.dumps(pool.status(), indent=2))
